@@ -75,6 +75,21 @@ const FROZEN_FOREACH_OFFSET = {
   "Views/Sheets/WakeSheet.swift": 1,
 };
 
+// Frozen baselines for iOS HIG narrow-viewport & accessibility layout contracts (docs/ios-hig-contract.md);
+// counts may only shrink, never grow.
+const FROZEN_SEGMENTED_COUNT_BADGES = {
+  "Views/Sheets/SheetHost.swift": 1,
+};
+
+const FROZEN_LABELED_CONTENT_BUTTONS = {
+  "Views/Links/Environments.swift": 2,
+  "Views/Links/ProviderMaintenanceView.swift": 1,
+};
+
+const FROZEN_UNLABELED_ICON_MENUS = {
+  "Views/Session/SessionMigrationViews.swift": 1,
+};
+
 const PROPER_NOUNS = new Set([
   "Hermesh", "Her", "GitHub", "Google", "Apple", "Claude", "Claude Code", "Codex",
   "Antigravity", "Google Antigravity", "Qoder", "DeepSeek", "Qwen", "Qwen Code",
@@ -150,6 +165,51 @@ export function checkSwiftFile(rel, src) {
     const allowedColors = FROZEN_RAW_SWIFT_COLORS[rel] ?? 0;
     for (const loc of rawColorLocs.slice(allowedColors)) {
       errors.push(`${loc}: raw Color/UIColor RGB literal exceeds frozen baseline (${allowedColors}); use adaptive semantic theme colors.`);
+    }
+
+    const bodySrc = previewIdx >= 0 ? src.slice(0, previewIdx) : src;
+    const lineOf = (idx) => `apps/ios/Hermesh/${rel}:${bodySrc.slice(0, idx).split("\n").length}`;
+
+    // 1. No parenthesized dynamic counts `(\(...))` inside `.pickerStyle(.segmented)` (truncates on Duo ~320pt & German).
+    const segCountLocs = [];
+    for (const m of bodySrc.matchAll(/Picker\([^)]*\)\s*\{([\s\S]*?)\}\s*\.pickerStyle\(\s*\.segmented\s*\)/g)) {
+      if (/\(\s*\\\([^)]+\)\s*\)/.test(m[1])) {
+        segCountLocs.push(lineOf(m.index));
+      }
+    }
+    const allowedSegCounts = FROZEN_SEGMENTED_COUNT_BADGES[rel] ?? 0;
+    for (const loc of segCountLocs.slice(allowedSegCounts)) {
+      errors.push(
+        `${loc}: segmented Picker embeds parenthesized dynamic count (\\(...)) which truncates on narrow iPhone/Duo screens (docs/ios-hig-contract.md); put counts in Section header instead.`,
+      );
+    }
+
+    // 2. No `Button` inside `LabeledContent { ... } label:` value closures (collapses vertically to bottom-left on narrow columns).
+    const lcButtonLocs = [];
+    for (const m of bodySrc.matchAll(/LabeledContent\s*\{([\s\S]*?)\}\s*label\s*:/g)) {
+      if (/\bButton\s*[\(\{]/.test(m[1])) {
+        lcButtonLocs.push(lineOf(m.index));
+      }
+    }
+    const allowedLcButtons = FROZEN_LABELED_CONTENT_BUTTONS[rel] ?? 0;
+    for (const loc of lcButtonLocs.slice(allowedLcButtons)) {
+      errors.push(
+        `${loc}: LabeledContent value closure contains a Button, causing vertical left-aligned collapse on narrow Duo/Dynamic Type columns (docs/ios-hig-contract.md); use an explicit HStack with .fixedSize() or a full-row Button.`,
+      );
+    }
+
+    // 3. No bare icon-only `Menu { ... } label: { Image(systemName: ...) }` without `.accessibilityLabel(...)`.
+    const iconMenuLocs = [];
+    for (const m of bodySrc.matchAll(/Menu\s*\{[\s\S]*?\}\s*label:\s*\{\s*Image\(systemName:[^}]+\)\s*(?:\.[a-zA-Z0-9_]+\([^)]*\)\s*)*\}([\s\S]{0,160})/g)) {
+      if (!m[0].includes(".accessibilityLabel(")) {
+        iconMenuLocs.push(lineOf(m.index));
+      }
+    }
+    const allowedIconMenus = FROZEN_UNLABELED_ICON_MENUS[rel] ?? 0;
+    for (const loc of iconMenuLocs.slice(allowedIconMenus)) {
+      errors.push(
+        `${loc}: icon-only Menu lacks .accessibilityLabel(...) (docs/ios-hig-contract.md); prefer a labeled filter pill or attach .accessibilityLabel.`,
+      );
     }
   }
   return errors;

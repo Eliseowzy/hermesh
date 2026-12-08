@@ -360,7 +360,7 @@ func (m *Manager) PrepareWorktree(ctx context.Context, repoPath, sessionID, base
 		return wtPath, branch, false, nil
 	}
 	if !emptyDir(wtPath) {
-		_ = os.RemoveAll(wtPath)
+		_ = removeAllForce(wtPath)
 	}
 
 	if _, bErr := runGit(ctx, repoPath, nil, "rev-parse", "--verify", "refs/heads/"+branch); bErr == nil {
@@ -407,7 +407,7 @@ func addWorktree(ctx context.Context, repoPath, wtPath, branch, baseRef string) 
 			// made would fail the retry.
 			bg := context.WithoutCancel(ctx)
 			_, _ = runGit(bg, repoPath, nil, "worktree", "remove", "--force", "--force", wtPath)
-			_ = os.RemoveAll(wtPath)
+			_ = removeAllForce(wtPath)
 			if baseRef != "" { // a restored branch holds earlier turns
 				_, _ = runGit(bg, repoPath, nil, "branch", "-D", branch)
 			}

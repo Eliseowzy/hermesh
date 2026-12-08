@@ -420,7 +420,10 @@ func TestProviderInstallHonorsLoginShellNpmConfigPrefix(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(binDir, "npm"), []byte(npmScript), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(home, ".profile"), []byte(fmt.Sprintf("export NPM_CONFIG_PREFIX=%q\n", dataPrefix)), 0o644); err != nil {
+	// Put binDir ahead of system paths in ~/.profile so macOS /etc/profile's
+	// path_helper cannot resolve a real npm from /usr/local/bin or Homebrew.
+	profile := fmt.Sprintf("export PATH=%q\nexport NPM_CONFIG_PREFIX=%q\n", binDir+":/usr/bin:/bin", dataPrefix)
+	if err := os.WriteFile(filepath.Join(home, ".profile"), []byte(profile), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	prev, had := os.LookupEnv("NPM_CONFIG_PREFIX")

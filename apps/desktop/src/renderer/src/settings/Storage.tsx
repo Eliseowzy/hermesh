@@ -2,7 +2,13 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { Machine } from "@hermesh/proto/local";
-import { WorkspaceBlock, type ListWorkspacesResponse, type Workspace } from "@hermesh/proto/machine";
+import {
+  StorageCleanupPhase,
+  WorkspaceBlock,
+  type ListWorkspacesResponse,
+  type StorageCleanupStatus,
+  type Workspace,
+} from "@hermesh/proto/machine";
 import { agoText, dateOf } from "@hermesh/core";
 import { Mark } from "@hermesh/ui";
 import { local } from "../api";
@@ -25,6 +31,15 @@ export const sum = (ws: Workspace[]) => ws.reduce((n, w) => n + Number(w.sizeByt
 export const isSafe = (w: Workspace) => w.block === WorkspaceBlock.UNSPECIFIED;
 export const isReview = (w: Workspace) => w.block === WorkspaceBlock.CHANGES || w.block === WorkspaceBlock.LOCAL_FILES;
 export const canSelect = (w: Workspace) => isSafe(w) || isReview(w);
+
+function isCleanupActive(c?: StorageCleanupStatus): boolean {
+  if (!c) return false;
+  return (
+    c.phase === StorageCleanupPhase.RELEASING_WORKTREES ||
+    c.phase === StorageCleanupPhase.COMPACTING_DATA ||
+    c.phase === StorageCleanupPhase.PURGING_DISK
+  );
+}
 
 interface MachineStorageSlot {
   res?: ListWorkspacesResponse;
@@ -222,7 +237,7 @@ async function releaseWithProgress(
   if (summary.firstError) st.show(summary.firstError);
   else if (dataErr) st.show(dataErr);
 
-  await loadMachineWorkspaces(m.machineId, compactDataOnLast);
+  await loadMachineWorkspaces(m.machineId, false);
   return summary.releasedIds;
 }
 
@@ -245,7 +260,25 @@ export function Storage({ m }: { m: Machine }) {
   const [releaseProgress, setReleaseProgress] = useState<ReleaseProgress<Workspace> | null>(null);
   const [compacting, setCompacting] = useState(false);
   const stopReleaseRef = useRef(false);
-  const busyAction = releaseProgress !== null || compacting;
+  const activeMachineCleanup = useMemo(() => {
+    const a = m.status?.storageCleanup;
+    const b = res?.cleanup;
+    if (a && b) return a.updatedUnixMs >= b.updatedUnixMs ? a : b;
+    return a ?? b;
+  }, [m.status?.storageCleanup, res?.cleanup]);
+  const machineCleaning = isCleanupActive(activeMachineCleanup);
+  const busyAction = releaseProgress !== null || compacting || machineCleaning;
+
+  useEffect(() => {
+    if (!machineCleaning) return;
+    const timer = window.setInterval(() => {
+      void loadMachineWorkspaces(m.machineId, false);
+    }, 600);
+    return () => {
+      window.clearInterval(timer);
+      void loadMachineWorkspaces(m.machineId, false);
+    };
+  }, [m.machineId, machineCleaning]);
 
   const ws = res?.workspaces ?? [];
   const safeList = useMemo(() => ws.filter(isSafe), [ws]);
@@ -380,10 +413,15 @@ export function Storage({ m }: { m: Machine }) {
         sessionIds: [],
         force: false,
         compactData: true,
+        async: true,
       });
-      if (r.dataError) st.show(r.dataError);
-      else if (r.freedDataBytes > 0n) st.show(t("storage.compacted", { size: formatSize(Number(r.freedDataBytes)) }));
-      await loadMachineWorkspaces(m.machineId, true);
+      if (r.cleanup && isCleanupActive(r.cleanup)) {
+        await loadMachineWorkspaces(m.machineId, false);
+      } else {
+        if (r.dataError) st.show(r.dataError);
+        else if (r.freedDataBytes > 0n) st.show(t("storage.compacted", { size: formatSize(Number(r.freedDataBytes)) }));
+        await loadMachineWorkspaces(m.machineId, false);
+      }
     } catch (e) {
       st.show(errorText(e));
     } finally {
@@ -454,7 +492,7 @@ export function Storage({ m }: { m: Machine }) {
               }
             }}
           >
-            {compacting && idleAll.length === 0 ? t("storage.compactingButton") : t("storage.cleanButton")}
+            {compacting || machineCleaning ? t("storage.compactingButton") : t("storage.cleanButton")}
           </button>
         </div>
         {dataInfo && dataBytes > 0 && (
@@ -480,7 +518,9 @@ export function Storage({ m }: { m: Machine }) {
           >
             {canCompactData ? (
               <button className="btn sm" disabled={busyAction} onClick={() => void runCompactDataOnly()}>
-                {compacting ? t("storage.compactingButton") : t("storage.compactButton", { size: formatSize(reclaimableDataBytes) })}
+                {compacting || machineCleaning
+                  ? t("storage.compactingButton")
+                  : t("storage.compactButton", { size: formatSize(reclaimableDataBytes) })}
               </button>
             ) : null}
           </SRow>

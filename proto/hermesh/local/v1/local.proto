@@ -1518,6 +1518,9 @@ message ReleaseWorkspacesRequest {
   repeated string session_ids = 2;
   bool force = 3;
   bool compact_data = 4;
+  bool async = 5;
+  bool cancel = 6;
+  bool allow_unverified = 7;
 }
 
 message SetWorkspacePolicyRequest {

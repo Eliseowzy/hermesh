@@ -1,0 +1,1263 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>移动端「储存空间」异步清理与 iOS 原生重构 Demo · Hermesh</title>
+<style>
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+[data-theme=dark] {
+  --page: #0b0c10; --page-fg: #ededf2; --page-fg2: #9497a6; --page-bd: rgba(255,255,255,.09);
+  --bezel: #24262d; --rail: #08090c;
+  --bg: #000000; --card: #1c1c1e; --card2: #2c2c2e;
+  --l1: #ffffff; --l2: rgba(235,235,245,.60); --l3: rgba(235,235,245,.32); --l4: rgba(235,235,245,.16);
+  --sep: rgba(84,84,88,.62);
+  --fill: rgba(118,118,128,.24); --fill2: rgba(118,118,128,.34);
+  --tint: #5e8bff; --tint-bg: rgba(94,139,255,.16);
+  --purple: #a77bff; --other: rgba(235,235,245,.22);
+  --green: #32d74b; --orange: #ff9f0a; --orange-bg: rgba(255,159,10,.14);
+  --red: #ff453a; --red-bg: rgba(255,69,58,.15);
+  --glass: rgba(42,42,46,.82); --glass-bd: rgba(255,255,255,.12);
+  --sheet-bg: #1c1c1e; --scrim: rgba(0,0,0,.55);
+  --bug-bd: rgba(255,69,58,.75); --bug-bg: rgba(255,69,58,.12);
+}
+[data-theme=light] {
+  --page: #e9ebf1; --page-fg: #17181e; --page-fg2: #5c5f6e; --page-bd: rgba(0,0,0,.09);
+  --bezel: #1a1b20; --rail: #101116;
+  --bg: #f2f2f7; --card: #ffffff; --card2: #e5e5ea;
+  --l1: #000000; --l2: rgba(60,60,67,.62); --l3: rgba(60,60,67,.32); --l4: rgba(60,60,67,.14);
+  --sep: rgba(60,60,67,.22);
+  --fill: rgba(118,118,128,.12); --fill2: rgba(118,118,128,.20);
+  --tint: #0066ff; --tint-bg: rgba(0,102,255,.10);
+  --purple: #7d4aff; --other: rgba(60,60,67,.20);
+  --green: #34c759; --orange: #d97706; --orange-bg: rgba(217,119,6,.11);
+  --red: #e02d2d; --red-bg: rgba(224,45,45,.10);
+  --glass: rgba(248,248,252,.86); --glass-bd: rgba(0,0,0,.09);
+  --sheet-bg: #ffffff; --scrim: rgba(0,0,0,.28);
+  --bug-bd: rgba(224,45,45,.75); --bug-bg: rgba(224,45,45,.08);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--page);
+  color: var(--page-fg);
+  font: 13.5px/1.45 var(--font);
+  -webkit-font-smoothing: antialiased;
+  padding-bottom: 56px;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+button:disabled { opacity: .4; cursor: default; }
+svg { display: block; flex: none; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+.num { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); }
+
+/* Top Demo Bar */
+.top {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px 20px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.top-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.top h1 { font-size: 19px; font-weight: 680; letter-spacing: -.01em; }
+.top p { font-size: 12.5px; color: var(--page-fg2); margin-top: 3px; max-width: 680px; }
+.toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.ctl-grp { display: inline-flex; background: var(--fill); border-radius: 9px; padding: 2.5px; gap: 2px; border: .5px solid var(--page-bd); }
+.ctl-grp button {
+  height: 27px; padding: 0 11px; border-radius: 7px; font-size: 12px; color: var(--page-fg2);
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+}
+.ctl-grp button.on { background: var(--card); color: var(--page-fg); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.22); }
+.preset-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--page-fg2); }
+.pchip {
+  height: 25px; padding: 0 10px; border-radius: 999px; background: var(--fill);
+  border: .5px solid var(--page-bd); font-size: 11.5px; color: var(--page-fg);
+}
+.pchip:hover { background: var(--fill2); }
+
+/* Stage */
+.stage {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 12px 20px 20px;
+  display: flex;
+  gap: 36px;
+  justify-content: center;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+/* Phone Frame (Duo Outer 393w with 56px right rail = 337px content, or Standard iPhone 393w) */
+.phone {
+  width: 409px;
+  height: 836px;
+  border-radius: 52px;
+  padding: 11px;
+  background: var(--bezel);
+  box-shadow: 0 28px 75px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.07) inset;
+  flex: none;
+  position: relative;
+}
+.screen {
+  width: 100%;
+  height: 100%;
+  border-radius: 42px;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--l1);
+  display: flex;
+  position: relative;
+}
+.main-col {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: var(--bg);
+}
+
+/* Duo Right Vertical Rail (matches user's screenshot) */
+.duo-rail {
+  width: 58px;
+  height: 100%;
+  background: var(--rail);
+  border-left: .5px solid rgba(255,255,255,.07);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 28px 0 24px;
+  gap: 14px;
+  color: #fff;
+  flex: none;
+  z-index: 4;
+}
+.duo-time { font-size: 13px; font-weight: 650; letter-spacing: -.02em; margin-bottom: 2px; }
+.duo-orb {
+  width: 40px; height: 40px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.88);
+  display: flex; align-items: center; justify-content: center;
+  position: relative; margin-bottom: 6px;
+}
+.duo-btn {
+  width: 40px; height: 40px; border-radius: 50%;
+  background: rgba(255,255,255,.13);
+  border: .5px solid rgba(255,255,255,.12);
+  display: flex; align-items: center; justify-content: center;
+  color: #fff;
+}
+.duo-btn:active { background: rgba(255,255,255,.24); }
+.duo-btn svg { width: 17px; height: 17px; }
+
+/* Standard iPhone Top Bar (when mode = standard) */
+.std-status {
+  height: 46px; padding: 10px 26px 0;
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 14px; font-weight: 600; flex: none;
+}
+.nav-bar {
+  height: 44px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  gap: 8px;
+}
+.nav-title { font-size: 17px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-act { font-size: 15px; color: var(--tint); font-weight: 500; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
+
+/* Scrollable Grouped List */
+.list-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 14px 92px;
+}
+.list-scroll::-webkit-scrollbar { display: none; }
+.sec { margin-bottom: 18px; }
+.sec-h {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 12px 6px; font-size: 12.5px; color: var(--l2); gap: 8px;
+}
+.sec-h b { font-weight: 500; color: var(--l2); }
+.sec-f { padding: 6px 14px 0; font-size: 12px; color: var(--l2); line-height: 1.45; }
+.card { background: var(--card); border-radius: 18px; overflow: hidden; }
+
+/* Row Anatomy (Explicit HStack - NEVER collapses vertically) */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px 14px;
+  width: 100%;
+  position: relative;
+}
+.row + .row::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 14px; right: 0;
+  border-top: .5px solid var(--sep);
+}
+button.row:active { background: var(--fill); }
+.row-l { flex: 1; min-width: 0; }
+.row-title {
+  font-size: 15.5px; font-weight: 450; color: var(--l1);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.row-title.wrap2 {
+  white-space: normal;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  line-height: 1.28;
+}
+.row-sub {
+  font-size: 12.5px; color: var(--l2); margin-top: 2px;
+  display: flex; align-items: center; gap: 6px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.row-r {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  font-size: 14.5px;
+  color: var(--l2);
+}
+.chev { width: 12px; height: 12px; color: var(--l3); }
+
+/* Storage Meter Card (iOS General > iPhone Storage style) */
+.meter-card { padding: 14px 15px; display: flex; flex-direction: column; gap: 10px; }
+.meter-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.meter-used { font-size: 21px; font-weight: 700; letter-spacing: -.02em; }
+.meter-free { font-size: 12.5px; color: var(--l2); white-space: nowrap; }
+.meter-bar {
+  height: 11px; border-radius: 6px; background: var(--fill);
+  overflow: hidden; display: flex; gap: 1.5px;
+}
+.meter-seg { height: 100%; transition: width .35s cubic-bezier(.2,.8,.2,1); min-width: 0; }
+.meter-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--l2); }
+.meter-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.dot { width: 7.5px; height: 7.5px; border-radius: 50%; flex: none; }
+
+/* Live Async Cleanup Progress Card */
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner {
+  width: 15px; height: 15px; border-radius: 50%;
+  border: 2px solid var(--l4); border-top-color: var(--tint);
+  animation: spin .8s linear infinite; flex: none;
+}
+.prog-box {
+  padding: 12px 14px;
+  background: var(--tint-bg);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.prog-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.prog-title { font-size: 14px; font-weight: 600; color: var(--l1); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prog-track { height: 5px; border-radius: 999px; background: var(--fill2); overflow: hidden; }
+.prog-fill { height: 100%; background: var(--tint); border-radius: 999px; transition: width .25s linear; }
+.prog-meta { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--l2); gap: 8px; }
+.stop-pill {
+  height: 24px; padding: 0 10px; border-radius: 12px;
+  background: var(--fill2); font-size: 12px; font-weight: 600; color: var(--l1); flex: none;
+}
+
+/* Toggle Switch */
+.sw {
+  width: 48px; height: 29px; border-radius: 999px; background: var(--fill2);
+  position: relative; flex: none; transition: background .2s;
+}
+.sw::after {
+  content: ""; position: absolute; top: 2px; left: 2px;
+  width: 25px; height: 25px; border-radius: 50%; background: #fff;
+  box-shadow: 0 2px 4px rgba(0,0,0,.25); transition: transform .2s;
+}
+.sw.on { background: var(--green); }
+.sw.on::after { transform: translateX(19px); }
+
+/* Native Segmented Picker (Short labels, ZERO counts, ZERO truncation) */
+.filter-wrap { padding: 9px 12px; border-bottom: .5px solid var(--sep); }
+.ios-seg {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--fill); border-radius: 9px; padding: 2px; gap: 2px;
+}
+.ios-seg button {
+  height: 28px; border-radius: 7px; text-align: center;
+  font-size: 12.5px; color: var(--l1); font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px;
+}
+.ios-seg button.on {
+  background: var(--card2); font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0,0,0,.24);
+}
+.proj-pill {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 24px; padding: 0 9px; border-radius: 12px;
+  background: var(--fill); color: var(--tint); font-size: 12px; font-weight: 500;
+}
+.ptag {
+  font-family: var(--mono); font-size: 10.5px; color: var(--l2);
+  background: var(--fill); padding: 1px 5px; border-radius: 4px; flex: none;
+}
+.chk-circle {
+  width: 20px; height: 20px; border-radius: 50%;
+  border: 1.6px solid var(--l3); flex: none;
+  display: flex; align-items: center; justify-content: center;
+}
+.chk-circle.on { background: var(--tint); border-color: var(--tint); color: #fff; }
+
+/* Floating Batch Selection Bar */
+.batch-bar {
+  position: absolute; left: 12px; right: 12px; bottom: 14px;
+  height: 50px; border-radius: 25px;
+  background: var(--glass); backdrop-filter: blur(20px);
+  border: .5px solid var(--glass-bd);
+  box-shadow: 0 10px 30px rgba(0,0,0,.38);
+  padding: 0 8px 0 16px;
+  display: flex; align-items: center; justify-content: space-between; z-index: 5;
+}
+.batch-btn {
+  height: 36px; padding: 0 16px; border-radius: 18px;
+  background: var(--red); color: #fff; font-size: 13.5px; font-weight: 600;
+}
+
+/* Overlays: ActionSheet & Detail Bottom Sheet */
+.scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 8; }
+.asheet {
+  position: absolute; left: 8px; right: 8px; bottom: 12px; z-index: 9;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.asheet-grp {
+  background: var(--glass); backdrop-filter: blur(24px);
+  border: .5px solid var(--glass-bd); border-radius: 16px; overflow: hidden;
+}
+.asheet-msg { padding: 12px 14px; text-align: center; font-size: 12px; color: var(--l2); line-height: 1.4; border-bottom: .5px solid var(--sep); }
+.asheet-msg b { display: block; font-size: 13px; color: var(--l1); margin-bottom: 3px; }
+.asheet-btn {
+  width: 100%; min-height: 50px; padding: 8px 12px;
+  text-align: center; font-size: 16px; color: var(--tint);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.asheet-btn + .asheet-btn { border-top: .5px solid var(--sep); }
+.asheet-btn.red { color: var(--red); }
+.asheet-btn.bold { font-weight: 600; }
+.asheet-btn small { font-size: 11px; color: var(--l2); margin-top: 1px; }
+
+.dsheet {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 9;
+  background: var(--sheet-bg); border-radius: 24px 24px 0 0;
+  padding: 8px 16px 22px; box-shadow: 0 -10px 40px rgba(0,0,0,.45);
+  border-top: .5px solid var(--glass-bd);
+}
+.grab { width: 36px; height: 4.5px; border-radius: 3px; background: var(--l3); margin: 0 auto 12px; }
+.dsheet h3 { font-size: 16.5px; font-weight: 650; line-height: 1.3; }
+.kv-card { background: var(--fill); border-radius: 14px; margin: 12px 0; overflow: hidden; }
+.kv { display: flex; justify-content: space-between; gap: 10px; padding: 9px 12px; font-size: 13px; }
+.kv + .kv { border-top: .5px solid var(--sep); }
+.kv span:first-child { color: var(--l2); flex: none; }
+.kv span:last-child { text-align: right; word-break: break-all; }
+.sheet-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.sbtn-full {
+  width: 100%; height: 44px; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 600;
+}
+.sbtn-primary { background: var(--fill2); color: var(--l1); }
+.sbtn-danger { background: var(--red-bg); color: var(--red); }
+
+/* Toast */
+.toast {
+  position: absolute; top: 52px; left: 14px; right: 14px; z-index: 10;
+  background: var(--glass); backdrop-filter: blur(20px);
+  border: .5px solid var(--glass-bd); border-radius: 14px;
+  padding: 9px 13px; font-size: 12.5px; text-align: center;
+  box-shadow: 0 8px 24px rgba(0,0,0,.32);
+}
+
+/* Before-Mode Bug Callout Styling */
+.bug-outline { outline: 1.5px dashed var(--bug-bd); background: var(--bug-bg); border-radius: 8px; }
+.pill-old {
+  display: inline-flex; align-items: center; height: 30px; padding: 0 13px;
+  border-radius: 15px; background: var(--fill2); color: var(--tint);
+  font-size: 14px; font-weight: 500;
+}
+
+/* Right Side Explanation Panel */
+.explain { width: 420px; display: flex; flex-direction: column; gap: 14px; padding-top: 4px; }
+.ex-card {
+  background: var(--card); border: .5px solid var(--page-bd);
+  border-radius: 16px; padding: 14px 16px;
+}
+.ex-card h2 { font-size: 14px; font-weight: 650; margin-bottom: 8px; display: flex; align-items: center; gap: 7px; }
+.ex-list { padding-left: 17px; font-size: 12.5px; color: var(--page-fg2); line-height: 1.65; }
+.ex-list li + li { margin-top: 5px; }
+.ex-list b { color: var(--page-fg); font-weight: 600; }
+.badge-ok { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(50,215,75,.16); color: var(--green); font-weight: 600; }
+.badge-bug { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--red-bg); color: var(--red); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="top-head">
+    <div>
+      <h1>移动端「储存空间」重构 Demo · 异步托管清理 + iOS 原生规范</h1>
+      <p>基于你截图的真实数据（Duo 外屏窄栏 · 213.09 GB 占用 · 104 个工作目录 · 94.91 GB 数据库与缓存）制作。可直接点击清理、退出重进验证后台持续进度、点开单行详情或进入多选模式。</p>
+    </div>
+  </div>
+  <div class="toolbar">
+    <div class="ctl-grp" id="ctl-ver">
+      <button data-ver="after" class="on">重构后（iOS 原生 + 异步反馈）</button>
+      <button data-ver="before">现状问题复现（Before）</button>
+    </div>
+    <div class="ctl-grp" id="ctl-form">
+      <button data-form="duo" class="on">Duo 外屏窄栏 (336pt)</button>
+      <button data-form="std">标准 iPhone (393pt)</button>
+    </div>
+    <div class="ctl-grp" id="ctl-lang">
+      <button data-lang="zh" class="on">中文</button>
+      <button data-lang="de">Deutsch (长词测试)</button>
+    </div>
+    <div class="ctl-grp" id="ctl-theme">
+      <button data-theme-btn="dark" class="on">深色</button>
+      <button data-theme-btn="light">浅色</button>
+    </div>
+  </div>
+  <div class="preset-bar">
+    <span>快捷场景预览：</span>
+    <button class="pchip" data-preset="idle">① 初始总览态</button>
+    <button class="pchip" data-preset="compacting">② 正在异步清理 94GB 缓存（可退页重进）</button>
+    <button class="pchip" data-preset="detail">③ 点击行展开详情 Sheet</button>
+    <button class="pchip" data-preset="select">④ 批量勾选释放模式</button>
+    <button class="pchip" data-preset="reset">↺ 重置数据</button>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="phone" id="phone"></div>
+  <div class="explain" id="explain"></div>
+</div>
+
+<script>
+const GB = 1024 * 1024 * 1024;
+const MB = 1024 * 1024;
+
+function initialData() {
+  return {
+    diskTotal: 494.38 * GB,
+    diskFree: 30.19 * GB,
+    dbBytes: 1.87 * GB,
+    cacheBytes: 93.04 * GB,       // blobs + rotated logs + migration backups
+    reclaimCacheBytes: 94.25 * GB,
+    autoRelease: true,
+    // Realistic worktrees matching user's 104-item / 118.18 GB snapshot.
+    // Note: items where agent created feat/ or fix/ PR branch are now properly recognized!
+    items: [
+      { id: 's1', title: '产品多语言日韩文适配', proj: 'hermesh', branch: 'feat/i18n-ja-ko', size: 17.19 * GB, kind: 'clean', ago: '3 天前', path: '~/Library/Application Support/Hermesh/machine/worktrees/s_01m8vn4m', wasFalseUnverified: true },
+      { id: 's2', title: 'Her页面选择机器功能失效修复', proj: 'hermesh', branch: 'fix/her-new-session-machine-picker', size: 8.70 * GB, kind: 'clean', ago: '2 天前', path: '~/Library/Application Support/Hermesh/machine/worktrees/s_01m8y36t', wasFalseUnverified: true },
+      { id: 's3', title: '排查 iPhone 下载 NAS 资源卡顿与断点续传', proj: 'movieclaw', branch: 'fix/nas-range-stream', size: 6.42 * GB, kind: 'changes', file: 'internal/stream/range.go', ago: '昨天', path: '~/Library/Application Support/Hermesh/machine/worktrees/s_01m8pjd' },
+      { id: 's4', title: '静态门禁 ESLint 与 Swift 多语言校验', proj: 'hermesh', branch: 'feat/verified-static-lint-rules', size: 5.85 * GB, kind: 'clean', ago: '19 小时前', path: '~/Library/Application Support/Hermesh/machine/worktrees/s_01m908p', wasFalseUnverified: true },
+      { id: 's5', title: '本地调试环境变量与网关证书验证', proj: 'hermesh', branch: 'hermesh/s_01m8rdnd', size: 4.90 * GB, kind: 'local', file: '.env.local', ago: '5 天前', path: '~/Library/Application Support/Hermesh/machine/worktrees/s_01m8rdnd' },
+      { id: 's6', title: '移动端储存空间异步清理重构', proj: 'hermesh', branch: 'hermesh/s_01m99vvd', size: 4.16 * GB, kind: 'busy', ago: '刚刚', path: '~/Library/Application Support/Hermesh/machine/worktrees/s_01m99vvd' },
+      { id: 's7', title: '旧版异常中断残留目录 (缺 .git 索引)', proj: 'movieclaw', branch: '—', size: 3.64 * GB, kind: 'orphan', ago: '18 天前', path: '~/Library/Application Support/Hermesh/machine/worktrees/s_01m7old0' },
+      // Represent the remaining 97 worktrees in aggregate + visible rows so total = 104 items, 118.18 GB
+      { id: 's8', title: '桌面端会话切换闪烁与滚动锚点修复', proj: 'hermesh', branch: 'fix/session-scroll', size: 3.12 * GB, kind: 'clean', ago: '6 天前', path: '~/Library/Application Support/Hermesh/machine/worktrees/s_01m8k4nq' },
+      { id: 's9', title: '海报刮削缓存策略与缩略图队列', proj: 'movieclaw', branch: 'feat/poster-queue', size: 2.80 * GB, kind: 'changes', file: 'pkg/scraper/cache.go', ago: '4 天前', path: '~/Library/Application Support/Hermesh/machine/worktrees/s_01m8b7rw' },
+    ],
+    extraCleanCount: 78,
+    extraCleanBytes: 49.60 * GB,
+    extraReviewCount: 17,
+    extraReviewBytes: 11.80 * GB,
+  };
+}
+
+const L = {
+  zh: {
+    envTitle: 'HomeBook',
+    title: '储存空间',
+    select: '选择',
+    done: '完成',
+    used: 'Hermesh 已用',
+    free: '磁盘剩余',
+    legWt: '工作目录',
+    legData: '缓存与数据库',
+    legOther: '系统与其他',
+    cleanWtRow: '清理空闲工作目录',
+    cleanWtAvail: s => s,
+    cleanWtNone: '无空闲项',
+    cleanDataRow: '清理缓存与日志',
+    cleanDataSub: (db, logs) => `库 ${db} · 缓存 ${logs}`,
+    cleanDataAct: s => s,
+    cleanDataDone: '已优化',
+    autoTitle: '自动释放空闲的工作目录',
+    autoFooter: '空闲满 7 天且无本地改动的工作目录会自动释放；对话与 Git 分支保留，下次发消息时自动恢复。',
+    secWt: n => `会话工作目录 (${n})`,
+    allProj: '全部项目',
+    segAll: '全部',
+    segClean: '可释放',
+    segReview: '需确认',
+    stClean: ago => `${ago}活跃`,
+    stBusy: '任务进行中',
+    stChanges: f => `未提交改动 · ${f}`,
+    stLocal: f => `含本地文件 · ${f}`,
+    stOrphan: '孤立目录 · 待核实',
+    jobCompacting: '正在清理附件、日志与数据库…',
+    jobReleasing: (d, t) => `正在异步释放工作目录 (${d}/${t})…`,
+    jobStayHint: '离开此页面不会中断，清理在「HomeBook」后台继续。',
+    jobFreed: s => `已腾出 ${s}`,
+    stop: '停止',
+    lastDone: s => `上次清理已在后台完成，共腾出 ${s}`,
+    envSubOnline: '在线 · macOS · M4 Max',
+    envStorageBusy: s => `正在清理 · ${s}`,
+  },
+  de: {
+    envTitle: 'HomeBook',
+    title: 'Speicherplatz',
+    select: 'Auswählen',
+    done: 'Fertig',
+    used: 'Hermesh belegt',
+    free: 'Verfügbar',
+    legWt: 'Arbeitskopien',
+    legData: 'Cache & DB',
+    legOther: 'Andere',
+    cleanWtRow: 'Arbeitskopien bereinigen',
+    cleanWtAvail: s => s,
+    cleanWtNone: 'Bereinigt',
+    cleanDataRow: 'Systemcache & Logs',
+    cleanDataSub: (db, logs) => `DB ${db} · Cache ${logs}`,
+    cleanDataAct: s => s,
+    cleanDataDone: 'Optimiert',
+    autoTitle: 'Inaktive Arbeitskopien automatisch freigeben',
+    autoFooter: 'Nach 7 Tagen Inaktivität ohne lokale Änderungen automatisch entfernen. Verlauf und Git-Branches bleiben erhalten.',
+    secWt: n => `Arbeitsverzeichnisse (${n})`,
+    allProj: 'Alle Projekte',
+    segAll: 'Alle',
+    segClean: 'Frei',
+    segReview: 'Prüfen',
+    stClean: ago => `Aktiv (${ago})`,
+    stBusy: 'Aufgabe läuft',
+    stChanges: f => `Ungespeichert · ${f}`,
+    stLocal: f => `Lokale Datei · ${f}`,
+    stOrphan: 'Verwaist · Prüfen',
+    jobCompacting: 'Cache, Logs & Datenbank bereinigen…',
+    jobReleasing: (d, t) => `Arbeitskopien freigeben (${d}/${t})…`,
+    jobStayHint: 'Läuft im Hintergrund auf „HomeBook“ weiter, auch wenn Sie die Seite verlassen.',
+    jobFreed: s => `${s} freigegeben`,
+    stop: 'Stopp',
+    lastDone: s => `Hintergrundbereinigung abgeschlossen · ${s} freigegeben`,
+    envSubOnline: 'Online · macOS',
+    envStorageBusy: s => `Bereinigt · ${s}`,
+  }
+};
+
+const S = {
+  ver: 'after',       // 'after' | 'before'
+  form: 'duo',        // 'duo' | 'std'
+  lang: 'zh',         // 'zh' | 'de'
+  page: 'storage',    // 'storage' | 'env' (to test navigating back while async job runs!)
+  filter: 'all',      // 'all' | 'clean' | 'review'
+  proj: 'all',
+  selecting: false,
+  picked: new Set(),
+  detailId: null,
+  sheet: null,        // null | 'clean-wt' | 'clean-data' | 'proj-menu' | 'force-one'
+  toast: '',
+  lastSummary: '',
+  job: null,          // { kind: 'data'|'wt', pct, done, total, freed, target, timer }
+  data: initialData(),
+};
+
+function fmt(bytes) {
+  if (bytes >= GB) return (bytes / GB).toFixed(bytes >= 10 * GB ? 2 : 2).replace(/\.00$/, '') + ' GB';
+  if (bytes >= MB) return Math.round(bytes / MB) + ' MB';
+  return '0 MB';
+}
+
+function stats() {
+  const d = S.data;
+  const visWt = d.items.reduce((acc, x) => acc + x.size, 0);
+  const wtBytes = visWt + d.extraCleanBytes + d.extraReviewBytes;
+  const wtCount = d.items.length + d.extraCleanCount + d.extraReviewCount;
+  const dataBytes = d.dbBytes + d.cacheBytes;
+  const totalHermesh = wtBytes + dataBytes;
+
+  const cleanVis = d.items.filter(x => x.kind === 'clean');
+  const reviewVis = d.items.filter(x => x.kind === 'changes' || x.kind === 'local' || x.kind === 'orphan');
+  const cleanCount = cleanVis.length + d.extraCleanCount;
+  const cleanBytes = cleanVis.reduce((a, x) => a + x.size, 0) + d.extraCleanBytes;
+  const reviewCount = reviewVis.length + d.extraReviewCount;
+  const reviewBytes = reviewVis.reduce((a, x) => a + x.size, 0) + d.extraReviewBytes;
+
+  return { wtBytes, wtCount, dataBytes, totalHermesh, cleanCount, cleanBytes, reviewCount, reviewBytes };
+}
+
+function showToast(msg) {
+  S.toast = msg;
+  render();
+  clearTimeout(showToast.t);
+  showToast.t = setTimeout(() => { S.toast = ''; render(); }, 2400);
+}
+
+function stopJob(cancelled = false) {
+  if (!S.job) return;
+  clearInterval(S.job.timer);
+  const freed = S.job.freed;
+  S.job = null;
+  if (freed > 0) {
+    S.lastSummary = L[S.lang].lastDone(fmt(freed));
+    showToast(cancelled ? `已停止，本次腾出 ${fmt(freed)}` : `清理完成，已腾出 ${fmt(freed)}`);
+  } else {
+    render();
+  }
+}
+
+function startAsyncDataCompact() {
+  if (S.job) return;
+  const target = S.data.reclaimCacheBytes;
+  if (target < 10 * MB) return;
+  S.sheet = null;
+  S.lastSummary = '';
+  const steps = 16;
+  let step = 0;
+  const perStep = target / steps;
+  S.job = { kind: 'data', pct: 4, freed: 0, target, timer: null };
+  S.job.timer = setInterval(() => {
+    step++;
+    const chunk = Math.min(perStep, S.data.reclaimCacheBytes);
+    S.data.reclaimCacheBytes = Math.max(0, S.data.reclaimCacheBytes - chunk);
+    const cacheDrop = Math.min(S.data.cacheBytes - 0.18 * GB, chunk * 0.985);
+    if (cacheDrop > 0) S.data.cacheBytes -= cacheDrop;
+    const dbDrop = Math.max(0, chunk - Math.max(0, cacheDrop));
+    S.data.dbBytes = Math.max(0.44 * GB, S.data.dbBytes - dbDrop);
+    S.data.diskFree += chunk;
+    S.job.freed += chunk;
+    S.job.pct = Math.min(100, Math.round((step / steps) * 100));
+    if (step >= steps) {
+      S.data.reclaimCacheBytes = 0;
+      stopJob(false);
+    } else {
+      render();
+    }
+  }, 320);
+  render();
+}
+
+function startAsyncWtRelease(forceAll) {
+  if (S.job) return;
+  const st = stats();
+  const total = forceAll ? (st.cleanCount + st.reviewCount - S.data.items.filter(x => x.kind === 'orphan').length) : st.cleanCount;
+  const target = forceAll ? (st.cleanBytes + st.reviewBytes - S.data.items.filter(x => x.kind === 'orphan').reduce((a, x) => a + x.size, 0)) : st.cleanBytes;
+  if (total <= 0) return;
+  S.sheet = null;
+  S.lastSummary = '';
+  const steps = 12;
+  let step = 0;
+  S.job = { kind: 'wt', pct: 6, done: 1, total, freed: 0, target, timer: null };
+  S.job.timer = setInterval(() => {
+    step++;
+    // Remove visible matching items progressively (simulating atomic rename + background reap)
+    const idx = S.data.items.findIndex(x => x.kind === 'clean' || (forceAll && (x.kind === 'changes' || x.kind === 'local')));
+    let chunk = 0;
+    if (idx >= 0) {
+      chunk += S.data.items[idx].size;
+      S.data.items.splice(idx, 1);
+    }
+    if (S.data.extraCleanCount > 0) {
+      const c = Math.ceil(S.data.extraCleanCount / (steps - step + 1));
+      const b = S.data.extraCleanBytes * (c / S.data.extraCleanCount);
+      S.data.extraCleanCount -= c;
+      S.data.extraCleanBytes = Math.max(0, S.data.extraCleanBytes - b);
+      chunk += b;
+    }
+    if (forceAll && S.data.extraReviewCount > 0) {
+      const c = Math.ceil(S.data.extraReviewCount / (steps - step + 1));
+      const b = S.data.extraReviewBytes * (c / S.data.extraReviewCount);
+      S.data.extraReviewCount -= c;
+      S.data.extraReviewBytes = Math.max(0, S.data.extraReviewBytes - b);
+      chunk += b;
+    }
+    S.data.diskFree += chunk;
+    S.job.freed += chunk;
+    S.job.done = Math.min(total, Math.round((step / steps) * total));
+    S.job.pct = Math.min(100, Math.round((step / steps) * 100));
+    if (step >= steps) {
+      stopJob(false);
+    } else {
+      render();
+    }
+  }, 280);
+  render();
+}
+
+function releaseSingleNow(id) {
+  const idx = S.data.items.findIndex(x => x.id === id);
+  if (idx < 0) return;
+  const item = S.data.items[idx];
+  // Sub-50ms atomic .releasing/ rename -> instant optimistic removal!
+  S.data.items.splice(idx, 1);
+  S.data.diskFree += item.size;
+  S.detailId = null;
+  S.sheet = null;
+  S.picked.delete(id);
+  showToast(`已秒级释放「${item.title}」(${fmt(item.size)})`);
+}
+
+function chevSvg() {
+  return `<svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 2.2 8 6l-3.8 3.8"/></svg>`;
+}
+
+function renderDuoRail() {
+  if (S.form !== 'duo') return '';
+  const spinning = S.job ? 'style="animation:spin 1s linear infinite"' : '';
+  return `
+    <aside class="duo-rail">
+      <div class="duo-time">11:39</div>
+      <div class="duo-orb" title="Her">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 13a9 9 0 0 1 14 0"/><path d="M8.5 16a4.5 4.5 0 0 1 7 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor"/></svg>
+      </div>
+      <button class="duo-btn" data-act="nav-toggle" title="返回上级 / 进入储存空间">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4.5 7 10l5.5 5.5"/></svg>
+      </button>
+      <button class="duo-btn" data-act="refresh" title="重新测量">
+        <svg ${spinning} viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 10a6 6 0 1 1-1.6-4.1"/><path d="M16 3.8v3.5h-3.5"/></svg>
+      </button>
+    </aside>`;
+}
+
+/* Environment Parent Page (proves navigating away keeps cleanup alive & visible!) */
+function renderEnvParent(t, st) {
+  const rightVal = S.job
+    ? `<span style="color:var(--tint);display:inline-flex;align-items:center;gap:6px"><span class="spinner" style="width:13px;height:13px"></span>${t.envStorageBusy(fmt(st.totalHermesh))}</span>`
+    : `<span>${fmt(st.totalHermesh)}</span>`;
+  return `
+    ${S.form === 'std' ? `<div class="std-status"><span>11:39</span><span>5G · 100%</span></div>` : '<div style="height:14px"></div>'}
+    <div class="nav-bar"><div class="nav-title">${t.envTitle}</div></div>
+    <div class="list-scroll">
+      <div class="sec">
+        <div class="card" style="padding:16px;text-align:center">
+          <div style="width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#3a4766,#222838);margin:0 auto 8px;display:flex;align-items:center;justify-content:center;font-size:22px">💻</div>
+          <div style="font-size:18px;font-weight:700">${t.envTitle}</div>
+          <div style="font-size:12.5px;color:var(--l2);margin-top:3px">${t.envSubOnline}</div>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="card">
+          <div class="row"><div class="row-l"><div class="row-title">Agent 提供方</div></div><div class="row-r">4 可用 ${chevSvg()}</div></div>
+          <div class="row"><div class="row-l"><div class="row-title">项目</div></div><div class="row-r">2 ${chevSvg()}</div></div>
+          <div class="row"><div class="row-l"><div class="row-title">Her</div></div><div class="row-r">开启 ${chevSvg()}</div></div>
+          <button class="row" data-act="go-storage" style="background:var(--tint-bg)">
+            <div class="row-l"><div class="row-title" style="font-weight:600">储存空间</div></div>
+            <div class="row-r num">${rightVal} ${chevSvg()}</div>
+          </button>
+        </div>
+      </div>
+    </div>`;
+}
+
+/* Reproduces the 4 exact bugs from the user's screenshot for crystal-clear comparison */
+function renderBeforeBuggy(st) {
+  return `
+    <div style="height:14px"></div>
+    <div class="nav-bar"><div class="nav-title">储存空间</div></div>
+    <div class="list-scroll">
+      <div class="sec">
+        <div class="card">
+          <div style="padding:14px 15px;display:flex;align-items:center;justify-content:space-between;gap:10px">
+            <div>
+              <div class="num" style="font-size:23px;font-weight:700">${fmt(st.totalHermesh)}</div>
+              <div class="num bug-outline" style="font-size:13px;color:var(--l2);margin-top:3px;padding:2px 4px">104 个会话工作目录 · 磁盘剩余 ${fmt(S.data.diskFree)}</div>
+            </div>
+            <button class="pill-old" data-act="old-freeze">清理...</button>
+          </div>
+          <div style="border-top:.5px solid var(--sep);padding:12px 15px">
+            <div style="font-size:15.5px">数据库与系统缓存</div>
+            <div class="num" style="font-size:13px;color:var(--l2);margin-top:2px">94.91 GB · 数据库 1.87 GB，附件与日志 93.03 GB</div>
+            <div style="margin-top:7px"><button class="pill-old bug-outline" data-act="old-freeze" style="height:28px;font-size:13px">压缩 (94.25 GB) ⬅ 窄屏竖排塌陷</button></div>
+          </div>
+          <div style="border-top:.5px solid var(--sep);padding:12px 15px;display:flex;align-items:center;gap:10px">
+            <div style="flex:1">
+              <div style="font-size:15.5px">自动释放空闲的工作目录</div>
+              <div style="font-size:12.5px;color:var(--l2);margin-top:2px">空闲满 7 天且无本地改动时自动清理</div>
+            </div>
+            <div class="sw on"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="card">
+          <div style="padding:10px 12px;display:flex;align-items:center;gap:8px;border-bottom:.5px solid var(--sep)">
+            <div class="ios-seg bug-outline" style="flex:1">
+              <button class="on">全部 (104)</button>
+              <button>无改动 (7)</button>
+              <button>含本地改动 (...</button>
+            </div>
+            <span class="bug-outline" style="color:var(--tint);padding:3px">📁</span>
+          </div>
+          <div style="padding:11px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <div style="min-width:0">
+              <div style="font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">产品多语言日韩文适配 <span class="ptag">hermesh</span></div>
+              <div style="font-size:13px;color:var(--orange);margin-top:2px">无法确认这是这个任务的工作目录</div>
+            </div>
+            <div class="num" style="color:var(--l2);flex:none">17.19 GB</div>
+          </div>
+          <div style="border-top:.5px solid var(--sep);padding:11px 14px">
+            <div style="font-size:15.5px">Her页面选择机器功能失效修复 <span class="ptag">hermesh</span></div>
+            <div style="font-size:13px;color:var(--orange);margin-top:2px">无法确认这是这个任务的工作目录</div>
+            <div class="num bug-outline" style="color:var(--l2);margin-top:3px;display:inline-block;padding:1px 5px">8.7 GB ⬅ LabeledContent 掉到左下角</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderAfterNative(t, st) {
+  const d = S.data;
+  const otherUsed = Math.max(0, d.diskTotal - st.totalHermesh - d.diskFree);
+  const wWt = ((st.wtBytes / d.diskTotal) * 100).toFixed(1);
+  const wData = ((st.dataBytes / d.diskTotal) * 100).toFixed(1);
+  const wOther = ((otherUsed / d.diskTotal) * 100).toFixed(1);
+
+  const selectableIds = d.items.filter(x => x.kind !== 'busy').map(x => x.id);
+  const rows = d.items.filter(w => {
+    if (S.proj !== 'all' && w.proj !== S.proj) return false;
+    if (S.filter === 'clean') return w.kind === 'clean';
+    if (S.filter === 'review') return w.kind === 'changes' || w.kind === 'local' || w.kind === 'orphan';
+    return true;
+  });
+
+  const canCompact = d.reclaimCacheBytes >= 10 * MB;
+  const canCleanWt = (st.cleanCount + st.reviewCount) > 0;
+  const pickedBytes = d.items.filter(x => S.picked.has(x.id)).reduce((a, x) => a + x.size, 0);
+
+  return `
+    ${S.form === 'std' ? `<div class="std-status"><span>11:39</span><span>5G · 100%</span></div>` : '<div style="height:14px"></div>'}
+    <div class="nav-bar">
+      ${S.form === 'std' ? `<button class="nav-act" data-act="nav-toggle">‹ ${t.envTitle}</button>` : ''}
+      <div class="nav-title">${t.title}</div>
+      <button class="nav-act" data-act="toggle-select">${S.selecting ? t.done : t.select}</button>
+    </div>
+
+    <div class="list-scroll">
+      <!-- Section 1: Pure iOS Storage Meter Card (Zero competing buttons) -->
+      <div class="sec">
+        <div class="card meter-card">
+          <div class="meter-top">
+            <div class="meter-used num">${fmt(st.totalHermesh)}</div>
+            <div class="meter-free num">${t.free} ${fmt(d.diskFree)}</div>
+          </div>
+          <div class="meter-bar">
+            <div class="meter-seg" style="width:${wWt}%;background:var(--tint)"></div>
+            <div class="meter-seg" style="width:${wData}%;background:var(--purple)"></div>
+            <div class="meter-seg" style="width:${wOther}%;background:var(--other)"></div>
+          </div>
+          <div class="meter-legend num">
+            <span><i class="dot" style="background:var(--tint)"></i>${t.legWt} ${fmt(st.wtBytes)}</span>
+            <span><i class="dot" style="background:var(--purple)"></i>${t.legData} ${fmt(st.dataBytes)}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section 2: Decoupled Cleanup Actions + Live Machine-Hosted Async Progress -->
+      <div class="sec">
+        <div class="card">
+          ${S.job ? `
+            <div class="prog-box">
+              <div class="prog-head">
+                <span class="spinner"></span>
+                <div class="prog-title">${S.job.kind === 'data' ? t.jobCompacting : t.jobReleasing(S.job.done, S.job.total)}</div>
+                ${S.job.kind === 'wt' ? `<button class="stop-pill" data-act="stop-job">${t.stop}</button>` : ''}
+              </div>
+              <div class="prog-track"><div class="prog-fill" style="width:${S.job.pct}%"></div></div>
+              <div class="prog-meta num">
+                <span>${t.jobFreed(fmt(S.job.freed))}</span>
+                <span>${S.job.pct}%</span>
+              </div>
+            </div>
+          ` : ''}
+
+          <button class="row" data-act="ask-wt" ${(!canCleanWt || S.job) ? 'disabled' : ''}>
+            <div class="row-l">
+              <div class="row-title" style="color:${canCleanWt ? 'var(--tint)' : 'var(--l2)'}">${t.cleanWtRow}</div>
+            </div>
+            <div class="row-r num">
+              <span>${canCleanWt ? t.cleanWtAvail(fmt(st.cleanBytes)) : t.cleanWtNone}</span>
+              ${canCleanWt ? chevSvg() : ''}
+            </div>
+          </button>
+
+          <button class="row" data-act="ask-data" ${(!canCompact || S.job) ? 'disabled' : ''}>
+            <div class="row-l">
+              <div class="row-title">${t.cleanDataRow}</div>
+              <div class="row-sub num">${t.cleanDataSub(fmt(d.dbBytes), fmt(d.cacheBytes))}</div>
+            </div>
+            <div class="row-r num">
+              <span style="color:${canCompact ? 'var(--tint)' : 'var(--green)'};font-weight:${canCompact ? '500' : '400'}">${canCompact ? t.cleanDataAct(fmt(d.reclaimCacheBytes)) : '✓ ' + t.cleanDataDone}</span>
+              ${canCompact ? chevSvg() : ''}
+            </div>
+          </button>
+        </div>
+        ${S.job ? `<div class="sec-f" style="color:var(--tint)">${t.jobStayHint}</div>` : (S.lastSummary ? `<div class="sec-f" style="color:var(--green)">✓ ${S.lastSummary}</div>` : '')}
+      </div>
+
+      <!-- Section 3: Native Single-Line Toggle + Section Footer (No multi-line clutter inside row) -->
+      <div class="sec">
+        <div class="card">
+          <button class="row" data-act="toggle-auto">
+            <div class="row-l"><div class="row-title wrap2">${t.autoTitle}</div></div>
+            <div class="sw ${d.autoRelease ? 'on' : ''}"></div>
+          </button>
+        </div>
+        <div class="sec-f">${t.autoFooter}</div>
+      </div>
+
+      <!-- Section 4: Worktrees List (Explicit HStack + Short Segmented Labels + Tap Detail Sheet) -->
+      <div class="sec">
+        <div class="sec-h">
+          <b class="num">${t.secWt(st.wtCount)}</b>
+          <button class="proj-pill" data-act="open-proj-menu">
+            <span>${S.proj === 'all' ? t.allProj : S.proj}</span>
+            <span>▾</span>
+          </button>
+        </div>
+        <div class="card">
+          <div class="filter-wrap">
+            <div class="ios-seg">
+              <button class="${S.filter === 'all' ? 'on' : ''}" data-filter="all">${t.segAll}</button>
+              <button class="${S.filter === 'clean' ? 'on' : ''}" data-filter="clean">${t.segClean}</button>
+              <button class="${S.filter === 'review' ? 'on' : ''}" data-filter="review">${t.segReview}</button>
+            </div>
+          </div>
+
+          ${rows.map(w => {
+            let subText = '', subColor = 'var(--l2)';
+            if (w.kind === 'clean') subText = t.stClean(w.ago);
+            else if (w.kind === 'busy') subText = '● ' + t.stBusy;
+            else if (w.kind === 'changes') { subText = t.stChanges(w.file); subColor = 'var(--orange)'; }
+            else if (w.kind === 'local') { subText = t.stLocal(w.file); subColor = 'var(--orange)'; }
+            else if (w.kind === 'orphan') { subText = t.stOrphan; subColor = 'var(--orange)'; }
+
+            const checked = S.picked.has(w.id);
+            return `
+              <button class="row" data-row="${w.id}">
+                ${S.selecting ? `
+                  <div class="chk-circle ${checked ? 'on' : ''}" style="opacity:${w.kind === 'busy' ? .25 : 1}">
+                    ${checked ? '✓' : ''}
+                  </div>
+                ` : ''}
+                <div class="row-l">
+                  <div class="row-title" style="color:${w.kind === 'busy' ? 'var(--l2)' : 'var(--l1)'}">${w.title}</div>
+                  <div class="row-sub">
+                    <span class="ptag">${w.proj}</span>
+                    <span style="color:${subColor};overflow:hidden;text-overflow:ellipsis">${subText}</span>
+                  </div>
+                </div>
+                <div class="row-r num">
+                  <span>${fmt(w.size)}</span>
+                  ${!S.selecting ? chevSvg() : ''}
+                </div>
+              </button>`;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+
+    ${S.selecting ? `
+      <div class="batch-bar">
+        <div class="num" style="font-size:13.5px;font-weight:500">
+          ${S.picked.size > 0 ? `已选 ${S.picked.size} 项 · ${fmt(pickedBytes)}` : `点击勾选可释放目录 (${selectableIds.length})`}
+        </div>
+        <button class="batch-btn" data-act="batch-release" ${S.picked.size === 0 ? 'disabled' : ''}>释放所选</button>
+      </div>
+    ` : ''}
+  `;
+}
+
+function renderOverlays(t, st) {
+  if (S.detailId) {
+    const w = S.data.items.find(x => x.id === S.detailId);
+    if (!w) { S.detailId = null; return ''; }
+    let statusExplain = '';
+    if (w.kind === 'clean') {
+      statusExplain = w.wasFalseUnverified
+        ? `Agent 在任务中创建了特性分支 (${w.branch}) 且已全部提交，无未保存改动，可安全释放（已修复原「无法确认」误判）。`
+        : '无未提交改动或本地忽略文件。释放后对话与 Git 分支完整保留，下次发消息自动恢复。';
+    } else if (w.kind === 'changes') {
+      statusExplain = `存在未提交代码改动（${w.file} 等）。建议先打开会话提交代码，或确认无需保留后强制释放。`;
+    } else if (w.kind === 'local') {
+      statusExplain = `包含未纳入 Git 追踪的本地配置文件（${w.file}），自动清理已为您跳过保护。`;
+    } else if (w.kind === 'orphan') {
+      statusExplain = `托管目录下的残留文件夹，缺少有效 .git/worktrees 链接索引，无法自动匹配分支，可手动彻底删除以回收空间。`;
+    } else {
+      statusExplain = `任务当前正在运行中，待任务空闲后可释放。`;
+    }
+
+    return `
+      <div class="scrim" data-act="close-overlay"></div>
+      <div class="dsheet">
+        <div class="grab"></div>
+        <h3>${w.title}</h3>
+        <div class="kv-card">
+          <div class="kv"><span>项目 / 分支</span><span class="mono">${w.proj} · ${w.branch}</span></div>
+          <div class="kv"><span>占用空间</span><span class="num" style="font-weight:600">${fmt(w.size)}</span></div>
+          <div class="kv"><span>目录路径</span><span class="mono" style="font-size:11.5px;color:var(--l2)">${w.path}</span></div>
+          <div class="kv"><span>状态说明</span><span style="color:${w.kind === 'clean' ? 'var(--l2)' : 'var(--orange)'};text-align:left">${statusExplain}</span></div>
+        </div>
+        <div class="sheet-actions">
+          ${w.kind !== 'orphan' ? `<button class="sbtn-full sbtn-primary" data-act="open-session">打开此会话</button>` : ''}
+          ${w.kind !== 'busy' ? `
+            <button class="sbtn-full sbtn-danger" data-act="release-detail" data-id="${w.id}">
+              ${w.kind === 'clean' ? `释放工作目录 (${fmt(w.size)})` : (w.kind === 'orphan' ? `彻底删除孤立目录 (${fmt(w.size)})` : `强制释放工作目录 (${fmt(w.size)})`)}
+            </button>
+          ` : ''}
+        </div>
+      </div>`;
+  }
+
+  if (S.sheet === 'clean-wt') {
+    return `
+      <div class="scrim" data-act="close-overlay"></div>
+      <div class="asheet">
+        <div class="asheet-grp">
+          <div class="asheet-msg">
+            <b>清理空闲工作目录</b>
+            释放仅删除「HomeBook」上的本地检出文件，对话与 Git 分支完整保留；清理在机器后台异步执行。
+          </div>
+          ${st.cleanCount > 0 ? `
+            <button class="asheet-btn" data-act="run-wt-safe">
+              <span>释放无改动目录 (${st.cleanCount} 个 · ${fmt(st.cleanBytes)})</span>
+              <small>100% 无损，下次发消息自动从分支恢复</small>
+            </button>
+          ` : ''}
+          ${st.reviewCount > 0 ? `
+            <button class="asheet-btn red" data-act="run-wt-force">
+              <span>强制释放全部空闲 (${st.cleanCount + st.reviewCount - 1} 个 · ${fmt(st.cleanBytes + st.reviewBytes - 3.64 * GB)})</span>
+              <small>同时清除含未提交改动或 .env 的目录（不可恢复）</small>
+            </button>
+          ` : ''}
+        </div>
+        <div class="asheet-grp"><button class="asheet-btn bold" data-act="close-overlay">取消</button></div>
+      </div>`;
+  }
+
+  if (S.sheet === 'clean-data') {
+    return `
+      <div class="scrim" data-act="close-overlay"></div>
+      <div class="asheet">
+        <div class="asheet-grp">
+          <div class="asheet-msg">
+            <b>清理系统缓存与日志 (${fmt(S.data.reclaimCacheBytes)})</b>
+            无损回收历史轮转日志、孤立附件缓存、迁移备份快照及 SQLite 空闲页。所有会话消息、图片与上下文 100% 保留。
+          </div>
+          <button class="asheet-btn" data-act="run-data-compact">立即在后台清理 (${fmt(S.data.reclaimCacheBytes)})</button>
+        </div>
+        <div class="asheet-grp"><button class="asheet-btn bold" data-act="close-overlay">取消</button></div>
+      </div>`;
+  }
+
+  if (S.sheet === 'proj-menu') {
+    return `
+      <div class="scrim" data-act="close-overlay"></div>
+      <div class="asheet">
+        <div class="asheet-grp">
+          <div class="asheet-msg"><b>按项目筛选工作目录</b></div>
+          <button class="asheet-btn" data-proj-pick="all">全部项目 ${S.proj === 'all' ? '✓' : ''}</button>
+          <button class="asheet-btn" data-proj-pick="hermesh">hermesh ${S.proj === 'hermesh' ? '✓' : ''}</button>
+          <button class="asheet-btn" data-proj-pick="movieclaw">movieclaw ${S.proj === 'movieclaw' ? '✓' : ''}</button>
+        </div>
+        <div class="asheet-grp"><button class="asheet-btn bold" data-act="close-overlay">取消</button></div>
+      </div>`;
+  }
+  return '';
+}
+
+function renderExplain() {
+  const el = document.getElementById('explain');
+  if (S.ver === 'before') {
+    el.innerHTML = `
+      <div class="ex-card">
+        <h2><span class="badge-bug">Before 现状诊断</span> 截图中的 4 个交互与卡顿病灶</h2>
+        <ul class="ex-list">
+          <li><b>点击任何按钮都“假死”</b>：点上方「清理...」或「压缩」试试——iOS 端把 104 个目录 + 94GB 数据库 VACUUM 塞进单次 120s 同步 RPC，无任何 loading 态，退出页面还会断联丢失快照。</li>
+          <li><b>窄屏竖排塌陷（虚线框处）</b>：Duo 外屏除去右侧竖栏仅剩 ~320pt，SwiftUI <code>LabeledContent</code> 放不下时自动退化为左对齐竖排，导致 <b>压缩 (94.25 GB)</b> 和第二行的 <b>8.7 GB</b> 全部掉到左下角。</li>
+          <li><b>Segmented 截断 + 裸图标</b>：<code>含本地改动 (95)</code> 直接截断成 <code>含本地改动 (...</code>，旁边蓝色裸文件夹无任何当前筛选提示。</li>
+          <li><b>橙色误报刷屏且无法清理</b>：Agent 切了 PR 分支（如 <code>fix/...</code>）就被误判为「无法确认这是这个任务的工作目录」，导致 17.19 GB / 8.7 GB 大目录永远清不掉。</li>
+        </ul>
+      </div>`;
+    return;
+  }
+
+  el.innerHTML = `
+    <div class="ex-card">
+      <h2><span class="badge-ok">改进 1</span> 异步丝滑清理：退页不中断、毫秒级单删</h2>
+      <ul class="ex-list">
+        <li><b>试一试退页重进</b>：点击手机里的 <b>「清理缓存与日志」</b> 启动 94.25 GB 清理，然后点右侧竖栏的 <b><code>&lt;</code> 返回键</b> 退回 HomeBook 环境页——你会看到清理在机器侧继续推进，再点进「储存空间」进度无缝衔接。</li>
+        <li><b>单目录毫秒级释放</b>：后端采用同盘原子重命名（<code>os.Rename</code> 至 <code>.releasing/</code>）后后台异步 unlink，点开任意行点「释放」即刻消失。</li>
+        <li><b>修复切分支误报</b>：通过 Git <code>commondir</code> 归属校验识别 Agent 新建的 PR 分支，原本卡死的 17.19 GB / 8.7 GB 目录自动归入可安全释放。</li>
+      </ul>
+    </div>
+    <div class="ex-card">
+      <h2><span class="badge-ok">改进 2</span> 原生 iOS《储存空间》层级 + 窄屏零破版</h2>
+      <ul class="ex-list">
+        <li><b>职责解耦成 4 组原生卡片</b>：① 顶部彩色占比条（账面严丝合缝）→ ② 独立清理动作行（告别“压缩”黑话）→ ③ 单行 Toggle + Section Footer → ④ 可点按/可多选列表。</li>
+        <li><b>显式 HStack + <code>fixedSize()</code></b>：可点击顶部切换 <b>Duo 外屏窄栏 / Deutsch 德语长词</b>，右侧 GB 数值列永远严格右对齐，Segmented 永远不截断。</li>
+        <li><b>点按行展开详情 Sheet</b>：查看分支、路径、具体未提交文件或删除孤立残留目录；点右上角「选择」支持批量勾选释放。</li>
+      </ul>
+    </div>`;
+}
+
+function render() {
+  const t = L[S.lang];
+  const st = stats();
+  const phone = document.getElementById('phone');
+  let mainHtml = '';
+  if (S.ver === 'before') {
+    mainHtml = renderBeforeBuggy(st);
+  } else if (S.page === 'env') {
+    mainHtml = renderEnvParent(t, st);
+  } else {
+    mainHtml = renderAfterNative(t, st);
+  }
+
+  phone.innerHTML = `
+    <div class="screen">
+      <div class="main-col">
+        ${mainHtml}
+        ${S.ver === 'after' ? renderOverlays(t, st) : ''}
+        ${S.toast ? `<div class="toast">${S.toast}</div>` : ''}
+      </div>
+      ${renderDuoRail()}
+    </div>`;
+
+  renderExplain();
+}
+
+document.addEventListener('click', ev => {
+  const btn = ev.target.closest('button,[data-act]');
+  if (!btn) return;
+  const d = btn.dataset;
+
+  if (d.ver) {
+    S.ver = d.ver; S.page = 'storage'; S.detailId = null; S.sheet = null;
+    document.querySelectorAll('#ctl-ver button').forEach(b => b.classList.toggle('on', b === btn));
+    return render();
+  }
+  if (d.form) {
+    S.form = d.form;
+    document.querySelectorAll('#ctl-form button').forEach(b => b.classList.toggle('on', b === btn));
+    return render();
+  }
+  if (d.lang) {
+    S.lang = d.lang;
+    document.querySelectorAll('#ctl-lang button').forEach(b => b.classList.toggle('on', b === btn));
+    return render();
+  }
+  if (d.themeBtn) {
+    document.documentElement.dataset.theme = d.themeBtn;
+    document.querySelectorAll('#ctl-theme button').forEach(b => b.classList.toggle('on', b === btn));
+    return render();
+  }
+  if (d.preset) {
+    if (d.preset === 'reset' || d.preset === 'idle') {
+      if (S.job) clearInterval(S.job.timer);
+      S.job = null; S.data = initialData(); S.ver = 'after'; S.page = 'storage';
+      S.selecting = false; S.picked.clear(); S.detailId = null; S.sheet = null; S.lastSummary = '';
+    } else if (d.preset === 'compacting') {
+      if (S.job) clearInterval(S.job.timer);
+      S.job = null; S.data = initialData(); S.ver = 'after'; S.page = 'storage';
+      S.selecting = false; S.detailId = null; S.sheet = null;
+      startAsyncDataCompact();
+      return;
+    } else if (d.preset === 'detail') {
+      S.ver = 'after'; S.page = 'storage'; S.selecting = false; S.sheet = null;
+      S.detailId = (S.data.items.find(x => x.kind === 'changes') || S.data.items[0])?.id || null;
+    } else if (d.preset === 'select') {
+      S.ver = 'after'; S.page = 'storage'; S.detailId = null; S.sheet = null; S.selecting = true;
+      S.picked = new Set(S.data.items.slice(0, 2).filter(x => x.kind !== 'busy').map(x => x.id));
+    }
+    document.querySelectorAll('#ctl-ver button').forEach(b => b.classList.toggle('on', b.dataset.ver === S.ver));
+    return render();
+  }
+  if (d.filter) { S.filter = d.filter; return render(); }
+  if (d.projPick) { S.proj = d.projPick; S.sheet = null; return render(); }
+  if (d.row) {
+    const item = S.data.items.find(x => x.id === d.row);
+    if (!item) return;
+    if (S.selecting) {
+      if (item.kind === 'busy') return showToast('运行中的任务不能勾选释放');
+      if (S.picked.has(item.id)) S.picked.delete(item.id); else S.picked.add(item.id);
+      return render();
+    }
+    S.detailId = item.id;
+    return render();
+  }
+
+  switch (d.act) {
+    case 'old-freeze':
+      return showToast('现状复现：点击后无 loading 态，单次 120s 同步阻塞…');
+    case 'nav-toggle':
+      S.detailId = null; S.sheet = null;
+      S.page = (S.page === 'storage') ? 'env' : 'storage';
+      return render();
+    case 'go-storage':
+      S.page = 'storage';
+      return render();
+    case 'refresh':
+      return showToast('已刷新最新磁盘快照 (< 10ms 增量)');
+    case 'toggle-auto':
+      S.data.autoRelease = !S.data.autoRelease;
+      return render();
+    case 'toggle-select':
+      S.selecting = !S.selecting;
+      S.picked.clear();
+      return render();
+    case 'ask-wt':
+      S.sheet = 'clean-wt';
+      return render();
+    case 'ask-data':
+      S.sheet = 'clean-data';
+      return render();
+    case 'open-proj-menu':
+      S.sheet = 'proj-menu';
+      return render();
+    case 'close-overlay':
+      S.sheet = null; S.detailId = null;
+      return render();
+    case 'run-data-compact':
+      return startAsyncDataCompact();
+    case 'run-wt-safe':
+      return startAsyncWtRelease(false);
+    case 'run-wt-force':
+      return startAsyncWtRelease(true);
+    case 'stop-job':
+      return stopJob(true);
+    case 'release-detail':
+      return releaseSingleNow(d.id);
+    case 'open-session':
+      S.detailId = null;
+      return showToast('跳转至对应会话页面…');
+    case 'batch-release': {
+      let freed = 0, cnt = 0;
+      S.data.items = S.data.items.filter(x => {
+        if (S.picked.has(x.id) && x.kind !== 'busy') { freed += x.size; cnt++; return false; }
+        return true;
+      });
+      S.data.diskFree += freed;
+      S.picked.clear();
+      S.selecting = false;
+      return showToast(`已秒级释放所选 ${cnt} 个工作目录 (${fmt(freed)})`);
+    }
+  }
+});
+
+render();
+</script>
+</body>
+</html>

@@ -683,6 +683,8 @@ final class DemoService {
     private var wakes: [Wake] = []
     private var released: Set<String> = []
     private var autoRelease: [String: Bool] = [:]
+    private var demoDataCompacted: Set<String> = []
+    private var demoCleanup: [String: Hermesh_Machine_V1_StorageCleanupStatus] = [:]
 
     #if targetEnvironment(simulator)
     private func seedGitStatusDemo() {
@@ -833,15 +835,51 @@ final class DemoService {
 
     private func demoWorkspaces(_ machine: String) -> [Hermesh_Machine_V1_Workspace] {
         let sessions = world.sessions.filter { $0.machineID == machine && !released.contains($0.sessionID) && $0.status != .archived }
-        return sessions.enumerated().map { i, s in
+        var items = sessions.enumerated().map { i, s in
             Hermesh_Machine_V1_Workspace.with {
                 $0.sessionID = s.sessionID; $0.projectID = s.projectID; $0.title = s.displayTitle; $0.status = s.status
+                $0.branch = s.branch.isEmpty ? "hermesh/\(s.sessionID)" : s.branch
                 $0.path = "~/.hermesh/worktrees/\(s.sessionID)"
                 $0.sizeBytes = UInt64(s.sessionID.unicodeScalars.reduce(0) { $0 + Int($1.value) } % 2_400 + 300) * 1_000_000
                 $0.lastActive = s.updatedAt
-                if s.isInterruptible { $0.block = .busy } else if i == 1 { $0.block = .changes }
+                if s.isInterruptible {
+                    $0.block = .busy
+                } else if i == 1 {
+                    $0.block = .changes
+                    $0.blockPath = "Sources/App.swift"
+                }
             }
-        }.sorted { $0.sizeBytes > $1.sizeBytes }
+        }
+        let cleanID = "demo-wt-clean-\(machine)"
+        if !released.contains(cleanID) {
+            items.append(.with {
+                $0.sessionID = cleanID
+                $0.projectID = "hello-world"
+                $0.title = "Refactor networking layer"
+                $0.branch = "feat/refactor-networking"
+                $0.path = "~/.hermesh/worktrees/\(cleanID)"
+                $0.sizeBytes = 1_840_000_000
+                $0.status = .idle
+                $0.lastActive = .init(date: .now.addingTimeInterval(-3 * 86_400))
+                $0.block = .unspecified
+            })
+        }
+        let dirtyID = "demo-wt-dirty-\(machine)"
+        if !released.contains(dirtyID) {
+            items.append(.with {
+                $0.sessionID = dirtyID
+                $0.projectID = "hello-world"
+                $0.title = "Local benchmark experiment"
+                $0.branch = "hermesh/\(dirtyID)"
+                $0.path = "~/.hermesh/worktrees/\(dirtyID)"
+                $0.sizeBytes = 920_000_000
+                $0.status = .idle
+                $0.lastActive = .init(date: .now.addingTimeInterval(-86_400))
+                $0.block = .changes
+                $0.blockPath = "Benchmarks/Run.swift"
+            })
+        }
+        return items.sorted { $0.sizeBytes > $1.sizeBytes }
     }
 
     func call(_ method: String, _ data: Data) throws -> Data {
@@ -1343,22 +1381,115 @@ final class DemoService {
             }); publish()
         case "ListWorkspaces":
             let mid = string("machineId")
+            let compacted = demoDataCompacted.contains(mid)
             return try encoded(Hermesh_Machine_V1_ListWorkspacesResponse.with {
                 $0.workspaces = demoWorkspaces(mid)
                 $0.scannedAt = .init(date: Date())
                 $0.autoRelease = autoRelease[mid] ?? false
-                $0.diskFreeBytes = 42_300_000_000
+                $0.diskFreeBytes = 42_300_000_000 + (compacted ? 4_200_000_000 : 0)
                 $0.diskTotalBytes = 500_000_000_000
+                $0.data = .with {
+                    $0.dataDir = "~/.hermesh/machine"
+                    $0.databaseBytes = 620_000_000
+                    $0.blobsBytes = compacted ? 0 : 3_100_000_000
+                    $0.backupsAndLogsBytes = compacted ? 0 : 1_100_000_000
+                    $0.totalBytes = $0.databaseBytes + $0.blobsBytes + $0.backupsAndLogsBytes
+                    $0.reclaimableBytes = compacted ? 0 : 4_200_000_000
+                }
+                if let st = demoCleanup[mid] { $0.cleanup = st }
             })
         case "ReleaseWorkspaces":
             let request = try Hermesh_Local_V1_ReleaseWorkspacesRequest(jsonUTF8Data: data, options: dec)
-            let rows = demoWorkspaces(request.machineID)
+            let mid = request.machineID
+            if request.cancel {
+                tasks["cleanup:\(mid)"]?.cancel()
+                tasks["cleanup:\(mid)"] = nil
+                if var st = demoCleanup[mid] {
+                    st.phase = .canceled
+                    st.updatedUnixMs = Int64(Date().timeIntervalSince1970 * 1000)
+                    demoCleanup[mid] = st
+                    if let mi = world.machines.firstIndex(where: { $0.machineID == mid }) {
+                        world.machines[mi].status.storageCleanup = st
+                    }
+                    publish()
+                }
+                return try encoded(Hermesh_Machine_V1_ReleaseWorkspacesResponse.with {
+                    if let st = demoCleanup[mid] { $0.cleanup = st }
+                })
+            }
+            let rows = demoWorkspaces(mid)
+            if request.async {
+                let jobID = "demo-clean-\(Int64(Date().timeIntervalSince1970 * 1000))"
+                let reclaimData: UInt64 = (request.compactData && !demoDataCompacted.contains(mid)) ? 4_200_000_000 : 0
+                let wtTargets = rows.filter { w in
+                    request.sessionIds.contains(w.sessionID) &&
+                        (w.block == .unspecified ||
+                            (request.force && (w.block == .changes || w.block == .localFiles)) ||
+                            (request.allowUnverified && w.block == .unverified))
+                }
+                let wtBytes = wtTargets.reduce(UInt64(0)) { $0 + $1.sizeBytes }
+                var initial = Hermesh_Machine_V1_StorageCleanupStatus.with {
+                    $0.jobID = jobID
+                    $0.phase = request.sessionIds.isEmpty && request.compactData ? .compactingData : .releasingWorktrees
+                    $0.totalWorktrees = UInt32(request.sessionIds.count)
+                    $0.targetBytes = wtBytes + reclaimData
+                    $0.updatedUnixMs = Int64(Date().timeIntervalSince1970 * 1000)
+                }
+                demoCleanup[mid] = initial
+                if let mi = world.machines.firstIndex(where: { $0.machineID == mid }) {
+                    world.machines[mi].status.storageCleanup = initial
+                }
+                publish()
+
+                tasks["cleanup:\(mid)"]?.cancel()
+                tasks["cleanup:\(mid)"] = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(450))
+                    guard let self, !Task.isCancelled else { return }
+                    for w in wtTargets { self.released.insert(w.sessionID) }
+                    if request.compactData && reclaimData > 0 {
+                        initial.phase = .compactingData
+                        initial.completedWorktrees = UInt32(request.sessionIds.count)
+                        initial.releasedWorktrees = UInt32(wtTargets.count)
+                        initial.freedBytes = wtBytes + reclaimData / 2
+                        initial.updatedUnixMs = Int64(Date().timeIntervalSince1970 * 1000)
+                        self.demoCleanup[mid] = initial
+                        if let mi = self.world.machines.firstIndex(where: { $0.machineID == mid }) {
+                            self.world.machines[mi].status.storageCleanup = initial
+                        }
+                        self.publish()
+                        try? await Task.sleep(for: .milliseconds(450))
+                        guard !Task.isCancelled else { return }
+                        self.demoDataCompacted.insert(mid)
+                    }
+                    initial.phase = .completed
+                    initial.completedWorktrees = UInt32(request.sessionIds.count)
+                    initial.releasedWorktrees = UInt32(wtTargets.count)
+                    initial.keptWorktrees = UInt32(max(0, request.sessionIds.count - wtTargets.count))
+                    initial.freedBytes = wtBytes + reclaimData
+                    initial.updatedUnixMs = Int64(Date().timeIntervalSince1970 * 1000)
+                    self.demoCleanup[mid] = initial
+                    if let mi = self.world.machines.firstIndex(where: { $0.machineID == mid }) {
+                        self.world.machines[mi].status.storageCleanup = initial
+                    }
+                    self.publish()
+                    self.tasks["cleanup:\(mid)"] = nil
+                }
+                return try encoded(Hermesh_Machine_V1_ReleaseWorkspacesResponse.with { $0.cleanup = initial })
+            }
             return try encoded(Hermesh_Machine_V1_ReleaseWorkspacesResponse.with {
                 $0.results = request.sessionIds.map { id in
                     let w = rows.first { $0.sessionID == id }
-                    let ok = w != nil && (w!.block == .unspecified || (request.force && (w!.block == .changes || w!.block == .localFiles)))
+                    let ok = w != nil && (
+                        w!.block == .unspecified ||
+                        (request.force && (w!.block == .changes || w!.block == .localFiles)) ||
+                        (request.allowUnverified && w!.block == .unverified)
+                    )
                     if ok { released.insert(id) }
                     return .with { $0.sessionID = id; $0.released = ok; $0.block = w?.block ?? .unverified; $0.blockPath = w?.blockPath ?? "" }
+                }
+                if request.compactData && !demoDataCompacted.contains(mid) {
+                    demoDataCompacted.insert(mid)
+                    $0.freedDataBytes = 4_200_000_000
                 }
             })
         case "SetWorkspacePolicy": autoRelease[string("machineId")] = r["autoRelease"] as? Bool ?? false

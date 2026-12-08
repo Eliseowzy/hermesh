@@ -554,7 +554,14 @@ func (l *localService) ListWorkspaces(ctx context.Context, req *localv1.ListWork
 }
 
 func (l *localService) ReleaseWorkspaces(ctx context.Context, req *localv1.ReleaseWorkspacesRequest) (*machinev1.ReleaseWorkspacesResponse, error) {
-	return l.o().ReleaseMachineWorkspaces(ctx, req.MachineId, req.SessionIds, req.Force, req.CompactData)
+	return l.o().ReleaseMachineWorkspacesReq(ctx, req.MachineId, &machinev1.ReleaseWorkspacesRequest{
+		SessionIds:      req.SessionIds,
+		Force:           req.Force,
+		CompactData:     req.CompactData,
+		Async:           req.Async,
+		Cancel:          req.Cancel,
+		AllowUnverified: req.AllowUnverified,
+	})
 }
 
 func (l *localService) SetWorkspacePolicy(ctx context.Context, req *localv1.SetWorkspacePolicyRequest) (*localv1.SetWorkspacePolicyResponse, error) {

@@ -193,7 +193,27 @@ struct EnvironmentView: View {
                 }
                 entry("Storage", symbol: "externaldrive.fill", color: .brown, route: .storage(m.machineID), id: "env-storage", off: !m.online) {
                     let snap = model.workspaceSnapshots[m.machineID] ?? storage
-                    if !m.online { Text(verbatim: "—") } else if answers == false { Text("Needs Update") } else if let snap { Text(byteText(snap.workspaces.reduce(0) { $0 + $1.sizeBytes } + (snap.hasData ? snap.data.totalBytes : 0))) } else { Text(verbatim: "") }
+                    let cleanup = model.activeStorageCleanup(for: m.machineID)
+                    let totalBytes = snap.map { $0.workspaces.reduce(0) { $0 + $1.sizeBytes } + ($0.hasData ? $0.data.totalBytes : 0) }
+                    if !m.online {
+                        Text(verbatim: "—")
+                    } else if answers == false {
+                        Text("Needs Update")
+                    } else if storageCleanupIsActive(cleanup) {
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.small)
+                            if let totalBytes {
+                                Text("Cleaning · \(byteText(totalBytes))")
+                            } else {
+                                Text("Cleaning…")
+                            }
+                        }
+                        .foregroundStyle(.tint)
+                    } else if let totalBytes {
+                        Text(byteText(totalBytes))
+                    } else {
+                        Text(verbatim: "")
+                    }
                 }
             }
             Section {
@@ -1031,18 +1051,53 @@ struct EnvironmentScreenView: View {
     }
 }
 
-/// Why a worktree stays.
-func blockText(_ w: Hermesh_Machine_V1_Workspace) -> String {
-    switch w.block {
-    case .busy: String(localized: "Task in progress")
-    case .changes: w.blockPath.isEmpty ? String(localized: "Uncommitted changes") : String(localized: "Uncommitted changes · \(w.blockPath)")
-    case .localFiles: String(localized: "Local files · \(w.blockPath)")
-    default: String(localized: "Can’t confirm this is the task’s worktree")
+/// Whether a background storage cleanup job is currently running on the machine.
+func storageCleanupIsActive(_ st: Hermesh_Machine_V1_StorageCleanupStatus?) -> Bool {
+    guard let st else { return false }
+    switch st.phase {
+    case .releasingWorktrees, .compactingData, .purgingDisk:
+        return true
+    default:
+        return false
     }
 }
 
-/// An environment's storage: minimalist summary card + native auto-release toggle + flat sortable/filterable
-/// worktrees list, backed by cache-first stale-while-revalidate loading and explicit manual refresh.
+/// Concise single-line row subtitle for why a worktree stays.
+func blockText(_ w: Hermesh_Machine_V1_Workspace) -> String {
+    switch w.block {
+    case .busy:
+        String(localized: "Task in progress")
+    case .changes:
+        w.blockPath.isEmpty ? String(localized: "Uncommitted changes") : String(localized: "Uncommitted changes · \(w.blockPath)")
+    case .localFiles:
+        w.blockPath.isEmpty ? String(localized: "Local files") : String(localized: "Local files · \(w.blockPath)")
+    default:
+        String(localized: "Unverified directory")
+    }
+}
+
+/// Full detail-sheet explanation for a worktree's current state.
+private func detailBlockExplanation(_ w: Hermesh_Machine_V1_Workspace) -> String {
+    switch w.block {
+    case .unspecified:
+        String(localized: "No uncommitted changes or local ignored files. Releasing frees disk space while keeping the conversation and Git branch intact.")
+    case .busy:
+        String(localized: "This task is currently running. Wait for it to finish before releasing its worktree.")
+    case .changes:
+        w.blockPath.isEmpty
+            ? String(localized: "Contains uncommitted changes. Open the session to commit them first, or force-release if they are no longer needed.")
+            : String(localized: "Contains uncommitted changes (\(w.blockPath)). Open the session to commit them first, or force-release if they are no longer needed.")
+    case .localFiles:
+        w.blockPath.isEmpty
+            ? String(localized: "Contains untracked local configuration files skipped by automatic cleanup.")
+            : String(localized: "Contains local ignored files (\(w.blockPath)) skipped by automatic cleanup.")
+    default:
+        String(localized: "Residual folder inside the managed worktrees directory without a valid Git worktree link. You can delete it permanently to reclaim space.")
+    }
+}
+
+/// An environment's storage: iOS Storage breakdown bar, decoupled machine-hosted async cleanup actions with
+/// live progress, single-line auto-release toggle, and non-collapsing tappable/selectable worktrees list.
 struct StorageView: View {
     @Environment(AppModel.self) private var model
     let id: String
@@ -1051,7 +1106,12 @@ struct StorageView: View {
     @State private var refreshing = false
     @State private var filter: StorageFilter = .all
     @State private var projectFilter: String = "all"
-    @State private var askingClean = false
+    @State private var askingCleanWorktrees = false
+    @State private var askingCleanData = false
+    @State private var askingBatchConfirm = false
+    @State private var isSelecting = false
+    @State private var selectedIDs: Set<String> = []
+    @State private var detailRow: Hermesh_Machine_V1_Workspace?
     @State private var forceRow: Hermesh_Machine_V1_Workspace?
 
     private enum StorageFilter: Hashable {
@@ -1059,11 +1119,20 @@ struct StorageView: View {
     }
 
     private var shown: Hermesh_Machine_V1_ListWorkspacesResponse? {
-        res ?? model.workspaceSnapshots[id]
+        model.workspaceSnapshots[id] ?? res
+    }
+
+    private var activeCleanup: Hermesh_Machine_V1_StorageCleanupStatus? {
+        model.activeStorageCleanup(for: id)
+    }
+
+    private var isCleaning: Bool {
+        storageCleanupIsActive(activeCleanup)
     }
 
     var body: some View {
         let m = model.machines.first { $0.machineID == id }
+        let pollToken = isCleaning ? (activeCleanup?.jobID ?? "active") : ""
         List {
             if let m, machineAnswers(m, "ListWorkspaces") == false || (failed as? APIError)?.code == "unimplemented" {
                 NeedsUpdateView(machineName: m.machineName)
@@ -1091,42 +1160,113 @@ struct StorageView: View {
                 }
             }
         }
+        .safeAreaInset(edge: .bottom) {
+            if isSelecting {
+                batchSelectionBar
+            }
+        }
         .task { await initialLoad() }
+        .task(id: pollToken) {
+            guard !pollToken.isEmpty else { return }
+            while !Task.isCancelled && storageCleanupIsActive(model.activeStorageCleanup(for: id)) {
+                try? await Task.sleep(for: .milliseconds(550))
+                guard !Task.isCancelled else { break }
+                await load(fresh: false)
+            }
+            if !Task.isCancelled {
+                await load(fresh: false)
+            }
+        }
+        .onChange(of: activeCleanup?.phase) { _, phase in
+            if phase == .completed || phase == .canceled || phase == .failed {
+                Task { await load(fresh: false) }
+            }
+        }
         .refreshable { await load(fresh: true) }
+        .sheet(isPresented: Binding(get: { detailRow != nil }, set: { if !$0 { detailRow = nil } })) {
+            if let w = detailRow {
+                WorktreeDetailSheet(
+                    machineID: id,
+                    workspace: w,
+                    canOpenSession: model.sessions.contains { $0.sessionID == w.sessionID },
+                    onOpenSession: {
+                        detailRow = nil
+                        model.open(.session(w.sessionID))
+                    },
+                    onRelease: {
+                        detailRow = nil
+                        if w.block == .unspecified {
+                            Task { await model.releaseWorkspaces(id, [w], force: false) }
+                        } else {
+                            forceRow = w
+                        }
+                    }
+                )
+            }
+        }
         .alert(
-            forceRow.map { String(localized: "Force release “\($0.title.isEmpty ? $0.sessionID : $0.title)”?") } ?? "",
+            forceAlertTitle(for: forceRow),
             isPresented: Binding(get: { forceRow != nil }, set: { if !$0 { forceRow = nil } }),
             presenting: forceRow
         ) { w in
             Button("Cancel", role: .cancel) {}
-            Button(String(localized: "Force Release (\(byteText(w.sizeBytes)))"), role: .destructive) {
+            Button(
+                w.block == .unverified
+                    ? String(localized: "Delete Directory (\(byteText(w.sizeBytes)))")
+                    : String(localized: "Force Release (\(byteText(w.sizeBytes)))"),
+                role: .destructive
+            ) {
                 forceRow = nil
+                let allowUnverified = w.block == .unverified
                 Task {
-                    await model.releaseWorkspaces(id, [w], force: true)
-                    await load(fresh: false)
+                    await model.releaseWorkspaces(id, [w], force: true, allowUnverified: allowUnverified)
                 }
             }
-        } message: { _ in
-            Text("Uncommitted changes or local ignored files inside this worktree can’t be recovered. Conversation and Git branch stay.")
+        } message: { w in
+            if w.block == .unverified {
+                Text("This folder inside the managed worktrees directory cannot be matched to a Git worktree and will be permanently deleted.")
+            } else {
+                Text("Uncommitted changes or local ignored files inside this worktree can’t be recovered. Conversation and Git branch stay.")
+            }
+        }
+        .alert(
+            String(localized: "Release \(selectedWorktrees.count) selected worktrees?"),
+            isPresented: $askingBatchConfirm
+        ) {
+            Button("Cancel", role: .cancel) {}
+            Button(String(localized: "Release (\(byteText(sumBytes(selectedWorktrees))))"), role: .destructive) {
+                runBatchSelectionRelease()
+            }
+        } message: {
+            Text("Selected worktrees include uncommitted changes, local files, or unverified folders that cannot be recovered. Conversations and Git branches stay.")
         }
     }
 
     private var wsAll: [Hermesh_Machine_V1_Workspace] { shown?.workspaces ?? [] }
     private var safeList: [Hermesh_Machine_V1_Workspace] { wsAll.filter { $0.block == .unspecified } }
     private var reviewList: [Hermesh_Machine_V1_Workspace] { wsAll.filter { $0.block == .changes || $0.block == .localFiles } }
+    private var attentionList: [Hermesh_Machine_V1_Workspace] { wsAll.filter { $0.block == .changes || $0.block == .localFiles || $0.block == .unverified } }
     private var idleAll: [Hermesh_Machine_V1_Workspace] { wsAll.filter { $0.block == .unspecified || $0.block == .changes || $0.block == .localFiles } }
+    private var selectableWorktrees: [Hermesh_Machine_V1_Workspace] { wsAll.filter { $0.block != .busy } }
+    private var selectedWorktrees: [Hermesh_Machine_V1_Workspace] { wsAll.filter { selectedIDs.contains($0.sessionID) && $0.block != .busy } }
+
+    private func forceAlertTitle(for w: Hermesh_Machine_V1_Workspace?) -> String {
+        guard let w else { return "" }
+        let title = w.title.isEmpty ? w.sessionID : w.title
+        return w.block == .unverified
+            ? String(localized: "Delete unverified folder “\(title)”?")
+            : String(localized: "Force release “\(title)”?")
+    }
 
     private func sumBytes(_ list: [Hermesh_Machine_V1_Workspace]) -> UInt64 {
         list.reduce(0) { $0 + $1.sizeBytes }
     }
 
     private func initialLoad() async {
-        if shown == nil {
-            await load(fresh: false)
-        }
+        await load(fresh: false)
         guard let snap = shown else { return }
         let age = snap.hasScannedAt ? Date().timeIntervalSince(snap.scannedAt.date) : .infinity
-        if age > 60 {
+        if age > 60 && !isCleaning {
             await load(fresh: true)
         }
     }
@@ -1145,110 +1285,314 @@ struct StorageView: View {
         }
     }
 
+    private func runBatchSelectionRelease() {
+        let targets = selectedWorktrees
+        guard !targets.isEmpty else { return }
+        let needsForce = targets.contains { $0.block == .changes || $0.block == .localFiles || $0.block == .unverified }
+        let needsUnverified = targets.contains { $0.block == .unverified }
+        selectedIDs.removeAll()
+        isSelecting = false
+        Task {
+            await model.releaseWorkspaces(
+                id,
+                targets,
+                force: needsForce,
+                allowUnverified: needsUnverified,
+                asyncCleanup: targets.count > 3
+            )
+        }
+    }
+
+    private var batchSelectionBar: some View {
+        let picked = selectedWorktrees
+        let hasRisky = picked.contains { $0.block != .unspecified }
+        return HStack(spacing: 12) {
+            if picked.isEmpty {
+                Text("Select worktrees to release")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            } else {
+                Text("\(picked.count) selected · \(byteText(sumBytes(picked)))")
+                    .font(.subheadline.weight(.medium))
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Button(String(localized: "Release Selected"), role: .destructive) {
+                if hasRisky {
+                    askingBatchConfirm = true
+                } else {
+                    runBatchSelectionRelease()
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.red)
+            .controlSize(.small)
+            .disabled(picked.isEmpty || isCleaning)
+            .accessibilityIdentifier("storage-batch-release")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.regularMaterial, in: Capsule())
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
     @ViewBuilder private func content(_ res: Hermesh_Machine_V1_ListWorkspacesResponse, name: String) -> some View {
         let ws = res.workspaces
-        let projects = Array(Set(ws.map(\.projectID))).sorted { a, b in size(ws, a) > size(ws, b) }
+        let projects = Array(Set(ws.map(\.projectID).filter { !$0.isEmpty })).sorted { a, b in size(ws, a) > size(ws, b) }
         let wtTotal = sumBytes(ws)
         let dataBytes = res.hasData ? res.data.totalBytes : 0
         let reclaimDataBytes = res.hasData ? res.data.reclaimableBytes : 0
         let canCompactData = reclaimDataBytes >= 4 * 1024 * 1024
         let total = wtTotal + dataBytes
+        let diskCap = max(res.diskTotalBytes, total + res.diskFreeBytes, 1)
+        let otherUsed = res.diskTotalBytes > total + res.diskFreeBytes ? res.diskTotalBytes - total - res.diskFreeBytes : 0
         let activeProject = projectFilter != "all" && !projects.contains(projectFilter) ? "all" : projectFilter
+        let cleanup = activeCleanup
         let rows = ws.filter { w in
             if activeProject != "all", w.projectID != activeProject { return false }
             switch filter {
             case .all: return true
             case .safe: return w.block == .unspecified
-            case .review: return w.block == .changes || w.block == .localFiles
+            case .review: return w.block == .changes || w.block == .localFiles || w.block == .unverified
             }
         }
 
+        // Section 1: Pure iOS Storage Breakdown Meter Card (no competing action buttons inside)
         Section {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(byteText(total)).font(.title2.weight(.semibold)).monospacedDigit()
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(byteText(total))
+                        .font(.title2.weight(.bold))
+                        .monospacedDigit()
+                    Spacer(minLength: 8)
                     if res.diskFreeBytes > 0 {
-                        Text("\(ws.count) task worktrees · \(byteText(res.diskFreeBytes)) available")
-                            .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
-                    } else {
-                        Text("\(ws.count) worktrees").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                        Text("\(byteText(res.diskFreeBytes)) available")
+                            .font(.subheadline)
+                            .foregroundStyle(res.diskFreeBytes < 5 * 1024 * 1024 * 1024 ? .orange : .secondary)
+                            .monospacedDigit()
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                 }
-                Spacer(minLength: 8)
-                Button("Clean Up…") { askingClean = true }
-                    .buttonStyle(.bordered)
-                    .disabled(idleAll.isEmpty && !canCompactData)
-                    .accessibilityIdentifier("storage-free")
-                    .confirmationDialog(String(localized: "Clean Up Idle Worktrees"), isPresented: $askingClean, titleVisibility: .visible) {
-                        if !safeList.isEmpty {
-                            Button(String(localized: "Release Unmodified (\(byteText(sumBytes(safeList) + (canCompactData ? reclaimDataBytes : 0))))")) {
-                                Task {
-                                    await model.releaseWorkspaces(id, safeList, force: false, compactData: canCompactData)
-                                    await load(fresh: canCompactData)
-                                }
-                            }
+
+                GeometryReader { geo in
+                    let width = max(geo.size.width, 1)
+                    let wtW = max(wtTotal > 0 ? 4 : 0, width * CGFloat(Double(wtTotal) / Double(diskCap)))
+                    let dataW = max(dataBytes > 0 ? 4 : 0, width * CGFloat(Double(dataBytes) / Double(diskCap)))
+                    let otherW = max(0, min(width - wtW - dataW, width * CGFloat(Double(otherUsed) / Double(diskCap))))
+                    HStack(spacing: 1.5) {
+                        if wtW > 0 {
+                            Rectangle().fill(Color.accentColor).frame(width: min(wtW, width))
                         }
-                        if canCompactData {
-                            Button(String(localized: "Compact Database & Caches (\(byteText(reclaimDataBytes)))")) {
-                                Task {
-                                    await model.releaseWorkspaces(id, [], force: false, compactData: true)
-                                    await load(fresh: true)
-                                }
-                            }
+                        if dataW > 0 {
+                            Rectangle().fill(Color.indigo).frame(width: min(dataW, max(0, width - wtW)))
                         }
-                        if !reviewList.isEmpty {
-                            Button(String(localized: "Force Release All Idle (\(byteText(sumBytes(idleAll) + (canCompactData ? reclaimDataBytes : 0))))"), role: .destructive) {
-                                Task {
-                                    await model.releaseWorkspaces(id, idleAll, force: true, compactData: canCompactData)
-                                    await load(fresh: canCompactData)
-                                }
-                            }
+                        if otherW > 2 {
+                            Rectangle().fill(Color.secondary.opacity(0.28)).frame(width: otherW)
                         }
-                    } message: {
-                        if !safeList.isEmpty && !reviewList.isEmpty {
-                            Text(String(localized: "Unmodified worktrees restore from their branches on the next message. Force-releasing all idle worktrees also removes \(reviewList.count) with local files or uncommitted changes that can’t be recovered."))
-                        } else if !reviewList.isEmpty {
-                            Text(String(localized: "Force-releases \(reviewList.count) worktrees (\(byteText(sumBytes(reviewList)))). Ignored local files or uncommitted changes inside them can’t be recovered; conversations and Git branches stay."))
-                        } else if !safeList.isEmpty {
-                            Text(String(localized: "\(byteText(sumBytes(safeList) + (canCompactData ? reclaimDataBytes : 0))) will be freed. Conversations and Git branches stay; restored on the next message."))
-                        } else {
-                            Text(String(localized: "Frees \(byteText(reclaimDataBytes)) of reclaimable database pages, orphan attachments and migration backups. All conversations and Git branches stay."))
+                        Spacer(minLength: 0)
+                    }
+                    .frame(height: 10)
+                    .background(Color(.tertiarySystemFill))
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                }
+                .frame(height: 10)
+
+                HStack(spacing: 14) {
+                    HStack(spacing: 5) {
+                        Circle().fill(Color.accentColor).frame(width: 7.5, height: 7.5)
+                        Text("Worktrees \(byteText(wtTotal))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                    }
+                    if dataBytes > 0 {
+                        HStack(spacing: 5) {
+                            Circle().fill(Color.indigo).frame(width: 7.5, height: 7.5)
+                            Text("Cache & DB \(byteText(dataBytes))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                                .lineLimit(1)
                         }
                     }
+                }
             }
             .padding(.vertical, 4)
+            .animation(.snappy(duration: 0.25), value: total)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("storage-summary")
+        }
 
-            if res.hasData, dataBytes > 0 {
-                LabeledContent {
-                    if canCompactData {
-                        Button(String(localized: "Compact (\(byteText(reclaimDataBytes)))")) {
-                            Task {
-                                await model.releaseWorkspaces(id, [], force: false, compactData: true)
-                                await load(fresh: true)
+        // Section 2: Decoupled Cleanup Actions + Live Machine-Hosted Async Progress
+        Section {
+            if let cleanup, storageCleanupIsActive(cleanup) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(cleanupPhaseTitle(cleanup))
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if cleanup.phase == .releasingWorktrees {
+                            Button("Stop") {
+                                Task { await model.cancelStorageCleanup(id) }
                             }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    } else {
-                        Text(byteText(dataBytes)).foregroundStyle(.secondary).monospacedDigit()
                     }
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Database & Caches")
-                        Text("\(byteText(dataBytes)) · databases \(byteText(res.data.databaseBytes)), attachments & logs \(byteText(res.data.blobsBytes + res.data.backupsAndLogsBytes))")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        if res.data.separateDisk, res.data.diskFreeBytes > 0 {
-                            Text("Data disk \(byteText(res.data.diskFreeBytes)) available (\(res.data.dataDir))")
+                    if cleanup.targetBytes > 0 {
+                        let fraction = min(1.0, max(0.04, Double(cleanup.freedBytes) / Double(cleanup.targetBytes)))
+                        ProgressView(value: fraction)
+                    } else if cleanup.totalWorktrees > 0 {
+                        let fraction = min(1.0, max(0.04, Double(cleanup.completedWorktrees) / Double(cleanup.totalWorktrees)))
+                        ProgressView(value: fraction)
+                    } else {
+                        ProgressView()
+                    }
+                    HStack {
+                        Text("Freed \(byteText(cleanup.freedBytes))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                        Spacer()
+                        if !cleanup.currentTitle.isEmpty {
+                            Text(cleanup.currentTitle)
                                 .font(.caption)
-                                .foregroundStyle(res.data.diskFreeBytes < 5 * 1024 * 1024 * 1024 ? .orange : .secondary)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
                         }
                     }
                 }
+                .padding(.vertical, 4)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("storage-progress")
             }
 
-            Toggle(isOn: Binding(
+            let canCleanWt = !idleAll.isEmpty
+            let cleanableWtBytes = sumBytes(safeList.isEmpty ? idleAll : safeList)
+            Button {
+                askingCleanWorktrees = true
+            } label: {
+                HStack(spacing: 10) {
+                    Text("Clean Idle Worktrees")
+                        .foregroundStyle(canCleanWt && !isCleaning ? Color.accentColor : .secondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    HStack(spacing: 5) {
+                        Text(canCleanWt ? byteText(cleanableWtBytes) : String(localized: "Clean"))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                        if canCleanWt {
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+            .disabled(!canCleanWt || isCleaning)
+            .accessibilityIdentifier("storage-free")
+            .confirmationDialog(String(localized: "Clean Up Idle Worktrees"), isPresented: $askingCleanWorktrees, titleVisibility: .visible) {
+                if !safeList.isEmpty {
+                    Button(String(localized: "Release Unmodified (\(byteText(sumBytes(safeList))))")) {
+                        Task {
+                            await model.releaseWorkspaces(id, safeList, force: false, compactData: false, asyncCleanup: true)
+                        }
+                    }
+                }
+                if !reviewList.isEmpty {
+                    Button(String(localized: "Force Release All Idle (\(byteText(sumBytes(idleAll))))"), role: .destructive) {
+                        Task {
+                            await model.releaseWorkspaces(id, idleAll, force: true, compactData: false, asyncCleanup: true)
+                        }
+                    }
+                }
+            } message: {
+                if !safeList.isEmpty && !reviewList.isEmpty {
+                    Text(String(localized: "Unmodified worktrees restore from their branches on the next message. Force-releasing all idle worktrees also removes \(reviewList.count) with local files or uncommitted changes that can’t be recovered."))
+                } else if !reviewList.isEmpty {
+                    Text(String(localized: "Force-releases \(reviewList.count) worktrees (\(byteText(sumBytes(reviewList)))). Ignored local files or uncommitted changes inside them can’t be recovered; conversations and Git branches stay."))
+                } else {
+                    Text(String(localized: "Frees \(byteText(sumBytes(safeList))) in the background. Conversations and Git branches stay; restored on the next message."))
+                }
+            }
+
+            if res.hasData, dataBytes > 0 {
+                let cachePart = res.data.blobsBytes + res.data.backupsAndLogsBytes
+                Button {
+                    askingCleanData = true
+                } label: {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Clean Cache & Logs")
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Text("DB \(byteText(res.data.databaseBytes)) · Cache \(byteText(cachePart))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                                .lineLimit(1)
+                            if res.data.separateDisk, res.data.diskFreeBytes > 0 {
+                                Text("Data disk \(byteText(res.data.diskFreeBytes)) available")
+                                    .font(.caption2)
+                                    .foregroundStyle(res.data.diskFreeBytes < 5 * 1024 * 1024 * 1024 ? .orange : .secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        HStack(spacing: 5) {
+                            if canCompactData {
+                                Text(byteText(reclaimDataBytes))
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(isCleaning ? Color.secondary : Color.accentColor)
+                                    .monospacedDigit()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            } else {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(.green)
+                                Text("Optimized")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+                .disabled(!canCompactData || isCleaning)
+                .accessibilityIdentifier("storage-compact")
+                .confirmationDialog(String(localized: "Clean Cache & Logs"), isPresented: $askingCleanData, titleVisibility: .visible) {
+                    Button(String(localized: "Clean in Background (\(byteText(reclaimDataBytes)))")) {
+                        Task {
+                            await model.releaseWorkspaces(id, [], force: false, compactData: true, asyncCleanup: true)
+                        }
+                    }
+                } message: {
+                    Text(String(localized: "Frees \(byteText(reclaimDataBytes)) of rotated logs, orphan attachment caches, migration backups, and free SQLite pages. All conversations, images, and Git branches stay intact."))
+                }
+            }
+        } footer: {
+            if isCleaning {
+                Text("Continues in the background on “\(name)” even if you leave this page.")
+            } else if let cleanup, cleanup.phase == .completed, cleanup.freedBytes > 0 {
+                Text("Last background cleanup freed \(byteText(cleanup.freedBytes)).")
+            } else if let cleanup, cleanup.phase == .failed, !cleanup.error.isEmpty {
+                Text(cleanup.error).foregroundStyle(.orange)
+            }
+        }
+
+        // Section 3: Single-line Native Toggle + Section Footer (no multi-line subtitle inside Toggle row)
+        Section {
+            Toggle("Release Idle Worktrees Automatically", isOn: Binding(
                 get: { res.autoRelease },
                 set: { on in
                     Task {
@@ -1256,80 +1600,102 @@ struct StorageView: View {
                         await load(fresh: false)
                     }
                 }
-            )) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Release Idle Worktrees Automatically")
-                    Text("Automatically clean up worktrees idle for 7 days with no local changes")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
+            ))
             .accessibilityIdentifier("storage-auto")
+        } footer: {
+            Text("Automatically clean up worktrees idle for 7 days with no local changes. Conversations and Git branches stay, and restore on the next message.")
         }
 
+        // Section 4: Worktrees List (Explicit HStack with fixedSize trailing column - never collapses vertically)
         Section {
-            if !ws.isEmpty && (!reviewList.isEmpty || projects.count > 1) {
-                HStack(spacing: 8) {
-                    Picker("Filter", selection: $filter) {
-                        Text("All (\(ws.count))").tag(StorageFilter.all)
-                        Text("Clean (\(safeList.count))").tag(StorageFilter.safe)
-                        if !reviewList.isEmpty {
-                            Text("Local Changes (\(reviewList.count))").tag(StorageFilter.review)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    if projects.count > 1 {
-                        Menu {
-                            Button("All Projects") { projectFilter = "all" }
-                            ForEach(projects, id: \.self) { p in
-                                Button(p) { projectFilter = p }
-                            }
-                        } label: {
-                            Image(systemName: "folder")
-                        }
-                    }
+            if !ws.isEmpty && (!attentionList.isEmpty || filter != .all) {
+                Picker("Filter", selection: $filter) {
+                    Text("All").tag(StorageFilter.all)
+                    Text("Clean").tag(StorageFilter.safe)
+                    Text("Review").tag(StorageFilter.review)
                 }
+                .pickerStyle(.segmented)
             }
 
             ForEach(rows, id: \.sessionID) { w in
-                LabeledContent {
-                    Text(w.sizeError.isEmpty ? byteText(w.sizeBytes) : "—").monospacedDigit()
+                Button {
+                    if isSelecting {
+                        guard w.block != .busy else { return }
+                        if selectedIDs.contains(w.sessionID) {
+                            selectedIDs.remove(w.sessionID)
+                        } else {
+                            selectedIDs.insert(w.sessionID)
+                        }
+                    } else {
+                        detailRow = w
+                    }
                 } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
+                    HStack(alignment: .center, spacing: 10) {
+                        if isSelecting {
+                            Image(systemName: selectedIDs.contains(w.sessionID) ? "checkmark.circle.fill" : "circle")
+                                .font(.title3)
+                                .foregroundStyle(selectedIDs.contains(w.sessionID) ? Color.accentColor : .secondary)
+                                .opacity(w.block == .busy ? 0.3 : 1)
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
                             Text(w.title.isEmpty ? w.sessionID : w.title)
                                 .foregroundStyle(w.block == .busy ? .secondary : .primary)
                                 .lineLimit(1)
-                            if projects.count > 1 {
-                                Text(w.projectID)
-                                    .font(.caption2.monospaced())
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1)
-                                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
+                            HStack(spacing: 6) {
+                                if !w.projectID.isEmpty && projects.count > 1 {
+                                    Text(verbatim: w.projectID)
+                                        .font(.caption2.monospaced())
+                                        .foregroundStyle(.secondary)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
+                                        .fixedSize(horizontal: true, vertical: false)
+                                }
+                                if w.block == .unspecified {
+                                    Text(w.hasLastActive ? agoText(w.lastActive.date, now: model.now) : "")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                } else if w.block == .busy {
+                                    Text(blockText(w))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                } else {
+                                    Text(blockText(w))
+                                        .font(.caption)
+                                        .foregroundStyle(.orange)
+                                        .lineLimit(1)
+                                }
                             }
                         }
-                        if w.block == .unspecified {
-                            Text(w.hasLastActive ? agoText(w.lastActive.date, now: model.now) : "")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        } else if w.block == .busy {
-                            Text(blockText(w)).font(.subheadline).foregroundStyle(.secondary)
-                        } else {
-                            Text(blockText(w)).font(.subheadline).foregroundStyle(.orange)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        HStack(spacing: 5) {
+                            Text(w.sizeError.isEmpty ? byteText(w.sizeBytes) : "—")
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("worktree-size-\(w.sessionID)")
+                            if !isSelecting {
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
                         }
+                        .fixedSize(horizontal: true, vertical: false)
                     }
                 }
                 .swipeActions {
-                    if w.block == .unspecified {
-                        Button("Release") {
-                            Task {
-                                await model.releaseWorkspaces(id, [w], force: false)
-                                await load(fresh: false)
-                            }
-                        }.tint(.red)
-                    } else if w.block == .changes || w.block == .localFiles {
-                        Button("Force Release…") {
-                            forceRow = w
-                        }.tint(.red)
+                    if !isSelecting {
+                        if w.block == .unspecified {
+                            Button("Release") {
+                                Task { await model.releaseWorkspaces(id, [w], force: false) }
+                            }.tint(.red)
+                        } else if w.block == .changes || w.block == .localFiles || w.block == .unverified {
+                            Button(w.block == .unverified ? String(localized: "Delete…") : String(localized: "Force Release…")) {
+                                forceRow = w
+                            }.tint(.red)
+                        }
                     }
                 }
                 .accessibilityIdentifier("worktree-\(w.title)")
@@ -1339,13 +1705,168 @@ struct StorageView: View {
                 Text(ws.isEmpty ? "No task worktrees take up space here." : "No worktrees match this filter.")
                     .foregroundStyle(.secondary)
             }
+        } header: {
+            if !ws.isEmpty {
+                HStack(spacing: 12) {
+                    Text("Task Worktrees (\(ws.count))")
+                        .monospacedDigit()
+                    Spacer()
+                    if projects.count > 1 {
+                        Menu {
+                            Button("All Projects") { projectFilter = "all" }
+                            ForEach(projects, id: \.self) { p in
+                                Button(p) { projectFilter = p }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(activeProject == "all" ? String(localized: "All Projects") : activeProject)
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.caption2)
+                            }
+                            .font(.caption.weight(.medium))
+                            .textCase(nil)
+                        }
+                        .accessibilityLabel("Filter by Project")
+                        .accessibilityIdentifier("storage-project-filter")
+                    }
+                    if !selectableWorktrees.isEmpty || isSelecting {
+                        Button(isSelecting ? String(localized: "Done") : String(localized: "Select")) {
+                            isSelecting.toggle()
+                            selectedIDs.removeAll()
+                        }
+                        .font(.caption.weight(.semibold))
+                        .textCase(nil)
+                        .accessibilityIdentifier("storage-select")
+                    }
+                }
+            }
         } footer: {
-            Text("Releasing deletes the worktrees on “\(name)” only. Branches stay, and a task’s next message restores its worktree.")
+            Text("Tap any worktree for details or swipe left to release it.")
+        }
+    }
+
+    private func cleanupPhaseTitle(_ st: Hermesh_Machine_V1_StorageCleanupStatus) -> String {
+        switch st.phase {
+        case .compactingData:
+            return String(localized: "Cleaning cache, logs & database…")
+        case .purgingDisk:
+            return String(localized: "Reclaiming disk space…")
+        default:
+            if st.totalWorktrees > 0 {
+                return String(localized: "Releasing worktrees (\(Int(st.completedWorktrees))/\(Int(st.totalWorktrees)))…")
+            }
+            return String(localized: "Releasing worktrees…")
         }
     }
 
     private func size(_ ws: [Hermesh_Machine_V1_Workspace], _ p: String) -> UInt64 {
         ws.filter { $0.projectID == p }.reduce(0) { $0 + $1.sizeBytes }
+    }
+}
+
+/// Bottom detail sheet for a single task worktree: project, branch, disk size, full path, status reason,
+/// jumping to the conversation, or releasing/deleting the directory.
+private struct WorktreeDetailSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let machineID: String
+    let workspace: Hermesh_Machine_V1_Workspace
+    let canOpenSession: Bool
+    let onOpenSession: () -> Void
+    let onRelease: () -> Void
+
+    var body: some View {
+        let title = workspace.title.isEmpty ? workspace.sessionID : workspace.title
+        NavigationStack {
+            List {
+                Section {
+                    if !workspace.projectID.isEmpty {
+                        LabeledContent("Project", value: workspace.projectID)
+                    }
+                    if !workspace.branch.isEmpty {
+                        LabeledContent("Branch") {
+                            Text(verbatim: workspace.branch)
+                                .font(.subheadline.monospaced())
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                    }
+                    LabeledContent("Size") {
+                        Text(workspace.sizeError.isEmpty ? byteText(workspace.sizeBytes) : "—")
+                            .monospacedDigit()
+                    }
+                    if !workspace.path.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Path")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(verbatim: workspace.path)
+                                .font(.caption.monospaced())
+                                .textSelection(.enabled)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+
+                Section("Status") {
+                    Text(detailBlockExplanation(workspace))
+                        .font(.subheadline)
+                        .foregroundStyle(workspace.block == .unspecified || workspace.block == .busy ? Color.secondary : .orange)
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 10) {
+                    if canOpenSession {
+                        Button {
+                            onOpenSession()
+                        } label: {
+                            Label("Open Session", systemImage: "bubble.left.and.bubble.right")
+                                .font(.body.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .accessibilityIdentifier("worktree-detail-open-session")
+                    }
+                    if workspace.block != .busy {
+                        Button(role: .destructive) {
+                            onRelease()
+                        } label: {
+                            Text(releaseActionTitle)
+                                .font(.body.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.red)
+                        .controlSize(.large)
+                        .accessibilityIdentifier("worktree-detail-release")
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .padding(.bottom, 12)
+                .background(.regularMaterial)
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.fraction(0.64), .large])
+    }
+
+    private var releaseActionTitle: String {
+        switch workspace.block {
+        case .unspecified:
+            String(localized: "Release Worktree (\(byteText(workspace.sizeBytes)))")
+        case .unverified:
+            String(localized: "Delete Unverified Directory (\(byteText(workspace.sizeBytes)))")
+        default:
+            String(localized: "Force Release Worktree (\(byteText(workspace.sizeBytes)))")
+        }
     }
 }
 
@@ -1360,17 +1881,26 @@ struct StorageProjectView: View {
         List {
             Section {
                 ForEach(ws, id: \.sessionID) { w in
-                    LabeledContent {
-                        Text(byteText(w.sizeBytes)).monospacedDigit()
-                    } label: {
+                    HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(w.title.isEmpty ? w.sessionID : w.title).foregroundStyle(w.block == .unspecified ? .primary : .secondary)
+                            Text(w.title.isEmpty ? w.sessionID : w.title)
+                                .foregroundStyle(w.block == .unspecified ? .primary : .secondary)
+                                .lineLimit(1)
                             if w.block == .unspecified {
-                                Text(w.hasLastActive ? agoText(w.lastActive.date, now: model.now) : "").font(.subheadline).foregroundStyle(.secondary)
+                                Text(w.hasLastActive ? agoText(w.lastActive.date, now: model.now) : "")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                             } else {
-                                Text(blockText(w)).font(.subheadline).foregroundStyle(.orange)
+                                Text(blockText(w))
+                                    .font(.caption)
+                                    .foregroundStyle(.orange)
                             }
                         }
+                        Spacer(minLength: 8)
+                        Text(byteText(w.sizeBytes))
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     .swipeActions {
                         if w.block == .unspecified {

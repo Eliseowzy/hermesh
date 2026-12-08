@@ -576,6 +576,56 @@ final class DemoUITests: XCTestCase {
         tap("exit-demo")
     }
 
+    func testStorageLayoutDetailSelectAndAsyncCleanup() {
+        enterWorkDemo(); place("Machines"); tap("machine-Mac mini")
+        reach("env-storage"); tap("env-storage")
+        XCTAssertTrue(app.descendants(matching: .any)["storage-summary"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["storage-free"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["storage-compact"].waitForExistence(timeout: 5))
+
+        // 1. Segmented filter has short non-truncated labels (docs/ios-hig-contract.md).
+        for seg in ["All", "Clean", "Review"] {
+            let btn = app.segmentedControls.buttons[seg]
+            if btn.exists {
+                XCTAssertFalse(btn.label.contains("…"), "Segmented button '\(seg)' truncated: \(btn.label)")
+            }
+        }
+
+        // 2. Every visible worktree row keeps its size column strictly on the right half (never vertically collapsed to bottom-left).
+        let sizeEls = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'worktree-size-'"))
+        XCTAssertTrue(sizeEls.firstMatch.waitForExistence(timeout: 5))
+        let midX = app.frame.midX
+        for el in sizeEls.allElementsBoundByIndex where el.exists && el.frame.width > 0 && el.frame.minY > 0 && el.frame.maxY < app.frame.maxY {
+            XCTAssertGreaterThan(el.frame.minX, midX, "Worktree size wrapped to left side: \(el.identifier) frame=\(el.frame)")
+        }
+
+        // 3. Tapping a worktree row opens the native detail sheet with explicit actions.
+        reach("worktree-Choose a greeting"); tap("worktree-Choose a greeting")
+        XCTAssertTrue(app.buttons["worktree-detail-open-session"].waitForExistence(timeout: 5))
+        tap("Close")
+
+        // 4. Multi-select mode toggles floating batch release bar cleanly.
+        reach("storage-select"); tap("storage-select")
+        XCTAssertTrue(app.buttons["storage-batch-release"].waitForExistence(timeout: 5))
+        tap("storage-select")
+        XCTAssertTrue(app.buttons["storage-batch-release"].waitForNonExistence(timeout: 5))
+
+        // 5. Async cache & log cleanup continues in the background across navigating back and re-entering.
+        for _ in 0..<4 where !app.buttons["storage-compact"].isHittable { app.swipeDown() }
+        tap("storage-compact")
+        let confirmClean = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Clean in Background'")).firstMatch
+        XCTAssertTrue(confirmClean.waitForExistence(timeout: 5))
+        confirmClean.tap()
+
+        // Leave StorageView immediately while async cleanup runs on the machine, then re-enter.
+        back()
+        XCTAssertTrue(app.buttons["env-storage"].waitForExistence(timeout: 5))
+        tap("env-storage")
+        XCTAssertTrue(contains("Optimized").waitForExistence(timeout: 10))
+        XCTAssertTrue(contains("Last background cleanup freed").waitForExistence(timeout: 5))
+        back(); tap("exit-demo")
+    }
+
     func testReviewAllNewEntries() {
         enterWorkDemo()
         new("Connect an Agent…"); tap("Deny")

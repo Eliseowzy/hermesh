@@ -42067,19 +42067,19 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "去批准"
+            "value": "需确认"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "確認"
+            "value": "要確認"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "검토"
+            "value": "확인 필요"
           }
         },
         "de": {
@@ -69865,6 +69865,1322 @@
           "stringUnit": {
             "state": "translated",
             "value": "Datenvolume %1$@ verfügbar (%2$@)"
+          }
+        }
+      }
+    },
+    "Cleaning · %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在清理 · %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理中 · %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리 중 · %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereinigt · %@"
+          }
+        }
+      }
+    },
+    "Cleaning…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在清理…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理中…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리 중…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereinigt…"
+          }
+        }
+      }
+    },
+    "Local files": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含本地文件"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルファイルあり"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로컬 파일 포함"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokale Dateien"
+          }
+        }
+      }
+    },
+    "Unverified directory": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "孤立目录 · 待核实"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未確認のディレクトリ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인되지 않은 디렉터리"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwaistes Verzeichnis"
+          }
+        }
+      }
+    },
+    "No uncommitted changes or local ignored files. Releasing frees disk space while keeping the conversation and Git branch intact.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无未提交改动或本地忽略文件。释放后可腾出磁盘空间，对话与 Git 分支完整保留，下次发消息自动恢复。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未コミットの変更やローカル除外ファイルはありません。解放するとディスク容量を空けつつ、会話と Git ブランチはそのまま保持されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋되지 않은 변경 사항이나 로컬 무시 파일이 없습니다. 해제하면 대화와 Git 브랜치를 유지한 채 디스크 공간을 확보합니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine ungespeicherten Änderungen oder lokalen Dateien. Beim Freigeben bleiben Unterhaltung und Git-Branch vollständig erhalten."
+          }
+        }
+      }
+    },
+    "This task is currently running. Wait for it to finish before releasing its worktree.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该任务当前正在运行中，请等待任务空闲后再释放工作目录。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このタスクは現在実行中です。完了してから作業ディレクトリを解放してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 작업은 현재 실행 중입니다. 완료된 후 작업 디렉터리를 해제하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Aufgabe läuft derzeit. Warten Sie auf den Abschluss, bevor Sie das Arbeitsverzeichnis freigeben."
+          }
+        }
+      }
+    },
+    "Contains uncommitted changes. Open the session to commit them first, or force-release if they are no longer needed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存在未提交的代码改动。建议先打开会话提交改动，或确认无需保留后强制释放。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未コミットの変更が含まれています。セッションを開いて先にコミットするか、不要であれば強制解放してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋되지 않은 변경 사항이 있습니다. 세션을 열어 먼저 커밋하거나, 더 이상 필요하지 않다면 강제 해제하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enthält ungespeicherte Änderungen. Öffnen Sie die Sitzung zum Committen oder erzwingen Sie die Freigabe."
+          }
+        }
+      }
+    },
+    "Contains uncommitted changes (%@). Open the session to commit them first, or force-release if they are no longer needed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存在未提交的代码改动（%@）。建议先打开会话提交改动，或确认无需保留后强制释放。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未コミットの変更（%@）が含まれています。セッションを開いて先にコミットするか、不要であれば強制解放してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋되지 않은 변경 사항(%@)이 있습니다. 세션을 열어 먼저 커밋하거나, 더 이상 필요하지 않다면 강제 해제하세요."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enthält ungespeicherte Änderungen (%@). Öffnen Sie die Sitzung zum Committen oder erzwingen Sie die Freigabe."
+          }
+        }
+      }
+    },
+    "Contains untracked local configuration files skipped by automatic cleanup.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含未纳入 Git 追踪的本地配置文件，自动清理已为您跳过保护。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git 管理外のローカル設定ファイルが含まれているため、自動整理の対象から保護されています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git에서 추적하지 않는 로컬 설정 파일이 포함되어 자동 정리에서 보호되었습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enthält lokale Konfigurationsdateien, die von der automatischen Bereinigung übersprungen wurden."
+          }
+        }
+      }
+    },
+    "Contains local ignored files (%@) skipped by automatic cleanup.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含本地忽略文件（%@），自动清理已为您跳过保护。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカル除外ファイル（%@）が含まれているため、自動整理の対象から保護されています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로컬 무시 파일(%@)이 포함되어 자동 정리에서 보호되었습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enthält lokale ignorierte Dateien (%@), die von der automatischen Bereinigung geschützt wurden."
+          }
+        }
+      }
+    },
+    "Residual folder inside the managed worktrees directory without a valid Git worktree link. You can delete it permanently to reclaim space.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "托管目录下的残留文件夹，缺少有效 Git worktree 链接索引，可手动彻底删除以回收空间。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理対象ディレクトリ内の残存フォルダで、有効な Git worktree リンクがありません。完全に削除して容量を回収できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "관리 디렉터리 내 잔여 폴더로 유효한 Git worktree 연결이 없습니다. 영구 삭제하여 공간을 확보할 수 있습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbleibender Ordner ohne gültige Git-Worktree-Verknüpfung. Kann dauerhaft gelöscht werden, um Speicher freizugeben."
+          }
+        }
+      }
+    },
+    "Select": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswählen"
+          }
+        }
+      }
+    },
+    "Delete Directory (%@)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除目录（%@）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ディレクトリを削除（%@）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "디렉터리 삭제(%@)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verzeichnis löschen (%@)"
+          }
+        }
+      }
+    },
+    "This folder inside the managed worktrees directory cannot be matched to a Git worktree and will be permanently deleted.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该目录位于托管工作目录根路径下，但无法关联为有效 Git worktree，确认后将被永久删除。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このフォルダは有効な Git worktree と関連付けられないため、完全に削除されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 폴더는 유효한 Git worktree와 연결할 수 없으며 영구적으로 삭제됩니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Ordner kann keinem Git-Worktree zugeordnet werden und wird dauerhaft gelöscht."
+          }
+        }
+      }
+    },
+    "Release %lld selected worktrees?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要释放所选的 %lld 个工作目录吗？"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択した %lld 個の作業ディレクトリを解放しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 작업 디렉터리 %lld개를 해제하시겠습니까?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ausgewählte Arbeitskopien freigeben?"
+          }
+        }
+      }
+    },
+    "Release (%@)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "释放（%@）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解放（%@）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "해제(%@)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freigeben (%@)"
+          }
+        }
+      }
+    },
+    "Selected worktrees include uncommitted changes, local files, or unverified folders that cannot be recovered. Conversations and Git branches stay.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选目录中包含未提交改动、本地文件或孤立目录，释放后这些本地文件无法恢复；对话与 Git 分支保留。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択項目には未コミットの変更、ローカルファイル、または未確認フォルダが含まれており復元できません。会話と Git ブランチは残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 항목에 복구할 수 없는 미커밋 변경 사항, 로컬 파일 또는 미확인 폴더가 포함되어 있습니다. 대화와 Git 브랜치는 유지됩니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswahl enthält ungespeicherte Änderungen, lokale Dateien oder verwaiste Ordner, die nicht wiederhergestellt werden können. Unterhaltungen und Branches bleiben erhalten."
+          }
+        }
+      }
+    },
+    "Delete unverified folder “%@”?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要彻底删除孤立目录「%@」吗？"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未確認のフォルダ「%@」を削除しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인되지 않은 폴더 ‘%@’을(를) 삭제하시겠습니까?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwaisten Ordner „%@“ löschen?"
+          }
+        }
+      }
+    },
+    "Select worktrees to release": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击勾选要释放的目录"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解放する作業ディレクトリを選択"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "해제할 작업 디렉터리 선택"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arbeitskopien zum Freigeben wählen"
+          }
+        }
+      }
+    },
+    "%lld selected · %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选 %1$lld 项 · %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 件選択 · %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld개 선택됨 · %2$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld gewählt · %2$@"
+          }
+        }
+      }
+    },
+    "Release Selected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "释放所选"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択項目を解放"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택 항목 해제"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freigeben"
+          }
+        }
+      }
+    },
+    "Worktrees %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作目录 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作業ディレクトリ %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 디렉터리 %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arbeitskopien %@"
+          }
+        }
+      }
+    },
+    "Cache & DB %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缓存与数据库 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャッシュ・DB %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "캐시 및 DB %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache & DB %@"
+          }
+        }
+      }
+    },
+    "Freed %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已腾出 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 解放済み"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 확보됨"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ freigegeben"
+          }
+        }
+      }
+    },
+    "Clean Idle Worktrees": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理空闲工作目录"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空き作業ディレクトリを整理"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "유휴 작업 디렉터리 정리"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arbeitskopien bereinigen"
+          }
+        }
+      }
+    },
+    "Clean": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可释放"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更なし"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경 없음"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frei"
+          }
+        }
+      }
+    },
+    "Filter by Project": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按项目筛选"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトで絞り込む"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프로젝트별 필터"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach Projekt filtern"
+          }
+        }
+      }
+    },
+    "Frees %@ in the background. Conversations and Git branches stay; restored on the next message.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将在后台释放 %@。对话与 Git 分支完整保留，下次发消息时自动恢复。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックグラウンドで %@ を解放します。会話と Git ブランチは保持され、次のメッセージ送信時に復元されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백그라운드에서 %@을(를) 확보합니다. 대화와 Git 브랜치는 유지되며 다음 메시지 전송 시 복원됩니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gibt im Hintergrund %@ frei. Unterhaltungen und Git-Branches bleiben erhalten und werden bei der nächsten Nachricht wiederhergestellt."
+          }
+        }
+      }
+    },
+    "Clean Cache & Logs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理缓存与日志"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャッシュとログを整理"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "캐시 및 로그 정리"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Systemcache & Logs"
+          }
+        }
+      }
+    },
+    "DB %@ · Cache %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "库 %1$@ · 缓存 %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DB %1$@ · キャッシュ %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DB %1$@ · 캐시 %2$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DB %1$@ · Cache %2$@"
+          }
+        }
+      }
+    },
+    "Data disk %@ available": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据盘剩余 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "データディスク空き %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "데이터 디스크 여유 %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenvolume %@ frei"
+          }
+        }
+      }
+    },
+    "Optimized": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已优化"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最適化済み"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최적화됨"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimiert"
+          }
+        }
+      }
+    },
+    "Clean in Background (%@)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在后台清理（%@）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックグラウンドで整理（%@）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백그라운드에서 정리(%@)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Hintergrund leeren (%@)"
+          }
+        }
+      }
+    },
+    "Frees %@ of rotated logs, orphan attachment caches, migration backups, and free SQLite pages. All conversations, images, and Git branches stay intact.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无损释放 %@ 的历史轮转日志、孤立附件缓存、迁移备份与 SQLite 空闲页。所有对话、图片与 Git 分支完整保留。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローテーション済みログ、孤立した添付キャッシュ、移行バックアップ、SQLite 空きページから %@ を無損失で解放します。会話・画像・Git ブランチはすべて保持されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "순환 로그, 고아 첨부 캐시, 마이그레이션 백업 및 SQLite 여유 페이지에서 손실 없이 %@을(를) 확보합니다. 모든 대화, 이미지 및 Git 브랜치는 그대로 유지됩니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gibt verlustfrei %@ aus rotierten Logs, verwaisten Anhang-Caches, Backups und freien SQLite-Seiten frei. Alle Unterhaltungen, Bilder und Branches bleiben erhalten."
+          }
+        }
+      }
+    },
+    "Continues in the background on “%@” even if you leave this page.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离开此页面不会中断，清理会在「%@」后台继续执行。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この画面を離れても「%@」のバックグラウンドで整理は続行されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 페이지를 나가더라도 ‘%@’의 백그라운드에서 정리가 계속 진행됩니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Läuft im Hintergrund auf „%@“ weiter, auch wenn Sie diese Seite verlassen."
+          }
+        }
+      }
+    },
+    "Last background cleanup freed %@.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次后台清理已腾出 %@。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前回のバックグラウンド整理で %@ を解放しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지난 백그라운드 정리로 %@을(를) 확보했습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte Hintergrundbereinigung hat %@ freigegeben."
+          }
+        }
+      }
+    },
+    "Automatically clean up worktrees idle for 7 days with no local changes. Conversations and Git branches stay, and restore on the next message.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空闲满 7 天且无本地改动的工作目录会自动释放；对话与 Git 分支保留，下次发消息时自动恢复。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 日間アイドル状態でローカル変更のない作業ディレクトリを自動解放します。会話と Git ブランチは残り、次のメッセージで復元されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7일 동안 유휴 상태이고 로컬 변경이 없는 작업 디렉터리를 자동으로 정리합니다. 대화와 Git 브랜치는 유지되며 다음 메시지에서 복원됩니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach 7 Tagen Inaktivität ohne lokale Änderungen automatisch freigeben. Unterhaltungen und Git-Branches bleiben erhalten."
+          }
+        }
+      }
+    },
+    "Task Worktrees (%lld)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话工作目录 (%lld)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスクの作業ディレクトリ (%lld)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 디렉터리 (%lld)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arbeitsverzeichnisse (%lld)"
+          }
+        }
+      }
+    },
+    "Tap any worktree for details or swipe left to release it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按任意工作目录可查看详情，向左滑动可快速释放。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タップして詳細を表示、または左にスワイプして解放できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "항목을 탭하여 세부 정보를 보거나 왼쪽으로 스와이프하여 해제할 수 있습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippen für Details oder nach links wischen zum Freigeben."
+          }
+        }
+      }
+    },
+    "Cleaning cache, logs & database…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在清理缓存、日志与数据库…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャッシュ・ログ・DB を整理中…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "캐시, 로그 및 데이터베이스 정리 중…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache, Logs & DB bereinigen…"
+          }
+        }
+      }
+    },
+    "Reclaiming disk space…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在回收磁盘空间…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ディスク領域を回収中…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "디스크 공간 회수 중…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speicherplatz wird freigegeben…"
+          }
+        }
+      }
+    },
+    "Releasing worktrees (%lld/%lld)…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在释放工作目录 (%1$lld/%2$lld)…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作業ディレクトリを解放中 (%1$lld/%2$lld)…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 디렉터리 해제 중 (%1$lld/%2$lld)…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arbeitskopien freigeben (%1$lld/%2$lld)…"
+          }
+        }
+      }
+    },
+    "Releasing worktrees…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在释放工作目录…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作業ディレクトリを解放中…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 디렉터리 해제 중…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arbeitskopien werden freigegeben…"
+          }
+        }
+      }
+    },
+    "Open Session": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开此会话"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッションを開く"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "세션 열기"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sitzung öffnen"
+          }
+        }
+      }
+    },
+    "Release Worktree (%@)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "释放工作目录（%@）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作業ディレクトリを解放（%@）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 디렉터리 해제(%@)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arbeitskopie freigeben (%@)"
+          }
+        }
+      }
+    },
+    "Delete Unverified Directory (%@)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除孤立目录（%@）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未確認のディレクトリを削除（%@）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미확인 디렉터리 삭제(%@)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwaisten Ordner löschen (%@)"
+          }
+        }
+      }
+    },
+    "Force Release Worktree (%@)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "强制释放工作目录（%@）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作業ディレクトリを強制解放（%@）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 디렉터리 강제 해제(%@)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freigabe erzwingen (%@)"
           }
         }
       }

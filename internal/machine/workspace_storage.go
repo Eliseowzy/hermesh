@@ -137,6 +137,7 @@ type cachedWorkspaceEntry struct {
 	SessionID    string                   `json:"sid"`
 	ProjectID    string                   `json:"pid"`
 	Title        string                   `json:"title,omitempty"`
+	Branch       string                   `json:"branch,omitempty"`
 	Path         string                   `json:"path"`
 	SizeBytes    uint64                   `json:"size"`
 	SizeError    string                   `json:"size_err,omitempty"`
@@ -164,23 +165,31 @@ type inflightScan struct {
 }
 
 type workspaceCache struct {
-	mu          sync.Mutex
-	loaded      bool
-	stopped     bool
-	rows        []*machinev1.Workspace
-	entries     map[string]cachedWorkspaceEntry
-	at          time.Time
-	inflight    *inflightScan
-	autoKept    map[string]time.Time
-	autoLast    time.Time
-	autoRunning bool
-	releasing   map[string]bool
-	refreshing  map[string]bool
-	compactMu   sync.Mutex
-	lowDiskLast time.Time
-	bgCtx       context.Context
-	bgCancel    context.CancelFunc
-	bgWG        sync.WaitGroup
+	mu            sync.Mutex
+	loaded        bool
+	swept         bool
+	stopped       bool
+	rows          []*machinev1.Workspace
+	entries       map[string]cachedWorkspaceEntry
+	at            time.Time
+	inflight      *inflightScan
+	autoKept      map[string]time.Time
+	autoLast      time.Time
+	autoRunning   bool
+	releasing     map[string]bool
+	refreshing    map[string]bool
+	compactMu     sync.Mutex
+	lowDiskLast   time.Time
+	bgCtx         context.Context
+	bgCancel      context.CancelFunc
+	bgWG          sync.WaitGroup
+	reapQueue     []string
+	reapRunning   bool
+	reapingCount  int
+	reapIdleCh    chan struct{}
+	cleanup       *machinev1.StorageCleanupStatus
+	cleanupCancel context.CancelFunc
+	cleanupSeq    uint64
 }
 
 func (c *workspaceCache) autoDue(now time.Time, every time.Duration) bool {
@@ -203,6 +212,9 @@ func (n *Machine) stopWorkspaceCache() {
 	c := &n.wsCache
 	c.mu.Lock()
 	c.stopped = true
+	if c.cleanupCancel != nil {
+		c.cleanupCancel()
+	}
 	if c.bgCancel != nil {
 		c.bgCancel()
 	}
@@ -211,6 +223,151 @@ func (n *Machine) stopWorkspaceCache() {
 	}
 	c.mu.Unlock()
 	c.bgWG.Wait()
+}
+
+func cloneCleanupStatus(s *machinev1.StorageCleanupStatus) *machinev1.StorageCleanupStatus {
+	if s == nil {
+		return nil
+	}
+	return &machinev1.StorageCleanupStatus{
+		JobId:              s.JobId,
+		Phase:              s.Phase,
+		TotalWorktrees:     s.TotalWorktrees,
+		CompletedWorktrees: s.CompletedWorktrees,
+		ReleasedWorktrees:  s.ReleasedWorktrees,
+		KeptWorktrees:      s.KeptWorktrees,
+		CurrentTitle:       s.CurrentTitle,
+		TargetBytes:        s.TargetBytes,
+		FreedBytes:         s.FreedBytes,
+		Error:              s.Error,
+		UpdatedUnixMs:      s.UpdatedUnixMs,
+	}
+}
+
+func cleanupPhaseActive(p machinev1.StorageCleanupPhase) bool {
+	switch p {
+	case machinev1.StorageCleanupPhase_STORAGE_CLEANUP_PHASE_RELEASING_WORKTREES,
+		machinev1.StorageCleanupPhase_STORAGE_CLEANUP_PHASE_COMPACTING_DATA,
+		machinev1.StorageCleanupPhase_STORAGE_CLEANUP_PHASE_PURGING_DISK:
+		return true
+	default:
+		return false
+	}
+}
+
+// StorageCleanupStatus returns a snapshot of the active or most recently
+// completed background storage cleanup job on this machine.
+func (n *Machine) StorageCleanupStatus() *machinev1.StorageCleanupStatus {
+	c := &n.wsCache
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return cloneCleanupStatus(c.cleanup)
+}
+
+func (n *Machine) broadcastCleanupStatus() {
+	n.kickStatus()
+	n.notifyStateChanged()
+}
+
+func (n *Machine) ensureReaperSwept() {
+	c := &n.wsCache
+	c.mu.Lock()
+	if c.stopped || c.swept {
+		c.mu.Unlock()
+		return
+	}
+	c.swept = true
+	c.mu.Unlock()
+
+	for _, root := range n.managedWorktreeRoots() {
+		staging := filepath.Join(root, ".releasing")
+		entries, err := os.ReadDir(staging)
+		if err != nil {
+			continue
+		}
+		if len(entries) == 0 {
+			_ = os.Remove(staging)
+			continue
+		}
+		for _, e := range entries {
+			n.enqueueReapDir(filepath.Join(staging, e.Name()))
+		}
+	}
+}
+
+func (n *Machine) enqueueReapDir(staged string) {
+	c := &n.wsCache
+	c.mu.Lock()
+	if c.stopped {
+		c.mu.Unlock()
+		_ = purgeDirectoryTree(staged)
+		_ = os.Remove(filepath.Dir(staged))
+		return
+	}
+	if c.reapIdleCh == nil {
+		c.reapIdleCh = make(chan struct{})
+	}
+	c.reapQueue = append(c.reapQueue, staged)
+	c.reapingCount++
+	if !c.reapRunning {
+		c.reapRunning = true
+		c.bgWG.Add(1)
+		go n.runReapWorker()
+	}
+	c.mu.Unlock()
+}
+
+func (n *Machine) runReapWorker() {
+	c := &n.wsCache
+	defer c.bgWG.Done()
+	for {
+		c.mu.Lock()
+		if len(c.reapQueue) == 0 {
+			c.reapRunning = false
+			c.reapingCount = 0
+			if c.reapIdleCh != nil {
+				close(c.reapIdleCh)
+				c.reapIdleCh = nil
+			}
+			c.mu.Unlock()
+			return
+		}
+		dir := c.reapQueue[0]
+		c.reapQueue = c.reapQueue[1:]
+		c.mu.Unlock()
+
+		_ = purgeDirectoryTree(dir)
+		_ = os.Remove(filepath.Dir(dir))
+
+		c.mu.Lock()
+		if c.reapingCount > 0 {
+			c.reapingCount--
+		}
+		c.mu.Unlock()
+	}
+}
+
+func (n *Machine) waitReaperIdle(ctx context.Context) {
+	c := &n.wsCache
+	for {
+		c.mu.Lock()
+		if c.reapingCount == 0 && !c.reapRunning {
+			c.mu.Unlock()
+			return
+		}
+		if c.reapIdleCh == nil {
+			c.reapIdleCh = make(chan struct{})
+		}
+		ch := c.reapIdleCh
+		c.mu.Unlock()
+
+		select {
+		case <-ch:
+			return
+		case <-ctx.Done():
+			return
+		}
+	}
 }
 
 func (n *Machine) ensureWorkspaceCacheLoadedLocked() {
@@ -869,6 +1026,7 @@ func (n *Machine) repoPathForProject(projectID string) string {
 // overlaid with live session state when cached and there is one, otherwise a
 // coalesced incremental scan.
 func (n *Machine) ListWorkspaces(ctx context.Context, cached bool) (*machinev1.ListWorkspacesResponse, error) {
+	n.ensureReaperSwept()
 	c := &n.wsCache
 	auto := n.AutoRelease()
 
@@ -889,6 +1047,7 @@ func (n *Machine) ListWorkspaces(ctx context.Context, cached bool) (*machinev1.L
 				DiskFreeBytes:  freeBytes,
 				DiskTotalBytes: totalBytes,
 				Data:           n.inspectDataStorage(rows, wtDisk),
+				Cleanup:        n.StorageCleanupStatus(),
 			}, nil
 		}
 	}
@@ -905,6 +1064,7 @@ func (n *Machine) ListWorkspaces(ctx context.Context, cached bool) (*machinev1.L
 		DiskFreeBytes:  freeBytes,
 		DiskTotalBytes: totalBytes,
 		Data:           n.inspectDataStorage(rows, wtDisk),
+		Cleanup:        n.StorageCleanupStatus(),
 	}, nil
 }
 
@@ -997,6 +1157,7 @@ func (n *Machine) overlayCachedWorkspaces(ctx context.Context) ([]*machinev1.Wor
 			LastActive: s.UpdatedAt,
 			Block:      block,
 			BlockPath:  blockPath,
+			Branch:     cmp.Or(ce.Branch, s.Branch, s.GetWorkspaceStrategy().GetBranch()),
 		})
 	}
 
@@ -1039,6 +1200,7 @@ func (n *Machine) overlayCachedWorkspaces(ctx context.Context) ([]*machinev1.Wor
 			LastActive: lastActive,
 			Block:      block,
 			BlockPath:  blockPath,
+			Branch:     ce.Branch,
 		})
 	}
 
@@ -1444,20 +1606,25 @@ func (n *Machine) inspectWorkspaceIncremental(
 		LastActive: sess.UpdatedAt,
 	}
 
-	branch := cmp.Or(sess.Branch, sess.GetWorkspaceStrategy().GetBranch())
+	recordedBranch := cmp.Or(sess.Branch, sess.GetWorkspaceStrategy().GetBranch())
+	actualBranch := recordedBranch
 	var fp string
 	switch {
 	case busy:
 		w.Block = machinev1.WorkspaceBlock_WORKSPACE_BLOCK_BUSY
-	case repo == "" || branch == "":
+	case repo == "":
 		w.Block = machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED
 	default:
-		chkErr, sizeFP := checkSessionCheckoutFast(ctx, n.sessions, sess, repo, path, batch)
+		br, chkErr, sizeFP := checkSessionCheckoutWithBranch(ctx, n.sessions, sess, repo, path, batch)
+		if br != "" {
+			actualBranch = br
+		}
 		fp = sizeFP
 		if chkErr != nil {
 			w.Block, w.BlockPath = blockOf(chkErr)
 		}
 	}
+	w.Branch = actualBranch
 
 	var size uint64
 	var sizeErr string
@@ -1480,6 +1647,7 @@ func (n *Machine) inspectWorkspaceIncremental(
 		SessionID:   sess.SessionId,
 		ProjectID:   sess.ProjectId,
 		Title:       sess.Title,
+		Branch:      actualBranch,
 		Path:        path,
 		SizeBytes:   size,
 		SizeError:   sizeErr,
@@ -1733,6 +1901,10 @@ func (n *Machine) inspectOrphanIncremental(
 		size = sz
 	}
 
+	orphanBranch := ""
+	if meta != nil {
+		orphanBranch = meta.branch
+	}
 	lastActive := timestamppb.New(lastMod)
 	w := &machinev1.Workspace{
 		SessionId:  id,
@@ -1745,11 +1917,13 @@ func (n *Machine) inspectOrphanIncremental(
 		LastActive: lastActive,
 		Block:      block,
 		BlockPath:  blockPath,
+		Branch:     orphanBranch,
 	}
 	ce := cachedWorkspaceEntry{
 		SessionID:    id,
 		ProjectID:    projectID,
 		Title:        title,
+		Branch:       orphanBranch,
 		Path:         path,
 		SizeBytes:    size,
 		SizeError:    sizeErr,
@@ -1770,13 +1944,8 @@ func blockOf(err error) (machinev1.WorkspaceBlock, string) {
 	return machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED, ""
 }
 
-// removeVerifiedWorktree removes a worktree directory that checkSessionCheckout
-// (or verifyWorktreeOwnership under force release) has validated. Read-only
-// cache subdirectories (e.g. Go modcache 0o555 dirs) can cause git worktree
-// remove to fail mid-delete; making entries user-writable and pruning prevents
-// leaving a half-deleted corrupt directory behind.
-func removeVerifiedWorktree(ctx context.Context, repo, path string) error {
-	if _, err := gitUnlimited(ctx, repo, "worktree", "remove", "--force", "--", filepath.ToSlash(path)); err == nil {
+func purgeDirectoryTree(path string) error {
+	if err := removeWorktreeDir(path); err == nil {
 		return nil
 	}
 	_ = filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
@@ -1790,9 +1959,70 @@ func removeVerifiedWorktree(ctx context.Context, repo, path string) error {
 		}
 		return nil
 	})
-	rmErr := removeWorktreeDir(path)
+	return removeWorktreeDir(path)
+}
+
+// removeVerifiedWorktree removes a worktree directory that checkSessionCheckout
+// (or verifyWorktreeOwnership under force release) has validated. Read-only
+// cache subdirectories (e.g. Go modcache 0o555 dirs) can cause git worktree
+// remove to fail mid-delete; making entries user-writable and pruning prevents
+// leaving a half-deleted corrupt directory behind.
+func removeVerifiedWorktree(ctx context.Context, repo, path string) error {
+	if _, err := gitUnlimited(ctx, repo, "worktree", "remove", "--force", "--", filepath.ToSlash(path)); err == nil {
+		return nil
+	}
+	rmErr := purgeDirectoryTree(path)
 	_, _ = gitUnlimited(ctx, repo, "worktree", "prune")
 	return rmErr
+}
+
+// removeVerifiedWorktreeFast detaches path from the visible filesystem in <15ms
+// by atomically renaming it into a sibling .releasing/ staging directory on the
+// same volume, pruning Git's worktree registry immediately, and unlinking large
+// node_modules / target trees asynchronously in the background reaper. Falls back
+// to synchronous removal if os.Rename fails (e.g. Windows open file handle).
+func (n *Machine) removeVerifiedWorktreeFast(ctx context.Context, repo, path string) error {
+	cleanPath := filepath.Clean(path)
+	stagingRoot := filepath.Join(filepath.Dir(cleanPath), ".releasing")
+	if mkErr := os.MkdirAll(stagingRoot, 0o700); mkErr == nil {
+		staged := filepath.Join(stagingRoot, fmt.Sprintf("%s.%d", filepath.Base(cleanPath), time.Now().UnixNano()))
+		if rnErr := os.Rename(cleanPath, staged); rnErr == nil {
+			if repo != "" {
+				_, _ = gitUnlimited(context.WithoutCancel(ctx), repo, "worktree", "prune")
+			}
+			n.enqueueReapDir(staged)
+			return nil
+		}
+	}
+	if repo != "" {
+		return removeVerifiedWorktree(context.WithoutCancel(ctx), repo, cleanPath)
+	}
+	return purgeDirectoryTree(cleanPath)
+}
+
+func (n *Machine) isRegisteredProjectPath(path string) bool {
+	if path == "" {
+		return false
+	}
+	if n.st != nil {
+		if projects, err := n.st.Projects(); err == nil {
+			for _, p := range projects {
+				if p.Path != "" && samePath(p.Path, path) {
+					return true
+				}
+			}
+		}
+	}
+	if n.sessions != nil {
+		if wss, err := n.sessions.Store().Workspaces(); err == nil {
+			for _, ws := range wss {
+				if ws.Path != "" && samePath(ws.Path, path) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // releaseOnArchive removes an archived session's worktree when doing so loses
@@ -1851,13 +2081,17 @@ func (n *Machine) releaseOnArchive(ctx context.Context, sess *sessionv1.Session)
 		return true
 	}
 	cctx := context.WithoutCancel(ctx)
-	if err := checkSessionCheckout(cctx, n.sessions, sess, repo, path); err != nil {
+	actualBranch, err, _ := checkSessionCheckoutWithBranch(cctx, n.sessions, sess, repo, path, nil)
+	if err != nil {
 		n.log.Info("archive kept workspace", "session", id, "err", err)
 		return true
 	}
-	if err := removeVerifiedWorktree(cctx, repo, path); err != nil {
+	if err := n.removeVerifiedWorktreeFast(cctx, repo, path); err != nil {
 		n.log.Warn("archive failed to remove worktree; keeping it", "session", id, "err", err)
 		return true
+	}
+	if n.sessions != nil && actualBranch != "" {
+		n.sessions.SyncReleasedWorktreeLocked(id, actualBranch)
 	}
 	n.forgetWorkspace(id)
 	n.log.Info("workspace released", "session", id)
@@ -1878,10 +2112,42 @@ func (n *Machine) ReleaseWorkspacesForce(ctx context.Context, ids []string, forc
 }
 
 func (n *Machine) ReleaseWorkspacesOpts(ctx context.Context, ids []string, force, compactData bool) *machinev1.ReleaseWorkspacesResponse {
+	return n.ReleaseWorkspacesReq(ctx, &machinev1.ReleaseWorkspacesRequest{
+		SessionIds:  ids,
+		Force:       force,
+		CompactData: compactData,
+	})
+}
+
+func (n *Machine) ReleaseWorkspacesReq(ctx context.Context, req *machinev1.ReleaseWorkspacesRequest) *machinev1.ReleaseWorkspacesResponse {
+	if req == nil {
+		return &machinev1.ReleaseWorkspacesResponse{}
+	}
+	n.ensureReaperSwept()
+	if req.Cancel {
+		c := &n.wsCache
+		c.mu.Lock()
+		cancel := c.cleanupCancel
+		if c.cleanup != nil && cleanupPhaseActive(c.cleanup.Phase) {
+			c.cleanup.Phase = machinev1.StorageCleanupPhase_STORAGE_CLEANUP_PHASE_CANCELED
+			c.cleanup.UpdatedUnixMs = time.Now().UnixMilli()
+		}
+		snap := cloneCleanupStatus(c.cleanup)
+		c.mu.Unlock()
+		if cancel != nil {
+			cancel()
+		}
+		n.broadcastCleanupStatus()
+		return &machinev1.ReleaseWorkspacesResponse{Cleanup: snap}
+	}
+	if req.Async {
+		return n.startAsyncCleanup(req)
+	}
+
 	res := &machinev1.ReleaseWorkspacesResponse{}
-	for _, id := range ids {
+	for _, id := range req.SessionIds {
 		r := &machinev1.WorkspaceRelease{SessionId: id}
-		if err := n.releaseWorkspaceOpts(ctx, id, force); err != nil {
+		if err := n.releaseWorkspaceFull(ctx, id, req.Force, req.AllowUnverified); err != nil {
 			var k *keptError
 			if errors.As(err, &k) {
 				r.Block, r.BlockPath = k.block, k.path
@@ -1893,22 +2159,204 @@ func (n *Machine) ReleaseWorkspacesOpts(ctx context.Context, ids []string, force
 		}
 		res.Results = append(res.Results, r)
 	}
-	if compactData {
+	if req.CompactData {
 		freed, err := n.CompactDataStorage(ctx, true)
 		res.FreedDataBytes = freed
 		if err != nil {
 			res.DataError = err.Error()
 		}
 	}
+	res.Cleanup = n.StorageCleanupStatus()
 	return res
+}
+
+func (n *Machine) startAsyncCleanup(req *machinev1.ReleaseWorkspacesRequest) *machinev1.ReleaseWorkspacesResponse {
+	c := &n.wsCache
+	ids := slices.Clone(req.SessionIds)
+
+	var reclaimDataTarget uint64
+	if req.CompactData {
+		if ds := n.inspectDataStorage(nil, ""); ds != nil {
+			reclaimDataTarget = ds.ReclaimableBytes
+		}
+	}
+
+	c.mu.Lock()
+	n.ensureWorkspaceCacheLoadedLocked()
+	if c.stopped {
+		c.mu.Unlock()
+		return &machinev1.ReleaseWorkspacesResponse{}
+	}
+	if c.cleanup != nil && cleanupPhaseActive(c.cleanup.Phase) {
+		snap := cloneCleanupStatus(c.cleanup)
+		c.mu.Unlock()
+		return &machinev1.ReleaseWorkspacesResponse{Cleanup: snap}
+	}
+
+	var wtTarget uint64
+	for _, id := range ids {
+		if ce, ok := c.entries[id]; ok {
+			wtTarget += ce.SizeBytes
+		}
+	}
+
+	initialPhase := machinev1.StorageCleanupPhase_STORAGE_CLEANUP_PHASE_RELEASING_WORKTREES
+	if len(ids) == 0 && req.CompactData {
+		initialPhase = machinev1.StorageCleanupPhase_STORAGE_CLEANUP_PHASE_COMPACTING_DATA
+	}
+	c.cleanupSeq++
+	jobID := fmt.Sprintf("cleanup-%d-%d", time.Now().UnixMilli(), c.cleanupSeq)
+	jobCtx, jobCancel := context.WithCancel(c.bgCtx)
+	c.cleanupCancel = jobCancel
+	c.cleanup = &machinev1.StorageCleanupStatus{
+		JobId:          jobID,
+		Phase:          initialPhase,
+		TotalWorktrees: uint32(len(ids)),
+		TargetBytes:    wtTarget + reclaimDataTarget,
+		UpdatedUnixMs:  time.Now().UnixMilli(),
+	}
+	snap := cloneCleanupStatus(c.cleanup)
+	c.bgWG.Add(1)
+	c.mu.Unlock()
+
+	n.broadcastCleanupStatus()
+
+	go func() {
+		defer c.bgWG.Done()
+		defer jobCancel()
+		n.runAsyncCleanupJob(jobCtx, jobID, ids, req.Force, req.AllowUnverified, req.CompactData)
+	}()
+
+	return &machinev1.ReleaseWorkspacesResponse{Cleanup: snap}
+}
+
+func (n *Machine) runAsyncCleanupJob(
+	ctx context.Context,
+	jobID string,
+	ids []string,
+	force, allowUnverified, compactData bool,
+) {
+	c := &n.wsCache
+	var firstErr string
+	lastBroadcast := time.Now()
+
+	updateJob := func(forceBroadcast bool, fn func(st *machinev1.StorageCleanupStatus)) {
+		c.mu.Lock()
+		if c.cleanup == nil || c.cleanup.JobId != jobID {
+			c.mu.Unlock()
+			return
+		}
+		fn(c.cleanup)
+		c.cleanup.UpdatedUnixMs = time.Now().UnixMilli()
+		c.mu.Unlock()
+
+		if forceBroadcast || time.Since(lastBroadcast) >= 350*time.Millisecond {
+			lastBroadcast = time.Now()
+			n.broadcastCleanupStatus()
+		}
+	}
+
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			updateJob(true, func(st *machinev1.StorageCleanupStatus) {
+				st.Phase = machinev1.StorageCleanupPhase_STORAGE_CLEANUP_PHASE_CANCELED
+				st.CurrentTitle = ""
+				c.cleanupCancel = nil
+			})
+			return
+		}
+		c.mu.Lock()
+		ce := c.entries[id]
+		c.mu.Unlock()
+		title := cmp.Or(ce.Title, id)
+		estBytes := ce.SizeBytes
+
+		updateJob(false, func(st *machinev1.StorageCleanupStatus) {
+			st.CurrentTitle = title
+		})
+
+		err := n.releaseWorkspaceFull(ctx, id, force, allowUnverified)
+		if ctx.Err() != nil {
+			updateJob(true, func(st *machinev1.StorageCleanupStatus) {
+				st.Phase = machinev1.StorageCleanupPhase_STORAGE_CLEANUP_PHASE_CANCELED
+				st.CurrentTitle = ""
+				c.cleanupCancel = nil
+			})
+			return
+		}
+		updateJob(false, func(st *machinev1.StorageCleanupStatus) {
+			st.CompletedWorktrees++
+			if err == nil {
+				st.ReleasedWorktrees++
+				st.FreedBytes += estBytes
+			} else {
+				st.KeptWorktrees++
+				var k *keptError
+				if !errors.As(err, &k) && firstErr == "" {
+					firstErr = err.Error()
+				}
+			}
+		})
+	}
+
+	if compactData && ctx.Err() == nil {
+		updateJob(true, func(st *machinev1.StorageCleanupStatus) {
+			st.Phase = machinev1.StorageCleanupPhase_STORAGE_CLEANUP_PHASE_COMPACTING_DATA
+			st.CurrentTitle = ""
+		})
+		freed, err := n.CompactDataStorage(ctx, true)
+		if err != nil && !errors.Is(err, context.Canceled) && firstErr == "" {
+			firstErr = err.Error()
+		}
+		updateJob(true, func(st *machinev1.StorageCleanupStatus) {
+			st.FreedBytes += freed
+		})
+	}
+
+	if ctx.Err() != nil {
+		updateJob(true, func(st *machinev1.StorageCleanupStatus) {
+			st.Phase = machinev1.StorageCleanupPhase_STORAGE_CLEANUP_PHASE_CANCELED
+			st.CurrentTitle = ""
+			c.cleanupCancel = nil
+		})
+		return
+	}
+
+	c.mu.Lock()
+	reapBusy := c.reapingCount > 0 || c.reapRunning
+	c.mu.Unlock()
+	if reapBusy {
+		updateJob(true, func(st *machinev1.StorageCleanupStatus) {
+			st.Phase = machinev1.StorageCleanupPhase_STORAGE_CLEANUP_PHASE_PURGING_DISK
+			st.CurrentTitle = ""
+		})
+		n.waitReaperIdle(ctx)
+	}
+
+	updateJob(true, func(st *machinev1.StorageCleanupStatus) {
+		st.CurrentTitle = ""
+		st.Error = firstErr
+		if ctx.Err() != nil {
+			st.Phase = machinev1.StorageCleanupPhase_STORAGE_CLEANUP_PHASE_CANCELED
+		} else if firstErr != "" && st.ReleasedWorktrees == 0 && st.FreedBytes == 0 {
+			st.Phase = machinev1.StorageCleanupPhase_STORAGE_CLEANUP_PHASE_FAILED
+		} else {
+			st.Phase = machinev1.StorageCleanupPhase_STORAGE_CLEANUP_PHASE_COMPLETED
+		}
+		c.cleanupCancel = nil
+	})
 }
 
 func (n *Machine) releaseWorkspace(ctx context.Context, id string) error {
 	return n.releaseWorkspaceOpts(ctx, id, false)
 }
 
-func (n *Machine) releaseOrphanWorkspaceLocked(ctx context.Context, id, path string, force bool) error {
-	if n.cfg.WorkspaceMode == "none" || !n.isManagedWorktreePath(path, id) {
+func (n *Machine) releaseWorkspaceOpts(ctx context.Context, id string, force bool) error {
+	return n.releaseWorkspaceFull(ctx, id, force, false)
+}
+
+func (n *Machine) releaseOrphanWorkspaceLocked(ctx context.Context, id, path string, force, allowUnverified bool) error {
+	if n.cfg.WorkspaceMode == "none" || !n.isManagedWorktreePath(path, id) || n.isRegisteredProjectPath(path) {
 		return cerr(connect.CodeFailedPrecondition, "only a managed Git worktree can be released")
 	}
 	n.wsCache.mu.Lock()
@@ -1935,30 +2383,35 @@ func (n *Machine) releaseOrphanWorkspaceLocked(ctx context.Context, id, path str
 	if err != nil {
 		return err
 	}
-	if !st.IsDir() {
+	if !st.IsDir() || st.Mode()&fs.ModeSymlink != 0 {
 		return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED, "", "cannot verify this session's checkout")
 	}
+	repoDir := ""
 	meta, err := verifyOrphanWorktree(ctx, path, nil)
 	if err != nil {
-		return err
-	}
-	if !force {
-		if chkErr, _ := checkOrphanCheckoutFast(ctx, path, meta); chkErr != nil {
-			return chkErr
+		if !allowUnverified {
+			return err
+		}
+	} else {
+		repoDir = meta.repoDir
+		if !force {
+			if chkErr, _ := checkOrphanCheckoutFast(ctx, path, meta); chkErr != nil {
+				return chkErr
+			}
 		}
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := removeVerifiedWorktree(context.WithoutCancel(ctx), meta.repoDir, path); err != nil {
+	if err := n.removeVerifiedWorktreeFast(context.WithoutCancel(ctx), repoDir, path); err != nil {
 		return err
 	}
 	n.forgetWorkspace(id)
-	n.log.Info("orphan workspace released", "session", id, "force", force)
+	n.log.Info("orphan workspace released", "session", id, "force", force, "allow_unverified", allowUnverified)
 	return nil
 }
 
-func (n *Machine) releaseWorkspaceOpts(ctx context.Context, id string, force bool) error {
+func (n *Machine) releaseWorkspaceFull(ctx context.Context, id string, force, allowUnverified bool) error {
 	if n.sessions == nil {
 		return cerr(connect.CodeNotFound, "session not found")
 	}
@@ -1966,7 +2419,7 @@ func (n *Machine) releaseWorkspaceOpts(ctx context.Context, id string, force boo
 		sess, err := n.sessions.Store().Session(id)
 		if err != nil || sess == nil {
 			if orphanPath, ok := n.findOrphanWorktreeByID(id); ok {
-				return n.releaseOrphanWorkspaceLocked(ctx, id, orphanPath, force)
+				return n.releaseOrphanWorkspaceLocked(ctx, id, orphanPath, force, allowUnverified)
 			}
 			return cerr(connect.CodeNotFound, "session %q not found", id)
 		}
@@ -1999,25 +2452,51 @@ func (n *Machine) releaseWorkspaceOpts(ctx context.Context, id string, force boo
 		if err != nil && !missing {
 			return err
 		}
-		branch := cmp.Or(sess.Branch, sess.GetWorkspaceStrategy().GetBranch())
-		if !missing && (!st.IsDir() || !n.isManagedWorktreePath(path, id) || branch == "") {
+		if !missing && (!st.IsDir() || st.Mode()&fs.ModeSymlink != 0 || !n.isManagedWorktreePath(path, id) || n.isRegisteredProjectPath(path)) {
 			return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED, "", "cannot verify this session's checkout")
 		}
 
 		var repo string
-		if !missing {
+		var actualBranch string
+		checkCheckout := func() error {
 			repo = n.repoPathForProject(sess.ProjectId)
 			if repo == "" {
+				if allowUnverified {
+					return nil
+				}
 				return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED, "", "cannot open project %q", sess.ProjectId)
 			}
 			if force {
-				if _, _, _, err := verifyWorktreeOwnership(ctx, repo, path, branch, nil); err != nil {
-					return err
+				_, br, hasBr, _, _, vErr := verifyWorktreeOwnership(ctx, repo, path, nil)
+				if vErr != nil {
+					if allowUnverified {
+						repo = ""
+						return nil
+					}
+					return vErr
 				}
-			} else {
-				if err := checkSessionCheckout(ctx, n.sessions, sess, repo, path); err != nil {
-					return err
+				if hasBr {
+					actualBranch = br
 				}
+				return nil
+			}
+			br, cErr, _ := checkSessionCheckoutWithBranch(ctx, n.sessions, sess, repo, path, nil)
+			if cErr != nil {
+				if allowUnverified {
+					if blk, _ := blockOf(cErr); blk == machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED {
+						repo = ""
+						return nil
+					}
+				}
+				return cErr
+			}
+			actualBranch = br
+			return nil
+		}
+
+		if !missing {
+			if err := checkCheckout(); err != nil {
+				return err
 			}
 		}
 
@@ -2026,30 +2505,25 @@ func (n *Machine) releaseWorkspaceOpts(ctx context.Context, id string, force boo
 			n.sessions.Supervisor().Detach(sess.ActiveProviderSessionId, false)
 		}
 		if missing {
+			n.sessions.SyncReleasedWorktreeLocked(id, "")
 			n.forgetWorkspace(id)
 			return nil
 		}
 		if hadLiveProc {
-			if force {
-				if _, _, _, err := verifyWorktreeOwnership(ctx, repo, path, branch, nil); err != nil {
-					return err
-				}
-			} else {
-				// Re-check in case the provider flushed files while shutting down.
-				if err := checkSessionCheckout(ctx, n.sessions, sess, repo, path); err != nil {
-					return err
-				}
+			// Re-check in case the provider flushed files while shutting down.
+			if err := checkCheckout(); err != nil {
+				return err
 			}
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := removeVerifiedWorktree(context.WithoutCancel(ctx), repo, path); err != nil {
+		if err := n.removeVerifiedWorktreeFast(context.WithoutCancel(ctx), repo, path); err != nil {
 			return err
 		}
-		n.sessions.ClearWorktreeKeptLocked(id)
+		n.sessions.SyncReleasedWorktreeLocked(id, actualBranch)
 		n.forgetWorkspace(id)
-		n.log.Info("workspace released", "session", id, "force", force)
+		n.log.Info("workspace released", "session", id, "force", force, "allow_unverified", allowUnverified)
 		return nil
 	})
 }
@@ -2163,28 +2637,43 @@ func (n *Machine) autoRelease(ctx context.Context, now time.Time) {
 }
 
 // verifyWorktreeOwnership checks that path is a genuine linked Git worktree of
-// repo checked out on refs/heads/<branch>, returning gitdir, headCommitOID, and
-// headTreeOID. Direct file checks avoid spawning 4 git subprocesses in the
-// standard case while falling back to git rev-parse for unusual repo layouts.
-func verifyWorktreeOwnership(ctx context.Context, repo, path, branch string, batch *repoScanBatch) (gitdir, headOID, headTree string, err error) {
+// repo (never a standalone repository or symlink), returning gitdir, checked-out
+// branch name (if symbolic HEAD), whether that branch exists in repo, headCommitOID,
+// and headTreeOID. Sessions where an agent created a feature/PR branch inside the
+// worktree remain verifiably owned by repo via commondir and backlink checks.
+func verifyWorktreeOwnership(ctx context.Context, repo, path string, batch *repoScanBatch) (gitdir, actualBranch string, hasBranch bool, headOID, headTree string, err error) {
 	unverified := func(format string, a ...any) error {
 		return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED, "", format, a...)
-	}
-	if branch == "" {
-		return "", "", "", unverified("missing session branch")
 	}
 	dotGitPath := filepath.Join(path, ".git")
 	marker, err := os.Lstat(dotGitPath)
 	if err != nil || !marker.Mode().IsRegular() {
-		return "", "", "", unverified("expected a linked worktree")
+		return "", "", false, "", "", unverified("expected a linked worktree")
 	}
 	st, err := os.Lstat(path)
 	if err != nil || !st.IsDir() {
-		return "", "", "", unverified("expected worktree directory")
+		return "", "", false, "", "", unverified("expected worktree directory")
 	}
 
-	ref := "refs/heads/" + branch
 	snap := batch.snapshot(ctx, repo)
+	resolveBranchInRepo := func(br string) (string, string, bool) {
+		if br == "" {
+			return "", "", false
+		}
+		ref := "refs/heads/" + br
+		if snap != nil {
+			if ct, ok := snap.refs[ref]; ok && ct.commit != "" && ct.tree != "" {
+				return ct.commit, ct.tree, true
+			}
+		}
+		if out, gErr := git(ctx, repo, "rev-parse", ref+"^{commit}", ref+"^{tree}"); gErr == nil {
+			lines := strings.Fields(out)
+			if len(lines) == 2 && isHexOID(lines[0]) && isHexOID(lines[1]) {
+				return lines[0], lines[1], true
+			}
+		}
+		return "", "", false
+	}
 
 	if rawGit, rErr := os.ReadFile(dotGitPath); rErr == nil {
 		line := strings.TrimSpace(string(rawGit))
@@ -2201,39 +2690,33 @@ func verifyWorktreeOwnership(ctx context.Context, repo, path, branch string, bat
 					backPath = filepath.Join(gd, backPath)
 				}
 				if backInfo, sErr := os.Stat(backPath); sErr == nil && os.SameFile(marker, backInfo) {
-					// Verify <gitdir>/HEAD is symbolic ref to refs/heads/<branch>.
-					if headRaw, hErr := os.ReadFile(filepath.Join(gd, "HEAD")); hErr == nil {
-						if strings.TrimSpace(string(headRaw)) != "ref: "+ref {
-							return "", "", "", unverified("checkout is not on its session branch %s", branch)
+					// Verify <gitdir>/commondir points to repo's .git directory.
+					commonDir := gd
+					if cdRaw, cErr := os.ReadFile(filepath.Join(gd, "commondir")); cErr == nil {
+						cdRel := filepath.FromSlash(strings.TrimSpace(string(cdRaw)))
+						if filepath.IsAbs(cdRel) {
+							commonDir = cdRel
+						} else {
+							commonDir = filepath.Join(gd, cdRel)
 						}
-						// Verify <gitdir>/commondir points to repo's .git directory.
-						commonDir := gd
-						if cdRaw, cErr := os.ReadFile(filepath.Join(gd, "commondir")); cErr == nil {
-							cdRel := filepath.FromSlash(strings.TrimSpace(string(cdRaw)))
-							if filepath.IsAbs(cdRel) {
-								commonDir = cdRel
-							} else {
-								commonDir = filepath.Join(gd, cdRel)
+					}
+					var repoGitInfo os.FileInfo
+					if snap != nil && snap.commonDirInfo != nil {
+						repoGitInfo = snap.commonDirInfo
+					} else if fi, rgErr := os.Stat(filepath.Join(repo, ".git")); rgErr == nil && fi.IsDir() {
+						repoGitInfo = fi
+					}
+					if commonInfo, ciErr := os.Stat(commonDir); ciErr == nil && repoGitInfo != nil && os.SameFile(commonInfo, repoGitInfo) {
+						if headRaw, hErr := os.ReadFile(filepath.Join(gd, "HEAD")); hErr == nil {
+							headLine := strings.TrimSpace(string(headRaw))
+							if br, hasRef := strings.CutPrefix(headLine, "ref: refs/heads/"); hasRef && br != "" {
+								cOID, tOID, ok := resolveBranchInRepo(br)
+								return gd, br, ok, cOID, tOID, nil
 							}
-						}
-						var repoGitInfo os.FileInfo
-						if snap != nil && snap.commonDirInfo != nil {
-							repoGitInfo = snap.commonDirInfo
-						} else if fi, rgErr := os.Stat(filepath.Join(repo, ".git")); rgErr == nil && fi.IsDir() {
-							repoGitInfo = fi
-						}
-						if commonInfo, ciErr := os.Stat(commonDir); ciErr == nil && repoGitInfo != nil && os.SameFile(commonInfo, repoGitInfo) {
-							if snap != nil {
-								if ct, ok := snap.refs[ref]; ok && ct.commit != "" && ct.tree != "" {
-									return gd, ct.commit, ct.tree, nil
-								}
+							if isHexOID(headLine) {
+								return gd, "", false, headLine, "", nil
 							}
-							if out, gErr := git(ctx, repo, "rev-parse", ref+"^{commit}", ref+"^{tree}"); gErr == nil {
-								lines := strings.Fields(out)
-								if len(lines) == 2 && isHexOID(lines[0]) && isHexOID(lines[1]) {
-									return gd, lines[0], lines[1], nil
-								}
-							}
+							return gd, "", false, "", "", nil
 						}
 					}
 				}
@@ -2244,39 +2727,41 @@ func verifyWorktreeOwnership(ctx context.Context, repo, path, branch string, bat
 	// Fallback to git subprocess verification for unusual gitdir layouts.
 	top, err := git(ctx, path, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return "", "", "", err
+		return "", "", false, "", "", err
 	}
 	topInfo, err := os.Stat(strings.TrimSpace(top))
 	if err != nil || !os.SameFile(st, topInfo) {
-		return "", "", "", unverified("Git selected a different working directory")
+		return "", "", false, "", "", unverified("Git selected a different working directory")
 	}
-	headSym, err := git(ctx, path, "symbolic-ref", "-q", "HEAD")
-	if err != nil || strings.TrimSpace(headSym) != ref {
-		return "", "", "", unverified("checkout is not on its session branch %s", branch)
-	}
-	saved, err := git(ctx, repo, "rev-parse", "--path-format=absolute", "--git-common-dir", "--verify", ref+"^{commit}")
+	repoCommonOut, err := git(ctx, repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
-		return "", "", "", unverified("cannot restore the session branch: %v", err)
+		return "", "", false, "", "", unverified("cannot read project Git directory: %v", err)
 	}
-	curHead, err := git(ctx, path, "rev-parse", "--path-format=absolute", "--git-common-dir", "--verify", "HEAD^{commit}")
-	if err != nil || curHead != saved {
-		return "", "", "", unverified("the checkout does not match the recorded project and branch")
-	}
-	savedLines := strings.Split(strings.TrimSpace(saved), "\n")
-	headCommit := savedLines[len(savedLines)-1]
-	metaOut, err := git(ctx, path, "rev-parse", "--git-dir", "HEAD^{tree}")
+	wtDirsOut, err := git(ctx, path, "rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir")
 	if err != nil {
-		return "", "", "", err
+		return "", "", false, "", "", unverified("cannot read worktree metadata")
 	}
-	metaLines := strings.Split(strings.TrimSpace(metaOut), "\n")
-	if len(metaLines) < 2 {
-		return "", "", "", unverified("cannot read worktree metadata")
+	wtDirLines := strings.Split(strings.TrimSpace(wtDirsOut), "\n")
+	if len(wtDirLines) < 2 {
+		return "", "", false, "", "", unverified("cannot read worktree metadata")
 	}
-	gd := metaLines[0]
+	repoCommonInfo, rErr := os.Stat(strings.TrimSpace(repoCommonOut))
+	wtCommonInfo, wErr := os.Stat(strings.TrimSpace(wtDirLines[0]))
+	if rErr != nil || wErr != nil || !os.SameFile(repoCommonInfo, wtCommonInfo) {
+		return "", "", false, "", "", unverified("the checkout does not belong to the recorded project")
+	}
+	gd := strings.TrimSpace(wtDirLines[1])
 	if !filepath.IsAbs(gd) {
 		gd = filepath.Join(path, gd)
 	}
-	return gd, headCommit, metaLines[1], nil
+	headSym, symErr := git(ctx, path, "symbolic-ref", "-q", "HEAD")
+	if symErr == nil {
+		if br, ok := strings.CutPrefix(strings.TrimSpace(headSym), "refs/heads/"); ok && br != "" {
+			cOID, tOID, found := resolveBranchInRepo(br)
+			return gd, br, found, cOID, tOID, nil
+		}
+	}
+	return gd, "", false, "", "", nil
 }
 
 func isHexOID(s string) bool {
@@ -2345,39 +2830,38 @@ func scanIndexSpecialFlags(indexPath string, isSHA1 bool) (string, bool) {
 }
 
 // checkSessionCheckout returns nil when the checkout at path belongs to sess, is
-// on its branch, and holds no unsaved changes beyond its latest checkpoint tree
-// (or branch HEAD when no checkpoint exists) and no non-regenerable ignored files.
+// on a valid branch in repo, and holds no unsaved changes beyond its latest checkpoint
+// tree (or branch HEAD when no checkpoint exists) and no non-regenerable ignored files.
 func checkSessionCheckout(ctx context.Context, eng *kernel.Engine, sess *sessionv1.Session, repo, path string) error {
-	err, _ := checkSessionCheckoutFast(ctx, eng, sess, repo, path, nil)
+	_, err, _ := checkSessionCheckoutWithBranch(ctx, eng, sess, repo, path, nil)
 	return err
 }
 
-func checkSessionCheckoutFast(ctx context.Context, eng *kernel.Engine, sess *sessionv1.Session, repo, path string, batch *repoScanBatch) (error, string) {
+func checkSessionCheckoutWithBranch(ctx context.Context, eng *kernel.Engine, sess *sessionv1.Session, repo, path string, batch *repoScanBatch) (string, error, string) {
 	unverified := func(format string, a ...any) error {
 		return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED, "", format, a...)
 	}
 	if eng == nil {
-		return unverified("missing session engine"), ""
+		return "", unverified("missing session engine"), ""
 	}
-	branch := cmp.Or(sess.Branch, sess.GetWorkspaceStrategy().GetBranch())
-	gitdir, headOID, headTree, err := verifyWorktreeOwnership(ctx, repo, path, branch, batch)
+	gitdir, actualBranch, hasBranch, headOID, headTree, err := verifyWorktreeOwnership(ctx, repo, path, batch)
 	if err != nil {
-		return err, ""
+		return "", err, ""
 	}
 
 	indexPath := filepath.Join(gitdir, "index")
 	if flagged, ok := scanIndexSpecialFlags(indexPath, len(headOID) == 40); ok {
 		if flagged != "" {
-			return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, flagged, "Git skips checking %q", flagged), ""
+			return actualBranch, kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, flagged, "Git skips checking %q", flagged), ""
 		}
 	} else {
 		flags, lErr := git(ctx, path, "ls-files", "-v", "-z")
 		if lErr != nil {
-			return lErr, ""
+			return actualBranch, lErr, ""
 		}
 		for entry := range strings.SplitSeq(flags, "\x00") {
 			if len(entry) > 2 && (entry[0] == 'S' || entry[0] >= 'a' && entry[0] <= 'z') {
-				return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, entry[2:], "Git skips checking %q", entry[2:]), ""
+				return actualBranch, kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, entry[2:], "Git skips checking %q", entry[2:]), ""
 			}
 		}
 	}
@@ -2387,7 +2871,7 @@ func checkSessionCheckoutFast(ctx context.Context, eng *kernel.Engine, sess *ses
 	statusOut, err := git(ctx, path, "-c", "core.quotepath=false", "-c", "core.fsmonitor=false",
 		"status", "--porcelain=v1", "-z", "-unormal", "--ignored=matching", "--ignore-submodules=none")
 	if err != nil {
-		return err, ""
+		return actualBranch, err, ""
 	}
 
 	var expectedTree string
@@ -2398,21 +2882,22 @@ func checkSessionCheckoutFast(ctx context.Context, eng *kernel.Engine, sess *ses
 		expectedTree = headTree
 	}
 	if expectedTree == "" {
-		ht, hErr := git(ctx, path, "rev-parse", "HEAD^{tree}")
-		if hErr != nil {
-			return hErr, ""
+		if ht, hErr := git(ctx, path, "rev-parse", "HEAD^{tree}"); hErr == nil {
+			expectedTree = strings.TrimSpace(ht)
+			headTree = expectedTree
 		}
-		expectedTree = strings.TrimSpace(ht)
-		headTree = expectedTree
 	}
 
 	fp := computeSizeFingerprint(sess, headOID, expectedTree, indexPath, path, statusOut)
+
+	if !hasBranch {
+		return actualBranch, kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, ".", "session checkout is not on a saved branch; review before force-releasing"), fp
+	}
 
 	var (
 		firstStaged string
 		firstDirty  string
 		ignoredList []string
-		statRelList []string
 	)
 	tokens := strings.Split(statusOut, "\x00")
 	for i := 0; i < len(tokens); i++ {
@@ -2424,10 +2909,8 @@ func checkSessionCheckoutFast(ctx context.Context, eng *kernel.Engine, sess *ses
 		rel := entry[3:]
 		if x == '!' && y == '!' {
 			ignoredList = append(ignoredList, rel)
-			statRelList = append(statRelList, rel)
 			continue
 		}
-		statRelList = append(statRelList, rel)
 		if x != ' ' && x != '?' && firstStaged == "" {
 			firstStaged = rel
 		}
@@ -2439,40 +2922,39 @@ func checkSessionCheckoutFast(ctx context.Context, eng *kernel.Engine, sess *ses
 			i++
 		}
 	}
-	_ = statRelList
 
 	if firstStaged != "" {
-		return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, firstStaged, "save or move staged changes before releasing it (%s)", firstStaged), fp
+		return actualBranch, kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, firstStaged, "save or move staged changes before releasing it (%s)", firstStaged), fp
 	}
 
 	if firstDirty == "" {
 		// Working tree + index match HEAD^{tree} with zero untracked non-ignored files.
 		if headTree != "" && expectedTree != headTree {
 			changedPath := firstDiffTreePath(ctx, path, expectedTree, headTree)
-			return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, changedPath, "save or move local changes before releasing it (%s)", changedPath), fp
+			return actualBranch, kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, changedPath, "save or move local changes before releasing it (%s)", changedPath), fp
 		}
 	} else if headTree != "" && expectedTree == headTree {
 		// Expected tree is HEAD^{tree}, so any dirty/untracked non-ignored file diverges.
-		return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, firstDirty, "save or move local changes before releasing it (%s)", firstDirty), fp
+		return actualBranch, kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, firstDirty, "save or move local changes before releasing it (%s)", firstDirty), fp
 	} else {
 		// Session checkpoint captured uncommitted/untracked files (expectedTree != HEAD^{tree});
 		// snapshot working tree to verify they still match expectedTree exactly.
 		curTree, _, sErr := eng.VCS().SnapshotWorkingTree(ctx, path)
 		if sErr != nil {
-			return sErr, fp
+			return actualBranch, sErr, fp
 		}
 		if curTree != "" && curTree != expectedTree {
 			changedPath := firstDiffTreePath(ctx, path, expectedTree, curTree)
-			return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, changedPath, "save or move local changes before releasing it (%s)", changedPath), fp
+			return actualBranch, kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, changedPath, "save or move local changes before releasing it (%s)", changedPath), fp
 		}
 	}
 
 	for _, file := range ignoredList {
 		if !regenerableInWorktree(path, file) {
-			return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_LOCAL_FILES, file, "save or move local files before releasing it (%s)", file), fp
+			return actualBranch, kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_LOCAL_FILES, file, "save or move local files before releasing it (%s)", file), fp
 		}
 	}
-	return nil, fp
+	return actualBranch, nil, fp
 }
 
 // computeSizeFingerprint builds a fast (~0.08ms) metadata digest covering
@@ -2563,7 +3045,7 @@ func (s *adminService) ReleaseWorkspaces(ctx context.Context, req *machinev1.Rel
 	if principalFrom(ctx).Kind != PrincipalOwner {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("owner only"))
 	}
-	return s.n.ReleaseWorkspacesOpts(ctx, req.SessionIds, req.Force, req.CompactData), nil
+	return s.n.ReleaseWorkspacesReq(ctx, req), nil
 }
 
 func (l *Local) ListWorkspaces(ctx context.Context, cached bool) (*machinev1.ListWorkspacesResponse, error) {
@@ -2580,4 +3062,8 @@ func (l *Local) ReleaseWorkspacesForce(ctx context.Context, ids []string, force 
 
 func (l *Local) ReleaseWorkspacesOpts(ctx context.Context, ids []string, force, compactData bool) *machinev1.ReleaseWorkspacesResponse {
 	return l.n.ReleaseWorkspacesOpts(ctx, ids, force, compactData)
+}
+
+func (l *Local) ReleaseWorkspacesReq(ctx context.Context, req *machinev1.ReleaseWorkspacesRequest) *machinev1.ReleaseWorkspacesResponse {
+	return l.n.ReleaseWorkspacesReq(ctx, req)
 }

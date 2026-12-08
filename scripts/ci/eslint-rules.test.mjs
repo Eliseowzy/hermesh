@@ -139,6 +139,43 @@ test("iOS Swift and Localizable.xcstrings checks pass on HEAD and reject histori
   assert.equal(checkSwiftFile("Views/Sheets/NewSheet.swift", "#Preview {\n  VStack {}.preferredColorScheme(.dark)\n}").length, 0);
   assert.equal(checkSwiftFile("Views/Sheets/NewSheet.swift", "let c = Color(red: 0.9, green: 0.9, blue: 0.9)").length, 1);
 
+  // iOS HIG narrow-viewport & accessibility layout guards (docs/ios-hig-contract.md)
+  assert.equal(
+    checkSwiftFile(
+      "Views/Links/NewStorage.swift",
+      'Picker("Filter", selection: $f) {\n  Text("All (\\(ws.count))").tag(0)\n  Text("Local Changes (\\(dirty))").tag(1)\n}.pickerStyle(.segmented)',
+    ).length,
+    1,
+  );
+  assert.equal(
+    checkSwiftFile(
+      "Views/Links/NewStorage.swift",
+      'Picker("Filter", selection: $f) {\n  Text("All").tag(0)\n  Text("Clean").tag(1)\n  Text("Review").tag(2)\n}.pickerStyle(.segmented)',
+    ).length,
+    0,
+  );
+  assert.equal(
+    checkSwiftFile(
+      "Views/Links/NewStorage.swift",
+      'LabeledContent {\n  Button("Compact (\\(size))") {}\n} label: {\n  Text("Database")\n}',
+    ).length,
+    1,
+  );
+  assert.equal(
+    checkSwiftFile(
+      "Views/Links/NewStorage.swift",
+      'Menu {\n  Button("All") {}\n} label: {\n  Image(systemName: "folder")\n}',
+    ).length,
+    1,
+  );
+  assert.equal(
+    checkSwiftFile(
+      "Views/Links/NewStorage.swift",
+      'Menu {\n  Button("All") {}\n} label: {\n  Image(systemName: "folder")\n}\n.accessibilityLabel("Filter by Project")',
+    ).length,
+    0,
+  );
+
   // SwiftPM .lproj bundle parity, source coverage, and format-specifier guard
   const zhSample = parseDotStrings('"Hello %@" = "你好 %@";\n');
   const deMismatch = parseDotStrings('"Hello %@" = "Hallo %lld";\n');

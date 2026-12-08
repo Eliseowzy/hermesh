@@ -213,6 +213,9 @@ message MachineStatus {
   MachineUpdateStatus update = 27;
   // Best-effort available disk space (bytes) on the machine's worktree/data mount.
   uint64 disk_free_bytes = 28;
+  // Active or most recently finished background storage cleanup on this machine.
+  // The owner's only.
+  StorageCleanupStatus storage_cleanup = 29;
 }
 
 // MachineUpdateStatus reports whether this machine can update Hermesh itself,
@@ -601,6 +604,33 @@ message Workspace {
   WorkspaceBlock block = 9;
   // The first file behind block, relative to the checkout.
   string block_path = 10;
+  // Checked-out Git branch of this worktree when known.
+  string branch = 11;
+}
+
+enum StorageCleanupPhase {
+  STORAGE_CLEANUP_PHASE_UNSPECIFIED = 0;
+  STORAGE_CLEANUP_PHASE_RELEASING_WORKTREES = 1;
+  STORAGE_CLEANUP_PHASE_COMPACTING_DATA = 2;
+  STORAGE_CLEANUP_PHASE_PURGING_DISK = 3;
+  STORAGE_CLEANUP_PHASE_COMPLETED = 4;
+  STORAGE_CLEANUP_PHASE_CANCELED = 5;
+  STORAGE_CLEANUP_PHASE_FAILED = 6;
+}
+
+// Machine-hosted background storage cleanup progress and outcome.
+message StorageCleanupStatus {
+  string job_id = 1;
+  StorageCleanupPhase phase = 2;
+  uint32 total_worktrees = 3;
+  uint32 completed_worktrees = 4;
+  uint32 released_worktrees = 5;
+  uint32 kept_worktrees = 6;
+  string current_title = 7;
+  uint64 target_bytes = 8;
+  uint64 freed_bytes = 9;
+  string error = 10;
+  int64 updated_unix_ms = 11;
 }
 
 message ListWorkspacesRequest {
@@ -636,15 +666,23 @@ message ListWorkspacesResponse {
   uint64 disk_free_bytes = 4;
   uint64 disk_total_bytes = 5;
   MachineDataStorage data = 6;
+  StorageCleanupStatus cleanup = 7;
 }
 
 message ReleaseWorkspacesRequest {
   repeated string session_ids = 1;
   // Also release idle checkouts with uncommitted changes or local ignored
-  // files (CHANGES or LOCAL_FILES); BUSY and UNVERIFIED checkouts stay.
+  // files (CHANGES or LOCAL_FILES); BUSY and UNVERIFIED checkouts stay unless
+  // allow_unverified is explicitly set for a managed directory.
   bool force = 2;
   // Also run lossless compaction on databases, orphan blobs, backups and temp files.
   bool compact_data = 3;
+  // Run or coalesce cleanup asynchronously on hermeshd and return initial status immediately.
+  bool async = 4;
+  // Cancel an active background batch worktree release loop; already-released items stay released.
+  bool cancel = 5;
+  // Explicitly remove an UNVERIFIED directory that still passes managed-worktree root confinement.
+  bool allow_unverified = 6;
 }
 
 message WorkspaceRelease {
@@ -661,6 +699,7 @@ message ReleaseWorkspacesResponse {
   repeated WorkspaceRelease results = 1;
   uint64 freed_data_bytes = 2;
   string data_error = 3;
+  StorageCleanupStatus cleanup = 4;
 }
 
 message ListReposRequest {}

@@ -885,6 +885,9 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 		st.DiskFreeBytes = free
 	}
 	n.providerStatus(st)
+	if !n.cfg.TestBeforeHer {
+		st.StorageCleanup = n.StorageCleanupStatus()
+	}
 	return st
 }
 

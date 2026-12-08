@@ -620,12 +620,23 @@ extension AppAPI {
     }
 
     /// Releases tasks' worktrees on a machine; each one kept says why.
-    func releaseWorkspaces(machine: String, sessions: [String], force: Bool = false, compactData: Bool = false) async throws -> Hermesh_Machine_V1_ReleaseWorkspacesResponse {
+    func releaseWorkspaces(
+        machine: String,
+        sessions: [String],
+        force: Bool = false,
+        compactData: Bool = false,
+        async: Bool = false,
+        cancel: Bool = false,
+        allowUnverified: Bool = false
+    ) async throws -> Hermesh_Machine_V1_ReleaseWorkspacesResponse {
         var r = Hermesh_Local_V1_ReleaseWorkspacesRequest()
         r.machineID = machine
         r.sessionIds = sessions
         r.force = force
         r.compactData = compactData
+        r.async = async
+        r.cancel = cancel
+        r.allowUnverified = allowUnverified
         return try await call("ReleaseWorkspaces", r, timeout: 120)
     }
 

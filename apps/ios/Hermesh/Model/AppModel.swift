@@ -2125,19 +2125,120 @@ final class AppModel {
         return res
     }
 
-    /// Releases worktrees, saying how it went: one by its task's name, more by their number, and those kept.
-    func releaseWorkspaces(_ machine: String, _ ws: [Hermesh_Machine_V1_Workspace], force: Bool = false, compactData: Bool = false) async {
+    /// Most recent background storage cleanup status for `machine`, merging live `Watch` status and workspace snapshot.
+    func activeStorageCleanup(for machine: String) -> Hermesh_Machine_V1_StorageCleanupStatus? {
+        let fromMachine = machines.first { $0.machineID == machine }.flatMap { $0.status.hasStorageCleanup ? $0.status.storageCleanup : nil }
+        let fromSnap = workspaceSnapshots[machine].flatMap { $0.hasCleanup ? $0.cleanup : nil }
+        switch (fromMachine, fromSnap) {
+        case let (.some(a), .some(b)):
+            return a.updatedUnixMs >= b.updatedUnixMs ? a : b
+        case let (.some(a), nil):
+            return a
+        case let (nil, .some(b)):
+            return b
+        case (nil, nil):
+            return nil
+        }
+    }
+
+    /// Releases worktrees or launches a machine-hosted background cleanup job, keeping `workspaceSnapshots` immediately up to date.
+    func releaseWorkspaces(
+        _ machine: String,
+        _ ws: [Hermesh_Machine_V1_Workspace],
+        force: Bool = false,
+        compactData: Bool = false,
+        allowUnverified: Bool = false,
+        asyncCleanup: Bool = false
+    ) async {
+        guard let api else { return }
+        let prevSnap = workspaceSnapshots[machine]
+        let runAsync = asyncCleanup || compactData
+
+        if runAsync {
+            if var snap = prevSnap {
+                snap.cleanup = .with {
+                    $0.jobID = "optimistic-\(Int64(Date().timeIntervalSince1970 * 1000))"
+                    $0.phase = ws.isEmpty && compactData ? .compactingData : .releasingWorktrees
+                    $0.totalWorktrees = UInt32(ws.count)
+                    $0.targetBytes = ws.reduce(0) { $0 + $1.sizeBytes } + (compactData && snap.hasData ? snap.data.reclaimableBytes : 0)
+                    $0.updatedUnixMs = Int64(Date().timeIntervalSince1970 * 1000)
+                }
+                workspaceSnapshots[machine] = snap
+            }
+            do {
+                let res = try await api.releaseWorkspaces(
+                    machine: machine,
+                    sessions: ws.map(\.sessionID),
+                    force: force,
+                    compactData: compactData,
+                    async: true,
+                    allowUnverified: allowUnverified
+                )
+                if res.hasCleanup {
+                    if var snap = workspaceSnapshots[machine] {
+                        snap.cleanup = res.cleanup
+                        workspaceSnapshots[machine] = snap
+                    }
+                    if res.cleanup.phase == .completed || res.cleanup.phase == .canceled || res.cleanup.phase == .failed {
+                        _ = try? await workspaces(machine, cached: true)
+                    }
+                } else {
+                    // Older hermeshd executed synchronously without `cleanup` status.
+                    _ = try? await workspaces(machine, cached: true)
+                    announceSyncReleaseResult(res, requested: ws)
+                }
+            } catch {
+                if let prevSnap { workspaceSnapshots[machine] = prevSnap }
+                report(error)
+            }
+            return
+        }
+
+        // Fast synchronous single/small-batch worktree release: optimistically remove rows at once.
+        if var snap = prevSnap, !ws.isEmpty {
+            let removeIDs = Set(ws.map(\.sessionID))
+            let freedEst = snap.workspaces.filter { removeIDs.contains($0.sessionID) }.reduce(UInt64(0)) { $0 + $1.sizeBytes }
+            snap.workspaces.removeAll { removeIDs.contains($0.sessionID) }
+            if snap.diskFreeBytes > 0 { snap.diskFreeBytes += freedEst }
+            workspaceSnapshots[machine] = snap
+        }
+        do {
+            let res = try await api.releaseWorkspaces(
+                machine: machine,
+                sessions: ws.map(\.sessionID),
+                force: force,
+                compactData: false,
+                async: false,
+                allowUnverified: allowUnverified
+            )
+            _ = try? await workspaces(machine, cached: true)
+            announceSyncReleaseResult(res, requested: ws)
+        } catch {
+            if let prevSnap { workspaceSnapshots[machine] = prevSnap }
+            report(error)
+        }
+    }
+
+    func cancelStorageCleanup(_ machine: String) async {
         guard let api else { return }
         do {
-            let res = try await api.releaseWorkspaces(machine: machine, sessions: ws.map(\.sessionID), force: force, compactData: compactData)
-            let done = res.results.filter(\.released).count
-            let kept = res.results.count - done
-            if done == 1, ws.count == 1 { show(String(localized: "Released the local worktree of “\(ws[0].title)”.")) }
-            else if done > 0 { show(String(localized: "Released \(done) worktrees")) }
-            if res.freedDataBytes > 0 { show(String(localized: "Freed \(byteText(res.freedDataBytes)) from database and caches.")) }
-            if !res.dataError.isEmpty { show(res.dataError) }
-            if kept > 0 { show(String(localized: "\(kept) worktrees changed and were kept")) }
+            let res = try await api.releaseWorkspaces(machine: machine, sessions: [], cancel: true)
+            if res.hasCleanup, var snap = workspaceSnapshots[machine] {
+                snap.cleanup = res.cleanup
+                workspaceSnapshots[machine] = snap
+            }
+            _ = try? await workspaces(machine, cached: true)
         } catch { report(error) }
+    }
+
+    private func announceSyncReleaseResult(_ res: Hermesh_Machine_V1_ReleaseWorkspacesResponse, requested ws: [Hermesh_Machine_V1_Workspace]) {
+        let done = res.results.filter(\.released).count
+        let kept = res.results.count - done
+        if done == 1, ws.count == 1 { show(String(localized: "Released the local worktree of “\(ws[0].title)”.")) }
+        else if done > 0 { show(String(localized: "Released \(done) worktrees")) }
+        if res.freedDataBytes > 0 { show(String(localized: "Freed \(byteText(res.freedDataBytes)) from database and caches.")) }
+        if !res.dataError.isEmpty { show(res.dataError) }
+        if kept > 0 { show(String(localized: "\(kept) worktrees changed and were kept")) }
     }
 
     func setWorkspacePolicy(_ machine: String, autoRelease: Bool) async {

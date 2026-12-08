@@ -3856,7 +3856,9 @@ func (e *Engine) resolveWorkdirCtx(ctx context.Context, sess *sessionv1.Session)
 		if needsRestore {
 			if ckpts, cErr := e.st.Checkpoints(sess.SessionId); cErr == nil && len(ckpts) > 0 {
 				if latest := ckpts[len(ckpts)-1]; latest.GitTreeOid != "" {
-					_ = e.vcs.RestoreTree(ctx, restored, latest.GitTreeOid)
+					if rErr := e.vcs.RestoreTree(ctx, restored, latest.GitTreeOid); rErr != nil {
+						e.log.Warn("restore worktree checkpoint failed", "session", sess.SessionId, "err", rErr)
+					}
 				}
 			}
 		}
@@ -10048,7 +10050,9 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 			}
 		}
 		if res != nil && res.Session != nil {
-			_, _ = e.resolveWorkdirCtx(ctx, res.Session)
+			if _, rErr := e.resolveWorkdirCtx(ctx, res.Session); rErr != nil {
+				e.log.Warn("unarchive workdir restore failed", "session", res.Session.SessionId, "err", rErr)
+			}
 		}
 	}
 	e.publish(events, nil)
@@ -10249,12 +10253,37 @@ func (e *Engine) runArchiveCleanup(sessionID string) {
 // ClearWorktreeKeptLocked clears WorktreeKept on an archived session once its
 // worktree is released later (caller must already hold WithSessionLock).
 func (e *Engine) ClearWorktreeKeptLocked(sessionID string) {
+	e.SyncReleasedWorktreeLocked(sessionID, "")
+}
+
+// SyncReleasedWorktreeLocked clears WorktreeKept and, when actualBranch is
+// non-empty and differs from the recorded session branch (for example after an
+// agent created a feature/PR branch inside the worktree), updates the session's
+// recorded branch so future turns restore that branch. Caller must hold WithSessionLock.
+func (e *Engine) SyncReleasedWorktreeLocked(sessionID, actualBranch string) {
 	events, err := e.st.Mutate(func(tx *store.Tx) error {
 		sNow, err := tx.GetSession(sessionID)
-		if err != nil || !sNow.GetWorkspaceStrategy().GetWorktreeKept() {
+		if err != nil || sNow == nil {
 			return nil
 		}
-		sNow.WorkspaceStrategy.WorktreeKept = false
+		changed := false
+		if sNow.GetWorkspaceStrategy().GetWorktreeKept() {
+			sNow.WorkspaceStrategy.WorktreeKept = false
+			changed = true
+		}
+		if actualBranch != "" {
+			if sNow.Branch != actualBranch {
+				sNow.Branch = actualBranch
+				changed = true
+			}
+			if sNow.WorkspaceStrategy != nil && sNow.WorkspaceStrategy.Branch != actualBranch {
+				sNow.WorkspaceStrategy.Branch = actualBranch
+				changed = true
+			}
+		}
+		if !changed {
+			return nil
+		}
 		syncSessionSummary(sNow)
 		if err := tx.PutSessionPreserveUpdatedAt(sNow); err != nil {
 			return err

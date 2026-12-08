@@ -10574,13 +10574,16 @@ func (x *ListWorkspacesRequest) GetCached() bool {
 }
 
 type ReleaseWorkspacesRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	MachineId     string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
-	SessionIds    []string               `protobuf:"bytes,2,rep,name=session_ids,json=sessionIds,proto3" json:"session_ids,omitempty"`
-	Force         bool                   `protobuf:"varint,3,opt,name=force,proto3" json:"force,omitempty"`
-	CompactData   bool                   `protobuf:"varint,4,opt,name=compact_data,json=compactData,proto3" json:"compact_data,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	MachineId       string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
+	SessionIds      []string               `protobuf:"bytes,2,rep,name=session_ids,json=sessionIds,proto3" json:"session_ids,omitempty"`
+	Force           bool                   `protobuf:"varint,3,opt,name=force,proto3" json:"force,omitempty"`
+	CompactData     bool                   `protobuf:"varint,4,opt,name=compact_data,json=compactData,proto3" json:"compact_data,omitempty"`
+	Async           bool                   `protobuf:"varint,5,opt,name=async,proto3" json:"async,omitempty"`
+	Cancel          bool                   `protobuf:"varint,6,opt,name=cancel,proto3" json:"cancel,omitempty"`
+	AllowUnverified bool                   `protobuf:"varint,7,opt,name=allow_unverified,json=allowUnverified,proto3" json:"allow_unverified,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ReleaseWorkspacesRequest) Reset() {
@@ -10637,6 +10640,27 @@ func (x *ReleaseWorkspacesRequest) GetForce() bool {
 func (x *ReleaseWorkspacesRequest) GetCompactData() bool {
 	if x != nil {
 		return x.CompactData
+	}
+	return false
+}
+
+func (x *ReleaseWorkspacesRequest) GetAsync() bool {
+	if x != nil {
+		return x.Async
+	}
+	return false
+}
+
+func (x *ReleaseWorkspacesRequest) GetCancel() bool {
+	if x != nil {
+		return x.Cancel
+	}
+	return false
+}
+
+func (x *ReleaseWorkspacesRequest) GetAllowUnverified() bool {
+	if x != nil {
+		return x.AllowUnverified
 	}
 	return false
 }
@@ -12164,14 +12188,17 @@ const file_hermesh_local_v1_local_proto_rawDesc = "" +
 	"\x15ListWorkspacesRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x16\n" +
-	"\x06cached\x18\x02 \x01(\bR\x06cached\"\x93\x01\n" +
+	"\x06cached\x18\x02 \x01(\bR\x06cached\"\xec\x01\n" +
 	"\x18ReleaseWorkspacesRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x1f\n" +
 	"\vsession_ids\x18\x02 \x03(\tR\n" +
 	"sessionIds\x12\x14\n" +
 	"\x05force\x18\x03 \x01(\bR\x05force\x12!\n" +
-	"\fcompact_data\x18\x04 \x01(\bR\vcompactData\"]\n" +
+	"\fcompact_data\x18\x04 \x01(\bR\vcompactData\x12\x14\n" +
+	"\x05async\x18\x05 \x01(\bR\x05async\x12\x16\n" +
+	"\x06cancel\x18\x06 \x01(\bR\x06cancel\x12)\n" +
+	"\x10allow_unverified\x18\a \x01(\bR\x0fallowUnverified\"]\n" +
 	"\x19SetWorkspacePolicyRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12!\n" +

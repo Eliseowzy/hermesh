@@ -428,7 +428,9 @@ jobs:
       - name: vet
         run: go vet ./...
       - name: unit tests
-        run: go test ./cmd/... ./internal/... ./pkg/... -count=1
+        # internal/kernel runs ~140 sequential git/SQLite tests (~7.5-9.5m on windows-latest),
+        # which can cross Go's default 10m per-package timeout under runner variance.
+        run: go test ./cmd/... ./internal/... ./pkg/... -count=1 -timeout 20m
         env:
           HERMESH_PANEL_SHOTS: ${{ runner.temp }}/panel
       # The signer's panel as the tests drew it, to look at against its design.

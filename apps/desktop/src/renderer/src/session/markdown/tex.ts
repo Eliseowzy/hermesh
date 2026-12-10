@@ -1,53 +1,180 @@
 import type { Processor } from "unified";
-import type { Construct, State } from "micromark-util-types";
+import type { Code, Construct, State } from "micromark-util-types";
 import type { Extension } from "mdast-util-from-markdown";
 
-declare module "micromark-util-types" { interface TokenTypeMap { texMath: "texMath" } }
+declare module "micromark-util-types" {
+  interface TokenTypeMap {
+    texMath: "texMath";
+    dollarMath: "dollarMath";
+  }
+}
 
-/** TeX delimiters are recognized by the Markdown tokenizer, so code spans,
+const isAsciiAlnum = (code: Code) =>
+  code !== null && ((code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122));
+
+const isSpace = (code: Code) =>
+  code !== null && (code === -2 || code === -1 || code === 32 || (code > 32 && /\s/.test(String.fromCharCode(code))));
+
+/** Single-line inline math has no TeX comments; escape bare `%` so `\mathbf{99.2%}` renders instead of truncating `}`. */
+function escapeUnescapedPercent(tex: string): string {
+  if (!tex.includes("%")) return tex;
+  return tex.replace(/(\\*)%/g, (_, slashes: string) => (slashes.length % 2 === 0 ? `${slashes}\\%` : `${slashes}%`));
+}
+
+/** TeX delimiters `\(…\)` and `\[…\]`, recognized by the Markdown tokenizer so code spans,
  * escaped backslashes and link destinations are never rewritten. */
-const construct: Construct = {
+const texConstruct: Construct = {
   name: "texMath",
   tokenize(effects, ok, nok) {
     let close = 0;
     let size = 0;
-    function start(code: Parameters<State>[0]): ReturnType<State> {
-      effects.enter("texMath"); effects.consume(code); return opening;
+    function start(code: Code): ReturnType<State> {
+      effects.enter("texMath");
+      effects.consume(code);
+      return opening;
     }
     const opening: State = (code) => {
       if (code !== 40 && code !== 91) return nok(code);
       close = code === 40 ? 41 : 93;
-      effects.consume(code); return content;
+      effects.consume(code);
+      return content;
     };
     const content: State = (code) => {
       if (code === null || ++size > 5000 || (close === 41 && code < -2)) return nok(code);
-      if (code === 92) { effects.consume(code); return escape; }
-      effects.consume(code); return content;
+      if (code === 92) {
+        effects.consume(code);
+        return escape;
+      }
+      effects.consume(code);
+      return content;
     };
     const escape: State = (code) => {
-      if (code === close) { effects.consume(code); effects.exit("texMath"); return ok; }
+      if (code === close) {
+        effects.consume(code);
+        effects.exit("texMath");
+        return ok;
+      }
       return content(code);
     };
     return start;
   },
 };
-const extension: Extension = {
-  enter: { texMath(token) {
-    this.enter({ type: "inlineMath", value: "" }, token);
-  } },
-  exit: { texMath(token) {
-    const raw = this.sliceSerialize(token);
-    const value = raw.slice(2, -2).trim();
-    const node = this.stack.at(-1);
-    if (node?.type === "inlineMath") {
-      node.value = value;
-      node.data = { hName: "code", hProperties: { className: ["language-math", raw.startsWith("\\[") ? "math-display" : "math-inline"] }, hChildren: [{ type: "text", value }] };
+
+/**
+ * Pandoc/GitHub-style single-dollar inline math (`$p$`, `$p = 0.8$`, `$1 - (1-p)^k$`):
+ * opening `$` cannot follow ASCII alnum or precede space/`$`; closing `$` stays on the same
+ * line, cannot follow space, and cannot precede `$` or ASCII alnum — so prices (`$100 and $200`,
+ * `$5-$10`) and shell paths (`$HOME/$USER`) stay plain text.
+ */
+const dollarConstruct: Construct = {
+  name: "dollarMath",
+  previous(code) {
+    if (code === 36) return this.events[this.events.length - 1]?.[1].type === "characterEscape";
+    return !isAsciiAlnum(code);
+  },
+  tokenize(effects, ok, nok) {
+    let size = 0;
+    let lastSpace = false;
+    function start(code: Code): ReturnType<State> {
+      effects.enter("dollarMath");
+      effects.consume(code);
+      return first;
     }
-    this.exit(token);
-  } },
+    const first: State = (code) => {
+      if (code === null || code < -2 || code === 36 || isSpace(code)) return nok(code);
+      if (code === 92) {
+        size++;
+        effects.consume(code);
+        return escape;
+      }
+      size++;
+      effects.consume(code);
+      return content;
+    };
+    const content: State = (code) => {
+      if (code === null || code < -2 || ++size > 5000) return nok(code);
+      if (code === 92) {
+        lastSpace = false;
+        effects.consume(code);
+        return escape;
+      }
+      if (code === 36) {
+        if (lastSpace) return nok(code);
+        effects.consume(code);
+        return afterClose;
+      }
+      lastSpace = isSpace(code);
+      effects.consume(code);
+      return content;
+    };
+    const escape: State = (code) => {
+      if (code === null || code < -2 || ++size > 5000) return nok(code);
+      lastSpace = isSpace(code);
+      effects.consume(code);
+      return content;
+    };
+    const afterClose: State = (code) => {
+      if (code === 36 || isAsciiAlnum(code)) return nok(code);
+      effects.exit("dollarMath");
+      return ok(code);
+    };
+    return start;
+  },
 };
+
+const extension: Extension = {
+  enter: {
+    texMath(token) {
+      this.enter({ type: "inlineMath", value: "" }, token);
+    },
+    dollarMath(token) {
+      this.enter({ type: "inlineMath", value: "" }, token);
+    },
+  },
+  exit: {
+    texMath(token) {
+      const raw = this.sliceSerialize(token);
+      const display = raw.startsWith("\\[");
+      const trimmed = raw.slice(2, -2).trim();
+      const value = display ? trimmed : escapeUnescapedPercent(trimmed);
+      const node = this.stack.at(-1);
+      if (node?.type === "inlineMath") {
+        node.value = value;
+        node.data = {
+          hName: "code",
+          hProperties: { className: ["language-math", display ? "math-display" : "math-inline"] },
+          hChildren: [{ type: "text", value }],
+        };
+      }
+      this.exit(token);
+    },
+    dollarMath(token) {
+      const raw = this.sliceSerialize(token);
+      const value = escapeUnescapedPercent(raw.slice(1, -1));
+      const node = this.stack.at(-1);
+      if (node?.type === "inlineMath") {
+        node.value = value;
+        node.data = {
+          hName: "code",
+          hProperties: { className: ["language-math", "math-inline"] },
+          hChildren: [{ type: "text", value }],
+        };
+      }
+      this.exit(token);
+    },
+  },
+};
+
+/** Fast check for lazy-loading KaTeX when a block may contain formulas (without false-loading on `$100 and $200`). */
+export function hasMathSyntax(text: string): boolean {
+  if (text.includes("$$") || text.includes("\\(") || text.includes("\\[")) return true;
+  if ((text.includes("```") || text.includes("~~~")) && /(?:`{3,}|~{3,})\s*math\b/.test(text)) return true;
+  if (!text.includes("$")) return false;
+  return /\$(?![\s$])(?:\\.|[^$\\\n])+\$(?![A-Za-z0-9$])/.test(text);
+}
+
 export function texMath(this: Processor) {
   const data = this.data();
-  (data.micromarkExtensions ??= []).push({ text: { 92: construct } });
+  (data.micromarkExtensions ??= []).push({ text: { 36: dollarConstruct, 92: texConstruct } });
   (data.fromMarkdownExtensions ??= []).push(extension);
 }

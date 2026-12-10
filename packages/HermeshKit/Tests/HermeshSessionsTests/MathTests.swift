@@ -34,7 +34,24 @@ private func spans(_ text: String) -> [MathSpan] { liftMath(text).spans }
     #expect(mathPieces(block.text) == [.text("Then:\n\n"), .math(0), .text("\n\nAfter.")])
     // A block still being written has no last line yet.
     #expect(spans("$$\nx = 1").isEmpty)
-    #expect(spans("One dollar sign: $x$.").isEmpty)
+}
+
+@Test func singleDollarsAreMathWithoutBreakingPricesOrShellVars() {
+    let prose = liftMath("假设单次运行真实通过概率为 $p$（例如 $p = 0.8$），同一道题独立跑 $k$ 次（例如 $k = 3$）：")
+    #expect(prose.spans.map(\.tex) == ["p", "p = 0.8", "k", "k = 3"])
+    #expect(prose.spans.allSatisfy { !$0.display })
+
+    // Both escaped `\%` and bare `%` inside single-line inline math reach the typesetter escaped.
+    let pct = liftMath("$1 - 0.2^3 = \\mathbf{99.2\\%}$ and $0.8^3 = \\mathbf{51.2%}$")
+    #expect(pct.spans.map(\.tex) == ["1 - 0.2^3 = \\mathbf{99.2\\%}", "0.8^3 = \\mathbf{51.2\\%}"])
+    #expect(loweringMath(pct.text, pct.spans) == "$1 - 0.2^3 = \\mathbf{99.2\\%}$ and $0.8^3 = \\mathbf{51.2%}$")
+
+    // Prices, ranges, shell paths, escaped dollars and code stay literal while real formulas on the same line still parse.
+    let mixed = liftMath("Price $100 and $200, range $5-$10, ($10/$20), path $HOME/$USER, formula $x^2$, cash $\\$5$, escaped \\$p$, code `$q$`.")
+    #expect(mixed.spans.map(\.tex) == ["x^2", "\\$5"])
+
+    // No newlines or leading/trailing spaces inside single-dollar math.
+    #expect(spans("$ x $ and $a\nb$ and foo$x$bar").isEmpty)
 }
 
 @Test func codeKeepsItsText() {

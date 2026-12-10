@@ -4,6 +4,7 @@ import remarkMath from "remark-math";
 import type { PluggableList } from "unified";
 import { FEAT_CALLOUT, FEAT_DIRECTIVE, FEAT_GIT_CANDIDATE, FEAT_MATH } from "./parse.ts";
 import { texMath } from "./tex.ts";
+import { cjkFriendly } from "./cjk.ts";
 
 // Unified single-pass Remark AST entity & block extension router.
 // Uses a flat structural AST node type (matching Markdown.tsx) so TypeScript never
@@ -268,9 +269,10 @@ export function remarkEntityRouter(options: EntityRouterOptions) {
 
 const PLAIN_CHAT_PLUGINS: PluggableList = [
   [remarkGfm, { singleTilde: false }],
+  cjkFriendly,
   [remarkEntityRouter, { chatMode: true, features: 0 }],
 ];
-const PLAIN_DOC_PLUGINS: PluggableList = [[remarkGfm, { singleTilde: false }]];
+const PLAIN_DOC_PLUGINS: PluggableList = [[remarkGfm, { singleTilde: false }], cjkFriendly];
 
 export function selectRemarkPlugins(
   mode: string,
@@ -283,7 +285,7 @@ export function selectRemarkPlugins(
   if (features === 0 && !hasGit) {
     return chatMode ? PLAIN_CHAT_PLUGINS : PLAIN_DOC_PLUGINS;
   }
-  const list: PluggableList = [[remarkGfm, { singleTilde: false }]];
+  const list: PluggableList = [[remarkGfm, { singleTilde: false }], cjkFriendly];
   if ((features & FEAT_MATH) !== 0) {
     list.push([remarkMath, { singleDollarTextMath: false }], texMath);
   }

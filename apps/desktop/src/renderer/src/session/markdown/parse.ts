@@ -4,7 +4,8 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import remarkDirective from "remark-directive";
 import { resolveDocPath, sameImagePath, sessionImageRef } from "@hermesh/her-client";
-import { texMath } from "./tex.ts";
+import { hasMathSyntax, texMath } from "./tex.ts";
+import { cjkFriendly } from "./cjk.ts";
 
 export type ReplyImageItem = { path: string; caption: string };
 export type ReplyImages = { explicit: string[]; gallery: ReplyImageItem[] };
@@ -19,14 +20,7 @@ export const FEAT_HTML = 1 << 5;
 /** Fast O(N) C++ substring gate so plain prose skips unused tokenizers, AST walks, and regex scans. */
 export function sliceFeatures(text: string): number {
   let mask = 0;
-  if (
-    text.includes("$$") ||
-    text.includes("\\(") ||
-    text.includes("\\[") ||
-    ((text.includes("```") || text.includes("~~~")) && /(?:`{3,}|~{3,})\s*math\b/.test(text))
-  ) {
-    mask |= FEAT_MATH;
-  }
+  if (hasMathSyntax(text)) mask |= FEAT_MATH;
   if (text.includes(":::")) mask |= FEAT_DIRECTIVE;
   if (text.includes("[!")) mask |= FEAT_CALLOUT;
   if (text.includes("](")) mask |= FEAT_IMAGE_OR_LINK;
@@ -45,17 +39,17 @@ export function sliceFeatures(text: string): number {
 
 // Fast GFM-only parser for the ~98% of blocks without math or container directives;
 // full grammar parser when math or `:::` directives appear.
-const plainParser = unified().use(remarkParse).use(remarkGfm, { singleTilde: false });
+const plainParser = unified().use(remarkParse).use(remarkGfm, { singleTilde: false }).use(cjkFriendly);
 const richParser = unified()
   .use(remarkParse)
   .use(remarkGfm, { singleTilde: false })
   .use(remarkMath, { singleDollarTextMath: false })
   .use(remarkDirective)
-  .use(texMath);
+  .use(texMath)
+  .use(cjkFriendly);
 
 const pickParser = (text: string) =>
   (sliceFeatures(text) & (FEAT_MATH | FEAT_DIRECTIVE)) !== 0 ? richParser : plainParser;
-
 export type MarkdownSlice = { id: number; text: string; pending: boolean };
 
 export type SliceMeta = {

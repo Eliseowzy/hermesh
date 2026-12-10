@@ -12,10 +12,11 @@ import directive from "remark-directive";
 import gfm from "remark-gfm";
 import { selectRemarkPlugins } from "./entities.ts";
 import { createMarkdownSlices, FEAT_HTML, sliceFeatures } from "./parse.ts";
-import { texMath } from "./tex.ts";
+import { hasMathSyntax, texMath } from "./tex.ts";
+import { cjkFriendly } from "./cjk.ts";
 import { contentExtensions, anchors, hasSummaryChild, htmlPlugins, resolveExternalImageUrl } from "./plugins.ts";
 const render = (text: string) => renderToStaticMarkup(createElement(ReactMarkdown, {
-  remarkPlugins: [[math, { singleDollarTextMath: false }], texMath, directive, gfm, contentExtensions],
+  remarkPlugins: [[gfm, { singleTilde: false }], [math, { singleDollarTextMath: false }], directive, texMath, cjkFriendly, contentExtensions],
   rehypePlugins: [...htmlPlugins, [katex, { trust: false, throwOnError: false }], [anchors, { prefix: "msg1", block: 0 }]], children: text,
 }));
 // The page's stylesheet and the plugin's own KaTeX can be different versions, whose class
@@ -146,4 +147,54 @@ test("sliced pipeline renders multi-block <details>, gates external https images
   assert.ok(!readmeHtml.includes("&lt;details&gt;"), "README <details> should render as disclosure elements");
   assert.ok(!readmeHtml.includes("&lt;br&gt;"), "README <br> should render as line breaks");
   assert.ok(!readmeHtml.includes("&lt;p align="), "README <p align> should render as aligned paragraphs");
+});
+test("single-dollar inline math renders in prose and tables without breaking prices or shell vars", () => {
+  const prose = render("假设单次运行真实通过概率为 $p$（例如 $p = 0.8$），同一道题独立跑 $k$ 次（例如 $k = 3$）：");
+  assert.equal((prose.match(/class="katex"/g) ?? []).length, 4);
+  assert.ok(!prose.includes("$p$"));
+  assert.ok(!prose.includes("katex-error"));
+
+  const table = render([
+    "| 指标 | 数学含义 | 随 $k$ 增大怎么变 | $p=0.8, k=3$ 时的值 |",
+    "|---|---|---|---|",
+    "| `pass@k` | $k$ 次里至少成功 1 次的概率（约 $1 - (1-p)^k$） | 越来越高 | $1 - 0.2^3 = \\mathbf{99.2\\%}$ |",
+    "| `pass^k` | 连续 $k$ 次 | 指数级暴跌 | $0.8^3 = \\mathbf{51.2%}$ |",
+  ].join("\n"));
+  assert.equal((table.match(/class="katex"/g) ?? []).length, 7);
+  assert.ok(!table.includes("katex-error"), table);
+  assert.ok(table.includes('<span class="mord mathbf">99.2%</span>'), table);
+  assert.ok(table.includes('<span class="mord mathbf">51.2%</span>'), table);
+
+  const mixed = render("Price $100 and $200, range $5-$10, ($10/$20), path $HOME/$USER, formula $x^2$, cash $\\$5$, escaped \\$p$, code `$q$`.");
+  assert.equal((mixed.match(/class="katex"/g) ?? []).length, 2, mixed);
+  for (const kept of ["$100 and $200", "$5-$10", "($10/$20)", "$HOME/$USER", "$p$", "<code>$q$</code>"]) {
+    assert.ok(mixed.includes(kept), `${kept} in ${mixed}`);
+  }
+
+  assert.equal(hasMathSyntax("概率为 $p$（例如 $p = 0.8$）"), true);
+  assert.equal(hasMathSyntax("$1 - 0.2^3 = \\mathbf{99.2\\%}$"), true);
+  assert.equal(hasMathSyntax("Price $100 and $200, range $5-$10, path $HOME/$USER."), false);
+  assert.equal(hasMathSyntax("plain text"), false);
+});
+test("CJK bold, italic, and strikethrough work adjacent to punctuation without relaxing underscores", () => {
+  const shot = render("指出你在点金构建的**“独立冻结回放环境 + 确定性代码 Grader（`numeric_grounding`、`tool_protocol`、`side_effect_state`）”本质上就是一个生产级 Verifiable Reward RL 环境（Gym）**!");
+  assert.ok(shot.includes("<strong>“独立冻结回放环境"), shot);
+  assert.ok(shot.includes("环境（Gym）</strong>!"), shot);
+  assert.ok(!shot.includes("**"), shot);
+  assert.ok(!shot.includes("<em>"), shot);
+
+  const cases = render("的**（括号）**和**「引号」**结束，v2**（推荐）**版本，的**`code`**的，的**$p=0.8$**的，的*“斜体”*的，的***“粗斜”***的，的~~“删除”~~的，约 ~100~ 保持原文。");
+  assert.ok(cases.includes("的<strong>（括号）</strong>和<strong>「引号」</strong>结束"), cases);
+  assert.ok(cases.includes("v2<strong>（推荐）</strong>版本"), cases);
+  assert.ok(cases.includes("的<strong><code>code</code></strong>的"), cases);
+  assert.ok(cases.includes('的<strong><span class="katex">'), cases);
+  assert.ok(cases.includes("的<em>“斜体”</em>的"), cases);
+  assert.ok(cases.includes("的<em><strong>“粗斜”</strong></em>的") || cases.includes("的<strong><em>“粗斜”</em></strong>的"), cases);
+  assert.ok(cases.includes("的<del>“删除”</del>的"), cases);
+  assert.ok(cases.includes("~100~"), cases);
+  assert.ok(!cases.includes("**"), cases);
+
+  const ascii = render('foo_bar_baz and a*"b"* and ** spaced **');
+  assert.ok(!ascii.includes("<em>"), ascii);
+  assert.ok(!ascii.includes("<strong>"), ascii);
 });

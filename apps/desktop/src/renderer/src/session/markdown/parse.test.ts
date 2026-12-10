@@ -6,6 +6,8 @@ import Markdown from "react-markdown";
 import gfm from "remark-gfm";
 import math from "remark-math";
 import directive from "remark-directive";
+import { texMath } from "./tex.ts";
+import { cjkFriendly } from "./cjk.ts";
 import {
   createMarkdownSlices,
   extractPureImageSlice,
@@ -18,7 +20,7 @@ import {
 } from "./parse.ts";
 import { htmlPlugins } from "./plugins.ts";
 
-const render = (text: string) => renderToStaticMarkup(createElement(Markdown, { remarkPlugins: [gfm, [math, { singleDollarTextMath: false }], directive], rehypePlugins: htmlPlugins, children: text })).replace(/>\s+</g, "><");
+const render = (text: string) => renderToStaticMarkup(createElement(Markdown, { remarkPlugins: [[gfm, { singleTilde: false }], [math, { singleDollarTextMath: false }], directive, texMath, cjkFriendly], rehypePlugins: htmlPlugins, children: text })).replace(/>\s+</g, "><");
 const cases = [
   "Intro\n\n1. first\n\n2. second\n\nEnd",
   "[!reference]\n\n[!reference]: https://example.com",
@@ -33,6 +35,7 @@ const cases = [
   "> one\n>\n> two\n\n> three\n\nEnd",
   "- first\n\n  second paragraph\n\n  - nested\n\n- next\n\nEnd",
   "$$\nx^2 + y^2\n$$\n\n$100 and $200",
+  "概率为 $p$（例如 $p = 0.8$），构建的**“环境（Gym）”**!\n\n下一段",
   ':::details{title="Details"}\nInside\n\nMore\n:::\n\nEnd',
   "<details>\n<summary><b>FAQ</b></summary>\n\nFirst paragraph.\n\n- item 1\n- item 2\n\n</details>\n\nAfter",
 ];

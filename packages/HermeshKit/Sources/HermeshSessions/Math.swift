@@ -1,8 +1,8 @@
 import Foundation
 
 // Math in a reply, read as the Mac app reads it (its session/markdown/tex.ts
-// and remark-math): \( … \) within a line, \[ … \] within a paragraph, and
-// $$ … $$ within a line or as a block between two lines of $$, all outside
+// and remark-math): $ … $ and \( … \) within a line, \[ … \] within a paragraph,
+// and $$ … $$ within a line or as a block between two lines of $$, all outside
 // code. Markdown would take the backslashes and read _ and * inside as
 // emphasis, so the spans are lifted out of the source before it is parsed
 // and put back after.
@@ -29,9 +29,37 @@ public enum MathPiece: Equatable, Sendable {
     case math(Int)
 }
 
+private func isAsciiAlnum(_ ch: Character) -> Bool {
+    guard let s = ch.unicodeScalars.first, ch.unicodeScalars.count == 1 else { return false }
+    let v = s.value
+    return (v >= 48 && v <= 57) || (v >= 65 && v <= 90) || (v >= 97 && v <= 122)
+}
+
+/// Single-line inline math has no TeX comments; escape bare `%` so `\mathbf{99.2%}` renders instead of truncating `}`.
+private func escapeUnescapedPercent(_ tex: String) -> String {
+    guard tex.contains("%") else { return tex }
+    var out = ""
+    out.reserveCapacity(tex.count + 4)
+    var slashes = 0
+    for ch in tex {
+        if ch == "\\" {
+            slashes += 1
+            out.append(ch)
+        } else if ch == "%" {
+            if slashes % 2 == 0 { out.append("\\") }
+            out.append(ch)
+            slashes = 0
+        } else {
+            slashes = 0
+            out.append(ch)
+        }
+    }
+    return out
+}
+
 /// The text with each math span replaced by a mark, and the spans the marks stand for.
 public func liftMath(_ text: String) -> (text: String, spans: [MathSpan]) {
-    guard text.contains("\\(") || text.contains("\\[") || text.contains("$$") else { return (text, []) }
+    guard text.contains("\\(") || text.contains("\\[") || text.contains("$") else { return (text, []) }
     let c = Array(text)
     var out = ""
     var spans: [MathSpan] = []
@@ -136,8 +164,9 @@ public func liftMath(_ text: String) -> (text: String, spans: [MathSpan]) {
         if ch == "\\", i + 1 < c.count, !c[i + 1].isNewline {
             let next = c[i + 1]
             if next == "(" || next == "[", let at = closer(i + 2, next == "(" ? ")" : "]", lines: next == "[") {
-                let tex = String(c[(i + 2)..<at]).trimmingCharacters(in: .whitespacesAndNewlines)
-                if !tex.isEmpty {
+                let rawTex = String(c[(i + 2)..<at]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !rawTex.isEmpty {
+                    let tex = next == "(" ? escapeUnescapedPercent(rawTex) : rawTex
                     lift(tex, display: next == "[", raw: String(c[i..<(at + 2)]))
                     i = at + 2
                     continue
@@ -167,6 +196,41 @@ public func liftMath(_ text: String) -> (text: String, spans: [MathSpan]) {
             out += "$$"
             i += 2
             continue
+        }
+        // Pandoc/GitHub-style single-dollar inline math ($p$, $p = 0.8$), matching desktop tex.ts.
+        if ch == "$",
+           (i == 0 || !isAsciiAlnum(c[i - 1])),
+           i + 1 < c.count,
+           !c[i + 1].isWhitespace,
+           c[i + 1] != "$"
+        {
+            var j = i + 1
+            var close: Int?
+            while j < c.count, j - i <= maxMathLength {
+                let cur = c[j]
+                if cur.isNewline { break }
+                if cur == "\\" {
+                    if j + 1 < c.count, !c[j + 1].isNewline {
+                        j += 2
+                        continue
+                    }
+                    break
+                }
+                if cur == "$" {
+                    let prevOk = j > i + 1 && !c[j - 1].isWhitespace
+                    let nextOk = j + 1 >= c.count || (c[j + 1] != "$" && !isAsciiAlnum(c[j + 1]))
+                    if prevOk && nextOk { close = j }
+                    break
+                }
+                j += 1
+            }
+            if let close {
+                let rawInner = String(c[(i + 1)..<close])
+                let tex = escapeUnescapedPercent(rawInner)
+                lift(tex, display: false, raw: String(c[i..<(close + 1)]))
+                i = close + 1
+                continue
+            }
         }
         out.append(ch)
         i += 1

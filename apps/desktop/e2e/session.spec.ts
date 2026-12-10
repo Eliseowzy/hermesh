@@ -1390,6 +1390,41 @@ test("formulas, diagrams, callouts, folds, footnotes and tables show as the repl
   await app.close();
 });
 
+test("single-dollar math and CJK bold/strikethrough next to punctuation render cleanly", async () => {
+  const reply = [
+    "假设单次运行真实通过概率为 $p$（例如 $p = 0.8$），同一道题独立跑 $k$ 次，金额 $100 和 $200（区间 $5-$10）保持原文。",
+    "",
+    "| 指标 | 随 $k$ 增大 | $p=0.8, k=3$ 时的值 |",
+    "|---|---|---|",
+    "| `pass@k` | 越来越高 | $1 - 0.2^3 = \\mathbf{99.2\\%}$ |",
+    "| `pass^k` | 指数级暴跌 | $0.8^3 = \\mathbf{51.2%}$ |",
+    "",
+    "- 指出你在点金构建的**“独立冻结回放环境 + 确定性代码 Grader（`numeric_grounding`、`tool_protocol`、`side_effect_state`）”本质上就是一个生产级 Verifiable Reward RL 环境（Gym）**!",
+    "- 测试的**（括号）**和~~“旧内容”~~结束。",
+  ].join("\\n");
+  await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", "中文公式", "--prompt", `say ${reply}`, "--wait");
+  const { app, page } = await launch();
+  try {
+    await open(page, "中文公式");
+    const md = page.getByRole("log", { name: "对话" }).locator(".md");
+    await expect(md.locator(".katex")).toHaveCount(7);
+    await expect(md.locator(".katex-error")).toHaveCount(0);
+    await expect(md).toContainText("$100 和 $200（区间 $5-$10）");
+    await expect(md).not.toContainText("$p$");
+    await expect(md).not.toContainText("$1 - 0.2^3");
+    await expect(md.locator(".katex .mathbf").first()).toHaveText("99.2%");
+    await expect(md.locator(".katex .mathbf").nth(1)).toHaveText("51.2%");
+    await expect(md.locator("strong").first()).toContainText("“独立冻结回放环境");
+    await expect(md.locator("strong").first()).toContainText("环境（Gym）");
+    await expect(md.locator("strong").nth(1)).toHaveText("（括号）");
+    await expect(md.locator("del")).toHaveText("“旧内容”");
+    await expect(md).not.toContainText("**");
+    await expect(md).not.toContainText("~~");
+  } finally {
+    await app.close();
+  }
+});
+
 test("a reply shows as the agent writes it, never as raw Markdown, and stays when the turn is interrupted", async () => {
   // Bold text and a table header long enough to stay open over several 100 ms updates.
   const reply = ["## 计划", "先看 **这一段很长很长的加粗文字会跨过好几次刷新** 的文件。", "", "| 文件名称写得很长很长 | 改动说明也写得很长很长 |", "|---|---|", "| a.go | 新增 |", "", "```go", "func main() {}", "```", "", "最后一段说明。"].join("\\n");

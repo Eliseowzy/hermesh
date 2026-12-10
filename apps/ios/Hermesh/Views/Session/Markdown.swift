@@ -353,7 +353,7 @@ private struct ParsedReply {
 private func markdownBlocks(_ text: String, basePath: String = "") -> [MarkdownBlock] {
     // Math comes out of the source before Markdown reads it, and goes back in after (HermeshSessions' Math.swift).
     let lifted = liftMath(text)
-    let doc = Document(parsing: lifted.text)
+    let doc = Document(parsing: insertCjkFlankMarks(lifted.text))
     let explicit = collectExplicitImages(doc, basePath: basePath)
     var claimed = explicit
     return convertChildren(Array(doc.blockChildren), claimed: &claimed, topLevel: true, basePath: basePath).flatMap { withMath($0, lifted.spans) }
@@ -417,7 +417,7 @@ private func collectLinkedImages(_ root: Markup, claimed: inout [String], basePa
                 if !claimed.contains(where: { sameImagePath($0, p) }),
                    !out.contains(where: { sameImagePath($0.path, p) }) {
                     claimed.append(p)
-                    out.append(ReplyImageItem(path: p, caption: link.plainText.trimmingCharacters(in: .whitespacesAndNewlines)))
+                    out.append(ReplyImageItem(path: p, caption: stripCjkFlankMarks(link.plainText).trimmingCharacters(in: .whitespacesAndNewlines)))
                 }
             }
             return
@@ -567,7 +567,7 @@ private func convertChildren(_ children: [BlockMarkup], claimed: inout [String],
                 out.append(.details(open: det.isOpen, summary: summaryAttr, bodyBlocks))
                 continue
             }
-            for hb in htmlFragmentBlocks(h.rawHTML, claimed: &claimed, basePath: basePath) {
+            for hb in htmlFragmentBlocks(stripCjkFlankMarks(h.rawHTML), claimed: &claimed, basePath: basePath) {
                 appendMarkdownBlock(hb, to: &out)
             }
         case let p as Paragraph:
@@ -635,7 +635,7 @@ private func paragraphBlocks(_ p: Paragraph, basePath: String) -> [MarkdownBlock
             let path = resolveDocPath(basePath, raw)
             flushProse()
             if !imgBuf.contains(where: { sameImagePath($0.path, path) }) {
-                imgBuf.append(ReplyImageItem(path: path, caption: img.plainText.trimmingCharacters(in: .whitespacesAndNewlines)))
+                imgBuf.append(ReplyImageItem(path: path, caption: stripCjkFlankMarks(img.plainText).trimmingCharacters(in: .whitespacesAndNewlines)))
             }
             continue
         }
@@ -673,7 +673,7 @@ private func paragraphBlocks(_ p: Paragraph, basePath: String) -> [MarkdownBlock
         }
         if !imgBuf.isEmpty {
             if c is SoftBreak || c is LineBreak { continue }
-            if let t = c as? Markdown.Text, t.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
+            if let t = c as? Markdown.Text, stripCjkFlankMarks(t.string).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
         }
         flushImgs()
         prose += applyHTMLStack(inline(c, basePath: basePath), stack: htmlStack, basePath: basePath)
@@ -687,14 +687,14 @@ private func block(_ m: Markup, basePath: String) -> MarkdownBlock? {
     switch m {
     case let p as Paragraph: return .paragraph(inlines(p, basePath: basePath))
     case let h as Heading: return .heading(level: h.level, inlines(h, basePath: basePath))
-    case let c as Markdown.CodeBlock: return .code(lang: c.language ?? "", text: c.code.hasSuffix("\n") ? String(c.code.dropLast()) : c.code)
+    case let c as Markdown.CodeBlock: return .code(lang: c.language ?? "", text: stripCjkFlankMarks(c.code.hasSuffix("\n") ? String(c.code.dropLast()) : c.code))
     case let t as Markdown.Table:
         let head = Array(t.head.cells.map { inlines($0, basePath: basePath) })
         // A row short of cells is filled out; cells past the head's are not shown, as GitHub does.
         let rows: [[AttributedString]] = t.body.rows.map { r in (Array(r.cells.map { inlines($0, basePath: basePath) }) + Array(repeating: AttributedString(), count: head.count)).prefix(head.count).map { $0 } }
         return .table(head: head, rows: rows, align: (0 ..< head.count).map { $0 < t.columnAlignments.count ? t.columnAlignments[$0] : nil })
     case is ThematicBreak: return .rule
-    case let h as HTMLBlock: return .paragraph(AttributedString(h.rawHTML.trimmingCharacters(in: .newlines)))
+    case let h as HTMLBlock: return .paragraph(AttributedString(stripCjkFlankMarks(h.rawHTML.trimmingCharacters(in: .newlines))))
     default: return nil
     }
 }
@@ -855,20 +855,21 @@ private func inlines(_ m: Markup, basePath: String) -> AttributedString {
 
 private func inline(_ m: Markup, basePath: String) -> AttributedString {
     switch m {
-    case let t as Markdown.Text: return bareLinks(t.string)
+    case let t as Markdown.Text: return bareLinks(stripCjkFlankMarks(t.string))
     case is SoftBreak, is LineBreak: return AttributedString("\n")
     case let c as InlineCode:
-        var s = AttributedString(c.code)
+        let code = stripCjkFlankMarks(c.code)
+        var s = AttributedString(code)
         s.inlinePresentationIntent = .code
         // A path the session's machine may say is a file (SessionFiles.swift): a tag once it does.
-        if let r = fileOfCode(c.code) {
+        if let r = fileOfCode(code) {
             s[FileRefAttribute.self] = FileRefMark(path: resolveDocPath(basePath, r.path), line: r.line, endLine: r.endLine, code: true)
         }
         return s
-    case let h as InlineHTML: return AttributedString(h.rawHTML)
-    case let i as Markdown.Image: return AttributedString(i.plainText)
+    case let h as InlineHTML: return AttributedString(stripCjkFlankMarks(h.rawHTML))
+    case let i as Markdown.Image: return AttributedString(stripCjkFlankMarks(i.plainText))
     case let l as Markdown.Link:
-        let label = l.plainText
+        let label = stripCjkFlankMarks(l.plainText)
         // A bare link stops where Chinese text starts ("见 https://x.io，然后" links https://x.io).
         if l.childCount == 1, l.child(at: 0) is Markdown.Text, label.firstMatch(of: web) != nil || label.hasPrefix("www."),
            let cut = label.firstMatch(of: wide), cut.range.lowerBound > label.startIndex {

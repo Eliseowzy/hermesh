@@ -160,6 +160,7 @@ func DefaultInstances(includeScripted bool) []*sessionv1.ProviderInstanceConfig 
 		"copilot":     "GitHub Copilot",
 		"opencode":    "OpenCode",
 		"qwen":        "Qwen Code",
+		"qwenpaw":     "QwenPaw",
 		"goose":       "Goose",
 		"auggie":      "Auggie",
 		"kimi":        "Kimi",

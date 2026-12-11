@@ -15,7 +15,7 @@ export const PROXY_MODE = {
 } as const;
 
 export const BUILTIN_LOOPBACK = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
-export const DOMESTIC_DIRECT_AGENTS = new Set(["deepseek", "kimi", "qwen", "codebuddy", "minimax"]);
+export const DOMESTIC_DIRECT_AGENTS = new Set(["deepseek", "kimi", "qwen", "qwenpaw", "codebuddy", "minimax"]);
 
 const BYPASS_TOKEN_RE = /^[A-Za-z0-9._:*\-[\]/]+$/;
 

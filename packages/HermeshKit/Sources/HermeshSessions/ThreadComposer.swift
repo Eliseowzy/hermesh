@@ -94,7 +94,7 @@ public func providersForRole(_ providers: [Hermesh_Session_V1_ProviderInstance],
 /// Canonical order for coding agents when rendering presence tiles (matches packages/core/src/agents.ts).
 private let presenceCanonicalOrder = [
     "claude", "codex", "gemini", "antigravity", "cursor", "copilot", "opencode",
-    "qwen", "goose", "auggie", "kimi", "kiro", "qoder", "qoder-cn", "deepseek", "codebuddy", "minimax", "grok",
+    "qwen", "qwenpaw", "goose", "auggie", "kimi", "kiro", "qoder", "qoder-cn", "deepseek", "codebuddy", "minimax", "grok",
 ]
 
 private func canonicalSortAgents(_ ids: [String]) -> [String] {

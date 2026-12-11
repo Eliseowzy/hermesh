@@ -112,6 +112,11 @@ func (c *importClient) read(out io.Reader) {
 // withAgent starts the instance's agent as a session would (its binary, arguments, environment
 // and sign-in), checks it lists and loads sessions, and hands it to do.
 func (d *Driver) withAgent(ctx context.Context, cfg *sessionv1.ProviderInstanceConfig, onUpdate func(string, json.RawMessage), do func(c *importClient) error) error {
+	// QwenPaw's ACP server advertises session/list + loadSession, but session/list only queries
+	// in-memory sessions of the current process (empty on a fresh spawn) without replaying history.
+	if strings.EqualFold(flavorOf(cfg), "qwenpaw") {
+		return errNoImport
+	}
 	env := d.buildEnv(cfg, cfg.GetEnv())
 	prov, cmd := d.resolveLaunch(ctx, cfg, env)
 	if cmd.probeErr != nil {

@@ -2260,3 +2260,113 @@ func TestUpdateSessionFullAccessResolvesPendingApprovalAndQueuedRuns(t *testing.
 		t.Fatalf("expected queued second run to complete under FULL_ACCESS without pausing")
 	}
 }
+
+func TestQwenPawDelegatedApprovalOutsideWorkspaceAndExpiry(t *testing.T) {
+	ctx := context.Background()
+	outsidePath := filepath.Join(t.TempDir(), "outside-secret.txt")
+	wantExpiry := time.Now().Add(45 * time.Second).Truncate(time.Second)
+
+	drv := &customTestDriver{
+		kind: "acp",
+		caps: &sessionv1.ProviderCapabilities{
+			InSessionModeSwitch: true,
+			LiveApproval:        true,
+			NativeResume:        true,
+			SupportedRuntimeModes: []identityv1.RuntimeMode{
+				identityv1.RuntimeMode_RUNTIME_MODE_SUPERVISED,
+			},
+		},
+		onStart: func(_ context.Context, spec runtime.StartSpec) (runtime.Session, error) {
+			return &customTestSession{
+				events: make(chan runtime.Event, 32),
+				onTurn: func(tctx context.Context, _ runtime.TurnInput, ch chan<- runtime.Event) {
+					res, err := spec.Gate(tctx, runtime.ToolGateRequest{
+						Delegated: true,
+						Kind:      sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_TOOL_APPROVAL,
+						ExpiresAt: wantExpiry,
+						Approval: &sessionv1.ToolApprovalPayload{
+							ToolCategory: runtime.QwenPawApprovalCategory,
+							ToolName:     "Read",
+							TargetPath:   outsidePath,
+							DiffPreview:  outsidePath,
+							Reason:       "Read requires approval (HIGH)",
+						},
+					})
+					if err != nil || !res.Allowed {
+						ch <- runtime.Event{Kind: runtime.EventAssistantMessage, ItemID: "msg_1", Text: "denied"}
+					} else {
+						ch <- runtime.Event{Kind: runtime.EventAssistantMessage, ItemID: "msg_1", Text: "approved_once"}
+					}
+					ch <- runtime.Event{Kind: runtime.EventTurnCompleted}
+				},
+			}, nil
+		},
+	}
+
+	eng, err := Open(Config{
+		DataDir:   t.TempDir(),
+		MachineID: "m_qp",
+		Drivers:   map[string]runtime.Driver{"acp": drv},
+		IdleTTL:   time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+
+	repo := initGitProject(t)
+	if err := eng.SyncWorkspace("repo", repo, "main", identityv1.Workspace_WORKSPACE_IN_PLACE, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	owner := OwnerPrincipal("dev_owner", "Owner")
+
+	started, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ProjectId:      "repo",
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "qwenpaw"},
+		InitialPrompt:  "read outside file",
+	})
+	if err != nil {
+		t.Fatalf("StartSession: %v", err)
+	}
+	sid := started.GetSession().GetSessionId()
+	waiting := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT)
+	reqID := waiting.GetSession().GetPendingRequestId()
+	var pending *sessionv1.RuntimeRequest
+	for _, r := range waiting.GetRequests() {
+		if r.GetRequestId() == reqID {
+			pending = r
+		}
+	}
+	if pending == nil {
+		t.Fatalf("missing pending request %q", reqID)
+	}
+	if !pending.GetApproval().GetOutsideWorkspace() {
+		t.Fatalf("expected OutsideWorkspace=true for delegated QwenPaw target %q outside %q", outsidePath, repo)
+	}
+	if pending.GetExpiresAt() == nil || !pending.GetExpiresAt().AsTime().Equal(wantExpiry.UTC()) {
+		t.Fatalf("RuntimeRequest.ExpiresAt = %v, want %v", pending.GetExpiresAt(), wantExpiry.UTC())
+	}
+
+	// Session-wide approval must be rejected for QwenPaw one-time consent.
+	_, err = eng.RespondRuntimeRequest(ctx, owner, &sessionv1.RespondRuntimeRequestRequest{
+		SessionId: sid,
+		RequestId: reqID,
+		Decision:  sessionv1.ApprovalDecision_APPROVAL_DECISION_ACCEPT_FOR_SESSION,
+	})
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("ACCEPT_FOR_SESSION err = %v, want CodeInvalidArgument", err)
+	}
+
+	// One-time approval resolves cleanly.
+	if _, err := eng.RespondRuntimeRequest(ctx, owner, &sessionv1.RespondRuntimeRequestRequest{
+		SessionId: sid,
+		RequestId: reqID,
+		Decision:  sessionv1.ApprovalDecision_APPROVAL_DECISION_ACCEPT_ONCE,
+	}); err != nil {
+		t.Fatalf("ACCEPT_ONCE: %v", err)
+	}
+	done := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if !strings.Contains(done.GetSession().GetResult(), "approved_once") {
+		t.Fatalf("session result = %q, want approved_once", done.GetSession().GetResult())
+	}
+}

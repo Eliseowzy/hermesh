@@ -723,6 +723,7 @@ public func codingAgentTitle(_ name: String) -> String {
     case "copilot": return "Copilot CLI"
     case "opencode": return "OpenCode"
     case "qwen": return "Qwen Code"
+    case "qwenpaw": return "QwenPaw"
     case "goose": return "Goose"
     case "auggie": return "Augment"
     case "kimi": return "Kimi"

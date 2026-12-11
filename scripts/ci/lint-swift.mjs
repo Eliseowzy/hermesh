@@ -92,7 +92,7 @@ const FROZEN_UNLABELED_ICON_MENUS = {
 
 const PROPER_NOUNS = new Set([
   "Hermesh", "Her", "GitHub", "Google", "Apple", "Claude", "Claude Code", "Codex",
-  "Antigravity", "Google Antigravity", "Qoder", "DeepSeek", "Qwen", "Qwen Code",
+  "Antigravity", "Google Antigravity", "Qoder", "DeepSeek", "Qwen", "Qwen Code", "QwenPaw",
   "MiniMax", "TestFlight", "Mac", "macOS", "iPhone", "iOS", "Linux", "Windows",
   "HTTPS", "HTTP", "SSH", "MCP", "JSON", "CLI", "API", "OAuth", "QUIC", "Markdown",
   "Safari", "Chrome", "Face ID", "Touch ID", "Xcode", "OK", "ID", "URL", "IP",

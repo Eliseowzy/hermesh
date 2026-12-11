@@ -584,6 +584,8 @@ func agentTitle(id string) string {
 		return "OpenCode"
 	case "qwen":
 		return "Qwen Code"
+	case "qwenpaw":
+		return "QwenPaw"
 	case "goose":
 		return "Goose"
 	case "auggie":
@@ -594,6 +596,8 @@ func agentTitle(id string) string {
 		return "Kiro"
 	case "qoder":
 		return "Qoder"
+	case "qoder-cn":
+		return "Qoder CN"
 	case "deepseek":
 		return "DeepSeek Harness"
 	case "codebuddy":

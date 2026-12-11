@@ -1,5 +1,6 @@
 import { createClient } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-node";
+import { codingAgentIds } from "@hermesh/core";
 import { PairingKind } from "@hermesh/proto/identity";
 import { LocalService } from "@hermesh/proto/local";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
@@ -88,7 +89,7 @@ test("without an account: the agents looked for, the sign-in step left for later
   // Looking for them (the stand-ins wait for this test): every agent provider lit in turn.
   const release = (agent: string) => fs.writeFileSync(path.join(fresh.gate!, agent), "");
   await expect(page.getByRole("heading", { name: "正在查找 Agent 提供方…" })).toBeVisible();
-  await expect(page.locator(".fr-sweep > span")).toHaveCount(17);
+  await expect(page.locator(".fr-sweep > span")).toHaveCount(codingAgentIds.filter((id) => id !== "gemini").length);
   await snap(page, "first-02-searching");
   for (const a of ["claude", "codex", "gemini", "antigravity"]) release(a);
   // The installed ones, signed in or not; one or more signed in lets Continue proceed right away.

@@ -542,7 +542,18 @@ func (d *Driver) RegisterProvider(p *Provider) {
 	d.providers[p.Name()+"\x00"+p.Binary] = p
 }
 
-func (d *Driver) Capabilities(_ string) *sessionv1.ProviderCapabilities {
+func (d *Driver) Capabilities(flavor string) *sessionv1.ProviderCapabilities {
+	modes := []identityv1.RuntimeMode{
+		identityv1.RuntimeMode_RUNTIME_MODE_SUPERVISED,
+		identityv1.RuntimeMode_RUNTIME_MODE_AUTO_EDITS,
+		identityv1.RuntimeMode_RUNTIME_MODE_AUTO,
+		identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS,
+	}
+	if strings.EqualFold(flavor, "qwenpaw") {
+		modes = []identityv1.RuntimeMode{
+			identityv1.RuntimeMode_RUNTIME_MODE_SUPERVISED,
+		}
+	}
 	return &sessionv1.ProviderCapabilities{
 		InSessionModelSwitch:  true,
 		InSessionOptionSwitch: true,
@@ -554,12 +565,7 @@ func (d *Driver) Capabilities(_ string) *sessionv1.ProviderCapabilities {
 		SupportsImages:        true,
 		SupportsFiles:         true,
 		ReportsContextWindow:  true,
-		SupportedRuntimeModes: []identityv1.RuntimeMode{
-			identityv1.RuntimeMode_RUNTIME_MODE_SUPERVISED,
-			identityv1.RuntimeMode_RUNTIME_MODE_AUTO_EDITS,
-			identityv1.RuntimeMode_RUNTIME_MODE_AUTO,
-			identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS,
-		},
+		SupportedRuntimeModes: modes,
 	}
 }
 
@@ -950,6 +956,10 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 		if err := s.applyInitialSelection(attemptCtx, spec.Selection, opts); err != nil {
 			return abort("session/set_config_option", err)
 		}
+	}
+	if p != nil && strings.EqualFold(p.Name(), "qwenpaw") && s.curOptions.legacy != nil && s.curOptions.current == "" {
+		return abort("authenticate", runtime.Fail(sessionv1.FailureKind_FAILURE_KIND_AUTH,
+			"QwenPaw has no active model configured; run 'qwenpaw models config' on this machine"))
 	}
 	spec.Timeline.Mark("set_options")
 	_, curOwn, _ := s.curOptions.list()
@@ -1819,10 +1829,12 @@ func (s *session) applyInitialSelection(ctx context.Context, sel *sessionv1.Mode
 				return runtime.Fail(sessionv1.FailureKind_FAILURE_KIND_MODEL_UNAVAILABLE,
 					fmt.Sprintf("model %q: not offered by the agent (available: %s)", wantModel, strings.Join(avail, ", ")))
 			}
-			if _, err := s.call(ctx, "session/set_model", map[string]any{"sessionId": s.sessionID, "modelId": wantModel}); err != nil {
-				return runtime.Fail(sessionv1.FailureKind_FAILURE_KIND_MODEL_UNAVAILABLE, err.Error())
+			if wantModel != opts.current {
+				if _, err := s.call(ctx, "session/set_model", map[string]any{"sessionId": s.sessionID, "modelId": wantModel}); err != nil {
+					return runtime.Fail(sessionv1.FailureKind_FAILURE_KIND_MODEL_UNAVAILABLE, err.Error())
+				}
+				s.curOptions.current = wantModel
 			}
-			s.curOptions.current = wantModel
 		}
 		return nil
 	}
@@ -6048,6 +6060,10 @@ func (s *session) handleServerRequest(id json.RawMessage, method string, params 
 
 	switch method {
 	case "session/request_permission":
+		if flavorOf(s.spec.Instance) == "qwenpaw" {
+			s.handleQwenPawPermission(tctx, params, reply, replyErr)
+			return
+		}
 		var p struct {
 			ToolCall struct {
 				ToolCallID string          `json:"toolCallId"`

@@ -258,6 +258,7 @@ public func agentTitle(_ id: String) -> String {
     case "copilot": "Copilot CLI"
     case "opencode": "OpenCode"
     case "qwen": "Qwen Code"
+    case "qwenpaw": "QwenPaw"
     case "goose": "Goose"
     case "auggie": "Augment"
     case "kimi": "Kimi"

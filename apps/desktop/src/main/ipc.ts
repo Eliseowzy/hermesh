@@ -86,6 +86,7 @@ const terminalCommands: Record<TerminalCommand, string> = {
   qoderLogin: "qodercli",
   qoderCnLogin: "qoderclicn",
   qwenLogin: "qwen",
+  qwenpawLogin: "qwenpaw models config",
   kimiLogin: "kimi",
   codebuddyLogin: "codebuddy",
   minimaxLogin: "mcode login",

@@ -2611,6 +2611,13 @@ func (e *Engine) projectAllowsInstance(projectID, instanceID string) error {
 // ---------------------------------------------------------------------------
 // Session Start & Dispatch
 
+func checkProviderInteractionMode(cfg *sessionv1.ProviderInstanceConfig, mode sessionv1.InteractionMode) error {
+	if mode == sessionv1.InteractionMode_INTERACTION_MODE_PLAN && cfg.GetDriver() == "acp" && cmp.Or(cfg.GetAcpFlavor(), cfg.GetInstanceId()) == "qwenpaw" {
+		return connect.NewError(connect.CodeInvalidArgument, errors.New("QwenPaw does not support plan mode"))
+	}
+	return nil
+}
+
 // isSubagent: the session is a sub-agent of its parent, which titles it; work Her sent is not one.
 func isSubagent(req *sessionv1.StartSessionRequest) bool {
 	return req.ParentSessionId != "" && req.ParentRelationship != "her"
@@ -2687,6 +2694,9 @@ func (e *Engine) StartSession(ctx context.Context, p *Principal, req *sessionv1.
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only the owner talks with Her"))
 	}
 	if err := e.projectAllowsInstance(projectID, instCfg.InstanceId); err != nil {
+		return nil, err
+	}
+	if err := checkProviderInteractionMode(instCfg, req.InteractionMode); err != nil {
 		return nil, err
 	}
 	if sel, err = e.completeSelection(ctx, instCfg, ws.Path, sel); err != nil {
@@ -3048,6 +3058,13 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 	imode := sess.InteractionMode
 	if req.InteractionMode != sessionv1.InteractionMode_INTERACTION_MODE_UNSPECIFIED {
 		imode = req.InteractionMode
+	}
+	if imode == sessionv1.InteractionMode_INTERACTION_MODE_PLAN {
+		instCfg, _, _ := e.resolveInstanceConfig(p, sess.ProjectId, sel.GetInstanceId())
+		if err := checkProviderInteractionMode(instCfg, imode); err != nil {
+			unlock()
+			return nil, err
+		}
 	}
 
 	isActive := sess.ActiveRunId != "" && (sess.Status == sessionv1.SessionStatus_SESSION_STATUS_RUNNING ||
@@ -4269,6 +4286,10 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 			Kind:    sessionv1.FailureKind_FAILURE_KIND_START_FAILED,
 			Message: err.Error(),
 		})
+		return
+	}
+	if err := checkProviderInteractionMode(instCfg, curRun.InteractionMode); err != nil {
+		e.finishRunFailed(sessionID, runID, "invalid_interaction_mode", err.Error(), runtime.FailureOf(err, sessionv1.FailureKind_FAILURE_KIND_INVALID_REQUEST))
 		return
 	}
 	agent = instCfg.InstanceId
@@ -8203,37 +8224,43 @@ func (e *Engine) makeGate(sessionID, workdir string) runtime.GateFunc {
 			curRun, _ = e.st.Run(runID)
 		}
 
-		if req.Kind == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_TOOL_APPROVAL && req.Approval != nil && !req.Delegated {
-			mode, imode := sess.EffectiveRuntimeMode, sess.InteractionMode
-			if curRun != nil {
-				mode, imode = curRun.RuntimeMode, curRun.InteractionMode
-			}
-			rules, _ := e.st.AllowRules(sessionID)
+		if req.Kind == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_TOOL_APPROVAL && req.Approval != nil {
 			var extraRoots []string
 			if e.cfg.ReadDirs != nil {
 				extraRoots = e.cfg.ReadDirs(sess.ProjectId)
 			}
-			dec := policy.EvaluateTool(policy.ToolEvalInput{
-				Category:        req.Approval.ToolCategory,
-				ToolName:        req.Approval.ToolName,
-				Command:         req.Approval.Command,
-				TargetPath:      req.Approval.TargetPath,
-				EffectiveMode:   mode,
-				GrantCeiling:    e.st.RunGrantCeiling(runID),
-				InteractionMode: imode,
-				Sandbox:         policy.SandboxScope{WorkspaceRoot: workdir, ExtraRoots: extraRoots},
-				AllowedRuleKeys: rules,
-			})
-			if dec.Allow {
-				return runtime.ToolGateResult{Allowed: true}, nil
-			}
-			if dec.DenyImmediately {
-				return runtime.ToolGateResult{Allowed: false, Feedback: dec.Reason}, nil
-			}
-			req.Approval.OutsideWorkspace = dec.OutsideWorkspace
-			req.Approval.RuleKey = dec.RuleKey
-			if req.Approval.Reason == "" {
-				req.Approval.Reason = dec.Reason
+			sandbox := policy.SandboxScope{WorkspaceRoot: workdir, ExtraRoots: extraRoots}
+			if !req.Delegated {
+				mode, imode := sess.EffectiveRuntimeMode, sess.InteractionMode
+				if curRun != nil {
+					mode, imode = curRun.RuntimeMode, curRun.InteractionMode
+				}
+				rules, _ := e.st.AllowRules(sessionID)
+				dec := policy.EvaluateTool(policy.ToolEvalInput{
+					Category:        req.Approval.ToolCategory,
+					ToolName:        req.Approval.ToolName,
+					Command:         req.Approval.Command,
+					TargetPath:      req.Approval.TargetPath,
+					EffectiveMode:   mode,
+					GrantCeiling:    e.st.RunGrantCeiling(runID),
+					InteractionMode: imode,
+					Sandbox:         sandbox,
+					AllowedRuleKeys: rules,
+				})
+				if dec.Allow {
+					return runtime.ToolGateResult{Allowed: true}, nil
+				}
+				if dec.DenyImmediately {
+					return runtime.ToolGateResult{Allowed: false, Feedback: dec.Reason}, nil
+				}
+				req.Approval.OutsideWorkspace = dec.OutsideWorkspace
+				req.Approval.RuleKey = dec.RuleKey
+				if req.Approval.Reason == "" {
+					req.Approval.Reason = dec.Reason
+				}
+			} else if req.Approval.TargetPath != "" && workdir != "" {
+				inside, _, _ := sandbox.CheckPath(req.Approval.TargetPath)
+				req.Approval.OutsideWorkspace = !inside
 			}
 		}
 
@@ -8273,6 +8300,8 @@ func (e *Engine) makeGate(sessionID, workdir string) runtime.GateFunc {
 		var expiresAt *timestamppb.Timestamp
 		if qTimeout > 0 {
 			expiresAt = timestamppb.New(now.Add(qTimeout))
+		} else if !req.ExpiresAt.IsZero() {
+			expiresAt = timestamppb.New(req.ExpiresAt)
 		}
 
 		rr := &sessionv1.RuntimeRequest{
@@ -8633,6 +8662,11 @@ func (e *Engine) RespondRuntimeRequest(ctx context.Context, p *Principal, req *s
 	switch target.Kind {
 	case sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_TOOL_APPROVAL:
 		dec := req.Decision
+		if dec == sessionv1.ApprovalDecision_APPROVAL_DECISION_ACCEPT_FOR_SESSION &&
+			target.GetApproval().GetToolCategory() == runtime.QwenPawApprovalCategory {
+			unlock()
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("QwenPaw approvals only support allowing the current request"))
+		}
 		if dec == sessionv1.ApprovalDecision_APPROVAL_DECISION_UNSPECIFIED {
 			dec = sessionv1.ApprovalDecision_APPROVAL_DECISION_ACCEPT_ONCE
 		}
@@ -9653,6 +9687,9 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 	}
 
 	instCfg, drv, _ := e.resolveInstanceConfig(p, sess.ProjectId, nextSel.GetInstanceId())
+	if err := checkProviderInteractionMode(instCfg, nextIMode); err != nil {
+		return nil, err
+	}
 	var caps *sessionv1.ProviderCapabilities
 	if drv != nil && instCfg != nil {
 		caps = drv.Capabilities(instCfg.AcpFlavor)
@@ -9713,6 +9750,7 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 			pending.Status == sessionv1.RuntimeRequestStatus_RUNTIME_REQUEST_STATUS_PENDING &&
 			pending.Kind == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_TOOL_APPROVAL &&
 			pending.Approval != nil &&
+			pending.Approval.ToolCategory != runtime.QwenPawApprovalCategory &&
 			pending.Approval.ToolCategory != "her" {
 			evalMode := nextEffMode
 			if pending.RunId != "" {
@@ -10929,6 +10967,29 @@ func (e *Engine) ForkSession(ctx context.Context, p *Principal, req *sessionv1.F
 		}
 	}
 
+	sel := proto.Clone(srcProj.Session.ModelSelection).(*sessionv1.ModelSelection)
+	if req.ModelSelection != nil && req.ModelSelection.InstanceId != "" {
+		instCfg, _, err := e.resolveInstanceConfig(p, srcProj.Session.ProjectId, req.ModelSelection.InstanceId)
+		if err != nil {
+			return nil, err
+		}
+		if !p.allowsAgent(instCfg.InstanceId, instCfg.Driver, instCfg.AcpFlavor) {
+			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("grant does not permit target provider"))
+		}
+		sel = proto.Clone(req.ModelSelection).(*sessionv1.ModelSelection)
+	} else if !e.principalAllowsInstance(p, sel.GetInstanceId()) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("grant does not permit this session's provider"))
+	}
+	if err := e.projectAllowsInstance(srcProj.Session.ProjectId, sel.GetInstanceId()); err != nil {
+		return nil, err
+	}
+	if srcProj.Session.InteractionMode == sessionv1.InteractionMode_INTERACTION_MODE_PLAN {
+		instCfg, _, _ := e.resolveInstanceConfig(p, srcProj.Session.ProjectId, sel.GetInstanceId())
+		if err := checkProviderInteractionMode(instCfg, srcProj.Session.InteractionMode); err != nil {
+			return nil, err
+		}
+	}
+
 	newSessionID := e.newSessionID()
 	wsStrategy := proto.Clone(req.Workspace).(*sessionv1.WorkspaceStrategy)
 	if wsStrategy == nil {
@@ -10960,22 +11021,6 @@ func (e *Engine) ForkSession(ctx context.Context, p *Principal, req *sessionv1.F
 		}
 	}
 
-	sel := proto.Clone(srcProj.Session.ModelSelection).(*sessionv1.ModelSelection)
-	if req.ModelSelection != nil && req.ModelSelection.InstanceId != "" {
-		instCfg, _, err := e.resolveInstanceConfig(p, srcProj.Session.ProjectId, req.ModelSelection.InstanceId)
-		if err != nil {
-			return nil, err
-		}
-		if !p.allowsAgent(instCfg.InstanceId, instCfg.Driver, instCfg.AcpFlavor) {
-			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("grant does not permit target provider"))
-		}
-		sel = proto.Clone(req.ModelSelection).(*sessionv1.ModelSelection)
-	} else if !e.principalAllowsInstance(p, sel.GetInstanceId()) {
-		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("grant does not permit this session's provider"))
-	}
-	if err := e.projectAllowsInstance(srcProj.Session.ProjectId, sel.GetInstanceId()); err != nil {
-		return nil, err
-	}
 	forkLocale := runtime.ResolveLocale(req.Locale, srcProj.Session.GetTitleLocale())
 	title := runtime.CleanTitle(req.Title)
 	forkTitleRenamed := title != ""

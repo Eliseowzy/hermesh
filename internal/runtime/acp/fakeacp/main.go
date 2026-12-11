@@ -515,7 +515,7 @@ func handle(m msg) {
 			replyErr(m.ID, -32601, "Method not found")
 			return
 		}
-		for _, x := range strings.Split(os.Getenv("FAKE_ACP_MODELS"), ",") {
+		for _, x := range strings.Split(fakeSetting("FAKE_ACP_MODELS", "fakeacp.models"), ",") {
 			if x != "" && x == p.ModelID {
 				curModel = x
 				reply(m.ID, map[string]any{})

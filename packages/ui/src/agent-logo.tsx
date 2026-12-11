@@ -4,7 +4,9 @@ import { agentLogoImages } from "./agent-logo-images";
 /** A coding agent's logo in a size×size box; a monogram tile for agents without one. */
 export function AgentLogo({ agent, size = 16 }: { agent: string; size?: number }) {
   const picture = agentLogoImages[agent];
-  if (picture) return <img src={picture} width={size} height={size} alt="" aria-hidden="true" style={{ flex: "none", display: "block" }} />;
+  if (picture) {
+    return <img src={picture} width={size} height={size} alt="" aria-hidden="true" style={{ flex: "none", display: "block" }} />;
+  }
   const logo = agentLogos[agent];
   if (!logo) {
     return (

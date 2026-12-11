@@ -350,3 +350,24 @@ func TestGrantRuntimeModeCeiling(t *testing.T) {
 		}
 	}
 }
+
+func TestGrantAgentTitlesIncludeQwenPawAndQoderCN(t *testing.T) {
+	g := &identityv1.Grant{
+		OwnerId:         "o_x",
+		ClientLabel:     "bot",
+		ClientPublicKey: spki(t),
+		ProjectIds:      []string{"*"},
+		MachineIds:      []string{"m_1"},
+		Agents:          []string{"qwenpaw", "qoder-cn"},
+		ExpiresAt:       timestamppb.New(time.Now().Add(24 * time.Hour)),
+		Version:         1,
+	}
+	cs, err := Cards([]*localv1.SigningRequest{request(t, g)}, Hints{MachineNames: map[string]string{"m_1": "vps-1"}}, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(cs[0].Lines, "\n")
+	if !strings.Contains(joined, "QwenPaw") || !strings.Contains(joined, "Qoder CN") {
+		t.Fatalf("grant lines missing human-readable agent titles:\n%s", joined)
+	}
+}

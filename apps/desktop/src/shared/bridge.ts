@@ -64,6 +64,7 @@ export type TerminalCommand =
   | "qoderLogin"
   | "qoderCnLogin"
   | "qwenLogin"
+  | "qwenpawLogin"
   | "kimiLogin"
   | "codebuddyLogin"
   | "minimaxLogin"

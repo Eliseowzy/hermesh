@@ -203,3 +203,30 @@ func TestMiniMaxConfigOptionsSessionImport(t *testing.T) {
 		t.Fatalf("unlisted configOptions model kept: %+v %v", odd, err)
 	}
 }
+
+func TestQwenPawSessionImportSkipped(t *testing.T) {
+	calls := filepath.Join(t.TempDir(), "calls")
+	d := NewDriver(os.Getenv("PATH"))
+	cfg := &sessionv1.ProviderInstanceConfig{
+		InstanceId: "qwenpaw",
+		Driver:     "acp",
+		AcpFlavor:  "qwenpaw",
+		BinaryPath: fakeBin,
+		Enabled:    true,
+		Env: map[string]string{
+			"FAKE_ACP_STATE":  t.TempDir(),
+			"FAKE_ACP_LIST":   "1",
+			"FAKE_ACP_RESUME": "load",
+			"FAKE_ACP_LOG":    calls,
+		},
+	}
+	if _, _, err := d.ListNativeSessions(context.Background(), cfg, runtime.NativeListOptions{}); err != errNoImport {
+		t.Fatalf("QwenPaw ListNativeSessions err = %v, want errNoImport", err)
+	}
+	if _, err := d.ReadNativeSession(context.Background(), cfg, "qp_1", 10); err != errNoImport {
+		t.Fatalf("QwenPaw ReadNativeSession err = %v, want errNoImport", err)
+	}
+	if b, _ := os.ReadFile(calls); len(b) != 0 {
+		t.Fatalf("expected QwenPaw import skip without spawning subprocess, got log:\n%s", b)
+	}
+}

@@ -165,12 +165,14 @@ function useAllowKey(allow: () => void) {
 function ToolApproval({ s, req, respond, onStop }: { s: Session; req: RuntimeRequest; respond: Respond; onStop?: () => void }) {
   const { t } = useTranslation("thread");
   const a = req.approval;
+  const qwenpaw = a?.toolCategory === "qwenpaw";
   const command = a?.command ?? "";
   const target = (a?.targetPath ?? "").split(/[\\/]/).pop() ?? "";
   const title = command !== "" ? t("request.runCommand") : t("request.useTool", { tool: a?.toolName || t("request.tool"), target });
   const allow = () => respond({ decision: ApprovalDecision.ACCEPT_ONCE });
   useAllowKey(() => void allow());
   const body = command !== "" ? command : a?.diffPreview ?? "";
+  const cwd = qwenpaw && command !== "" ? a?.diffPreview : undefined;
   return (
     <Card
       s={s}
@@ -179,16 +181,23 @@ function ToolApproval({ s, req, respond, onStop }: { s: Session; req: RuntimeReq
       why={a?.reason}
       tag={a?.outsideWorkspace ? t("request.outsideWorkspace") : undefined}
       testId="pending-approval-banner"
-      preview={body !== "" && <Preview p={command !== "" ? { kind: "command", text: command } : { kind: "args", text: body }} />}
+      preview={body !== "" && (
+        <>
+          <Preview p={command !== "" ? { kind: "command", text: command } : { kind: "args", text: body }} />
+          {cwd && <Preview p={{ kind: "args", text: cwd }} />}
+        </>
+      )}
       deny={(feedback) => respond({ decision: ApprovalDecision.DECLINE, feedback })}
       denyLabel={t("request.deny")}
       onStop={onStop}
     >
       {(busy, run) => (
         <>
-          <button className="btn" disabled={busy} data-testid="approve-thread-btn" onClick={() => run(() => respond({ decision: ApprovalDecision.ACCEPT_FOR_SESSION }))}>
-            {t("request.approveThread")}
-          </button>
+          {!qwenpaw && (
+            <button className="btn" disabled={busy} data-testid="approve-thread-btn" onClick={() => run(() => respond({ decision: ApprovalDecision.ACCEPT_FOR_SESSION }))}>
+              {t("request.approveThread")}
+            </button>
+          )}
           <button className="btn primary" disabled={busy} data-testid="approve-once-btn" onClick={() => run(allow)}>
             {t("request.approveOnce")}
             <span className="kret">⌘↩</span>

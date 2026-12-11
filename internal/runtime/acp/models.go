@@ -53,6 +53,7 @@ var (
 		"GOOSE_PROVIDER", "GOOSE_MODEL",
 		"COPILOT_PROVIDER_TYPE", "COPILOT_PROVIDER_BASE_URL",
 		"MCODE_INSTALL_DIR", "MINIMAX_DATA_DIR", "MAVIS_DATA_DIR", "MAVIS_REGION",
+		"QWENPAW_HOME",
 	}
 	acpSecretVars = []string{
 		"GEMINI_API_KEY", "GOOGLE_API_KEY",
@@ -412,6 +413,9 @@ func (p *Provider) readModels(ctx context.Context, key string, cmd launch, env [
 			return runtime.ModelsUnsupported
 		}
 		if len(models) == 0 {
+			if strings.EqualFold(p.Name(), "qwenpaw") {
+				return runtime.ModelsAuthRequired
+			}
 			return runtime.ModelsKnown
 		}
 		p.learn(key, o, true)
@@ -434,6 +438,9 @@ func (p *Provider) readModels(ctx context.Context, key string, cmd launch, env [
 	if len(models) == 0 {
 		if offered(caps.Close) {
 			s.call(ctx, "session/close", map[string]any{"sessionId": r.SessionID})
+		}
+		if strings.EqualFold(p.Name(), "qwenpaw") {
+			return runtime.ModelsAuthRequired
 		}
 		return runtime.ModelsKnown
 	}

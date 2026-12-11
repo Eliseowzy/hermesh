@@ -495,3 +495,76 @@ func TestLearnPreservesOwnModelWhenOmittedAfterSwitch(t *testing.T) {
 		t.Fatalf("own: %+v", l.own)
 	}
 }
+
+func TestQwenPawDiscoveryAuthInstallAndCapabilities(t *testing.T) {
+	ag, ok := AgentByName("qwenpaw")
+	if !ok {
+		t.Fatal("qwenpaw missing from Agents")
+	}
+
+	// 1. Default install discovery via ~/.qwenpaw/bin/qwenpaw and $QWENPAW_HOME/bin/qwenpaw.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("QWENPAW_HOME", "")
+	homeBin := filepath.Join(home, ".qwenpaw", "bin", "qwenpaw")
+	if err := os.MkdirAll(filepath.Dir(homeBin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(homeBin, []byte("#!/bin/sh\necho 0.1.0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := &Provider{Agent: ag, PathEnv: "/nonexistent"}
+	if got := p.binary(); got != homeBin {
+		t.Fatalf("default ~/.qwenpaw/bin/qwenpaw discovery = %q, want %q", got, homeBin)
+	}
+	customHome := t.TempDir()
+	customBin := filepath.Join(customHome, "bin", "qwenpaw")
+	if err := os.MkdirAll(filepath.Dir(customBin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(customBin, []byte("#!/bin/sh\necho 0.1.0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("QWENPAW_HOME", customHome)
+	if got := p.binary(); got != customBin {
+		t.Fatalf("QWENPAW_HOME discovery = %q, want %q", got, customBin)
+	}
+	ctxA := modelContext(fakeBin, []string{"HOME=" + home, "QWENPAW_HOME=/tmp/qpa"})
+	ctxB := modelContext(fakeBin, []string{"HOME=" + home, "QWENPAW_HOME=/tmp/qpb"})
+	if ctxA == ctxB {
+		t.Fatal("expected QWENPAW_HOME to affect modelContext cache key")
+	}
+
+	// 2. Capabilities("qwenpaw") advertises only SUPERVISED while keeping InSessionModeSwitch=true.
+	drv := NewDriver("")
+	caps := drv.Capabilities("qwenpaw")
+	if !caps.GetInSessionModeSwitch() || len(caps.GetSupportedRuntimeModes()) != 1 {
+		t.Fatalf("Capabilities(qwenpaw) = %+v, want InSessionModeSwitch=true and [SUPERVISED]", caps)
+	}
+
+	// 3. Unconfigured QwenPaw (session/new returns models:{availableModels:[], currentModelId:""})
+	// must report ModelsAuthRequired / LoggedIn=false and fail StartSession with FAILURE_KIND_AUTH.
+	t.Setenv("FAKE_ACP_STATE", t.TempDir())
+	t.Setenv("FAKE_ACP_LEGACY", "1")
+	t.Setenv("FAKE_ACP_MODELS", "")
+	qp := &Provider{Agent: ag, Binary: fakeBin}
+	info := qp.Discover(context.Background())
+	if info.ModelsState != runtime.ModelsAuthRequired || info.LoggedIn {
+		t.Fatalf("unconfigured QwenPaw Discover = %+v, want ModelsAuthRequired and LoggedIn=false", info)
+	}
+	_, err := runRuntimeTurn(t, qp, runtime.StartSpec{
+		Workdir:   t.TempDir(),
+		Selection: &sessionv1.ModelSelection{InstanceId: "qwenpaw"},
+	}, "hello")
+	if err == nil || runtime.FailureOf(err, 0).Kind != sessionv1.FailureKind_FAILURE_KIND_AUTH || !strings.Contains(err.Error(), "qwenpaw models config") {
+		t.Fatalf("unconfigured QwenPaw start err = %v, want FAILURE_KIND_AUTH mentioning 'qwenpaw models config'", err)
+	}
+
+	// 4. Once models are configured, QwenPaw reports ModelsKnown / LoggedIn=true and runs turns cleanly.
+	t.Setenv("FAKE_ACP_MODELS", "dashscope::qwen-max")
+	qp.ResetCache()
+	configured := qp.Discover(context.Background())
+	if configured.ModelsState != runtime.ModelsKnown || !configured.LoggedIn || configured.Own.Model != "dashscope::qwen-max" {
+		t.Fatalf("configured QwenPaw Discover = %+v, want ModelsKnown and LoggedIn=true", configured)
+	}
+}

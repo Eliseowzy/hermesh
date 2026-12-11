@@ -61,6 +61,7 @@ const collapsedWhenMissing = new Set(["auggie", "deepseek"]);
 export const installUrls: Record<string, string> = {
   antigravity: "https://github.com/google-antigravity/antigravity-cli",
   cursor: "https://cursor.com/docs/cli/installation",
+  qwenpaw: "https://github.com/agentscope-ai/QwenPaw",
   goose: "https://github.com/aaif-goose/goose",
   kiro: "https://kiro.dev/docs/getting-started/installation/",
   deepseek: "https://github.com/deepseek-ai/deepseek-harness",
@@ -210,6 +211,7 @@ export const logins: Record<string, { key: TerminalCommand; text: string }> = {
   qoder: { key: "qoderLogin", text: "qodercli" },
   "qoder-cn": { key: "qoderCnLogin", text: "qoderclicn" },
   qwen: { key: "qwenLogin", text: "qwen" },
+  qwenpaw: { key: "qwenpawLogin", text: "qwenpaw models config" },
   kimi: { key: "kimiLogin", text: "kimi" },
   codebuddy: { key: "codebuddyLogin", text: "codebuddy" },
   minimax: { key: "minimaxLogin", text: "mcode login" },

@@ -37,6 +37,9 @@ type ProbeResult struct {
 	Skills               []*sessionv1.SkillEntry
 }
 
+// QwenPawApprovalCategory marks a QwenPaw approval that only the owner can answer.
+const QwenPawApprovalCategory = "qwenpaw"
+
 // ToolGateRequest is raised synchronously by a live session when the agent
 // wants to execute a tool, ask questions, propose a plan, or request a secret.
 type ToolGateRequest struct {
@@ -51,6 +54,9 @@ type ToolGateRequest struct {
 	UserInput  *sessionv1.UserInputPayload
 	Plan       *sessionv1.PlanReviewPayload
 	Secret     *sessionv1.SecretInputPayload
+	// ExpiresAt is an optional provider-enforced deadline after which the waiting tool call
+	// times out regardless of Hermesh's own question timeout.
+	ExpiresAt time.Time
 	// Deliver optionally delivers the resolved answer to the live provider before the
 	// request is persisted as resolved; returning an error leaves the request pending.
 	Deliver func(ctx context.Context, res ToolGateResult) error

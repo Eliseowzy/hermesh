@@ -62,7 +62,10 @@ fn draw(document: &Document, ordinal: u32, scale: f32) -> Result<Option<Vec<u8>>
         PngTarget {
             page: ordinal as usize,
         },
-        &RenderOptions { scale },
+        &RenderOptions {
+            scale,
+            ..RenderOptions::default()
+        },
     ) {
         Ok(page) => Ok(Some(page.bytes)),
         Err(betteroffice_docx::Error::Render(message)) if message.contains("out of range") => {

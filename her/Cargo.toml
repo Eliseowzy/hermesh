@@ -57,13 +57,13 @@ async-trait = "0.1"
 # branch fork/main. No font packs (fonts-latin, fonts-intl, fonts-cjk): every face comes from the
 # machine (her-slide's SystemFonts). Local work against a checkout of the fork:
 # crates/her-slide/README.md.
-betteroffice-pptx = { git = "https://github.com/Eliseowzy/betteroffice", rev = "301ce5473eebc559a2288537ed6bc7d9efe163f9", default-features = false, features = ["raster", "fonts"] }
+betteroffice-pptx = { git = "https://github.com/Eliseowzy/betteroffice", rev = "c8914e259f5150761ddf37665dda6375599964c8", default-features = false, features = ["raster", "fonts"] }
 # Word on the same fork: the editing session (Yrs) and rasterization of saved bytes.
-betteroffice-docx = { git = "https://github.com/Eliseowzy/betteroffice", rev = "301ce5473eebc559a2288537ed6bc7d9efe163f9", default-features = false, features = ["raster", "fonts"] }
-docx-edit = { package = "betteroffice-docx-edit", git = "https://github.com/Eliseowzy/betteroffice", rev = "301ce5473eebc559a2288537ed6bc7d9efe163f9" }
-ooxml-metafile = { package = "betteroffice-metafile", git = "https://github.com/Eliseowzy/betteroffice", rev = "301ce5473eebc559a2288537ed6bc7d9efe163f9", features = ["svg"] }
+betteroffice-docx = { git = "https://github.com/Eliseowzy/betteroffice", rev = "c8914e259f5150761ddf37665dda6375599964c8", default-features = false, features = ["raster", "fonts"] }
+docx-edit = { package = "betteroffice-docx-edit", git = "https://github.com/Eliseowzy/betteroffice", rev = "c8914e259f5150761ddf37665dda6375599964c8" }
+ooxml-metafile = { package = "betteroffice-metafile", git = "https://github.com/Eliseowzy/betteroffice", rev = "c8914e259f5150761ddf37665dda6375599964c8", features = ["svg"] }
 # The .docx written from the session in Rust: the fork's port of the JS engine's saveYrsDocx.
-docx-native-save = { package = "betteroffice-docx-native-save", git = "https://github.com/Eliseowzy/betteroffice", rev = "301ce5473eebc559a2288537ed6bc7d9efe163f9" }
+docx-native-save = { package = "betteroffice-docx-native-save", git = "https://github.com/Eliseowzy/betteroffice", rev = "c8914e259f5150761ddf37665dda6375599964c8" }
 base64 = "0.22"
 bytes = "1"
 calamine = "0.38"

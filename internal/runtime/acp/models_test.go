@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"testing"
 	"time"
@@ -505,8 +506,13 @@ func TestQwenPawDiscoveryAuthInstallAndCapabilities(t *testing.T) {
 	// 1. Default install discovery via ~/.qwenpaw/bin/qwenpaw and $QWENPAW_HOME/bin/qwenpaw.
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("QWENPAW_HOME", "")
-	homeBin := filepath.Join(home, ".qwenpaw", "bin", "qwenpaw")
+	binName := "qwenpaw"
+	if goruntime.GOOS == "windows" {
+		binName += ".exe"
+	}
+	homeBin := filepath.Join(home, ".qwenpaw", "bin", binName)
 	if err := os.MkdirAll(filepath.Dir(homeBin), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -518,7 +524,7 @@ func TestQwenPawDiscoveryAuthInstallAndCapabilities(t *testing.T) {
 		t.Fatalf("default ~/.qwenpaw/bin/qwenpaw discovery = %q, want %q", got, homeBin)
 	}
 	customHome := t.TempDir()
-	customBin := filepath.Join(customHome, "bin", "qwenpaw")
+	customBin := filepath.Join(customHome, "bin", binName)
 	if err := os.MkdirAll(filepath.Dir(customBin), 0o755); err != nil {
 		t.Fatal(err)
 	}

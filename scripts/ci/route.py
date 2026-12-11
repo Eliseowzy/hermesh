@@ -121,7 +121,7 @@ def changed_paths(event, base, head):
         parents = git("rev-list", "--parents", "-n", "1", "HEAD").split()
         if parents != [tip, os.fsencode(base), os.fsencode(head)]:
             return []
-    elif event not in ("push", "workflow_dispatch") or os.fsencode(head) != tip:
+    elif event not in ("push", "schedule", "workflow_dispatch") or os.fsencode(head) != tip:
         return []
     # Disabling rename detection exposes both the old and new paths.
     paths = git("diff", "--no-ext-diff", "--no-renames", "--name-only",
@@ -136,10 +136,17 @@ def main():
     parser.add_argument("head", nargs="?", default="")
     args = parser.parse_args()
 
+    paths = []
     selected = None
     try:
-        paths = changed_paths(args.event, args.base, args.head)
-        selected = route(paths)
+        if (args.event == "schedule"
+                and re.fullmatch(r"[0-9a-f]{40}", args.base)
+                and args.base == args.head
+                and os.fsencode(args.head) == git("rev-parse", "HEAD").strip()):
+            selected = set()
+        else:
+            paths = changed_paths(args.event, args.base, args.head)
+            selected = route(paths)
     except (OSError, subprocess.CalledProcessError):
         pass
 

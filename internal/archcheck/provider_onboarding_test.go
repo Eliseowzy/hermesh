@@ -32,7 +32,7 @@ func readRepoText(t *testing.T, root, rel string, overrides map[string]string) s
 	if err != nil {
 		t.Fatalf("read %s: %v", rel, err)
 	}
-	return string(b)
+	return strings.ReplaceAll(string(b), "\r\n", "\n")
 }
 
 var quotedStringRE = regexp.MustCompile(`"([^"]+)"`)

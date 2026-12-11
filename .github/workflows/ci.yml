@@ -1,8 +1,9 @@
 name: ci
 on:
-  push:
-    branches: [main]
   pull_request:
+  schedule:
+    # Daily at 03:17 Asia/Shanghai (19:17 UTC), off-peak; skips all heavy jobs when main is unchanged.
+    - cron: "17 19 * * *"
   workflow_dispatch:
     inputs:
       full:
@@ -11,10 +12,10 @@ on:
         default: false
 
 concurrency:
-  # A refreshed PR includes its previous changes; superseded main pushes are
-  # covered by the newest main tip so back-to-back merges do not flood macOS runners.
-  group: ci-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && github.event.action != 'reopened' && format('pr-{0}', github.event.number) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && 'main') || github.run_id }}
-  cancel-in-progress: ${{ github.run_attempt == '1' && ((github.event_name == 'pull_request' && github.event.action == 'synchronize') || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
+  # A refreshed PR includes its previous changes; an overlapping nightly run
+  # supersedes an earlier one so stale runs do not flood macOS runners.
+  group: ci-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && github.event.action != 'reopened' && format('pr-{0}', github.event.number) || (github.event_name == 'schedule' && github.run_attempt == '1' && 'nightly') || github.run_id }}
+  cancel-in-progress: ${{ github.run_attempt == '1' && ((github.event_name == 'pull_request' && github.event.action == 'synchronize') || github.event_name == 'schedule') }}
 
 permissions:
   contents: read
@@ -26,6 +27,9 @@ env:
 jobs:
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
       mode: ${{ steps.route.outputs.mode }}
       exhaustive: ${{ inputs.full || steps.route.outputs.mode == 'full' }}
@@ -64,11 +68,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
-          persist-credentials: ${{ github.event_name == 'push' }}
+          persist-credentials: ${{ github.event_name == 'schedule' }}
       - name: Select jobs
         id: route
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GH_TOKEN: ${{ github.event_name == 'schedule' && github.token || '' }}
+          BASE: ${{ github.event.pull_request.base.sha || '' }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           FULL: ${{ inputs.full }}
         run: |
@@ -79,8 +84,20 @@ jobs:
             BASE=$(git rev-parse HEAD^1 2>/dev/null) || BASE=''
             router="$RUNNER_TEMP/ci-route.py"
             git show "$BASE:scripts/ci/route.py" > "$router" || true
-          elif [ "$GITHUB_EVENT_NAME" = push ] && ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            git fetch --no-tags --depth=1 origin "$BASE" || true
+          elif [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            # Diff main against the last completed nightly run (falling back to the last pre-migration main push).
+            # If main has not moved since then, route.py outputs all-false and skips all heavy suites.
+            BASE=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=schedule&branch=main&status=completed&per_page=10" \
+              --jq '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")][0].head_sha // ""' 2>/dev/null) || BASE=''
+            if [ -z "$BASE" ]; then
+              BASE=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&status=completed&per_page=10" \
+                --jq '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")][0].head_sha // ""' 2>/dev/null) || BASE=''
+            fi
+            if [ "$BASE" = "$HEAD_SHA" ]; then
+              echo "Nightly: main unchanged since $BASE; skipping heavy suites."
+            elif [ -n "$BASE" ] && ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "$BASE" || true
+            fi
           elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             BASE=$(git rev-parse HEAD^ 2>/dev/null) || BASE=''
           fi
@@ -246,6 +263,8 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
+      # Cap concurrent macOS simulator runners so GitHub hosted macOS arm64 queues do not time out at 15m.
+      max-parallel: 2
       matrix:
         tests: ${{ fromJSON(needs.changes.outputs.ios_shards) }}
     steps:
@@ -374,6 +393,8 @@ jobs:
     strategy:
       # Each shard says what failed in its own tests, whatever another's do.
       fail-fast: false
+      # Cap total parallel shards so Ubuntu+macOS full runs do not saturate macOS runner concurrency.
+      max-parallel: 4
       matrix:
         os: ${{ fromJSON((needs.changes.outputs.mode == 'full' || needs.changes.outputs.go_macos == 'true') && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
         shard: ${{ fromJSON((needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.go_e2e == 'true') && '[1,2,3,4]' || '[0]') }}

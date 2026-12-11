@@ -203,13 +203,20 @@ class GitRouteTests(unittest.TestCase):
         self.git("mv", "apps/desktop/src/x.ts", "docs/x.ts")
         tip = self.commit()
         for event, base, expected in [("push", self.base, {"app", "ios"}),
+                                      ("schedule", self.base, {"app", "ios"}),
                                       ("workflow_dispatch", first, {"app"})]:
             result = self.command(sys.executable, "-I", str(ROUTER), event, base, tip)
             self.assertIn("mode=routed", result.splitlines())
             self.assertEqual({line.split("=")[0] for line in result.splitlines()
                               if line.endswith("=true")}, expected)
-        for base in ("0" * 40, "bad"):
-            self.assertEqual(self.command(sys.executable, "-I", str(ROUTER), "push", base, tip), "mode=full")
+        # Nightly schedule with unchanged main skips all component jobs instead of falling back to full.
+        unchanged = self.command(sys.executable, "-I", str(ROUTER), "schedule", tip, tip)
+        unchanged_map = dict(line.split("=", 1) for line in unchanged.splitlines())
+        self.assertEqual(unchanged_map.pop("mode"), "routed")
+        self.assertEqual(set(unchanged_map.values()), {"false"})
+        for event in ("push", "schedule"):
+            for base in ("0" * 40, "bad", ""):
+                self.assertEqual(self.command(sys.executable, "-I", str(ROUTER), event, base, tip), "mode=full")
 
     def test_missing_parent(self):
         (self.repo / "docs" / "x.md").unlink()

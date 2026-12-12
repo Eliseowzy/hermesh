@@ -805,8 +805,31 @@ function Effort({ reasoning, onLevel }: { reasoning: Reasoning; onLevel: (id: st
   // Where the plate's left edge is while dragged, in px from the first level's.
   const [dragged, setDragged] = useState<number | null>(null);
   const n = reasoning.choices.length;
+  const labels = reasoning.choices.map((c) => levelTitle(c.id, c.label));
+  const measure = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  // Measure equal columns at the selected weight so picking a level never changes the control.
+  useLayoutEffect(() => {
+    const grid = measure.current!;
+    const available = grid.parentElement!;
+    const check = () => setCompact(grid.getBoundingClientRect().width > available.getBoundingClientRect().width);
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(grid);
+    observer.observe(available);
+    return () => observer.disconnect();
+  }, []);
   const i = Math.max(0, reasoning.choices.findIndex((c) => c.id === reasoning.value));
   const pick = (k: number) => k !== i && onLevel(reasoning.choices[k].id);
+  const stepLevel = (e: KeyboardEvent) => {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const k = Math.min(n - 1, Math.max(0, i + step));
+    pick(k);
+    row.current?.querySelectorAll<HTMLElement>("[role=radio]")[k]?.focus();
+  };
   const column = () => (row.current!.getBoundingClientRect().width - 4) / n;
   const along = (x: number) => {
     const r = row.current!.getBoundingClientRect();
@@ -824,37 +847,49 @@ function Effort({ reasoning, onLevel }: { reasoning: Reasoning; onLevel: (id: st
         {t("picker.thinking")}
         <span className="th-effort-keys" aria-hidden="true">← →</span>
       </div>
-      <div
-        ref={row}
-        className={`th-seg ${dragged !== null ? "drag" : ""}`}
-        role="radiogroup"
-        aria-label={t("picker.thinking")}
-        style={{ "--n": n, "--i": i, ...(dragged !== null && { "--at": `${dragged}px` }) } as CSSProperties}
-        onPointerDown={(e) => {
-          e.preventDefault();
-          e.currentTarget.setPointerCapture(e.pointerId);
-          follow(e.clientX);
-        }}
-        onPointerMove={(e) => dragged !== null && follow(e.clientX)}
-        onPointerUp={() => setDragged(null)}
-        onPointerCancel={() => setDragged(null)}
-        onKeyDown={(e) => {
-          const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-          if (!step) return;
-          e.preventDefault();
-          e.stopPropagation();
-          const k = Math.min(n - 1, Math.max(0, i + step));
-          pick(k);
-          row.current?.querySelectorAll<HTMLElement>("[role=radio]")[k]?.focus();
-        }}
-      >
-        <span className="th-seg-plate" aria-hidden="true" />
-        {reasoning.choices.map((c, k) => (
-          <button key={c.id} type="button" role="radio" aria-checked={k === i} tabIndex={k === i ? 0 : -1} data-testid={`picker-level-${c.id}`}>
-            {levelTitle(c.id, c.label)}
-          </button>
-        ))}
+      <div className="th-effort-measure" aria-hidden="true">
+        <div ref={measure} className="th-seg" style={{ "--n": n } as CSSProperties}>
+          {reasoning.choices.map((c, k) => <span key={c.id}>{labels[k]}</span>)}
+        </div>
       </div>
+      {compact ? (
+        <select
+          className="psel"
+          aria-label={t("picker.thinking")}
+          value={reasoning.choices[i].id}
+          onChange={(e) => onLevel(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" && e.key !== "Tab") e.stopPropagation();
+            stepLevel(e);
+          }}
+        >
+          {reasoning.choices.map((c, k) => <option key={c.id} value={c.id}>{labels[k]}</option>)}
+        </select>
+      ) : (
+        <div
+          ref={row}
+          className={`th-seg ${dragged !== null ? "drag" : ""}`}
+          role="radiogroup"
+          aria-label={t("picker.thinking")}
+          style={{ "--n": n, "--i": i, ...(dragged !== null && { "--at": `${dragged}px` }) } as CSSProperties}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.currentTarget.setPointerCapture(e.pointerId);
+            follow(e.clientX);
+          }}
+          onPointerMove={(e) => dragged !== null && follow(e.clientX)}
+          onPointerUp={() => setDragged(null)}
+          onPointerCancel={() => setDragged(null)}
+          onKeyDown={stepLevel}
+        >
+          <span className="th-seg-plate" aria-hidden="true" />
+          {reasoning.choices.map((c, k) => (
+            <button key={c.id} type="button" role="radio" aria-checked={k === i} tabIndex={k === i ? 0 : -1} data-testid={`picker-level-${c.id}`}>
+              {labels[k]}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

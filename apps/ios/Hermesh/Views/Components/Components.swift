@@ -4,6 +4,23 @@ import SwiftUI
 
 // Small pieces the screens share.
 
+/// How wide a conversation reads on a wide page (an iPad), as in the Mac's window (apps/desktop app.css
+/// --conversation-width and --composer-width): the column, its 20-point margins included, and the box under it.
+/// A phone's page is narrower than either.
+enum ReadingWidth {
+    static let column: CGFloat = 728 + 2 * 20
+    static let composer: CGFloat = 768
+    /// The first run's pages, a column in the middle of the screen as the Mac's first run is (520–600 there).
+    static let firstRun: CGFloat = 560
+}
+
+extension View {
+    /// No wider than `width`, in the middle of a page that is wider; the page keeps its own width.
+    func readingColumn(_ width: CGFloat) -> some View {
+        frame(maxWidth: width).frame(maxWidth: .infinity)
+    }
+}
+
 struct PrivacyPolicyLink: View {
     @Environment(\.locale) private var locale
 

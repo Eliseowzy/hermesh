@@ -64,10 +64,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
 
-    /// Upright, but for Computer Control's page, which may be held sideways. (-HermeshTestTurns YES: every
+    /// Upright, but for Computer Control's page, which may be held sideways; any way on iPad. (-HermeshTestTurns YES: every
     /// page turns, so WideUITests reaches the wide layout on an iPhone Pro Max, as iPhone Duo's inner display does.)
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-        UserDefaults.standard.bool(forKey: "HermeshTestTurns") ? .allButUpsideDown : ScreenOrientation.allowed
+        if ScreenOrientation.turnsFreely { return .all }
+        return UserDefaults.standard.bool(forKey: "HermeshTestTurns") ? .allButUpsideDown : ScreenOrientation.allowed
     }
 
     /// Match the visible page even when the notification extension did not run.

@@ -173,6 +173,7 @@ struct SessionsHubView: View {
                     }
                 }
                 .frame(minHeight: 44)
+                .containerCornerOffset(.leading, sizeToFit: true) // clear of an iPad window's controls
             }
 
             if let banner = connectionBannerState {

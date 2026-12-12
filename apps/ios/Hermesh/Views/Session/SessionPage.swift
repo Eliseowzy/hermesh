@@ -703,6 +703,7 @@ struct SessionPage: View {
                 }
                 .animation(still ? .easeOut(duration: 0.2) : .smooth(duration: 0.26), value: who)
                 .padding(.bottom, 4)
+                .readingColumn(ReadingWidth.composer)
             }
         }
     }
@@ -1080,13 +1081,14 @@ struct SessionPage: View {
             }
             .padding(.horizontal, 20)
             .padding(.top, 13).padding(.bottom, 21)
+            .readingColumn(ReadingWidth.column)
         }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
         .keyboardAwayOnTap()
         .scrollEdgeEffectStyle(.soft, for: .bottom)
         .safeAreaBar(edge: .bottom) {
-            box.padding(.bottom, 4)
+            box.padding(.bottom, 4).readingColumn(ReadingWidth.composer)
         }
         .sessionBar(nil, isRoot: isRoot, renaming: $renaming, deleting: $deleting,
                     starting: .init(title: firstLine(text),
@@ -1276,6 +1278,7 @@ struct SessionPage: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
             .padding(.top, 13).padding(.bottom, 21)
+            .readingColumn(ReadingWidth.column)
             .background(ConversationScrollFinder(box: scrollBox))
         }
         // Reveal earlier chunks smoothly two screen heights before the top when the user scrolls up, or top up once

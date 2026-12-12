@@ -4,11 +4,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Which way the phone may be held: upright everywhere, and on its side
-/// too while Computer Control shows a wide screen.
+/// too while Computer Control shows a wide screen. An iPad turns any way everywhere: its windows take any size
+/// (TN3192), so nothing there asks for upright.
 enum ScreenOrientation {
+    static let turnsFreely = UIDevice.current.userInterfaceIdiom == .pad
     @MainActor static var allowed: UIInterfaceOrientationMask = .portrait {
         didSet {
-            guard allowed != oldValue else { return }
+            guard allowed != oldValue, !turnsFreely else { return }
             for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
                 scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
                 if allowed == .portrait, !scene.effectiveGeometry.interfaceOrientation.isPortrait {

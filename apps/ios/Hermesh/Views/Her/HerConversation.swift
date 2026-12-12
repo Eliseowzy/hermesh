@@ -174,7 +174,7 @@ struct HerConversation: View {
                 // bar's soft edge stays on the box alone and what scrolls under this row is not blurred; and "to the
                 // end", laid out past it, keeps its place over the box.
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !archived && asking == nil && elsewhere { HerEnvBar(machine: machine, far: far) }
+                    if !archived && asking == nil && elsewhere { HerEnvBar(machine: machine, far: far).readingColumn(ReadingWidth.composer) }
                 }
                 .overlay(alignment: .bottom) {
                     if !archived {
@@ -191,8 +191,10 @@ struct HerConversation: View {
                     if !archived {
                         if let asking {
                             HerApprovalPanel(chat: chat, approval: asking.approval, agent: asking.agent, waiting: asking.waiting).id(asking.approval.callID)
+                                .readingColumn(ReadingWidth.composer)
                         } else {
                             HerComposer(chat: chat, machine: machine, state: state, noModel: noModel)
+                                .readingColumn(ReadingWidth.composer)
                         }
                     }
                 }
@@ -442,6 +444,7 @@ private struct HerRows: View, Equatable {
         // while the conversation is empty (her greeting) was laid out 40 points wide.
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 20).padding(.top, 13).padding(.bottom, 21)
+        .readingColumn(ReadingWidth.column)
     }
 }
 

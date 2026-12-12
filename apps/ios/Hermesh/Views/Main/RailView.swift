@@ -24,6 +24,8 @@ struct RailView: View {
                 .padding(.top, 8).padding(.bottom, 12)
                 .frame(maxWidth: .infinity)
             }
+            // Under an iPad window's controls, not beside them: the rail is too narrow for both.
+            .containerCornerOffset(.top, sizeToFit: true)
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.immediately)
             .onScrollPhaseChange { _, phase in if phase == .interacting { hideKeyboard() } }

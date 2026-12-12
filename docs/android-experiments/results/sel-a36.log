@@ -1,0 +1,36 @@
+===== compose
+-- long press on a word, then 引用
+SELECT 引用 clicked (the item is not told what is selected)
+-- long press again, then Copy
+SELECTION clipboard "line2"
+-- long press and move down across the next messages
+(menu has no item "Copy"; items: text="10:27" )
+SELECTION clipboard "line2"
+-- select, scroll three screens away and back
+SELECTION clipboard "line2"
+===== composeitem
+-- long press on a word, then 引用
+SELECT 引用 clicked (the item is not told what is selected)
+-- long press again, then Copy
+SELECTION clipboard "line2"
+-- long press and move down across the next messages
+(menu has no item "Copy"; items: text="10:28" )
+SELECTION clipboard "line2"
+-- select, scroll three screens away and back
+SELECTION clipboard "line2"
+===== textview
+-- long press on a word, then 引用
+SELECT textview menu created, with 引用
+SELECT 引用 "line0"
+SELECT textview menu closed
+-- long press again, then Copy
+SELECT textview menu created, with 引用
+SELECT textview menu closed
+SELECTION clipboard "line0"
+-- long press and move down across the next messages
+(menu has no item "Copy"; items: text="10:28" )
+SELECTION clipboard "line0"
+-- select, scroll three screens away and back
+SELECT textview menu created, with 引用
+SELECTION textview "line0"
+SELECTION clipboard "line0"

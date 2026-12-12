@@ -1,0 +1,15 @@
+FFI how=thread n=1 rate=100/s frames=797 of 800  late_us p50=160 p95=739 p99=1188 max=3039  cpu_ms_per_s=82.8  threads 22->29->28 readers_left=0 goroutines 1->1 stop_ms=51
+FFI how=callback n=1 rate=100/s frames=800 of 800  late_us p50=29 p95=74 p99=390 max=922  cpu_ms_per_s=9.4  threads 28->28->28 readers_left=0 goroutines 1->1 stop_ms=53
+FFI how=any n=1 rate=100/s frames=800 of 800  late_us p50=186 p95=719 p99=1141 max=2030  cpu_ms_per_s=11.9  threads 28->29->28 readers_left=0 goroutines 1->1 stop_ms=51
+FFI how=poll5 n=1 rate=100/s frames=799 of 800  late_us p50=3579 p95=7363 p99=7690 max=8472  cpu_ms_per_s=13.3  threads 28->29->28 readers_left=0 goroutines 1->1 stop_ms=52
+FFI how=poll16 n=1 rate=100/s frames=798 of 800  late_us p50=8621 p95=17348 p99=19236 max=22410  cpu_ms_per_s=8.6  threads 28->29->28 readers_left=0 goroutines 1->1 stop_ms=51
+FFI how=thread n=20 rate=30/s frames=4800 of 4800  late_us p50=104 p95=506 p99=850 max=3597  cpu_ms_per_s=30.0  threads 28->50->30 readers_left=0 goroutines 1->1 stop_ms=51
+FFI how=callback n=20 rate=30/s frames=4780 of 4800  late_us p50=2 p95=29 p99=72 max=1610  cpu_ms_per_s=11.0  threads 30->30->30 readers_left=0 goroutines 1->1 stop_ms=52
+FFI how=any n=20 rate=30/s frames=4800 of 4800  late_us p50=106 p95=539 p99=954 max=1587  cpu_ms_per_s=8.4  threads 30->31->30 readers_left=0 goroutines 1->1 stop_ms=51
+FFI how=poll5 n=20 rate=30/s frames=4780 of 4800  late_us p50=3880 p95=7525 p99=7640 max=7722  cpu_ms_per_s=5.8  threads 30->31->30 readers_left=0 goroutines 1->1 stop_ms=51
+FFI how=poll16 n=20 rate=30/s frames=4780 of 4800  late_us p50=8997 p95=19360 p99=21718 max=23015  cpu_ms_per_s=5.6  threads 30->31->30 readers_left=0 goroutines 1->1 stop_ms=50
+FFI how=thread n=20 rate=200/s frames=31984 of 32000  late_us p50=111 p95=330 p99=508 max=2345  cpu_ms_per_s=126.1  threads 30->50->30 readers_left=0 goroutines 1->1 stop_ms=51
+FFI how=callback n=20 rate=200/s frames=31985 of 32000  late_us p50=1 p95=12 p99=24 max=615  cpu_ms_per_s=40.0  threads 30->30->30 readers_left=0 goroutines 1->1 stop_ms=52
+FFI how=any n=20 rate=200/s frames=31966 of 32000  late_us p50=87 p95=216 p99=306 max=783  cpu_ms_per_s=53.4  threads 30->31->30 readers_left=0 goroutines 1->1 stop_ms=51
+FFI how=poll5 n=20 rate=200/s frames=31963 of 32000  late_us p50=2857 p95=6149 p99=7522 max=7793  cpu_ms_per_s=11.4  threads 30->31->30 readers_left=0 goroutines 1->1 stop_ms=58
+FFI how=poll16 n=20 rate=200/s frames=31923 of 32000  late_us p50=8558 p95=15916 p99=16722 max=21230  cpu_ms_per_s=14.0  threads 30->31->30 readers_left=0 goroutines 1->1 stop_ms=51

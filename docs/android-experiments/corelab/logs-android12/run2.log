@@ -1,0 +1,20 @@
+=== RUN   TestAndroidLab
+    zz_androidlab_test.go:165: app:  CORE {"port":33405,"token":"…"} load_ms=50.74625 start_ms=48.463041
+    zz_androidlab_test.go:188: RESULT join: request 1.037s, whole pairing 1.049s
+    zz_androidlab_test.go:208: RESULT world: Mac reachable from the phone 12ms after pairing
+    zz_androidlab_test.go:219: RESULT tunnel: phase=ready path=relay rtt=3ms err=""
+    zz_androidlab_test.go:433: net hook=none run 0: silence after Wi-Fi off 310ms, after Wi-Fi on 30.04s, reply whole=true (11040 of 11040 bytes), took 59s, tunnel phase=unreachable path= rtt=0ms err="internal: protocol error: incomplete envelope: http2: client connection lost"
+    zz_androidlab_test.go:433: net hook=none run 1: silence after Wi-Fi off 330ms, after Wi-Fi on 30.04s, reply whole=true (11040 of 11040 bytes), took 59s, tunnel phase=unreachable path= rtt=0ms err="internal: protocol error: incomplete envelope: http2: client connection lost"
+    zz_androidlab_test.go:436: RESULT net hook=none: silence after Wi-Fi off median 330ms worst 330ms; after Wi-Fi on median 30.04s worst 30.04s; reply whole 2/2
+    zz_androidlab_test.go:433: net hook=callback run 0: silence after Wi-Fi off 240ms, after Wi-Fi on 1.04s, reply whole=true (11040 of 11040 bytes), took 56s, tunnel phase=ready path=quic_lan rtt=5ms err=""
+    zz_androidlab_test.go:433: net hook=callback run 1: silence after Wi-Fi off 240ms, after Wi-Fi on 1.04s, reply whole=true (11040 of 11040 bytes), took 56s, tunnel phase=ready path=quic_lan rtt=6ms err=""
+    zz_androidlab_test.go:436: RESULT net hook=callback: silence after Wi-Fi off median 240ms worst 240ms; after Wi-Fi on median 1.04s worst 1.04s; reply whole 2/2
+    zz_androidlab_test.go:495: freeze life=none run 0: LocalService answered after 40ms, the new session shown and the Mac reachable after 60ms, tunnel phase=ready path=quic_lan rtt=3ms err=""
+    zz_androidlab_test.go:495: freeze life=none run 1: LocalService answered after 30ms, the new session shown and the Mac reachable after 60ms, tunnel phase=ready path=quic_lan rtt=3ms err=""
+    zz_androidlab_test.go:497: RESULT freeze life=none: median 60ms worst 60ms (n=2)
+    zz_androidlab_test.go:495: freeze life=pause run 0: LocalService answered after 70ms, the new session shown and the Mac reachable after 100ms, tunnel phase=ready path=quic_lan rtt=4ms err=""
+    zz_androidlab_test.go:495: freeze life=pause run 1: LocalService answered after 70ms, the new session shown and the Mac reachable after 90ms, tunnel phase=ready path=quic_lan rtt=4ms err=""
+    zz_androidlab_test.go:497: RESULT freeze life=pause: median 100ms worst 100ms (n=2)
+--- PASS: TestAndroidLab (557.75s)
+PASS
+ok  	github.com/hermeshai/hermesh/e2e	558.526s

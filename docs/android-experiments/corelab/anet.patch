@@ -1,0 +1,163 @@
+--- a/internal/owner/profiles.go
++++ b/internal/owner/profiles.go
+@@ -1,6 +1,7 @@
+ package owner
+ 
+ import (
++	"github.com/wlynxg/anet"
+ 	"context"
+ 	"errors"
+ 	"fmt"
+@@ -309,6 +310,7 @@
+ 	now := localAddresses()
+ 	d.nmu.Lock()
+ 	same := d.addrs == now
++	d.cfg.Logger.Info("lab: path changed called", "was", d.addrs, "now", now, "same", same)
+ 	d.addrs = now
+ 	if !same {
+ 		d.signalMovedLocked()
+@@ -349,13 +351,13 @@
+ // for those that say nothing of which network it is on (loopback,
+ // link-local), in one string to compare.
+ func localAddresses() string {
+-	ifaces, _ := net.Interfaces()
++	ifaces, _ := anet.Interfaces()
+ 	var out []string
+ 	for _, iface := range ifaces {
+ 		if iface.Flags&net.FlagUp == 0 || !screen.UsableInterface(iface.Name) {
+ 			continue
+ 		}
+-		addrs, _ := iface.Addrs()
++		addrs, _ := anet.InterfaceAddrsByInterface(&iface)
+ 		for _, a := range addrs {
+ 			if n, ok := a.(*net.IPNet); ok && n.IP.IsGlobalUnicast() && screen.UsableInterfaceIP(n.IP) {
+ 				out = append(out, n.IP.String())
+--- a/internal/peer/peer.go
++++ b/internal/peer/peer.go
+@@ -3,6 +3,7 @@
+ package peer
+ 
+ import (
++	"github.com/wlynxg/anet"
+ 	"context"
+ 	"errors"
+ 	"fmt"
+@@ -1291,7 +1292,7 @@
+ }
+ 
+ func localGlobalIPv6s() []string {
+-	ifaces, err := net.Interfaces()
++	ifaces, err := anet.Interfaces()
+ 	if err != nil {
+ 		return nil
+ 	}
+@@ -1301,7 +1302,7 @@
+ 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+ 			continue
+ 		}
+-		addrs, err := iface.Addrs()
++		addrs, err := anet.InterfaceAddrsByInterface(&iface)
+ 		if err != nil {
+ 			continue
+ 		}
+--- a/internal/screen/viewer.go
++++ b/internal/screen/viewer.go
+@@ -1,6 +1,7 @@
+ package screen
+ 
+ import (
++	"github.com/wlynxg/anet"
+ 	"context"
+ 	"errors"
+ 	"fmt"
+@@ -572,13 +573,13 @@
+ // localNetworks are the networks this device is on, by its addresses, but
+ // for loopback, link-local, and virtual/proxy ones.
+ func localNetworks() []*net.IPNet {
+-	ifaces, _ := net.Interfaces()
++	ifaces, _ := anet.Interfaces()
+ 	var out []*net.IPNet
+ 	for _, iface := range ifaces {
+ 		if iface.Flags&net.FlagUp == 0 || !UsableInterface(iface.Name) {
+ 			continue
+ 		}
+-		addrs, _ := iface.Addrs()
++		addrs, _ := anet.InterfaceAddrsByInterface(&iface)
+ 		for _, a := range addrs {
+ 			if n, ok := a.(*net.IPNet); ok && n.IP.IsGlobalUnicast() && UsableInterfaceIP(n.IP) {
+ 				out = append(out, n)
+--- a/internal/screen/natprobe.go
++++ b/internal/screen/natprobe.go
+@@ -1,6 +1,7 @@
+ package screen
+ 
+ import (
++	"github.com/wlynxg/anet"
+ 	"context"
+ 	"crypto/rand"
+ 	"fmt"
+@@ -193,12 +194,12 @@
+ 		name  string
+ 		local net.IP
+ 	}{{"system", nil}}
+-	ifaces, _ := net.Interfaces()
++	ifaces, _ := anet.Interfaces()
+ 	for _, iface := range ifaces {
+ 		if iface.Flags&net.FlagUp == 0 || !UsableInterface(iface.Name) {
+ 			continue
+ 		}
+-		addrs, _ := iface.Addrs()
++		addrs, _ := anet.InterfaceAddrsByInterface(&iface)
+ 		for _, a := range addrs {
+ 			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsGlobalUnicast() && UsableInterfaceIP(n.IP) && len(ways) < 7 {
+ 				ways = append(ways, struct {
+--- a/internal/screen/host.go
++++ b/internal/screen/host.go
+@@ -1,6 +1,7 @@
+ package screen
+ 
+ import (
++	"github.com/wlynxg/anet"
+ 	"bufio"
+ 	"context"
+ 	"crypto/rand"
+@@ -609,9 +610,9 @@
+ 	s.cmu.Unlock()
+ 	networks := map[string]*net.IPNet{}
+ 	interfaces := map[string]string{}
+-	ifaces, _ := net.Interfaces()
++	ifaces, _ := anet.Interfaces()
+ 	for _, iface := range ifaces {
+-		addrs, _ := iface.Addrs()
++		addrs, _ := anet.InterfaceAddrsByInterface(&iface)
+ 		for _, a := range addrs {
+ 			if n, ok := a.(*net.IPNet); ok && !n.IP.IsLoopback() {
+ 				networks[n.IP.String()], interfaces[n.IP.String()] = n, iface.Name
+--- a/pkg/transport/relayconn.go
++++ b/pkg/transport/relayconn.go
+@@ -1,6 +1,7 @@
+ package transport
+ 
+ import (
++	"github.com/wlynxg/anet"
+ 	"context"
+ 	"errors"
+ 	"fmt"
+@@ -131,7 +132,7 @@
+ }
+ 
+ func systemHasGlobalUnicastIPv6() bool {
+-	ifaces, err := net.Interfaces()
++	ifaces, err := anet.Interfaces()
+ 	if err != nil {
+ 		return false
+ 	}
+@@ -139,7 +140,7 @@
+ 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+ 			continue
+ 		}
+-		addrs, err := iface.Addrs()
++		addrs, err := anet.InterfaceAddrsByInterface(&iface)
+ 		if err != nil {
+ 			continue
+ 		}

@@ -1,0 +1,1 @@
+(function(){ const S = JSON.parse(readFile(ROOT + '/samples.json')); for (const l of ['json','go','python','typescript','html','sql']) { try { const r = Highlighter.highlight(S.own[l], l); print(l + ' ok ' + r.length); } catch (e) { print(l + ' ERR ' + e + '\n' + (e.stack||'').split('\n').slice(0,4).join('\n')); } } })();

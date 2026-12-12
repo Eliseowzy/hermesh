@@ -794,3 +794,25 @@ func TestConsentLocalization(t *testing.T) {
 		}
 	}
 }
+
+func TestDeviceName(t *testing.T) {
+	for _, tc := range []struct {
+		platforms []string
+		lang      string
+		want      string
+	}{
+		{[]string{"ios"}, "en", "your iPhone"},
+		{[]string{"android"}, "en", "your Android phone"},
+		{[]string{"android", "macos"}, "en", "your Android phone or Mac"},
+		{[]string{"android"}, "zh", "Android 手机"},
+		{[]string{"android"}, "ja", "Android スマートフォン"},
+		{[]string{"android"}, "ko", "Android 휴대폰"},
+		{[]string{"android"}, "de", "deinem Android-Handy"},
+		{[]string{"ios", "android", "linux"}, "en", "your trusted device"},
+		{nil, "en", "your trusted device"},
+	} {
+		if got := deviceName(tc.platforms, tc.lang); got != tc.want {
+			t.Errorf("deviceName(%v, %s) = %q, want %q", tc.platforms, tc.lang, got, tc.want)
+		}
+	}
+}

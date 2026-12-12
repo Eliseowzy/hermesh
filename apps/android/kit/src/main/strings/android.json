@@ -1,0 +1,203 @@
+{
+  "_comment": "Android's wording for iOS strings that name Face ID, the Secure Enclave or Safari, and the English of iOS keys that give it as defaultValue, and the words iOS's own views and formatters supply (ContentUnavailableView.search, the text menu, ByteCountFormatter), by the iOS key. The build turns every other “iPhone” into the language's word for phone (kit/build.gradle.kts).",
+  "Send Request with Face ID": {
+    "en": "Verify and Send Request",
+    "zh-Hans": "验证身份并发送请求",
+    "ja": "本人確認してリクエストを送信",
+    "ko": "본인 확인 후 요청 보내기",
+    "de": "Bestätigen und Anfrage senden"
+  },
+  "In its Secure Enclave; it can’t be exported": {
+    "en": "In its hardware keystore; it can’t be exported",
+    "zh-Hans": "存在硬件密钥库中，无法导出",
+    "ja": "ハードウェアキーストア内に保存され、書き出しはできません",
+    "ko": "하드웨어 키 저장소에 저장되며 내보낼 수 없습니다",
+    "de": "Im Hardware-Schlüsselspeicher gespeichert; nicht exportierbar"
+  },
+  "Its projects and coding agents stay the same. Once you confirm with Face ID, “%@” works with the new expiry and the old grant stops working.": {
+    "en": "Its projects and coding agents stay the same. Once you confirm with your fingerprint or screen lock, “%@” works with the new expiry and the old grant stops working.",
+    "zh-Hans": "项目和 Agent 提供方不变。用指纹或锁屏密码确认后，「%@」按新的有效期工作，旧授权立即作废。",
+    "ja": "プロジェクトとエージェントプロバイダは変わりません。指紋または画面ロックで確認すると、「%@」は新しい有効期限で動作し、以前のアクセス権は無効になります。",
+    "ko": "프로젝트와 에이전트 프로바이더는 그대로 유지됩니다. 지문 또는 화면 잠금으로 확인하면 ‘%@’에 새 유효기간이 적용되며 이전 액세스 권한은 즉시 만료됩니다.",
+    "de": "Projekte und Agent-Anbieter bleiben gleich. Sobald du mit Fingerabdruck oder Displaysperre bestätigst, gilt für „%@“ das neue Ablaufdatum und die alte Berechtigung wird ungültig."
+  },
+  "From now on, computers, agents and devices that want to connect need your approval here, with Face ID.": {
+    "en": "From now on, computers, agents and devices that want to connect need your approval here, with your fingerprint or screen lock.",
+    "zh-Hans": "以后有电脑、agent 或设备要连接，都要你在这里用指纹或锁屏密码批准。",
+    "ja": "今後は、接続を求めるコンピュータ、エージェント、デバイスをこのスマートフォンで指紋または画面ロックにより承認するようになります。",
+    "ko": "앞으로 컴퓨터, 에이전트 및 기기가 연결을 요청할 때 여기에서 지문 또는 화면 잠금으로 승인해야 합니다.",
+    "de": "Ab sofort benötigen Computer, Agenten und Geräte, die sich verbinden möchten, hier deine Genehmigung mit Fingerabdruck oder Displaysperre."
+  },
+  "Once you confirm with Face ID, “%@” works with the new settings and the old ones stop working at once.": {
+    "en": "Once you confirm with your fingerprint or screen lock, “%@” works with the new settings and the old ones stop working at once.",
+    "zh-Hans": "用指纹或锁屏密码确认后，「%@」按新设置工作，旧设置立即作废。",
+    "ja": "指紋または画面ロックで確認すると、「%@」は新しい設定で動作し、以前の設定はただちに無効になります。",
+    "ko": "지문 또는 화면 잠금으로 확인하면 ‘%@’에 새 설정이 적용되며 이전 설정은 즉시 무효화됩니다.",
+    "de": "Sobald du mit Fingerabdruck oder Displaysperre bestätigst, arbeitet „%@“ mit den neuen Einstellungen und die alten werden sofort ungültig."
+  },
+  "Requires Face ID approval. After installation completes, sign in to %@ to start tasks.": {
+    "en": "Requires approval with your fingerprint or screen lock. After installation completes, sign in to %@ to start tasks.",
+    "zh-Hans": "需要用指纹或锁屏密码批准。安装完成后，登录 %@ 账号即可开始任务。",
+    "ja": "指紋または画面ロックによる承認が必要です。インストール完了後、%@にログインするとタスクを開始できます。",
+    "ko": "지문 또는 화면 잠금으로 승인해야 합니다. 설치가 완료되면 %@에 로그인하여 작업을 시작하세요.",
+    "de": "Erfordert Genehmigung per Fingerabdruck oder Displaysperre. Melde dich nach Abschluss der Installation bei %@ an, um Aufgaben zu starten."
+  },
+  "Creates your owner key in this iPhone’s Secure Enclave. Without it, no one can use the services on your computers, and only you can approve, with Face ID.": {
+    "en": "Creates your owner key in this phone’s hardware keystore. Without it, no one can use the services on your computers, and only you can approve, with your fingerprint or screen lock.",
+    "zh-Hans": "用这部手机的硬件密钥库生成你的管理密钥。没有它，谁也用不了你电脑上的服务，只能由你用指纹或锁屏密码批准。",
+    "ja": "このスマートフォンのハードウェアキーストア内にオーナーキーを作成します。このキーがなければ誰もコンピュータ上のサービスを利用できず、指紋または画面ロックを使って本人のみが承認できます。",
+    "ko": "이 휴대폰의 하드웨어 키 저장소에 소유자 키를 생성합니다. 이 키 없이는 아무도 내 컴퓨터의 서비스를 사용할 수 없으며, 오직 본인만 지문 또는 화면 잠금으로 승인할 수 있습니다.",
+    "de": "Erstellt deinen Eigentümerschlüssel im Hardware-Schlüsselspeicher dieses Telefons. Ohne ihn kann niemand die Dienste auf deinen Computern nutzen, und nur du kannst per Fingerabdruck oder Displaysperre genehmigen."
+  },
+  "Her’s assistants, conversations and settings will be kept in this environment. Her can use all your computers: start coding agents in any project, read their sessions and answer them. This doesn’t expire. Turn Her off to end it. Turning Her on requires Face ID.": {
+    "en": "Her’s assistants, conversations and settings will be kept in this environment. Her can use all your computers: start coding agents in any project, read their sessions and answer them. This doesn’t expire. Turn Her off to end it. Turning Her on requires your fingerprint or screen lock.",
+    "zh-Hans": "Her 的助手、对话和设置会保存在这个环境里。Her 可以使用你所有的电脑：在任意项目里启动 Agent、查看并回复它们的会话。这项授权不会过期，关闭 Her 后即终止。开启需要指纹或锁屏密码。",
+    "ja": "Herのアシスタント、会話、設定はこの環境に保存されます。Herはお使いのすべてのコンピュータを利用でき、任意のプロジェクトでエージェントを起動してセッションの閲覧や応答を行えます。この許可に有効期限はなく、Herをオフにすると終了します。オンにするには指紋または画面ロックが必要です。",
+    "ko": "Her의 어시스턴트, 대화 및 설정이 이 환경에 보관됩니다. Her는 내 모든 컴퓨터를 사용할 수 있으며, 원하는 프로젝트에서 에이전트를 시작하고 세션을 읽고 응답할 수 있습니다. 이 권한은 만료되지 않으며 Her를 끄면 종료됩니다. 켜려면 지문 또는 화면 잠금이 필요합니다.",
+    "de": "Assistenten, Unterhaltungen und Einstellungen von Her werden in dieser Umgebung gespeichert. Her kann alle deine Computer nutzen: Coding-Agenten in beliebigen Projekten starten, deren Aufgaben lesen und beantworten. Dies läuft nicht ab und endet beim Deaktivieren von Her. Zum Aktivieren sind Fingerabdruck oder Displaysperre erforderlich."
+  },
+  "Her’s assistants, conversations and settings are kept in this environment. Turning Her off asks whether to keep them for next time or erase them. Turning Her on or off requires Face ID.": {
+    "en": "Her’s assistants, conversations and settings are kept in this environment. Turning Her off asks whether to keep them for next time or erase them. Turning Her on or off requires your fingerprint or screen lock.",
+    "zh-Hans": "Her 的助手、对话和设置都保存在这个环境里。关闭时会问你是保留到下次，还是清空。开启或关闭需要指纹或锁屏密码。",
+    "ja": "Herのアシスタント、会話、設定はこの環境に保存されます。オフにするときは、次回のために保持するか消去するかを選択できます。オン・オフの切り替えには指紋または画面ロックが必要です。",
+    "ko": "Her의 어시스턴트, 대화 및 설정은 이 환경에 보관됩니다. Her를 끌 때 다음을 위해 데이터를 유지할지 지울지 선택할 수 있습니다. 켜거나 끄려면 지문 또는 화면 잠금이 필요합니다.",
+    "de": "Assistenten, Unterhaltungen und Einstellungen von Her werden in dieser Umgebung gespeichert. Beim Deaktivieren wirst du gefragt, ob sie für später behalten oder gelöscht werden sollen. Zum Aktivieren oder Deaktivieren sind Fingerabdruck oder Displaysperre erforderlich."
+  },
+  "New computers, agents and devices need Face ID": {
+    "en": "New computers, agents and devices need your fingerprint or screen lock",
+    "zh-Hans": "新电脑、agent、设备都要指纹或锁屏密码",
+    "ja": "新しいコンピュータ、エージェント、デバイスには指紋または画面ロックが必要",
+    "ko": "새 컴퓨터, 에이전트 및 기기 연결 시 지문 또는 화면 잠금 필요",
+    "de": "Neue Computer, Agenten und Geräte erfordern Fingerabdruck oder Displaysperre"
+  },
+  "Join with Face ID": {
+    "en": "Verify and Join",
+    "zh-Hans": "验证身份并加入",
+    "ja": "本人確認して参加",
+    "ko": "본인 확인 후 참여",
+    "de": "Bestätigen und beitreten"
+  },
+  "Once joined, this iPhone can see your computers and agents, and approve new devices with Face ID.": {
+    "en": "Once joined, this phone can see your computers and agents, and approve new devices with your fingerprint or screen lock.",
+    "zh-Hans": "加入后，这部手机能看到你的电脑和 agent，也能用指纹或锁屏密码批准新的设备。",
+    "ja": "参加すると、このスマートフォンでお使いのコンピュータとエージェントを確認し、指紋または画面ロックで新しいデバイスを承認できるようになります。",
+    "ko": "참여하면 이 휴대폰에서 내 컴퓨터와 에이전트를 확인하고 지문 또는 화면 잠금으로 새 기기를 승인할 수 있습니다.",
+    "de": "Nach dem Beitritt kann dieses Telefon deine Computer und Agenten sehen und neue Geräte mit Fingerabdruck oder Displaysperre genehmigen."
+  },
+  "Create with Face ID": {
+    "en": "Verify and Create",
+    "zh-Hans": "验证身份并创建",
+    "ja": "本人確認して作成",
+    "ko": "본인 확인 후 생성",
+    "de": "Bestätigen und erstellen"
+  },
+  "Continue with Face ID": {
+    "en": "Verify and Continue",
+    "zh-Hans": "验证身份并继续",
+    "ja": "本人確認して続ける",
+    "ko": "본인 확인 후 계속",
+    "de": "Bestätigen und weiter"
+  },
+  "Face ID signs the join request": {
+    "en": "Your fingerprint or screen lock signs the join request",
+    "zh-Hans": "用指纹或锁屏密码签名加入请求",
+    "ja": "指紋または画面ロックで参加リクエストに署名",
+    "ko": "지문 또는 화면 잠금으로 참여 요청에 서명",
+    "de": "Fingerabdruck oder Displaysperre signiert die Beitrittsanfrage"
+  },
+  "verb.running": {
+    "en": "Running"
+  },
+  "notice.done": {
+    "en": "Done"
+  },
+  "Set a screen lock on this phone first: Hermesh keeps its key behind it.": {
+    "en": "Set a screen lock on this phone first: Hermesh keeps its key behind it.",
+    "zh-Hans": "请先为这部手机设置锁屏密码：Hermesh 的密钥需要它来保护。",
+    "ja": "先にこのスマートフォンに画面ロックを設定してください。Hermesh の鍵は画面ロックで保護されます。",
+    "ko": "먼저 이 휴대폰에 화면 잠금을 설정하세요. Hermesh 키는 화면 잠금으로 보호됩니다.",
+    "de": "Richte zuerst eine Displaysperre auf diesem Telefon ein: Hermesh schützt seinen Schlüssel damit."
+  },
+  "Not verified": {
+    "en": "Not verified",
+    "zh-Hans": "未完成验证",
+    "ja": "確認されませんでした",
+    "ko": "확인되지 않음",
+    "de": "Nicht bestätigt"
+  },
+  "See and operate %@’s screen from this phone.": {
+    "de": "Sieh und steuere den Bildschirm von %@ direkt auf diesem Telefon.",
+    "ja": "このスマートフォンから%@の画面を表示して操作できます。"
+  },
+  "This device will immediately lose approval rights and its own machine will be removed. Machines and agents it previously approved will be re-signed by this iPhone so they keep working (requires Face ID).": {
+    "en": "This device will immediately lose approval rights and its own machine will be removed. Machines and agents it previously approved will be re-signed by this phone so they keep working (requires your fingerprint or screen lock).",
+    "zh-Hans": "该设备将立即失去批准权限，其关联的环境也会一并移除。此前由该设备批准的环境和 Agent 将改由这部手机重新签发，继续正常使用（需要指纹或锁屏密码）。",
+    "ja": "このデバイスはただちに承認権限を失い、紐づく環境も削除されます。このデバイスが以前に承認した環境とエージェントは、引き続き動作するようこのスマートフォンで再署名されます（指紋または画面ロックが必要）。",
+    "ko": "이 기기는 즉시 승인 권한을 잃게 되며 연결된 환경도 함께 제거됩니다. 이전에 이 기기가 승인했던 환경과 에이전트는 계속 작동할 수 있도록 이 휴대폰에서 다시 서명합니다(지문 또는 화면 잠금 필요).",
+    "de": "Dieses Gerät verliert sofort seine Genehmigungsrechte und die zugehörige Umgebung wird entfernt. Zuvor von ihm genehmigte Umgebungen und Agenten werden von diesem Telefon neu signiert, damit sie weiter funktionieren (erfordert Fingerabdruck oder Displaysperre)."
+  },
+  "Safari opens %@, the web console: your machines and grants in any browser, and revoking access in an emergency.": {
+    "en": "Your browser opens %@, the web console: your machines and grants in any browser, and revoking access in an emergency.",
+    "zh-Hans": "将在浏览器中打开 %@，也就是网页控制台：在任何浏览器里查看环境和授权，紧急时撤销访问。",
+    "ja": "ブラウザでWebコンソール（%@）を開きます。任意のブラウザから環境やアクセス権を確認でき、緊急時にはアクセスを取り消せます。",
+    "ko": "브라우저에서 %@ 웹 콘솔을 엽니다. 모든 브라우저에서 환경과 액세스 권한을 확인하고 비상시 액세스를 취소할 수 있습니다.",
+    "de": "Dein Browser öffnet die Web-Konsole (%@): Dort kannst du deine Umgebungen und Berechtigungen in jedem Browser einsehen und im Notfall den Zugriff widerrufen."
+  },
+  "No Results for “%@”": {
+    "en": "No Results for “%@”",
+    "zh-Hans": "无“%@”的结果",
+    "ja": "“%@”の結果なし",
+    "ko": "'%@'에 대한 결과 없음",
+    "de": "Keine Ergebnisse für „%@“"
+  },
+  "Check the spelling or try a new search.": {
+    "en": "Check the spelling or try a new search.",
+    "zh-Hans": "请检查拼写或尝试新的搜索。",
+    "ja": "スペルを確認するか、新しい検索を試してください。",
+    "ko": "철자를 확인하거나 새로운 검색을 시도하십시오.",
+    "de": "Überprüfe die Schreibweise oder versuche eine neue Suche."
+  },
+  "Relayed, though %@ looks to be on this network. To connect directly, allow Local Network for hermeshd on %@.": {
+    "zh-Hans": "正在中转，但 %1$@ 看起来和这部手机在同一网络。要直连，请在 %2$@ 上允许 hermeshd 访问「本地网络」。",
+    "ja": "リレー経由で接続中ですが、%1$@は同じネットワーク上にあるようです。直接接続するには、%2$@でhermeshdの「ローカルネットワーク」を許可してください。",
+    "ko": "릴레이로 연결되어 있지만 %1$@ 환경이 같은 네트워크에 있는 것으로 보입니다. 직접 연결하려면 %2$@에서 hermeshd의 ‘로컬 네트워크’ 접근을 허용하세요.",
+    "de": "Über Relay verbunden, obwohl %1$@ im selben Netzwerk zu sein scheint. Erlaube für eine Direktverbindung „Lokales Netzwerk“ für hermeshd auf %2$@."
+  },
+  "Select All": {
+    "zh-Hans": "全选",
+    "ja": "すべてを選択",
+    "ko": "모두 선택",
+    "de": "Alles auswählen"
+  },
+  "Selected": {
+    "zh-Hans": "已选择",
+    "ja": "選択済み",
+    "ko": "선택됨",
+    "de": "Ausgewählt"
+  },
+  "Return": {
+    "zh-Hans": "回车",
+    "ja": "改行",
+    "ko": "엔터",
+    "de": "Eingabetaste"
+  },
+  "Zero KB": {
+    "zh-Hans": "0 KB",
+    "ja": "0 KB",
+    "ko": "0KB",
+    "de": "0 KB"
+  },
+  "%lld bytes": {
+    "zh-Hans": "%lld 字节",
+    "ja": "%lld バイト",
+    "ko": "%lld바이트",
+    "de": "%lld Byte"
+  },
+  "This iPhone does not have that owner key": {
+    "en": "This phone does not have that owner key",
+    "zh-Hans": "这部手机上没有这把所有者密钥",
+    "ja": "このスマートフォンにはそのオーナーキーがありません",
+    "ko": "이 휴대폰에는 해당 소유자 키가 없습니다",
+    "de": "Dieses Telefon hat diesen Eigentümerschlüssel nicht"
+  }
+}

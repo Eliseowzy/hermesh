@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the app may hand to the share panel: files it made to share (a diagram's PDF), in its cache. -->
+<paths>
+    <cache-path name="shared" path="shared/" />
+</paths>

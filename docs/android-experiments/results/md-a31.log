@@ -1,0 +1,21 @@
+MD same tree: buffer==callbacks true, buffer==handles true, nodes 184
+MD bytes=590 nodes=62 way=parse only (no tree in Java)               p50_us=10 p95_us=11
+MD bytes=590 nodes=62 way=one buffer                                 p50_us=26 p95_us=50
+MD bytes=590 nodes=62 way=callback per node                          p50_us=51 p95_us=67
+MD bytes=590 nodes=62 way=JNI call per node (handles)                p50_us=32 p95_us=57
+MD bytes=590 nodes=62 way=commonmark-java (pure Java, other parser)  p50_us=215 p95_us=448
+MD bytes=4720 nodes=489 way=parse only (no tree in Java)               p50_us=85 p95_us=96
+MD bytes=4720 nodes=489 way=one buffer                                 p50_us=396 p95_us=507
+MD bytes=4720 nodes=489 way=callback per node                          p50_us=390 p95_us=541
+MD bytes=4720 nodes=489 way=JNI call per node (handles)                p50_us=230 p95_us=303
+MD bytes=4720 nodes=489 way=commonmark-java (pure Java, other parser)  p50_us=762 p95_us=1119
+MD bytes=71060 nodes=7321 way=parse only (no tree in Java)               p50_us=1332 p95_us=1529
+MD bytes=71060 nodes=7321 way=one buffer                                 p50_us=6347 p95_us=7176
+MD bytes=71060 nodes=7321 way=callback per node                          p50_us=6309 p95_us=7406
+MD bytes=71060 nodes=7321 way=JNI call per node (handles)                p50_us=3640 p95_us=4195
+MD bytes=71060 nodes=7321 way=commonmark-java (pure Java, other parser)  p50_us=12624 p95_us=21619
+MD streaming to 4720 bytes way=parse only (no tree in Java)               parses=144 mean_us=46 worst_us=197
+MD streaming to 4720 bytes way=one buffer                                 parses=144 mean_us=230 worst_us=1074
+MD streaming to 4720 bytes way=callback per node                          parses=144 mean_us=222 worst_us=707
+MD streaming to 4720 bytes way=JNI call per node (handles)                parses=144 mean_us=133 worst_us=451
+MD streaming to 4720 bytes way=commonmark-java (pure Java, other parser)  parses=144 mean_us=386 worst_us=1053

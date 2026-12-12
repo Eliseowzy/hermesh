@@ -1,0 +1,4 @@
+RESULT stream effect=none chars=3022 frames=846  ui_ms p50=1.2 p90=2.0 p99=3.4 max=7.2  ui>8ms=0.0% ui>16ms=0.0%  total_ms p50=17.4 p90=19.3 p99=24.0  total>16.7ms=100.0%  pss_mb=46
+RESULT stream effect=mask chars=3022 frames=1479  ui_ms p50=1.1 p90=2.5 p99=7.5 max=12.8  ui>8ms=0.7% ui>16ms=0.0%  total_ms p50=17.4 p90=26.9 p99=133.3  total>16.7ms=100.0%  pss_mb=48
+RESULT stream effect=alpha chars=3022 frames=1610  ui_ms p50=1.0 p90=3.5 p99=8.0 max=11.2  ui>8ms=1.0% ui>16ms=0.0%  total_ms p50=26.3 p90=42.6 p99=45.6  total>16.7ms=100.0%  pss_mb=48
+RESULT stream effect=canvas chars=3022 frames=931  ui_ms p50=1.2 p90=2.2 p99=5.8 max=8.6  ui>8ms=0.3% ui>16ms=0.0%  total_ms p50=17.3 p90=19.5 p99=26.2  total>16.7ms=100.0%  pss_mb=46

@@ -16,6 +16,7 @@ import (
 	"github.com/pion/ice/v4"
 	"github.com/pion/rtcp"
 	"github.com/pion/webrtc/v4"
+	"github.com/wlynxg/anet"
 	"google.golang.org/protobuf/proto"
 
 	relayv1 "github.com/hermeshai/hermesh/gen/go/hermesh/relay/v1"
@@ -572,13 +573,13 @@ func (v *Viewer) path(st *Status) {
 // localNetworks are the networks this device is on, by its addresses, but
 // for loopback, link-local, and virtual/proxy ones.
 func localNetworks() []*net.IPNet {
-	ifaces, _ := net.Interfaces()
+	ifaces, _ := anet.Interfaces()
 	var out []*net.IPNet
 	for _, iface := range ifaces {
 		if iface.Flags&net.FlagUp == 0 || !UsableInterface(iface.Name) {
 			continue
 		}
-		addrs, _ := iface.Addrs()
+		addrs, _ := anet.InterfaceAddrsByInterface(&iface)
 		for _, a := range addrs {
 			if n, ok := a.(*net.IPNet); ok && n.IP.IsGlobalUnicast() && UsableInterfaceIP(n.IP) {
 				out = append(out, n)

@@ -1,0 +1,18 @@
+== create
+KS created ms=21 strongbox=no (StrongBoxUnavailableException) security_level=0 auth_required=true auth_secs=5 auth_type=3 hardware_enforced_auth=false spki=…
+== sign with no verification
+KS batch tag=noauth all_signed=false
+== one verification, 20 signatures, hold until refused
+KS can_authenticate=0
+KS auth ok tag=hold type=1 after_ms=3042
+KS batch tag=hold n=20 all_signed=true batch_ms=68
+KS window tag=hold refused_after_ms=6022
+== locked
+KS batch tag=locked all_signed=false
+== just unlocked, no prompt
+KS batch tag=afterunlock all_signed=true
+== per-use key
+KS peruse: first message signed after the verification
+KS peruse: second message refused without a new verification: SignatureException
+== screen lock removed
+KS batch tag=nolock all_signed=false

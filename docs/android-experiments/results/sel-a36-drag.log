@@ -1,0 +1,3 @@
+== compose press-and-drag about 1000 px down, then Copy (menu had Copy: yes): SELECTION clipboard "line2 = compute(34, "the tunnel") // 注释 
+== composeitem press-and-drag about 1000 px down, then Copy (menu had Copy: yes): SELECTION clipboard "line2 = compute(34, "the tunnel") // 注释 
+== textview press-and-drag about 1000 px down, then Copy (menu had Copy: yes): SELECTION clipboard "line0 = compute(301, "直连") // 注释 

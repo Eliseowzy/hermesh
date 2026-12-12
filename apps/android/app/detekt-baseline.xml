@@ -1,0 +1,50 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>EmptyElseBlock:SessionNew.kt:if (!fresh.userPickedHerMode) mode = it</ID>
+    <ID>EmptyFunctionBlock:Activities.kt:Activities${}</ID>
+    <ID>EmptyFunctionBlock:Notifications.kt:Notifications${}</ID>
+    <ID>EmptyFunctionBlock:Push.kt:Push${}</ID>
+    <ID>EmptyFunctionBlock:ScreenPicture.kt:ScreenPicture.&lt;no name provided&gt;${}</ID>
+    <ID>ExplicitItLambdaMultipleParameters:Markdown.kt:{ i, it -&gt; Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Box(Modifier.alignBy(FirstBaseline).defaultMinSize(minWidth = 14.dp)) { val checked = it.checked if (checked != null) { Box(Modifier.symbolBaseline()) { Sym(if (checked) "checkmark.square" else "square", size = (style.font.fontSize.value + 2).dp, color = p.secondaryLabel) } } else { T(if (block.ordered) "${block.start + i}." else "•", style = style.font.copy(fontFeatureSettings = tabular), color = p.tertiaryLabel) } } Column(Modifier.alignBy(FirstBaseline).weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { for (b in it.blocks) BlockView(b, style, draft) } } }</ID>
+    <ID>ExplicitItLambdaMultipleParameters:SessionImages.kt:{ i, it -&gt; InlineImageCard( it, CardMode.STRIP, selected = i == safeIndex, fromLinks = fromLinks, files = files, run = run, gallery = gallery, urgent = abs(i - safeIndex) &lt;= 2, onActivate = { choose(i) }, ) }</ID>
+    <ID>ExplicitItLambdaMultipleParameters:SessionImages.kt:{ i, it -&gt; val tag = shortImageTag(it.caption, fileBaseName(it.path)) val selected = i == safeIndex Row( Modifier .background(if (selected) p.fill2 else Color.Transparent, Rounded(6.dp)) .tap(id = "session-image-thumb-$i", label = it.caption.ifEmpty { fileBaseName(it.path) }) { choose(i) } .padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically, ) { val c = if (selected) p.label else p.tertiaryLabel T("%02d".format(i + 1), style = Type.caption2.copy(fontFamily = FontFamily.Monospace), color = c) if (tag.isNotEmpty()) T(tag, style = if (selected) Type.caption.semibold else Type.caption, color = c, maxLines = 1) } }</ID>
+    <ID>FunctionOnlyReturningConstant:SessionPage.kt:@Suppress("UNUSED_PARAMETER", "FunctionName") private fun st_sync</ID>
+    <ID>MayBeConstant:Markdown.kt:private val tabular = "tnum"</ID>
+    <ID>SwallowedException:ScreenConnection.kt:ScreenConnection$e: Exception</ID>
+    <ID>SwallowedException:ScreenPicture.kt:ScreenPicture$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:Account.kt:e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:AddProject.kt:e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:AddSheets.kt:e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:AppModel.kt:AppModel$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:Environments.kt:e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:HerAbilities.kt:HerSkillsState$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:HerAbilities.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:HerChat.kt:HerChat$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:HerComposer.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:HerConnectSheet.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:HerConnectors.kt:HerConnectorsState$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:HerConnectors.kt:HerConnectorsState$ex: Exception</ID>
+    <ID>TooGenericExceptionCaught:HerFilesPage.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:HerLiveBrowserSheet.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:HerMemory.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:HerPages.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:HerSettings.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:Onboarding.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:Providers.kt:e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:RoutinesPage.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:Scanner.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ScreenConnection.kt:ScreenConnection$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ScreenPicture.kt:ScreenPicture$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SessionFilePages.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SessionImages.kt:SessionImageStore$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SessionNew.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SessionPage.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SessionPageState.kt:SessionPageState$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SessionRewind.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SessionRows.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:Signer.kt:Signer$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:WakeSheet.kt:e: Throwable</ID>
+  </CurrentIssues>
+</SmellBaseline>

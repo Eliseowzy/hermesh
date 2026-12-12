@@ -1,0 +1,21 @@
+===== VPN mode=bypass
+vpn default network: 130 vpn=true wifi=true if=tun0
+vpn wifi network: 128 handle=553161510925 if=wlan0
+java udp not bound {"method":"udp echo","ok":false,"err":"java.net.SocketTimeoutException: Poll timed out","median_ms":2003.957751}
+java udp bound with Network.bindSocket {"method":"udp echo","ok":true,"median_ms":1.060625,"data":["echo from 127.0.0.1:54548 ping"]}
+go vpn [{"method":"tcp, not bound","ok":false,"err":"dial tcp4 10.0.2.2:18080: i/o timeout","median_ms":3008.106},{"method":"tcp, bound to the Wi-Fi network (android_setsocknetwork)","ok":true,"median_ms":3.24,"data":["local 10.0.2.16:54494"]},{"method":"udp, not bound","ok":false,"err":"read udp4 0.0.0.0:35527: i/o timeout","median_ms":2004.177},{"method":"udp, bound to the Wi-Fi network (android_setsocknetwork)","ok":true,"median_ms":3.638,"data":["echo from 127.0.0.1:54436 ping"]}]
+NETLAB_DONE
+===== VPN mode=lan
+vpn default network: 131 vpn=true wifi=true if=tun0
+vpn wifi network: 128 handle=553161510925 if=wlan0
+java udp not bound {"method":"udp echo","ok":true,"median_ms":2.001667,"data":["echo from 127.0.0.1:58983 ping"]}
+java udp bound with Network.bindSocket {"method":"udp echo","ok":false,"err":"java.net.SocketException: Binding socket to network 128 failed: EPERM (Operation not permitted)","median_ms":2.574}
+go vpn [{"method":"tcp, not bound","ok":true,"median_ms":1.701,"data":["local 10.0.2.16:48246"]},{"method":"tcp, bound to the Wi-Fi network (android_setsocknetwork)","ok":false,"err":"dial tcp4 10.0.2.2:18080: android_setsocknetwork failed: -1","median_ms":0.4},{"method":"udp, not bound","ok":true,"median_ms":2.427,"data":["echo from 127.0.0.1:54724 ping"]},{"method":"udp, bound to the Wi-Fi network (android_setsocknetwork)","ok":false,"err":"listen udp4 :0: android_setsocknetwork failed: -1","median_ms":0.335}]
+NETLAB_DONE
+===== VPN mode=off
+vpn default network: 128 vpn=false wifi=true if=wlan0
+vpn wifi network: 128 handle=553161510925 if=wlan0
+java udp not bound {"method":"udp echo","ok":true,"median_ms":1.378209,"data":["echo from 127.0.0.1:54497 ping"]}
+java udp bound with Network.bindSocket {"method":"udp echo","ok":true,"median_ms":1.264583,"data":["echo from 127.0.0.1:52700 ping"]}
+go vpn [{"method":"tcp, not bound","ok":true,"median_ms":1.109,"data":["local 10.0.2.16:60492"]},{"method":"tcp, bound to the Wi-Fi network (android_setsocknetwork)","ok":true,"median_ms":1.432,"data":["local 10.0.2.16:60514"]},{"method":"udp, not bound","ok":true,"median_ms":2.061,"data":["echo from 127.0.0.1:53450 ping"]},{"method":"udp, bound to the Wi-Fi network (android_setsocknetwork)","ok":true,"median_ms":1.079,"data":["echo from 127.0.0.1:53973 ping"]}]
+NETLAB_DONE

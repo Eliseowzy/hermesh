@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ExplicitItLambdaParameter:QuestionSteps.kt:{ it -&gt; val prompt = settledItemPrompt(it) val matched = r.answersList.firstOrNull { a -&gt; a.itemId == it.id } ?: if (items.size == 1 &amp;&amp; r.answersCount == 1 &amp;&amp; r.answersList[0].itemId.isEmpty()) r.answersList[0] else null val choices = (matched?.selectedList ?: emptyList()).map { parseOptionLabel(it) }.toMutableList() val custom = (matched?.text ?: "").trim() if (custom.isNotEmpty()) choices += ParsedOptionLabel(false, custom) if (choices.isEmpty()) SettledQuestionRow(prompt, emptyList(), SettledQuestionRow.StatusKind.Skipped, L("Skipped")) else SettledQuestionRow(prompt, choices, SettledQuestionRow.StatusKind.Answered) }</ID>
+  </CurrentIssues>
+</SmellBaseline>

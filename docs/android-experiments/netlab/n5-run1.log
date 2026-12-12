@@ -1,0 +1,84 @@
+--------- beginning of main
+         1796663249.711 14348 14364 I NETLAB  : EV f_fresh up dial_ms=506
+         1796663249.711 14348 14364 I NETLAB  : EV f_keep up dial_ms=506
+         1796663255.577 14348 14348 I NETLAB  : APP stop
+         1796663255.579 14348 14367 I NETLAB  : EV f_fresh down reason=app_stopped after_ms=5867
+         1796663258.167 14385 14385 I NETLAB  : DRV freeze 60
+         1796663318.238 14392 14392 I NETLAB  : DRV thaw 60
+         1796663318.247 14348 14364 I NETLAB  : EV f_keep down reason=closed after_ms=68535
+         1796663318.276 14348 14348 I NETLAB  : APP start
+         1796663318.781 14348 14367 I NETLAB  : EV f_fresh up dial_ms=503
+         1796663318.782 14348 14367 I NETLAB  : EV f_fresh usable ms=504
+         1796663319.782 14348 14367 I NETLAB  : EV f_keep up dial_ms=1535
+         1796663319.796 14348 14367 I NETLAB  : EV f_keep usable ms=1519
+         1796663338.794 14348 14348 I NETLAB  : APP stop
+         1796663338.795 14348 14368 I NETLAB  : EV f_fresh down reason=app_stopped after_ms=20014
+         1796663341.385 14410 14410 I NETLAB  : DRV freeze 60
+         1796663401.452 14420 14420 I NETLAB  : DRV thaw 60
+         1796663401.461 14348 14367 I NETLAB  : EV f_keep down reason=closed after_ms=81678
+         1796663401.489 14348 14348 I NETLAB  : APP start
+         1796663401.995 14348 14364 I NETLAB  : EV f_fresh up dial_ms=503
+         1796663402.004 14348 14368 I NETLAB  : EV f_fresh usable ms=513
+         1796663402.983 14348 14364 I NETLAB  : EV f_keep up dial_ms=1521
+         1796663402.988 14348 14364 I NETLAB  : EV f_keep usable ms=1496
+         1796663422.024 14348 14348 I NETLAB  : APP stop
+         1796663422.025 14348 14367 I NETLAB  : EV f_fresh down reason=app_stopped after_ms=20030
+         1796663424.600 14438 14438 I NETLAB  : DRV freeze 60
+         1796663484.660 14445 14445 I NETLAB  : DRV thaw 60
+         1796663484.669 14348 14364 I NETLAB  : EV f_keep down reason=closed after_ms=81685
+         1796663484.685 14348 14348 I NETLAB  : APP start
+         1796663485.189 14348 14364 I NETLAB  : EV f_fresh up dial_ms=503
+         1796663485.201 14348 14364 I NETLAB  : EV f_fresh usable ms=515
+         1796663486.185 14348 14368 I NETLAB  : EV f_keep up dial_ms=1516
+         1796663486.189 14348 14368 I NETLAB  : EV f_keep usable ms=1504
+         1796663505.183 14348 14348 I NETLAB  : APP stop
+         1796663505.184 14348 14367 I NETLAB  : EV f_fresh down reason=app_stopped after_ms=19995
+         1796663507.786 14466 14466 I NETLAB  : DRV freeze 60
+         1796663567.830 14480 14480 I NETLAB  : DRV thaw 60
+         1796663567.836 14348 14367 I NETLAB  : EV f_keep down reason=closed after_ms=81650
+         1796663567.849 14348 14348 I NETLAB  : APP start
+         1796663568.353 14348 14364 I NETLAB  : EV f_fresh up dial_ms=503
+         1796663568.360 14348 14364 I NETLAB  : EV f_fresh usable ms=510
+         1796663569.355 14348 14463 I NETLAB  : EV f_keep up dial_ms=1518
+         1796663569.364 14348 14463 I NETLAB  : EV f_keep usable ms=1514
+         1796663588.404 14348 14348 I NETLAB  : APP stop
+         1796663588.410 14348 14368 I NETLAB  : EV f_fresh down reason=app_stopped after_ms=20055
+         1796663590.925 14498 14498 I NETLAB  : DRV freeze 60
+         1796663650.972 14505 14505 I NETLAB  : DRV thaw 60
+         1796663650.981 14348 14463 I NETLAB  : EV f_keep down reason=closed after_ms=81625
+         1796663651.001 14348 14348 I NETLAB  : APP start
+         1796663651.510 14348 14368 I NETLAB  : EV f_fresh up dial_ms=508
+         1796663651.520 14348 14368 I NETLAB  : EV f_fresh usable ms=517
+         1796663652.489 14348 14364 I NETLAB  : EV f_keep up dial_ms=1508
+         1796663652.491 14348 14364 I NETLAB  : EV f_keep usable ms=1489
+         1796663671.514 14348 14348 I NETLAB  : APP stop
+         1796663671.517 14348 14364 I NETLAB  : EV f_fresh down reason=app_stopped after_ms=20006
+         1796663674.085 14525 14525 I NETLAB  : DRV freeze 300
+         1796663974.153 14541 14541 I NETLAB  : DRV thaw 300
+         1796663974.162 14348 14368 I NETLAB  : EV f_keep down reason=closed after_ms=321672
+         1796663974.175 14348 14348 I NETLAB  : APP start
+         1796663974.679 14348 14368 I NETLAB  : EV f_fresh up dial_ms=503
+         1796663974.691 14348 14368 I NETLAB  : EV f_fresh usable ms=515
+         1796663975.691 14348 14368 I NETLAB  : EV f_keep up dial_ms=1528
+         1796663975.695 14348 14364 I NETLAB  : EV f_keep usable ms=1519
+         1796663994.676 14348 14348 I NETLAB  : APP stop
+         1796663994.676 14348 14368 I NETLAB  : EV f_fresh down reason=app_stopped after_ms=19996
+         1796663997.303 14560 14560 I NETLAB  : DRV freeze 300
+         1796664297.375 14578 14578 I NETLAB  : DRV thaw 300
+         1796664297.384 14348 14463 I NETLAB  : EV f_keep down reason=closed after_ms=321693
+         1796664297.399 14348 14348 I NETLAB  : APP start
+         1796664297.903 14348 14368 I NETLAB  : EV f_fresh up dial_ms=503
+         1796664297.913 14348 14368 I NETLAB  : EV f_fresh usable ms=514
+         1796664298.921 14348 14463 I NETLAB  : EV f_keep up dial_ms=1536
+         1796664298.926 14348 14463 I NETLAB  : EV f_keep usable ms=1527
+         1796664317.856 14348 14348 I NETLAB  : APP stop
+         1796664317.857 14348 14368 I NETLAB  : EV f_fresh down reason=app_stopped after_ms=19954
+         1796664320.492 14596 14596 I NETLAB  : DRV freeze 300
+         1796664620.563 14612 14612 I NETLAB  : DRV thaw 300
+         1796664620.572 14348 14463 I NETLAB  : EV f_keep down reason=closed after_ms=321651
+         1796664620.588 14348 14348 I NETLAB  : APP start
+         1796664621.093 14348 14463 I NETLAB  : EV f_fresh up dial_ms=504
+         1796664621.101 14348 14368 I NETLAB  : EV f_fresh usable ms=512
+         1796664622.091 14348 14463 I NETLAB  : EV f_keep up dial_ms=1519
+         1796664622.103 14348 14463 I NETLAB  : EV f_keep usable ms=1514
+         1796664640.647 14624 14624 I NETLAB  : DRV end

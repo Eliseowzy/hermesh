@@ -1,0 +1,654 @@
+2026/12/08 00:29:26 accepted 127.0.0.1:53743
+2026/12/08 00:29:26 accepted 127.0.0.1:56076
+2026/12/08 00:29:26 accepted 127.0.0.1:53018
+2026/12/08 00:29:26 closed 127.0.0.1:53018: Application error 0x0 (remote): network changed
+2026/12/08 00:29:26 accepted 127.0.0.1:59740
+2026/12/08 00:29:26 peer moved 127.0.0.1:56076 -> 127.0.0.1:54008
+2026/12/08 00:29:31 accepted 127.0.0.1:53253
+2026/12/08 00:29:31 accepted 127.0.0.1:49314
+2026/12/08 00:29:32 accepted 127.0.0.1:59842
+2026/12/08 00:29:51 closed 127.0.0.1:53743: timeout: no recent network activity
+2026/12/08 00:29:51 closed 127.0.0.1:54008: timeout: no recent network activity
+2026/12/08 00:29:51 closed 127.0.0.1:59740: timeout: no recent network activity
+2026/12/08 00:30:00 closed 127.0.0.1:49314: Application error 0x0 (remote): network changed
+2026/12/08 00:30:00 accepted 127.0.0.1:52959
+2026/12/08 00:30:00 peer moved 127.0.0.1:53253 -> 127.0.0.1:49336
+2026/12/08 00:30:00 peer moved 127.0.0.1:59842 -> 127.0.0.1:50870
+2026/12/08 00:30:53 accepted 127.0.0.1:55832
+2026/12/08 00:30:53 accepted 127.0.0.1:65385
+2026/12/08 00:30:53 accepted 127.0.0.1:55270
+2026/12/08 00:30:53 closed 127.0.0.1:65385: Application error 0x0 (remote): network changed
+2026/12/08 00:30:53 accepted 127.0.0.1:65178
+2026/12/08 00:30:53 peer moved 127.0.0.1:55832 -> 127.0.0.1:60425
+2026/12/08 00:31:00 accepted 127.0.0.1:53859
+2026/12/08 00:31:00 accepted 127.0.0.1:64116
+2026/12/08 00:31:00 accepted 127.0.0.1:54274
+2026/12/08 00:31:02 closed 127.0.0.1:52959: timeout: no recent network activity
+2026/12/08 00:31:02 closed 127.0.0.1:49336: timeout: no recent network activity
+2026/12/08 00:31:02 closed 127.0.0.1:50870: timeout: no recent network activity
+2026/12/08 00:31:17 closed 127.0.0.1:64116: Application error 0x0 (remote): network changed
+2026/12/08 00:31:17 accepted 127.0.0.1:64522
+2026/12/08 00:31:17 peer moved 127.0.0.1:54274 -> 127.0.0.1:50742
+2026/12/08 00:31:17 peer moved 127.0.0.1:53859 -> 127.0.0.1:59521
+2026/12/08 00:31:19 closed 127.0.0.1:60425: timeout: no recent network activity
+2026/12/08 00:31:19 closed 127.0.0.1:65178: timeout: no recent network activity
+2026/12/08 00:31:19 closed 127.0.0.1:55270: timeout: no recent network activity
+2026/12/08 00:31:36 accepted 127.0.0.1:60814
+2026/12/08 00:31:36 accepted 127.0.0.1:60326
+2026/12/08 00:31:36 peer moved 127.0.0.1:59521 -> 127.0.0.1:53859
+2026/12/08 00:31:36 peer moved 127.0.0.1:60814 -> 127.0.0.1:51425
+2026/12/08 00:31:55 closed 127.0.0.1:60326: Application error 0x0 (remote): network changed
+2026/12/08 00:31:55 accepted 127.0.0.1:58727
+2026/12/08 00:31:55 peer moved 127.0.0.1:51425 -> 127.0.0.1:57897
+2026/12/08 00:31:56 closed 127.0.0.1:64522: timeout: no recent network activity
+2026/12/08 00:31:56 closed 127.0.0.1:50742: timeout: no recent network activity
+2026/12/08 00:32:13 accepted 127.0.0.1:50531
+2026/12/08 00:32:13 accepted 127.0.0.1:49402
+2026/12/08 00:32:32 closed 127.0.0.1:50531: Application error 0x0 (remote): network changed
+2026/12/08 00:32:32 accepted 127.0.0.1:57046
+2026/12/08 00:32:32 peer moved 127.0.0.1:49402 -> 127.0.0.1:60993
+2026/12/08 00:32:33 closed 127.0.0.1:58727: timeout: no recent network activity
+2026/12/08 00:32:33 closed 127.0.0.1:57897: timeout: no recent network activity
+2026/12/08 00:32:50 accepted 127.0.0.1:57718
+2026/12/08 00:32:50 accepted 127.0.0.1:52167
+2026/12/08 00:32:51 accepted 127.0.0.1:55747
+2026/12/08 00:33:09 closed 127.0.0.1:52167: Application error 0x0 (remote): network changed
+2026/12/08 00:33:09 accepted 127.0.0.1:64825
+2026/12/08 00:33:09 peer moved 127.0.0.1:57718 -> 127.0.0.1:63851
+2026/12/08 00:33:09 peer moved 127.0.0.1:55747 -> 127.0.0.1:62875
+2026/12/08 00:33:10 closed 127.0.0.1:57046: timeout: no recent network activity
+2026/12/08 00:33:10 closed 127.0.0.1:60993: timeout: no recent network activity
+2026/12/08 00:33:10 closed 127.0.0.1:53859: timeout: no recent network activity
+2026/12/08 00:33:28 accepted 127.0.0.1:54867
+2026/12/08 00:33:28 accepted 127.0.0.1:56843
+2026/12/08 00:33:28 peer moved 127.0.0.1:62875 -> 127.0.0.1:55747
+2026/12/08 00:33:45 closed 127.0.0.1:56843: Application error 0x0 (remote): network changed
+2026/12/08 00:33:45 accepted 127.0.0.1:57475
+2026/12/08 00:33:46 peer moved 127.0.0.1:54867 -> 127.0.0.1:53134
+2026/12/08 00:33:47 closed 127.0.0.1:63851: timeout: no recent network activity
+2026/12/08 00:33:47 closed 127.0.0.1:64825: timeout: no recent network activity
+2026/12/08 00:34:05 accepted 127.0.0.1:50898
+2026/12/08 00:34:05 accepted 127.0.0.1:65142
+2026/12/08 00:34:06 accepted 127.0.0.1:55802
+2026/12/08 00:34:23 closed 127.0.0.1:50898: Application error 0x0 (remote): network changed
+2026/12/08 00:34:23 accepted 127.0.0.1:53524
+2026/12/08 00:34:23 peer moved 127.0.0.1:65142 -> 127.0.0.1:53957
+2026/12/08 00:34:23 peer moved 127.0.0.1:55802 -> 127.0.0.1:53896
+2026/12/08 00:34:24 closed 127.0.0.1:57475: timeout: no recent network activity
+2026/12/08 00:34:24 closed 127.0.0.1:55747: timeout: no recent network activity
+2026/12/08 00:34:24 closed 127.0.0.1:53134: timeout: no recent network activity
+2026/12/08 00:34:42 accepted 127.0.0.1:53162
+2026/12/08 00:34:42 accepted 127.0.0.1:56827
+2026/12/08 00:34:43 accepted 127.0.0.1:59038
+2026/12/08 00:34:59 closed 127.0.0.1:56827: Application error 0x0 (remote): network changed
+2026/12/08 00:34:59 accepted 127.0.0.1:60923
+2026/12/08 00:34:59 peer moved 127.0.0.1:53162 -> 127.0.0.1:57813
+2026/12/08 00:35:00 peer moved 127.0.0.1:59038 -> 127.0.0.1:52007
+2026/12/08 00:35:02 closed 127.0.0.1:53957: timeout: no recent network activity
+2026/12/08 00:35:02 closed 127.0.0.1:53896: timeout: no recent network activity
+2026/12/08 00:35:02 closed 127.0.0.1:53524: timeout: no recent network activity
+2026/12/08 00:35:19 accepted 127.0.0.1:63072
+2026/12/08 00:35:19 accepted 127.0.0.1:51600
+2026/12/08 00:35:20 accepted 127.0.0.1:60365
+2026/12/08 00:35:37 closed 127.0.0.1:51600: Application error 0x0 (remote): network changed
+2026/12/08 00:35:38 accepted 127.0.0.1:53799
+2026/12/08 00:35:38 peer moved 127.0.0.1:63072 -> 127.0.0.1:62728
+2026/12/08 00:35:38 peer moved 127.0.0.1:60365 -> 127.0.0.1:54200
+2026/12/08 00:35:39 closed 127.0.0.1:57813: timeout: no recent network activity
+2026/12/08 00:35:39 closed 127.0.0.1:52007: timeout: no recent network activity
+2026/12/08 00:35:39 closed 127.0.0.1:60923: timeout: no recent network activity
+2026/12/08 00:35:56 accepted 127.0.0.1:65272
+2026/12/08 00:35:56 accepted 127.0.0.1:64106
+2026/12/08 00:35:57 accepted 127.0.0.1:60983
+2026/12/08 00:36:14 closed 127.0.0.1:64106: Application error 0x0 (remote): network changed
+2026/12/08 00:36:14 accepted 127.0.0.1:56814
+2026/12/08 00:36:14 peer moved 127.0.0.1:65272 -> 127.0.0.1:61900
+2026/12/08 00:36:14 peer moved 127.0.0.1:60983 -> 127.0.0.1:62211
+2026/12/08 00:36:16 closed 127.0.0.1:62728: timeout: no recent network activity
+2026/12/08 00:36:16 closed 127.0.0.1:54200: timeout: no recent network activity
+2026/12/08 00:36:16 closed 127.0.0.1:53799: timeout: no recent network activity
+2026/12/08 00:36:33 accepted 127.0.0.1:56963
+2026/12/08 00:36:33 accepted 127.0.0.1:56835
+2026/12/08 00:36:34 accepted 127.0.0.1:62137
+2026/12/08 00:36:51 closed 127.0.0.1:56963: Application error 0x0 (remote): network changed
+2026/12/08 00:36:51 accepted 127.0.0.1:59970
+2026/12/08 00:36:51 peer moved 127.0.0.1:56835 -> 127.0.0.1:59839
+2026/12/08 00:36:52 peer moved 127.0.0.1:62137 -> 127.0.0.1:55842
+2026/12/08 00:36:53 closed 127.0.0.1:56814: timeout: no recent network activity
+2026/12/08 00:36:53 closed 127.0.0.1:61900: timeout: no recent network activity
+2026/12/08 00:36:53 closed 127.0.0.1:62211: timeout: no recent network activity
+2026/12/08 00:37:10 accepted 127.0.0.1:62480
+2026/12/08 00:37:10 accepted 127.0.0.1:52889
+2026/12/08 00:37:11 accepted 127.0.0.1:58323
+2026/12/08 00:37:28 closed 127.0.0.1:62480: Application error 0x0 (remote): network changed
+2026/12/08 00:37:28 accepted 127.0.0.1:63684
+2026/12/08 00:37:28 peer moved 127.0.0.1:52889 -> 127.0.0.1:60782
+2026/12/08 00:37:28 peer moved 127.0.0.1:58323 -> 127.0.0.1:51032
+2026/12/08 00:37:30 closed 127.0.0.1:59839: timeout: no recent network activity
+2026/12/08 00:37:30 closed 127.0.0.1:59970: timeout: no recent network activity
+2026/12/08 00:37:30 closed 127.0.0.1:55842: timeout: no recent network activity
+2026/12/08 00:37:47 accepted 127.0.0.1:50774
+2026/12/08 00:37:47 accepted 127.0.0.1:57999
+2026/12/08 00:37:48 peer moved 127.0.0.1:50774 -> 127.0.0.1:55021
+2026/12/08 00:37:48 accepted 127.0.0.1:52085
+2026/12/08 00:38:02 closed 127.0.0.1:63684: timeout: no recent network activity
+2026/12/08 00:38:02 closed 127.0.0.1:60782: timeout: no recent network activity
+2026/12/08 00:38:05 closed 127.0.0.1:57999: Application error 0x0 (remote): network changed
+2026/12/08 00:38:05 accepted 127.0.0.1:51667
+2026/12/08 00:38:05 peer moved 127.0.0.1:55021 -> 127.0.0.1:52706
+2026/12/08 00:38:06 peer moved 127.0.0.1:52085 -> 127.0.0.1:60805
+2026/12/08 00:38:07 closed 127.0.0.1:51032: timeout: no recent network activity
+2026/12/08 00:38:25 accepted 127.0.0.1:50064
+2026/12/08 00:38:25 accepted 127.0.0.1:59949
+2026/12/08 00:38:25 closed 127.0.0.1:50064: Application error 0x0 (remote): network changed
+2026/12/08 00:38:25 accepted 127.0.0.1:61695
+2026/12/08 00:38:25 peer moved 127.0.0.1:59949 -> 127.0.0.1:61416
+2026/12/08 00:38:26 accepted 127.0.0.1:51868
+2026/12/08 00:38:43 closed 127.0.0.1:61695: Application error 0x0 (remote): network changed
+2026/12/08 00:38:43 accepted 127.0.0.1:58376
+2026/12/08 00:38:43 peer moved 127.0.0.1:51868 -> 127.0.0.1:61042
+2026/12/08 00:38:43 peer moved 127.0.0.1:61416 -> 127.0.0.1:62347
+2026/12/08 00:38:44 closed 127.0.0.1:51667: timeout: no recent network activity
+2026/12/08 00:38:44 closed 127.0.0.1:52706: timeout: no recent network activity
+2026/12/08 00:38:44 closed 127.0.0.1:60805: timeout: no recent network activity
+2026/12/08 00:39:02 accepted 127.0.0.1:62996
+2026/12/08 00:39:02 accepted 127.0.0.1:60663
+2026/12/08 00:39:03 accepted 127.0.0.1:58636
+2026/12/08 00:39:20 closed 127.0.0.1:60663: Application error 0x0 (remote): network changed
+2026/12/08 00:39:20 accepted 127.0.0.1:54272
+2026/12/08 00:39:20 peer moved 127.0.0.1:62996 -> 127.0.0.1:55050
+2026/12/08 00:39:20 peer moved 127.0.0.1:58636 -> 127.0.0.1:53948
+2026/12/08 00:39:21 closed 127.0.0.1:58376: timeout: no recent network activity
+2026/12/08 00:39:21 closed 127.0.0.1:62347: timeout: no recent network activity
+2026/12/08 00:39:21 closed 127.0.0.1:61042: timeout: no recent network activity
+2026/12/08 00:39:39 accepted 127.0.0.1:51543
+2026/12/08 00:39:39 accepted 127.0.0.1:65309
+2026/12/08 00:39:40 accepted 127.0.0.1:52698
+2026/12/08 00:39:54 closed 127.0.0.1:54272: timeout: no recent network activity
+2026/12/08 00:39:54 closed 127.0.0.1:55050: timeout: no recent network activity
+2026/12/08 00:39:57 closed 127.0.0.1:65309: Application error 0x0 (remote): network changed
+2026/12/08 00:39:57 accepted 127.0.0.1:62569
+2026/12/08 00:39:57 peer moved 127.0.0.1:51543 -> 127.0.0.1:51656
+2026/12/08 00:39:57 peer moved 127.0.0.1:52698 -> 127.0.0.1:55811
+2026/12/08 00:39:59 closed 127.0.0.1:53948: timeout: no recent network activity
+2026/12/08 00:40:16 accepted 127.0.0.1:54841
+2026/12/08 00:40:16 accepted 127.0.0.1:62880
+2026/12/08 00:40:17 accepted 127.0.0.1:59112
+2026/12/08 00:40:34 closed 127.0.0.1:54841: Application error 0x0 (remote): network changed
+2026/12/08 00:40:34 accepted 127.0.0.1:60867
+2026/12/08 00:40:34 peer moved 127.0.0.1:62880 -> 127.0.0.1:62134
+2026/12/08 00:40:34 peer moved 127.0.0.1:59112 -> 127.0.0.1:65449
+2026/12/08 00:40:36 closed 127.0.0.1:62569: timeout: no recent network activity
+2026/12/08 00:40:36 closed 127.0.0.1:55811: timeout: no recent network activity
+2026/12/08 00:40:36 closed 127.0.0.1:51656: timeout: no recent network activity
+2026/12/08 00:40:53 accepted 127.0.0.1:52368
+2026/12/08 00:40:53 accepted 127.0.0.1:53494
+2026/12/08 00:40:54 accepted 127.0.0.1:63686
+2026/12/08 00:41:11 closed 127.0.0.1:53494: Application error 0x0 (remote): network changed
+2026/12/08 00:41:11 accepted 127.0.0.1:62991
+2026/12/08 00:41:11 peer moved 127.0.0.1:52368 -> 127.0.0.1:54373
+2026/12/08 00:41:11 peer moved 127.0.0.1:63686 -> 127.0.0.1:63508
+2026/12/08 00:41:13 closed 127.0.0.1:65449: timeout: no recent network activity
+2026/12/08 00:41:13 closed 127.0.0.1:62134: timeout: no recent network activity
+2026/12/08 00:41:13 closed 127.0.0.1:60867: timeout: no recent network activity
+2026/12/08 00:41:30 accepted 127.0.0.1:63945
+2026/12/08 00:41:30 accepted 127.0.0.1:54353
+2026/12/08 00:41:31 accepted 127.0.0.1:49520
+2026/12/08 00:41:48 closed 127.0.0.1:54353: Application error 0x0 (remote): network changed
+2026/12/08 00:41:48 accepted 127.0.0.1:61800
+2026/12/08 00:41:48 peer moved 127.0.0.1:63945 -> 127.0.0.1:55605
+2026/12/08 00:41:48 peer moved 127.0.0.1:49520 -> 127.0.0.1:63605
+2026/12/08 00:41:50 closed 127.0.0.1:54373: timeout: no recent network activity
+2026/12/08 00:41:50 closed 127.0.0.1:63508: timeout: no recent network activity
+2026/12/08 00:41:50 closed 127.0.0.1:62991: timeout: no recent network activity
+2026/12/08 00:42:07 accepted 127.0.0.1:62548
+2026/12/08 00:42:07 accepted 127.0.0.1:54303
+2026/12/08 00:42:08 accepted 127.0.0.1:50735
+2026/12/08 00:42:25 closed 127.0.0.1:62548: Application error 0x0 (remote): network changed
+2026/12/08 00:42:25 accepted 127.0.0.1:54846
+2026/12/08 00:42:25 peer moved 127.0.0.1:54303 -> 127.0.0.1:56165
+2026/12/08 00:42:26 peer moved 127.0.0.1:50735 -> 127.0.0.1:50703
+2026/12/08 00:42:27 closed 127.0.0.1:63605: timeout: no recent network activity
+2026/12/08 00:42:27 closed 127.0.0.1:61800: timeout: no recent network activity
+2026/12/08 00:42:27 closed 127.0.0.1:55605: timeout: no recent network activity
+2026/12/08 00:42:44 accepted 127.0.0.1:56962
+2026/12/08 00:42:44 accepted 127.0.0.1:58954
+2026/12/08 00:42:45 peer moved 127.0.0.1:56962 -> 127.0.0.1:58745
+2026/12/08 00:42:45 accepted 127.0.0.1:61515
+2026/12/08 00:43:03 closed 127.0.0.1:58954: Application error 0x0 (remote): network changed
+2026/12/08 00:43:03 accepted 127.0.0.1:60764
+2026/12/08 00:43:03 peer moved 127.0.0.1:58745 -> 127.0.0.1:61762
+2026/12/08 00:43:03 peer moved 127.0.0.1:61515 -> 127.0.0.1:53515
+2026/12/08 00:43:04 closed 127.0.0.1:56165: timeout: no recent network activity
+2026/12/08 00:43:04 closed 127.0.0.1:54846: timeout: no recent network activity
+2026/12/08 00:43:04 closed 127.0.0.1:50703: timeout: no recent network activity
+2026/12/08 00:43:41 closed 127.0.0.1:53515: timeout: no recent network activity
+2026/12/08 00:43:41 closed 127.0.0.1:61762: timeout: no recent network activity
+2026/12/08 00:43:41 closed 127.0.0.1:60764: timeout: no recent network activity
+2026/12/08 00:43:45 accepted 127.0.0.1:58960
+2026/12/08 00:43:45 accepted 127.0.0.1:64852
+2026/12/08 00:43:47 accepted 127.0.0.1:65310
+2026/12/08 00:43:49 closed 127.0.0.1:64852: Application error 0x0 (remote): network changed
+2026/12/08 00:43:49 accepted 127.0.0.1:65500
+2026/12/08 00:43:49 peer moved 127.0.0.1:58960 -> 127.0.0.1:63201
+2026/12/08 00:43:49 peer moved 127.0.0.1:65310 -> 127.0.0.1:56107
+2026/12/08 00:44:28 closed 127.0.0.1:63201: timeout: no recent network activity
+2026/12/08 00:44:28 closed 127.0.0.1:56107: timeout: no recent network activity
+2026/12/08 00:44:28 closed 127.0.0.1:65500: timeout: no recent network activity
+2026/12/08 00:44:32 accepted 127.0.0.1:58324
+2026/12/08 00:44:32 accepted 127.0.0.1:63979
+2026/12/08 00:44:34 accepted 127.0.0.1:51911
+2026/12/08 00:44:37 closed 127.0.0.1:58324: Application error 0x0 (remote): network changed
+2026/12/08 00:44:37 accepted 127.0.0.1:61565
+2026/12/08 00:44:37 peer moved 127.0.0.1:63979 -> 127.0.0.1:49507
+2026/12/08 00:44:37 peer moved 127.0.0.1:51911 -> 127.0.0.1:61813
+2026/12/08 00:45:11 closed 127.0.0.1:61565: timeout: no recent network activity
+2026/12/08 00:45:11 closed 127.0.0.1:49507: timeout: no recent network activity
+2026/12/08 00:45:16 closed 127.0.0.1:61813: timeout: no recent network activity
+2026/12/08 00:45:19 accepted 127.0.0.1:62296
+2026/12/08 00:45:19 accepted 127.0.0.1:54537
+2026/12/08 00:45:21 accepted 127.0.0.1:63577
+2026/12/08 00:45:24 closed 127.0.0.1:62296: Application error 0x0 (remote): network changed
+2026/12/08 00:45:24 accepted 127.0.0.1:49495
+2026/12/08 00:45:24 peer moved 127.0.0.1:54537 -> 127.0.0.1:60220
+2026/12/08 00:45:24 peer moved 127.0.0.1:63577 -> 127.0.0.1:62635
+2026/12/08 00:46:03 closed 127.0.0.1:60220: timeout: no recent network activity
+2026/12/08 00:46:03 closed 127.0.0.1:62635: timeout: no recent network activity
+2026/12/08 00:46:03 closed 127.0.0.1:49495: timeout: no recent network activity
+2026/12/08 00:46:06 accepted 127.0.0.1:60857
+2026/12/08 00:46:06 accepted 127.0.0.1:59758
+2026/12/08 00:46:08 accepted 127.0.0.1:61463
+2026/12/08 00:46:11 closed 127.0.0.1:60857: Application error 0x0 (remote): network changed
+2026/12/08 00:46:11 accepted 127.0.0.1:63170
+2026/12/08 00:46:11 peer moved 127.0.0.1:59758 -> 127.0.0.1:49281
+2026/12/08 00:46:11 peer moved 127.0.0.1:61463 -> 127.0.0.1:58350
+2026/12/08 00:46:50 closed 127.0.0.1:49281: timeout: no recent network activity
+2026/12/08 00:46:50 closed 127.0.0.1:63170: timeout: no recent network activity
+2026/12/08 00:46:50 closed 127.0.0.1:58350: timeout: no recent network activity
+2026/12/08 00:46:53 accepted 127.0.0.1:60709
+2026/12/08 00:46:53 accepted 127.0.0.1:50713
+2026/12/08 00:46:55 accepted 127.0.0.1:61894
+2026/12/08 00:46:58 closed 127.0.0.1:50713: Application error 0x0 (remote): network changed
+2026/12/08 00:46:58 accepted 127.0.0.1:59393
+2026/12/08 00:46:58 peer moved 127.0.0.1:60709 -> 127.0.0.1:59047
+2026/12/08 00:46:58 peer moved 127.0.0.1:61894 -> 127.0.0.1:63955
+2026/12/08 00:47:37 closed 127.0.0.1:63955: timeout: no recent network activity
+2026/12/08 00:47:37 closed 127.0.0.1:59393: timeout: no recent network activity
+2026/12/08 00:47:37 closed 127.0.0.1:59047: timeout: no recent network activity
+2026/12/08 00:47:40 accepted 127.0.0.1:58175
+2026/12/08 00:47:40 accepted 127.0.0.1:62102
+2026/12/08 00:47:42 accepted 127.0.0.1:55567
+2026/12/08 00:47:45 closed 127.0.0.1:62102: Application error 0x0 (remote): network changed
+2026/12/08 00:47:45 accepted 127.0.0.1:60987
+2026/12/08 00:47:45 peer moved 127.0.0.1:58175 -> 127.0.0.1:62540
+2026/12/08 00:47:46 peer moved 127.0.0.1:55567 -> 127.0.0.1:57131
+2026/12/08 00:48:24 closed 127.0.0.1:60987: timeout: no recent network activity
+2026/12/08 00:48:24 closed 127.0.0.1:62540: timeout: no recent network activity
+2026/12/08 00:48:24 closed 127.0.0.1:57131: timeout: no recent network activity
+2026/12/08 00:48:27 accepted 127.0.0.1:62097
+2026/12/08 00:48:27 accepted 127.0.0.1:53075
+2026/12/08 00:48:29 accepted 127.0.0.1:57049
+2026/12/08 00:48:32 closed 127.0.0.1:53075: Application error 0x0 (remote): network changed
+2026/12/08 00:48:32 accepted 127.0.0.1:56202
+2026/12/08 00:48:32 peer moved 127.0.0.1:62097 -> 127.0.0.1:49894
+2026/12/08 00:48:33 peer moved 127.0.0.1:57049 -> 127.0.0.1:55052
+2026/12/08 00:49:06 closed 127.0.0.1:49894: timeout: no recent network activity
+2026/12/08 00:49:06 closed 127.0.0.1:56202: timeout: no recent network activity
+2026/12/08 00:49:11 closed 127.0.0.1:55052: timeout: no recent network activity
+2026/12/08 00:49:15 accepted 127.0.0.1:53263
+2026/12/08 00:49:15 accepted 127.0.0.1:65037
+2026/12/08 00:49:16 accepted 127.0.0.1:64328
+2026/12/08 00:49:20 closed 127.0.0.1:53263: Application error 0x0 (remote): network changed
+2026/12/08 00:49:20 accepted 127.0.0.1:54106
+2026/12/08 00:49:20 peer moved 127.0.0.1:65037 -> 127.0.0.1:55740
+2026/12/08 00:49:20 peer moved 127.0.0.1:64328 -> 127.0.0.1:56762
+2026/12/08 00:49:53 closed 127.0.0.1:54106: timeout: no recent network activity
+2026/12/08 00:49:53 closed 127.0.0.1:55740: timeout: no recent network activity
+2026/12/08 00:49:58 closed 127.0.0.1:56762: timeout: no recent network activity
+2026/12/08 00:50:02 accepted 127.0.0.1:62755
+2026/12/08 00:50:02 accepted 127.0.0.1:64263
+2026/12/08 00:50:04 accepted 127.0.0.1:50720
+2026/12/08 00:50:07 closed 127.0.0.1:64263: Application error 0x0 (remote): network changed
+2026/12/08 00:50:07 accepted 127.0.0.1:59094
+2026/12/08 00:50:07 peer moved 127.0.0.1:62755 -> 127.0.0.1:49420
+2026/12/08 00:50:07 peer moved 127.0.0.1:50720 -> 127.0.0.1:58776
+2026/12/08 00:50:45 closed 127.0.0.1:58776: timeout: no recent network activity
+2026/12/08 00:50:45 closed 127.0.0.1:59094: timeout: no recent network activity
+2026/12/08 00:50:46 closed 127.0.0.1:49420: timeout: no recent network activity
+2026/12/08 00:50:49 accepted 127.0.0.1:61449
+2026/12/08 00:50:49 accepted 127.0.0.1:56454
+2026/12/08 00:50:51 accepted 127.0.0.1:49739
+2026/12/08 00:50:54 closed 127.0.0.1:56454: Application error 0x0 (remote): network changed
+2026/12/08 00:50:54 accepted 127.0.0.1:60953
+2026/12/08 00:50:54 peer moved 127.0.0.1:61449 -> 127.0.0.1:49405
+2026/12/08 00:50:54 peer moved 127.0.0.1:49739 -> 127.0.0.1:55908
+2026/12/08 00:52:27 accepted 127.0.0.1:62575
+2026/12/08 00:52:27 accepted 127.0.0.1:50458
+2026/12/08 00:52:27 accepted 127.0.0.1:58947
+2026/12/08 00:52:27 accepted 127.0.0.1:56273
+2026/12/08 00:52:27 closed 127.0.0.1:58947: Application error 0x0 (remote): network changed
+2026/12/08 00:52:27 accepted 127.0.0.1:56878
+2026/12/08 00:52:27 accepted 127.0.0.1:62511
+2026/12/08 00:52:27 peer moved 127.0.0.1:50458 -> 127.0.0.1:63990
+2026/12/08 00:52:27 peer moved 127.0.0.1:62511 -> 127.0.0.1:65144
+2026/12/08 00:52:33 accepted 127.0.0.1:53797
+2026/12/08 00:52:33 peer moved 127.0.0.1:56273 -> 127.0.0.1:56509
+2026/12/08 00:52:33 peer moved 127.0.0.1:53797 -> 127.0.0.1:63651
+2026/12/08 00:52:34 accepted 127.0.0.1:62026
+2026/12/08 00:52:34 accepted 127.0.0.1:57805
+2026/12/08 00:52:36 closed 127.0.0.1:49405: timeout: no recent network activity
+2026/12/08 00:52:37 closed 127.0.0.1:60953: timeout: no recent network activity
+2026/12/08 00:52:37 closed 127.0.0.1:55908: timeout: no recent network activity
+2026/12/08 00:52:48 closed 127.0.0.1:56878: timeout: no recent network activity
+2026/12/08 00:52:48 accepted 127.0.0.1:65535
+2026/12/08 00:52:51 closed 127.0.0.1:62026: Application error 0x0 (remote): network changed
+2026/12/08 00:52:51 accepted 127.0.0.1:49245
+2026/12/08 00:52:51 peer moved 127.0.0.1:63651 -> 127.0.0.1:59209
+2026/12/08 00:52:51 peer moved 127.0.0.1:65535 -> 127.0.0.1:60466
+2026/12/08 00:52:51 peer moved 127.0.0.1:57805 -> 127.0.0.1:59335
+2026/12/08 00:52:51 peer moved 127.0.0.1:56509 -> 127.0.0.1:56273
+2026/12/08 00:52:53 closed 127.0.0.1:62575: timeout: no recent network activity
+2026/12/08 00:52:53 closed 127.0.0.1:65144: timeout: no recent network activity
+2026/12/08 00:53:03 closed 127.0.0.1:63990: timeout: no recent network activity
+2026/12/08 00:53:10 accepted 127.0.0.1:59075
+2026/12/08 00:53:10 accepted 127.0.0.1:57878
+2026/12/08 00:53:10 peer moved 127.0.0.1:59335 -> 127.0.0.1:57805
+2026/12/08 00:53:10 peer moved 127.0.0.1:59075 -> 127.0.0.1:55163
+2026/12/08 00:53:25 accepted 127.0.0.1:55234
+2026/12/08 00:53:25 accepted 127.0.0.1:51035
+2026/12/08 00:53:28 closed 127.0.0.1:57878: Application error 0x0 (remote): network changed
+2026/12/08 00:53:28 accepted 127.0.0.1:50715
+2026/12/08 00:53:28 peer moved 127.0.0.1:55163 -> 127.0.0.1:57924
+2026/12/08 00:53:29 peer moved 127.0.0.1:51035 -> 127.0.0.1:64372
+2026/12/08 00:53:29 peer moved 127.0.0.1:55234 -> 127.0.0.1:64065
+2026/12/08 00:53:30 closed 127.0.0.1:49245: timeout: no recent network activity
+2026/12/08 00:53:30 closed 127.0.0.1:59209: timeout: no recent network activity
+2026/12/08 00:53:40 closed 127.0.0.1:56273: timeout: no recent network activity
+2026/12/08 00:53:40 closed 127.0.0.1:60466: timeout: no recent network activity
+2026/12/08 00:53:47 accepted 127.0.0.1:57204
+2026/12/08 00:53:47 accepted 127.0.0.1:60947
+2026/12/08 00:53:48 peer moved 127.0.0.1:64065 -> 127.0.0.1:55234
+2026/12/08 00:53:48 accepted 127.0.0.1:52714
+2026/12/08 00:54:02 accepted 127.0.0.1:65009
+2026/12/08 00:54:05 closed 127.0.0.1:57204: Application error 0x0 (remote): network changed
+2026/12/08 00:54:05 accepted 127.0.0.1:61518
+2026/12/08 00:54:05 peer moved 127.0.0.1:60947 -> 127.0.0.1:49693
+2026/12/08 00:54:05 peer moved 127.0.0.1:65009 -> 127.0.0.1:59894
+2026/12/08 00:54:05 peer moved 127.0.0.1:52714 -> 127.0.0.1:61197
+2026/12/08 00:54:05 peer moved 127.0.0.1:49693 -> 127.0.0.1:56523
+2026/12/08 00:54:07 closed 127.0.0.1:50715: timeout: no recent network activity
+2026/12/08 00:54:07 closed 127.0.0.1:57805: timeout: no recent network activity
+2026/12/08 00:54:07 closed 127.0.0.1:57924: timeout: no recent network activity
+2026/12/08 00:54:17 closed 127.0.0.1:64372: timeout: no recent network activity
+2026/12/08 00:54:25 accepted 127.0.0.1:63297
+2026/12/08 00:54:25 accepted 127.0.0.1:55228
+2026/12/08 00:54:26 accepted 127.0.0.1:61804
+2026/12/08 00:54:40 accepted 127.0.0.1:55287
+2026/12/08 00:54:43 closed 127.0.0.1:63297: Application error 0x0 (remote): network changed
+2026/12/08 00:54:43 accepted 127.0.0.1:58955
+2026/12/08 00:54:43 peer moved 127.0.0.1:55228 -> 127.0.0.1:64552
+2026/12/08 00:54:43 peer moved 127.0.0.1:55287 -> 127.0.0.1:55972
+2026/12/08 00:54:43 peer moved 127.0.0.1:61804 -> 127.0.0.1:60694
+2026/12/08 00:54:44 closed 127.0.0.1:61518: timeout: no recent network activity
+2026/12/08 00:54:44 closed 127.0.0.1:61197: timeout: no recent network activity
+2026/12/08 00:54:44 closed 127.0.0.1:56523: timeout: no recent network activity
+2026/12/08 00:54:55 closed 127.0.0.1:59894: timeout: no recent network activity
+2026/12/08 00:55:02 accepted 127.0.0.1:60435
+2026/12/08 00:55:02 accepted 127.0.0.1:58284
+2026/12/08 00:55:02 peer moved 127.0.0.1:60435 -> 127.0.0.1:57025
+2026/12/08 00:55:03 accepted 127.0.0.1:49846
+2026/12/08 00:55:17 accepted 127.0.0.1:57879
+2026/12/08 00:55:20 closed 127.0.0.1:58284: Application error 0x0 (remote): network changed
+2026/12/08 00:55:20 accepted 127.0.0.1:60968
+2026/12/08 00:55:20 peer moved 127.0.0.1:57025 -> 127.0.0.1:55484
+2026/12/08 00:55:20 peer moved 127.0.0.1:57879 -> 127.0.0.1:57275
+2026/12/08 00:55:20 peer moved 127.0.0.1:49846 -> 127.0.0.1:62145
+2026/12/08 00:55:21 closed 127.0.0.1:58955: timeout: no recent network activity
+2026/12/08 00:55:21 closed 127.0.0.1:60694: timeout: no recent network activity
+2026/12/08 00:55:21 closed 127.0.0.1:64552: timeout: no recent network activity
+2026/12/08 00:55:32 closed 127.0.0.1:55972: timeout: no recent network activity
+2026/12/08 00:55:39 accepted 127.0.0.1:50042
+2026/12/08 00:55:39 accepted 127.0.0.1:53022
+2026/12/08 00:55:40 accepted 127.0.0.1:53852
+2026/12/08 00:55:42 accepted 127.0.0.1:62579
+2026/12/08 00:55:57 closed 127.0.0.1:50042: Application error 0x0 (remote): network changed
+2026/12/08 00:55:57 accepted 127.0.0.1:60937
+2026/12/08 00:55:57 peer moved 127.0.0.1:62579 -> 127.0.0.1:53397
+2026/12/08 00:55:57 peer moved 127.0.0.1:53852 -> 127.0.0.1:62569
+2026/12/08 00:55:57 peer moved 127.0.0.1:53022 -> 127.0.0.1:64003
+2026/12/08 00:55:58 closed 127.0.0.1:60968: timeout: no recent network activity
+2026/12/08 00:55:58 closed 127.0.0.1:55484: timeout: no recent network activity
+2026/12/08 00:55:58 closed 127.0.0.1:62145: timeout: no recent network activity
+2026/12/08 00:56:00 closed 127.0.0.1:57275: timeout: no recent network activity
+2026/12/08 00:56:16 accepted 127.0.0.1:61689
+2026/12/08 00:56:16 accepted 127.0.0.1:53525
+2026/12/08 00:56:17 accepted 127.0.0.1:53971
+2026/12/08 00:56:31 accepted 127.0.0.1:58991
+2026/12/08 00:56:34 closed 127.0.0.1:53525: Application error 0x0 (remote): network changed
+2026/12/08 00:56:34 peer moved 127.0.0.1:61689 -> 127.0.0.1:58363
+2026/12/08 00:56:34 accepted 127.0.0.1:63018
+2026/12/08 00:56:34 peer moved 127.0.0.1:58991 -> 127.0.0.1:51900
+2026/12/08 00:56:34 peer moved 127.0.0.1:53971 -> 127.0.0.1:64448
+2026/12/08 00:56:36 closed 127.0.0.1:60937: timeout: no recent network activity
+2026/12/08 00:56:36 closed 127.0.0.1:64003: timeout: no recent network activity
+2026/12/08 00:56:36 closed 127.0.0.1:62569: timeout: no recent network activity
+2026/12/08 00:56:46 closed 127.0.0.1:53397: timeout: no recent network activity
+2026/12/08 00:56:53 accepted 127.0.0.1:56795
+2026/12/08 00:56:53 accepted 127.0.0.1:51034
+2026/12/08 00:56:54 accepted 127.0.0.1:56863
+2026/12/08 00:56:56 accepted 127.0.0.1:63150
+2026/12/08 00:57:11 closed 127.0.0.1:51034: Application error 0x0 (remote): network changed
+2026/12/08 00:57:11 accepted 127.0.0.1:52203
+2026/12/08 00:57:11 peer moved 127.0.0.1:56795 -> 127.0.0.1:57910
+2026/12/08 00:57:11 peer moved 127.0.0.1:63150 -> 127.0.0.1:60404
+2026/12/08 00:57:11 peer moved 127.0.0.1:56863 -> 127.0.0.1:58614
+2026/12/08 00:57:13 closed 127.0.0.1:58363: timeout: no recent network activity
+2026/12/08 00:57:13 closed 127.0.0.1:63018: timeout: no recent network activity
+2026/12/08 00:57:13 closed 127.0.0.1:64448: timeout: no recent network activity
+2026/12/08 00:57:14 closed 127.0.0.1:51900: timeout: no recent network activity
+2026/12/08 00:57:30 accepted 127.0.0.1:55549
+2026/12/08 00:57:30 accepted 127.0.0.1:50579
+2026/12/08 00:57:31 accepted 127.0.0.1:53141
+2026/12/08 00:57:33 accepted 127.0.0.1:52311
+2026/12/08 00:57:49 closed 127.0.0.1:55549: Application error 0x0 (remote): network changed
+2026/12/08 00:57:49 accepted 127.0.0.1:63599
+2026/12/08 00:57:49 peer moved 127.0.0.1:53141 -> 127.0.0.1:60430
+2026/12/08 00:57:49 peer moved 127.0.0.1:52311 -> 127.0.0.1:64473
+2026/12/08 00:57:49 peer moved 127.0.0.1:50579 -> 127.0.0.1:65144
+2026/12/08 00:57:50 closed 127.0.0.1:52203: timeout: no recent network activity
+2026/12/08 00:57:50 closed 127.0.0.1:57910: timeout: no recent network activity
+2026/12/08 00:57:50 closed 127.0.0.1:58614: timeout: no recent network activity
+2026/12/08 00:57:53 closed 127.0.0.1:60404: timeout: no recent network activity
+2026/12/08 00:58:07 accepted 127.0.0.1:61825
+2026/12/08 00:58:07 peer moved 127.0.0.1:60430 -> 127.0.0.1:53141
+2026/12/08 00:58:10 accepted 127.0.0.1:56506
+2026/12/08 00:58:10 accepted 127.0.0.1:53749
+2026/12/08 00:58:25 closed 127.0.0.1:61825: Application error 0x0 (remote): network changed
+2026/12/08 00:58:25 accepted 127.0.0.1:53269
+2026/12/08 00:58:25 peer moved 127.0.0.1:56506 -> 127.0.0.1:51447
+2026/12/08 00:58:25 peer moved 127.0.0.1:53749 -> 127.0.0.1:60166
+2026/12/08 00:58:27 closed 127.0.0.1:63599: timeout: no recent network activity
+2026/12/08 00:58:27 closed 127.0.0.1:65144: timeout: no recent network activity
+2026/12/08 00:58:29 closed 127.0.0.1:64473: timeout: no recent network activity
+2026/12/08 00:58:44 accepted 127.0.0.1:60217
+2026/12/08 00:58:44 accepted 127.0.0.1:60702
+2026/12/08 00:58:45 accepted 127.0.0.1:57712
+2026/12/08 00:58:59 accepted 127.0.0.1:59114
+2026/12/08 00:59:02 closed 127.0.0.1:60217: Application error 0x0 (remote): network changed
+2026/12/08 00:59:02 accepted 127.0.0.1:60574
+2026/12/08 00:59:02 peer moved 127.0.0.1:59114 -> 127.0.0.1:60140
+2026/12/08 00:59:02 peer moved 127.0.0.1:60702 -> 127.0.0.1:61327
+2026/12/08 00:59:02 peer moved 127.0.0.1:57712 -> 127.0.0.1:55237
+2026/12/08 00:59:04 closed 127.0.0.1:60166: timeout: no recent network activity
+2026/12/08 00:59:04 closed 127.0.0.1:53141: timeout: no recent network activity
+2026/12/08 00:59:04 closed 127.0.0.1:53269: timeout: no recent network activity
+2026/12/08 00:59:14 closed 127.0.0.1:51447: timeout: no recent network activity
+2026/12/08 00:59:22 accepted 127.0.0.1:52715
+2026/12/08 00:59:22 accepted 127.0.0.1:49901
+2026/12/08 00:59:23 accepted 127.0.0.1:56275
+2026/12/08 00:59:37 accepted 127.0.0.1:52807
+2026/12/08 00:59:40 closed 127.0.0.1:52715: Application error 0x0 (remote): network changed
+2026/12/08 00:59:40 accepted 127.0.0.1:63593
+2026/12/08 00:59:40 peer moved 127.0.0.1:49901 -> 127.0.0.1:52724
+2026/12/08 00:59:40 peer moved 127.0.0.1:56275 -> 127.0.0.1:54495
+2026/12/08 00:59:40 peer moved 127.0.0.1:52807 -> 127.0.0.1:49576
+2026/12/08 00:59:41 closed 127.0.0.1:61327: timeout: no recent network activity
+2026/12/08 00:59:41 closed 127.0.0.1:55237: timeout: no recent network activity
+2026/12/08 00:59:41 closed 127.0.0.1:60574: timeout: no recent network activity
+2026/12/08 00:59:51 closed 127.0.0.1:60140: timeout: no recent network activity
+2026/12/08 00:59:59 accepted 127.0.0.1:54743
+2026/12/08 00:59:59 accepted 127.0.0.1:58527
+2026/12/08 01:00:00 accepted 127.0.0.1:60774
+2026/12/08 01:00:02 accepted 127.0.0.1:55199
+2026/12/08 01:00:16 closed 127.0.0.1:58527: Application error 0x0 (remote): network changed
+2026/12/08 01:00:16 accepted 127.0.0.1:61406
+2026/12/08 01:00:16 peer moved 127.0.0.1:55199 -> 127.0.0.1:57823
+2026/12/08 01:00:16 peer moved 127.0.0.1:54743 -> 127.0.0.1:65509
+2026/12/08 01:00:16 peer moved 127.0.0.1:60774 -> 127.0.0.1:65010
+2026/12/08 01:00:18 closed 127.0.0.1:54495: timeout: no recent network activity
+2026/12/08 01:00:18 closed 127.0.0.1:63593: timeout: no recent network activity
+2026/12/08 01:00:18 closed 127.0.0.1:52724: timeout: no recent network activity
+2026/12/08 01:00:20 closed 127.0.0.1:49576: timeout: no recent network activity
+2026/12/08 01:00:36 accepted 127.0.0.1:59490
+2026/12/08 01:00:36 accepted 127.0.0.1:49437
+2026/12/08 01:00:36 peer moved 127.0.0.1:65010 -> 127.0.0.1:60774
+2026/12/08 01:00:36 peer moved 127.0.0.1:59490 -> 127.0.0.1:59309
+2026/12/08 01:00:51 closed 127.0.0.1:61406: timeout: no recent network activity
+2026/12/08 01:00:51 accepted 127.0.0.1:61592
+2026/12/08 01:00:54 closed 127.0.0.1:49437: Application error 0x0 (remote): network changed
+2026/12/08 01:00:54 accepted 127.0.0.1:65271
+2026/12/08 01:00:54 peer moved 127.0.0.1:59309 -> 127.0.0.1:52997
+2026/12/08 01:00:54 peer moved 127.0.0.1:61592 -> 127.0.0.1:58413
+2026/12/08 01:00:55 closed 127.0.0.1:65509: timeout: no recent network activity
+2026/12/08 01:01:06 closed 127.0.0.1:57823: timeout: no recent network activity
+2026/12/08 01:01:13 accepted 127.0.0.1:60255
+2026/12/08 01:01:13 accepted 127.0.0.1:62198
+2026/12/08 01:01:13 peer moved 127.0.0.1:60255 -> 127.0.0.1:55878
+2026/12/08 01:01:16 accepted 127.0.0.1:64011
+2026/12/08 01:01:28 closed 127.0.0.1:52997: timeout: no recent network activity
+2026/12/08 01:01:30 closed 127.0.0.1:62198: Application error 0x0 (remote): network changed
+2026/12/08 01:01:30 accepted 127.0.0.1:64131
+2026/12/08 01:01:30 peer moved 127.0.0.1:64011 -> 127.0.0.1:63321
+2026/12/08 01:01:30 peer moved 127.0.0.1:55878 -> 127.0.0.1:49325
+2026/12/08 01:01:33 closed 127.0.0.1:65271: timeout: no recent network activity
+2026/12/08 01:01:34 closed 127.0.0.1:58413: timeout: no recent network activity
+2026/12/08 01:01:50 accepted 127.0.0.1:60514
+2026/12/08 01:01:50 accepted 127.0.0.1:53220
+2026/12/08 01:01:51 accepted 127.0.0.1:50480
+2026/12/08 01:02:05 accepted 127.0.0.1:55923
+2026/12/08 01:02:08 closed 127.0.0.1:60514: Application error 0x0 (remote): network changed
+2026/12/08 01:02:08 peer moved 127.0.0.1:53220 -> 127.0.0.1:56999
+2026/12/08 01:02:08 accepted 127.0.0.1:63882
+2026/12/08 01:02:08 peer moved 127.0.0.1:55923 -> 127.0.0.1:62251
+2026/12/08 01:02:08 peer moved 127.0.0.1:50480 -> 127.0.0.1:61602
+2026/12/08 01:02:10 closed 127.0.0.1:60774: timeout: no recent network activity
+2026/12/08 01:02:10 closed 127.0.0.1:49325: timeout: no recent network activity
+2026/12/08 01:02:10 closed 127.0.0.1:64131: timeout: no recent network activity
+2026/12/08 01:02:20 closed 127.0.0.1:63321: timeout: no recent network activity
+2026/12/08 01:02:27 accepted 127.0.0.1:56884
+2026/12/08 01:02:27 accepted 127.0.0.1:51976
+2026/12/08 01:02:27 peer moved 127.0.0.1:56884 -> 127.0.0.1:55399
+2026/12/08 01:02:27 peer moved 127.0.0.1:61602 -> 127.0.0.1:50480
+2026/12/08 01:02:42 accepted 127.0.0.1:59359
+2026/12/08 01:02:45 closed 127.0.0.1:51976: Application error 0x0 (remote): network changed
+2026/12/08 01:02:45 accepted 127.0.0.1:64138
+2026/12/08 01:02:45 peer moved 127.0.0.1:55399 -> 127.0.0.1:62799
+2026/12/08 01:02:45 peer moved 127.0.0.1:59359 -> 127.0.0.1:52370
+2026/12/08 01:02:47 closed 127.0.0.1:63882: timeout: no recent network activity
+2026/12/08 01:02:47 closed 127.0.0.1:56999: timeout: no recent network activity
+2026/12/08 01:02:57 closed 127.0.0.1:62251: timeout: no recent network activity
+2026/12/08 01:03:04 accepted 127.0.0.1:62487
+2026/12/08 01:03:04 accepted 127.0.0.1:58156
+2026/12/08 01:03:05 accepted 127.0.0.1:57322
+2026/12/08 01:03:07 accepted 127.0.0.1:50581
+2026/12/08 01:03:19 closed 127.0.0.1:64138: timeout: no recent network activity
+2026/12/08 01:03:22 closed 127.0.0.1:58156: Application error 0x0 (remote): network changed
+2026/12/08 01:03:22 accepted 127.0.0.1:58019
+2026/12/08 01:03:23 peer moved 127.0.0.1:50581 -> 127.0.0.1:51480
+2026/12/08 01:03:23 peer moved 127.0.0.1:62487 -> 127.0.0.1:63699
+2026/12/08 01:03:23 peer moved 127.0.0.1:57322 -> 127.0.0.1:56769
+2026/12/08 01:03:24 closed 127.0.0.1:50480: timeout: no recent network activity
+2026/12/08 01:03:24 closed 127.0.0.1:62799: timeout: no recent network activity
+2026/12/08 01:03:26 closed 127.0.0.1:52370: timeout: no recent network activity
+2026/12/08 01:03:41 accepted 127.0.0.1:61352
+2026/12/08 01:03:41 accepted 127.0.0.1:52597
+2026/12/08 01:03:42 accepted 127.0.0.1:52414
+2026/12/08 01:03:56 accepted 127.0.0.1:54422
+2026/12/08 01:03:59 closed 127.0.0.1:61352: Application error 0x0 (remote): network changed
+2026/12/08 01:03:59 accepted 127.0.0.1:55112
+2026/12/08 01:03:59 peer moved 127.0.0.1:52597 -> 127.0.0.1:59918
+2026/12/08 01:03:59 peer moved 127.0.0.1:54422 -> 127.0.0.1:65142
+2026/12/08 01:03:59 peer moved 127.0.0.1:52414 -> 127.0.0.1:53608
+2026/12/08 01:04:01 closed 127.0.0.1:58019: timeout: no recent network activity
+2026/12/08 01:04:01 closed 127.0.0.1:63699: timeout: no recent network activity
+2026/12/08 01:04:01 closed 127.0.0.1:56769: timeout: no recent network activity
+2026/12/08 01:04:11 closed 127.0.0.1:51480: timeout: no recent network activity
+2026/12/08 01:04:19 accepted 127.0.0.1:53072
+2026/12/08 01:04:19 accepted 127.0.0.1:49991
+2026/12/08 01:04:20 accepted 127.0.0.1:50817
+2026/12/08 01:04:33 closed 127.0.0.1:59918: timeout: no recent network activity
+2026/12/08 01:04:34 accepted 127.0.0.1:49954
+2026/12/08 01:04:36 closed 127.0.0.1:53072: Application error 0x0 (remote): network changed
+2026/12/08 01:04:36 accepted 127.0.0.1:60396
+2026/12/08 01:04:36 peer moved 127.0.0.1:49991 -> 127.0.0.1:54944
+2026/12/08 01:04:36 peer moved 127.0.0.1:49954 -> 127.0.0.1:58022
+2026/12/08 01:04:36 peer moved 127.0.0.1:50817 -> 127.0.0.1:62597
+2026/12/08 01:04:38 closed 127.0.0.1:53608: timeout: no recent network activity
+2026/12/08 01:04:38 closed 127.0.0.1:55112: timeout: no recent network activity
+2026/12/08 01:04:48 closed 127.0.0.1:65142: timeout: no recent network activity
+2026/12/08 01:05:10 closed 127.0.0.1:54944: timeout: no recent network activity
+2026/12/08 01:05:10 closed 127.0.0.1:60396: timeout: no recent network activity
+2026/12/08 01:05:10 closed 127.0.0.1:58022: timeout: no recent network activity
+2026/12/08 01:05:10 closed 127.0.0.1:62597: timeout: no recent network activity
+2026/12/08 01:05:15 closed 127.0.0.1:55234: timeout: no recent network activity
+2026/12/08 01:05:19 accepted 127.0.0.1:53369
+2026/12/08 01:05:19 accepted 127.0.0.1:50319
+2026/12/08 01:05:20 accepted 127.0.0.1:51736
+2026/12/08 01:05:20 accepted 127.0.0.1:55465
+2026/12/08 01:05:20 peer moved 127.0.0.1:55465 -> 127.0.0.1:55296
+2026/12/08 01:05:21 accepted 127.0.0.1:52103
+2026/12/08 01:05:23 closed 127.0.0.1:53369: Application error 0x0 (remote): network changed
+2026/12/08 01:05:23 accepted 127.0.0.1:49595
+2026/12/08 01:05:23 peer moved 127.0.0.1:55296 -> 127.0.0.1:58899
+2026/12/08 01:05:23 peer moved 127.0.0.1:50319 -> 127.0.0.1:61413
+2026/12/08 01:05:24 peer moved 127.0.0.1:51736 -> 127.0.0.1:55617
+2026/12/08 01:05:24 peer moved 127.0.0.1:52103 -> 127.0.0.1:58130
+2026/12/08 01:06:03 closed 127.0.0.1:55617: timeout: no recent network activity
+2026/12/08 01:06:03 closed 127.0.0.1:58130: timeout: no recent network activity
+2026/12/08 01:06:03 closed 127.0.0.1:49595: timeout: no recent network activity
+2026/12/08 01:06:03 closed 127.0.0.1:58899: timeout: no recent network activity
+2026/12/08 01:06:03 closed 127.0.0.1:61413: timeout: no recent network activity
+2026/12/08 01:06:06 accepted 127.0.0.1:51063
+2026/12/08 01:06:06 accepted 127.0.0.1:50508
+2026/12/08 01:06:07 accepted 127.0.0.1:57513
+2026/12/08 01:06:07 accepted 127.0.0.1:56750
+2026/12/08 01:06:07 peer moved 127.0.0.1:56750 -> 127.0.0.1:61125
+2026/12/08 01:06:08 accepted 127.0.0.1:57410
+2026/12/08 01:06:10 closed 127.0.0.1:50508: Application error 0x0 (remote): network changed
+2026/12/08 01:06:10 accepted 127.0.0.1:49722
+2026/12/08 01:06:10 peer moved 127.0.0.1:61125 -> 127.0.0.1:58950
+2026/12/08 01:06:11 peer moved 127.0.0.1:51063 -> 127.0.0.1:58207
+2026/12/08 01:06:11 peer moved 127.0.0.1:57410 -> 127.0.0.1:64577
+2026/12/08 01:06:11 peer moved 127.0.0.1:57513 -> 127.0.0.1:56745
+2026/12/08 01:06:50 closed 127.0.0.1:64577: timeout: no recent network activity
+2026/12/08 01:06:50 closed 127.0.0.1:56745: timeout: no recent network activity
+2026/12/08 01:06:50 closed 127.0.0.1:58950: timeout: no recent network activity
+2026/12/08 01:06:50 closed 127.0.0.1:49722: timeout: no recent network activity
+2026/12/08 01:06:50 closed 127.0.0.1:58207: timeout: no recent network activity
+2026/12/08 01:06:53 accepted 127.0.0.1:57448
+2026/12/08 01:06:53 accepted 127.0.0.1:58556
+2026/12/08 01:06:54 accepted 127.0.0.1:64181
+2026/12/08 01:06:54 accepted 127.0.0.1:64851
+2026/12/08 01:06:54 peer moved 127.0.0.1:64181 -> 127.0.0.1:57747
+2026/12/08 01:06:55 accepted 127.0.0.1:64326
+2026/12/08 01:06:58 closed 127.0.0.1:58556: Application error 0x0 (remote): network changed
+2026/12/08 01:06:58 accepted 127.0.0.1:58216
+2026/12/08 01:06:58 peer moved 127.0.0.1:57448 -> 127.0.0.1:52386
+2026/12/08 01:06:58 peer moved 127.0.0.1:57747 -> 127.0.0.1:65084
+2026/12/08 01:06:58 peer moved 127.0.0.1:64851 -> 127.0.0.1:63248
+2026/12/08 01:06:58 peer moved 127.0.0.1:64326 -> 127.0.0.1:55749
+2026/12/08 01:07:38 closed 127.0.0.1:52386: timeout: no recent network activity
+2026/12/08 01:07:38 closed 127.0.0.1:58216: timeout: no recent network activity
+2026/12/08 01:07:38 closed 127.0.0.1:65084: timeout: no recent network activity
+2026/12/08 01:07:38 closed 127.0.0.1:63248: timeout: no recent network activity
+2026/12/08 01:07:38 closed 127.0.0.1:55749: timeout: no recent network activity

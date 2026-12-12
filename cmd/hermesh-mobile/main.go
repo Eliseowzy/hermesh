@@ -1,5 +1,6 @@
 // Command hermesh-mobile is the owner role built as a C library for the
-// iPhone app (apps/ios/scripts/build-core.sh: go build -buildmode=c-archive).
+// iPhone app (apps/ios/scripts/build-core.sh: go build -buildmode=c-archive)
+// and the Android app (apps/android/scripts/build-core.sh: -buildmode=c-shared).
 // The app calls these functions; everything else goes through LocalService
 // on the loopback port Start returns.
 package main
@@ -21,6 +22,7 @@ import (
 	"unsafe"
 
 	"github.com/hermeshai/hermesh/internal/mobile"
+	"github.com/hermeshai/hermesh/pkg/identity"
 )
 
 var (
@@ -45,6 +47,19 @@ func HermeshCoreStart(dataDir *C.char) *C.char {
 		core = c
 	}
 	return result(map[string]any{"port": core.Port(), "token": core.Token()})
+}
+
+// HermeshCoreSetFileKey seals the key files the core writes with these 32
+// bytes, and opens them (the Android app calls it before HermeshCoreStart,
+// with a key its system keystore keeps). It returns 0, or -1 for a key that
+// is not 32 bytes.
+//
+//export HermeshCoreSetFileKey
+func HermeshCoreSetFileKey(key unsafe.Pointer, keyLen C.int) C.int {
+	if keyLen != 32 || identity.SetFileKey(C.GoBytes(key, keyLen)) != nil {
+		return -1
+	}
+	return 0
 }
 
 // HermeshCoreResume keeps the relay connection up (the app came to the front).

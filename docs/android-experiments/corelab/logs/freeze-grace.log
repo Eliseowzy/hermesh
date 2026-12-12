@@ -1,0 +1,12 @@
+=== RUN   TestAndroidLab
+    zz_androidlab_test.go:165: app:  CORE {"port":37161,"token":"…"} load_ms=54.037791 start_ms=177.965459
+    zz_androidlab_test.go:188: RESULT join: request 1.034s, whole pairing 1.044s
+    zz_androidlab_test.go:208: RESULT world: Mac reachable from the phone 12ms after pairing
+    zz_androidlab_test.go:219: RESULT tunnel: phase=ready path=relay rtt=4ms err=""
+    zz_androidlab_test.go:495: freeze life=grace run 0: LocalService answered after 80ms, the new session shown and the Mac reachable after 1.08s, tunnel phase=ready path=direct_lan rtt=503ms err=""
+    zz_androidlab_test.go:495: freeze life=grace run 1: LocalService answered after 70ms, the new session shown and the Mac reachable after 90ms, tunnel phase=ready path=quic_lan rtt=3ms err=""
+    zz_androidlab_test.go:495: freeze life=grace run 2: LocalService answered after 140ms, the new session shown and the Mac reachable after 400ms, tunnel phase=ready path=quic_lan rtt=18ms err=""
+    zz_androidlab_test.go:497: RESULT freeze life=grace: median 400ms worst 1.08s (n=3)
+--- PASS: TestAndroidLab (223.67s)
+PASS
+ok  	github.com/hermeshai/hermesh/e2e	224.419s

@@ -17,9 +17,9 @@ use encoding_rs::UTF_16LE;
 
 use crate::Error;
 use crate::NewValue;
-use crate::book::Value;
+use crate::Value;
 use crate::cellref::CellRef;
-use crate::xmltext::format_number;
+use crate::format_csv_number as format_number;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Field {
@@ -287,7 +287,7 @@ impl Csv {
                 NewValue::Text { value } => value.clone(),
                 NewValue::Bool { value } => (if *value { "TRUE" } else { "FALSE" }).to_string(),
                 NewValue::Empty => String::new(),
-                NewValue::Formula { .. } | NewValue::Result { .. } => {
+                NewValue::Formula { .. } => {
                     return Err(Error::Unsupported("a CSV keeps values only, not formulas: write the value, or save the file as .xlsx".into()));
                 }
             };
@@ -370,8 +370,8 @@ impl Csv {
 
     /// The file with rows or columns inserted or deleted (Excel's 插入 / 删除). A CSV has no
     /// references: only the fields move. Rows not touched keep their text as written.
-    pub fn reshape(&self, shift: crate::structure::Shift) -> Result<Vec<u8>, Error> {
-        use crate::structure::Axis;
+    pub fn reshape(&self, shift: crate::Shift) -> Result<Vec<u8>, Error> {
+        use crate::Axis;
         let (at, count) = (shift.at as usize - 1, shift.count as usize);
         let mut lines: Vec<String> = self.records.iter().map(|r| self.text[r.span.clone()].to_string()).collect();
         let mut want: Vec<Vec<String>> = self.records.iter().map(|r| r.fields.iter().map(|f| f.text.clone()).collect()).collect();

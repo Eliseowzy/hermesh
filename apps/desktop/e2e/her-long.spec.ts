@@ -13,6 +13,57 @@ const STROKE = 480;
 const STEPS = 12;
 type Lab = { blank: number; frames: number; wheeled: number; settled: number };
 
+test("Her: the turn rail, a tick a message of the owner's; hovered, what was asked and answered; clicked, that message in view", async () => {
+  test.setTimeout(240_000);
+  const { app, page } = await launch(fixture.socket, { systemLanguages: ["en"] });
+  await page.locator(".side-nav").getByRole("button", { name: /^Her/ }).click();
+  const log = page.getByRole("log", { name: "Conversation" });
+  await expect(log).toContainText("Reply 240:", { timeout: 120_000 });
+  const rail = page.getByTestId("turn-rail");
+  const ticks = rail.locator(".trail-tick");
+  await expect(rail).toHaveClass(/\bon\b/);
+  // The messages read so far, a turn each: the last of them Msg 240.
+  const count = await ticks.count();
+  expect(count).toBeGreaterThanOrEqual(6);
+  await expect(ticks.nth(count - 1)).toHaveClass(/\bin\b/);
+  const card = page.getByTestId("turn-card");
+  const hover = async (i: number) => {
+    const b = (await ticks.nth(i).boundingBox())!;
+    await page.mouse.move(b.x + 4, b.y + 1);
+    return b;
+  };
+  await hover(count - 1);
+  await expect(card).toHaveClass(/\bon\b/);
+  await expect(card.locator(".trail-q")).toContainText("Msg 240:");
+  await expect(card.locator(".trail-a")).toContainText("Reply 240:");
+  // One a few turns up: its message, and clicked, the message in view under Her's head; the view stays there.
+  const n = 240 - 4;
+  const at = await hover(count - 5);
+  await expect(card.locator(".trail-q")).toContainText(`Msg ${n}:`);
+  await snap(page, "her-long-rail-card");
+  await page.mouse.click(at.x + 4, at.y + 1);
+  const msg = log.locator(".vrow", { hasText: `Msg ${n}:` }).first();
+  await expect(msg).toBeVisible();
+  const scroller = page.locator(".her .cscroll");
+  await expect
+    .poll(async () => {
+      const [r, s] = [(await msg.boundingBox())!, (await scroller.boundingBox())!];
+      return r.y >= s.y + 50 && r.y < s.y + s.height / 2;
+    })
+    .toBe(true);
+  await page.waitForTimeout(1500);
+  const below = () => scroller.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  expect(await below()).toBeGreaterThan(240);
+  await expect(ticks.nth(count - 5)).toHaveClass(/\bin\b/);
+  await expect(ticks.nth(count - 1)).not.toHaveClass(/\bin\b/);
+  // A wheel over the rail scrolls the conversation.
+  const top = await scroller.evaluate((el) => el.scrollTop);
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(top + 200);
+  await snap(page, "her-long-rail");
+  await app.close();
+});
+
 test("Her: a long conversation, scrolled up to its first message, moves only as far as it is scrolled", async () => {
   test.setTimeout(600_000);
   const { app, page } = await launch(fixture.socket, { systemLanguages: ["en"] });

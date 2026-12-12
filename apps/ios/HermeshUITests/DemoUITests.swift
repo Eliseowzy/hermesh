@@ -936,10 +936,10 @@ final class DemoUITests: XCTestCase {
     /// Her's entry opens the public sample conversation without configuring a host.
     func testReviewHerAndHerTeam() {
         enterWorkDemo()
-        // The question's card says who sent the work to which agent; one tap answers it.
+        // The question's card says its project and machine; one tap answers it.
         reach("session-Choose a greeting")
         let card = app.descendants(matching: .any).matching(identifier: "session-Choose a greeting").firstMatch
-        XCTAssertTrue(card.label.contains("ChatGPT → Codex"), card.label)
+        XCTAssertTrue(card.label.contains("hello-world · Mac mini"), card.label)
         checkpoint("work-needs-you")
         tap("quick-answer-Hello, world!")
         XCTAssertTrue(app.buttons["quick-answer-Hello, world!"].waitForNonExistence(timeout: 15), "answered: no answers to tap")

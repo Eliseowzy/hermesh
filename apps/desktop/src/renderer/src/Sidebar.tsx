@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { SessionStatus, type Session } from "@hermesh/proto/session";
 import {
-  bucketTitle, childrenOf, clockText, HER_AGENT, HER_SECTION, herChildren, isHerConversation, isQueuePaused, isTreeArchivable, sliceChildren, treeMark, treeStatus, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, displayTitle, hasGitDeliveryBox, isActive, isArchivable, isFailed, listTime, naturalSectionKey, needsAttention,
+  bucketTitle, childrenOf, clockText, HER_AGENT, HER_SECTION, herChildren, isHerConversation, isQueuePaused, isTreeArchivable, sliceChildren, treeMark, treeStatus, elapsedSeconds, codingAgentTitle, createdDate, dateOf, displayTitle, hasGitDeliveryBox, isActive, isArchivable, isFailed, listTime, naturalSectionKey, needsAttention,
   SECTION_EXPAND_STEP, SECTION_INITIAL_LIMIT, sectionNewTarget, sessionGitMark, sessionSections, sliceSectionSessions, statusTitle, teamState, updatedDate, type SessionBucket, type SessionSection, type SessionView,
   SCRATCH_PROJECT,
 } from "@hermesh/core";
@@ -50,14 +50,14 @@ export function senderName(st: Pick<Store, "clients">, clientId: string): string
   return st.clients.find((c) => c.clientId === clientId)?.label ?? i18n.t("common:sidebar.disconnectedGrant");
 }
 
-/** A session's second line in lists: who sent the work to which coding agent, and the project. */
-export function senderLine(st: Store, s: Session): string {
-  if (isHerConversation(s)) return i18n.t("common:sidebar.sentToHer");
-  return `${senderName(st, s.createdBy)} → ${codingAgentShort(s.agent)} · ${s.projectId}`;
-}
-
 export function machineName(st: Store, id: string): string {
   return st.machines.find((m) => m.machineId === id)?.machineName ?? id;
+}
+
+/** Where a session is, wherever it is listed: its project and the machine it runs on; a conversation with Her, which has no project, the machine alone. */
+export function placeLine(st: Pick<Store, "machines">, s: Session): string {
+  const machine = st.machines.find((m) => m.machineId === s.machineId)?.machineName ?? s.machineId;
+  return isHerConversation(s) ? machine : `${s.projectId} · ${machine}`;
 }
 
 const ARCHIVE_UNDO_GRACE_SECONDS = 6;
@@ -414,7 +414,8 @@ function Sessions({ now }: { now: Date }) {
         s={s}
         sel={sel.kind === "session" && sel.id === s.sessionId}
         unread={st.unreadSessions.has(s.sessionId)}
-        sender={senderName(st, s.createdBy)}
+        place={placeLine(st, s)}
+        remote={!st.machines.find((m) => m.machineId === s.machineId)?.local}
         meta={view.metadata}
         migration={st.migrations[s.sessionId]}
         renaming={st.renaming === s.sessionId}
@@ -1043,8 +1044,7 @@ function Sessions({ now }: { now: Date }) {
       {hovered && hoveredSession && (
         <SessionHoverCard
           s={hoveredSession}
-          sender={senderName(st, hoveredSession.createdBy)}
-          machine={machines.length > 1 && hoveredSession.machineId && hoveredSession.machineId !== st.status?.localMachineId ? machineName(st, hoveredSession.machineId) : undefined}
+          place={placeLine(st, hoveredSession)}
           now={now}
           anchor={hovered}
           onMeasure={(rect) => hoverCtrl.current.setCardRect(rect)}
@@ -1248,12 +1248,13 @@ function sideListTrackerFor(scroller: Element): SideListRunTracker {
  * A session in the sidebar (docs/her-team.md §16): Her's avatar when it is a conversation with Her (coding sessions
  * stay text-only), the title (shimmering left to right while it runs), and one trailing mark (an orange dot while it
  * waits for the owner, a red one when it failed, a brand-blue three-dot wave while it runs, a brand-blue dot when
- * freshly completed and unread, or a delivered Git icon when pushed/merged); with metadata, who sent the work to which
- * agent, the project and the time. Quick archive/unarchive (when applicable) and ⋯ in the mark's place on hover;
+ * freshly completed and unread, or a delivered Git icon when pushed/merged); with metadata, the project and the
+ * machine it runs on (a Her conversation, which has no project: the machine alone), a cloud when that machine is not
+ * this one, and the time. Quick archive/unarchive (when applicable) and ⋯ in the mark's place on hover;
  * right-click for the native menu.
  */
-export const SessionRow = memo(function SessionRow({ s, sel, unread, sender, meta, renaming, store, hover, child, twist, treeRunning, treeMark, onTwist, migration }: {
-  s: Session; sel: boolean; unread?: boolean; sender: string; meta: boolean; renaming: boolean; store: RefObject<Store>; hover?: RefObject<RowHoverController>;
+export const SessionRow = memo(function SessionRow({ s, sel, unread, place, remote, meta, renaming, store, hover, child, twist, treeRunning, treeMark, onTwist, migration }: {
+  s: Session; sel: boolean; unread?: boolean; place: string; remote: boolean; meta: boolean; renaming: boolean; store: RefObject<Store>; hover?: RefObject<RowHoverController>;
   /** Work under a conversation with Her: no pin of its own, and it goes where the conversation goes. */
   child?: boolean;
   /** A conversation with work under it: open or shut, with the tree's most urgent mark while shut (D12). */
@@ -1414,12 +1415,13 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, sender, met
                 ? t("migration.rowMovingOut", { name: migration.targetMachineName })
                 : migFailed
                   ? t("migration.rowFailed")
-                  : isHerConversation(s)
-                    ? t("sidebar.sentToHer")
-                    : child
-                      ? `${codingAgentShort(s.agent)} · ${s.projectId}`
-                      : `${sender} → ${codingAgentShort(s.agent)} · ${s.projectId}`}
+                  : place}
             </span>
+            {meta && !migActive && !migFailed && remote && (
+              <span className="sremote" role="img" aria-label={t("sidebar.otherMachine")} title={t("sidebar.otherMachine")}>
+                <Icon name="cloud" />
+              </span>
+            )}
             {meta && !migActive && !migFailed && <RowTime s={s} />}
           </div>
         )}
@@ -1619,10 +1621,9 @@ function RowMark({ s, unread, runLabel }: { s: Session; unread?: boolean; runLab
  * into the session, metadata, live/attention excerpt preview, and Git delivery
  * status with clickable GitHub PR/branch/commit/compare links and branch copy.
  */
-function SessionHoverCard({ s, sender, machine, now, anchor, onMeasure, onOpen, onMouseEnter, onMouseLeave }: {
+function SessionHoverCard({ s, place, now, anchor, onMeasure, onOpen, onMouseEnter, onMouseLeave }: {
   s: Session;
-  sender: string;
-  machine?: string;
+  place: string;
   now: Date;
   anchor: HoverCardState;
   onMeasure: (rect: Rect) => void;
@@ -1674,12 +1675,7 @@ function SessionHoverCard({ s, sender, machine, now, anchor, onMeasure, onOpen, 
     : excerpt?.kind === "failed" ? t("search.excerptFailed")
     : excerpt?.kind === "running" ? t("search.excerptRunning")
     : t("search.excerptLatest");
-  const subParts = [
-    isHerConversation(s) ? t("sidebar.sentToHer") : `${sender} → ${codingAgentShort(s.agent)}`,
-    !isHerConversation(s) && s.projectId ? s.projectId : "",
-    machine ?? "",
-    timeText,
-  ].filter(Boolean);
+  const subParts = [place, timeText];
 
   const openIfNotSelecting = () => {
     if (window.getSelection()?.toString().trim()) return;

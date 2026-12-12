@@ -9,9 +9,10 @@ use common::SchemaCheck;
 use common::TestEnv;
 use common::native_init;
 use common::native_prompt;
-use her_sheet::book::Book;
-use her_sheet::book::Value;
+use her_sheet::Value;
+use her_sheet::betteroffice_xlsx::{CellValue as BoValue, Workbook};
 use her_sheet::cellref::CellRef;
+use her_sheet::coords::to_bo_cell;
 use serde_json::Value as Json;
 use serde_json::json;
 use std::path::Path;
@@ -25,8 +26,18 @@ fn cell<'a>(cells: &'a Json, at: &str) -> &'a Json {
 }
 
 fn on_disk(path: &Path, sheet: &str, at: &str) -> Value {
-    let book = Book::open(&std::fs::read(path).unwrap()).unwrap();
-    book.value(book.sheet_index(sheet).unwrap(), CellRef::parse(at).unwrap())
+    let wb = Workbook::open(&std::fs::read(path).unwrap()).unwrap();
+    let (_, s) = wb.model().sheet_by_name(sheet).unwrap();
+    let Some(c) = s.cell(to_bo_cell(CellRef::parse(at).unwrap())) else {
+        return Value::Empty;
+    };
+    match &c.value {
+        BoValue::Number { value } => Value::Number(*value),
+        BoValue::Text { value } => Value::Text(value.clone()),
+        BoValue::Bool { value } => Value::Bool(*value),
+        BoValue::Error { value } => Value::Error(value.as_str().to_owned()),
+        BoValue::Empty => Value::Empty,
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

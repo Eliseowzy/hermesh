@@ -41,7 +41,7 @@ import {
   visibleFilterKeys,
   type PointerPos,
 } from "./searchModel";
-import { grantLabel, machineName, senderName } from "./Sidebar";
+import { grantLabel, machineName, placeLine, senderName } from "./Sidebar";
 import { useStore, type Store } from "./store";
 
 const excerptOf = (s: Session) =>
@@ -518,10 +518,7 @@ function SessionResultRow({
 }) {
   const { t } = useTranslation("common");
   const title = displayTitle(s);
-  const proj = isHerConversation(s) ? t("sidebar.herSection") : projectLabel(s.projectId);
-  const sender = senderName(st, s.createdBy);
-  const agent = codingAgentShort(s.agent);
-  const machine = machineName(st, s.machineId);
+  const place = placeLine(st, s);
   const pill = statusPill(s, t);
   const dot = statusDotClass(s);
   const gitMark = sessionGitMark(s);
@@ -549,26 +546,7 @@ function SessionResultRow({
           {pill && <span className={`pal-pill ${pill.cls}`}>{pill.label}</span>}
         </span>
         <span className="sres-l2">
-          <span className="sres-proj">
-            <Icon name="folder" className="xs" />
-            <Highlighted text={proj} query={query} />
-          </span>
-          <span className="sres-sep">·</span>
-          <span>
-            {isHerConversation(s) ? (
-              <Highlighted text={t("sidebar.sentToHer")} query={query} />
-            ) : (
-              <>
-                <Highlighted text={sender} query={query} /> → <Highlighted text={agent} query={query} />
-              </>
-            )}
-          </span>
-          {st.machines.length > 1 && (
-            <>
-              <span className="sres-sep">·</span>
-              <span><Highlighted text={machine} query={query} /></span>
-            </>
-          )}
+          <Highlighted text={place} query={query} />
         </span>
         {branchHit && (
           <span className="sres-snip">
@@ -641,7 +619,6 @@ function PreviewPane({
 
   const title = displayTitle(s);
   const pill = statusPill(s, t);
-  const sender = senderName(st, s.createdBy);
   const proj = isHerConversation(s) ? t("sidebar.herSection") : projectLabel(s.projectId);
   const machineObj = st.machines.find((m) => m.machineId === s.machineId);
   const machName = machineName(st, s.machineId);
@@ -667,7 +644,7 @@ function PreviewPane({
           <div className="pal-pv-title"><Highlighted text={title} query={query} /></div>
           <div className="pal-pv-sub">
             {pill && <span className={`pal-pill ${pill.cls}`}>{pill.label}</span>}
-            <span>{isHerConversation(s) ? t("sidebar.sentToHer") : `${sender} → ${codingAgentShort(s.agent)}`}</span>
+            <span>{placeLine(st, s)}</span>
           </div>
         </div>
       </div>

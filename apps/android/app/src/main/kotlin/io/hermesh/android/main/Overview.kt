@@ -379,7 +379,7 @@ private fun Tile(s: Session, alone: Boolean, paused: Boolean, open: () -> Unit) 
         Box(Modifier.padding(top = 10.dp)) {
             T(s.displayTitle, Modifier.shimmer(paused = paused), style = Type.subheadline.weight(FontWeight.SemiBold), color = colors.label, maxLines = if (alone) 1 else 2)
         }
-        T(model.senderLine(s), Modifier.padding(top = 3.dp), style = Type.caption, color = colors.secondaryLabel, maxLines = 1)
+        T(model.listLine(s), Modifier.padding(top = 3.dp), style = Type.caption, color = colors.secondaryLabel, maxLines = 1)
         if (s.progress.currentTool.isNotEmpty()) {
             T(s.progress.currentTool, Modifier.padding(top = 6.dp), style = Type.caption2.monospaced, color = colors.secondaryLabel, maxLines = 1)
         }

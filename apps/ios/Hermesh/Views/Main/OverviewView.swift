@@ -330,7 +330,7 @@ struct RunningTiles: View {
             }
             ShimmerText(s.displayTitle, paused: paused).font(.subheadline.weight(.semibold)).lineLimit(alone ? 1 : 2)
                 .multilineTextAlignment(.leading).padding(.top, 10)
-            Text(model.senderLine(s)).font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.top, 3)
+            Text(model.listLine(s)).font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.top, 3)
             if !s.progress.currentTool.isEmpty {
                 Text(s.progress.currentTool).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1).padding(.top, 6)
             }

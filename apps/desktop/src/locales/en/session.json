@@ -30,6 +30,11 @@
     "sentBy": "Sent by {{name}}",
     "sentByAt": "Sent by {{name}} ·",
     "turnFailed": "Turn {{turn}} failed: {{title}}",
+    "railTurn": "Turn {{turn}}",
+    "railImages_one": "{{count}} image",
+    "railImages_other": "{{count}} images",
+    "railFiles_one": "{{count}} file",
+    "railFiles_other": "{{count}} files",
     "copy": "Copy",
     "rewindHere": "Rewind to here",
     "rewindHereMenu": "Rewind to here…",
@@ -270,7 +275,6 @@
     "dividerIgnored": "{{files}} not synced",
     "dividerSyncAction": "Sync over",
     "dividerSyncing": "Syncing…",
-    "dividerSynced": "Local config synced",
-    "envPillLabel": "Move to another environment"
+    "dividerSynced": "Local config synced"
   }
 }

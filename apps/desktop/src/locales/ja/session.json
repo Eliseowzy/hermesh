@@ -30,6 +30,9 @@
     "sentBy": "{{name}} が送信",
     "sentByAt": "{{name}} が送信 ·",
     "turnFailed": "ターン {{turn}} で失敗：{{title}}",
+    "railTurn": "ターン {{turn}}",
+    "railImages_other": "画像 {{count}} 枚",
+    "railFiles_other": "ファイル {{count}} 件",
     "copy": "コピー",
     "rewindHere": "ここまで巻き戻す",
     "rewindHereMenu": "ここまで巻き戻す…",
@@ -269,7 +272,6 @@
     "dividerIgnored": "{{files}} は未同期",
     "dividerSyncAction": "同期する",
     "dividerSyncing": "同期中…",
-    "dividerSynced": "ローカル設定を同期済み",
-    "envPillLabel": "別の環境へ移動"
+    "dividerSynced": "ローカル設定を同期済み"
   }
 }

@@ -439,9 +439,11 @@ final class SideMenuController: UIViewController, UIGestureRecognizerDelegate {
     private let railTap = UITapGestureRecognizer()
     private let menuPan = UIPanGestureRecognizer()
     private let railPan = UIPanGestureRecognizer()
+    /// The menu's width beside the page until the owner drags it.
+    private static let besideStart: CGFloat = 322
     /// The menu's width beside the page; whether the owner shrank it to its rail there; and how the screen is
     /// shared, as last worked out.
-    private var besideWidth: CGFloat = 322
+    private var besideWidth = besideStart
     private var railChosen = false
     private var layout: WideLayout?
     private var verticalBars = false
@@ -588,9 +590,11 @@ final class SideMenuController: UIViewController, UIGestureRecognizerDelegate {
         onLayout(layout, bars, physical)
     }
 
-    /// The arrangement that fits the screen as it is.
+    /// The arrangement that fits the screen as it is. Beside: regular width with room for the menu as it first
+    /// stands and the least page (722pt): iPhone Duo open or a Pro Max on its side, an iPad window from about half
+    /// its screen up, upright or not; not iPhone Duo open and upright (669pt), which keeps one column.
     private var fitting: Arrangement {
-        if traitCollection.horizontalSizeClass == .regular && view.bounds.width > view.bounds.height { return .beside }
+        if traitCollection.horizontalSizeClass == .regular && view.bounds.width >= Self.besideStart + WideLayout.pageMin { return .beside }
         if DuoTabController.testDuoTabs || DuoTabController.testPhysicalVerticalBar { return .cover }
         if #available(iOS 27.1, *), traitCollection.verticalBarEdge != .unspecified { return .cover }
         return .drawer

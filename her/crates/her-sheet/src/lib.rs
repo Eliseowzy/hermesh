@@ -1,35 +1,61 @@
-//! Spreadsheets for the document column (docs/desktop/spreadsheet-design.md §5).
-//!
-//! Bytes in, bytes out: no DocStore, no protocol. A write changes only the cells it edits and
-//! what they necessarily touch (§5.3), and every write is checked by three independent views
-//! before it is handed back (§5.4).
+//! Thin spreadsheet adapter for Hermesh: BetterOffice XLSX helpers, heuristics, CSV/TSV, and read-only XLS.
 
-pub mod book;
-pub mod calc;
-pub mod chart;
 pub mod cellref;
+pub mod charts;
+pub mod coords;
 pub mod csv;
-pub mod deps;
-pub mod formula;
-pub mod package;
-pub mod patch;
-pub mod scan;
-pub mod structure;
-pub mod styles;
-pub mod tables;
-pub mod verify;
+pub mod heuristics;
 pub mod xls;
-pub mod xmltext;
 
-pub use patch::Cached;
-pub use patch::CellEdit;
-pub use patch::NewValue;
-pub use patch::Options;
-pub use patch::Outcome;
+pub use betteroffice_xlsx;
+use betteroffice_xlsx::{CellValue as BoCellValue, DateSystem, format_value};
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    Number(f64),
+    Text(String),
+    Bool(bool),
+    Error(String),
+    Empty,
+}
+
+impl Value {
+    pub fn close_to(&self, other: &Self, tol: f64) -> bool {
+        match (self, other) {
+            (Value::Number(a), Value::Number(b)) => {
+                (a - b).abs() <= tol * a.abs().max(b.abs()).max(1.0)
+            }
+            (Value::Empty, Value::Text(s)) | (Value::Text(s), Value::Empty) => s.is_empty(),
+            _ => self == other,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum NewValue {
+    Number { value: f64 },
+    Text { value: String },
+    Bool { value: bool },
+    Empty,
+    Formula { text: String, cached: Option<Value> },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Axis {
+    Rows,
+    Cols,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shift {
+    pub axis: Axis,
+    pub at: u32,
+    pub count: u32,
+    pub delete: bool,
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Doing it would risk the file: refused, with the reason (§5.3.3).
     #[error("{0}")]
     Unsupported(String),
     #[error("formula: {0}")]
@@ -38,32 +64,28 @@ pub enum Error {
     NotFound(String),
     #[error("the file is damaged: {0}")]
     Corrupt(String),
-    #[error("xml: {0}")]
-    Xml(String),
-    #[error("zip: {0}")]
-    Zip(#[from] zip::result::ZipError),
     #[error("{0}")]
     Io(#[from] std::io::Error),
-    /// The self-check found a write that changed what it should not: a bug here, never the file.
     #[error("the write failed its check: {0}")]
     SelfCheck(String),
     #[error("internal: {0}")]
     Internal(String),
 }
 
-impl From<quick_xml::Error> for Error {
-    fn from(e: quick_xml::Error) -> Self {
-        Error::Xml(e.to_string())
-    }
+pub fn general(v: f64) -> String {
+    format_value(&BoCellValue::Number { value: v }, "General", DateSystem::V1900).text
 }
 
-/// Applies `edits` to the workbook in `input` and checks the result (§5.4): the bytes to write,
-/// or why not.
-pub fn write(input: &[u8], edits: &[CellEdit], opts: &Options) -> Result<Outcome, Error> {
-    let out = patch::apply(input, edits, opts)?;
-    let report = verify::verify(input, &out)?;
-    if !report.ok() {
-        return Err(Error::SelfCheck(report.problems.join("; ")));
-    }
-    Ok(out)
+pub fn format_csv_number(v: f64) -> Option<String> {
+    v.is_finite().then(|| general(v))
+}
+
+pub fn format_number(v: f64, code: &str, date1904: bool) -> (String, Option<String>) {
+    let ds = if date1904 {
+        DateSystem::V1904
+    } else {
+        DateSystem::V1900
+    };
+    let f = format_value(&BoCellValue::Number { value: v }, code, ds);
+    (f.text, f.color)
 }

@@ -513,8 +513,7 @@ private fun SearchSessionRow(session: Session, query: String, onOpen: () -> Unit
     val anchor = remember { ConfirmAnchor() }
     val running = session.isActive && !session.needsAttention
     val archived = session.status == SessionStatus.SESSION_STATUS_ARCHIVED
-    val sender = model.senderLine(session)
-    val subtitle = if (model.machines.size > 1 && session.machineId.isNotEmpty()) "$sender · ${model.machineName(session.machineId)}" else sender
+    val subtitle = model.listLine(session)
     val branch = session.effectiveBranch
     val branchMatched = query.isNotEmpty() && branch.isNotEmpty() && highlightSegments(branch, query).any { it.highlighted }
     val titleMatched = query.isNotEmpty() && highlightSegments(session.displayTitle, query).any { it.highlighted }
@@ -529,7 +528,7 @@ private fun SearchSessionRow(session: Session, query: String, onOpen: () -> Unit
             Modifier.fillMaxWidth().confirmAnchor(anchor).background(if (pressed) p.secondaryFill else Color.Transparent),
             onTap = onOpen,
             onPress = { pressed = it },
-            preview = { SessionGitPreviewCard(session, sender, showExcerpt = true) },
+            preview = { SessionGitPreviewCard(session, subtitle, showExcerpt = true) },
         ) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp).testTag("session-${session.displayTitle}"),

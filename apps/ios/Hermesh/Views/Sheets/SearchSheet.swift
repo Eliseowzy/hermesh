@@ -582,14 +582,10 @@ private struct SearchSessionRow: View {
         session.isActive && !session.needsAttention
     }
 
-    private var subtitleText: String {
-        let base = model.senderLine(session)
-        guard model.machines.count > 1, !session.machineID.isEmpty else { return base }
-        return "\(base) · \(model.machineName(session.machineID))"
-    }
+    private var subtitleText: String { model.listLine(session) }
 
     var body: some View {
-        let sender = model.senderLine(session)
+        let place = model.listLine(session)
         let now = model.now
         Button(action: onOpen) {
             rowBody
@@ -600,7 +596,7 @@ private struct SearchSessionRow: View {
             Divider()
             SessionActions(session: session, renaming: $renaming, archiving: $archiving, deleting: $deleting)
         } preview: {
-            SessionGitPreviewCard(session: session, senderLine: sender, now: now, showExcerpt: true, model: model)
+            SessionGitPreviewCard(session: session, placeLine: place, now: now, showExcerpt: true, model: model)
                 .environment(\.colorScheme, colorScheme)
                 .preferredColorScheme(colorScheme)
         }

@@ -866,6 +866,8 @@ struct SessionBar: View {
             .frame(width: side, alignment: .trailing)
         }
         .padding(.horizontal, 16).padding(.bottom, 4)
+        // Clear of an iPad window's controls in its top leading corner.
+        .containerCornerOffset(.leading, sizeToFit: true)
         .keyboardAwayOnTap()
     }
 
@@ -1480,7 +1482,7 @@ private struct FollowsEnd<Bottom: View>: ViewModifier {
             .scrollEdgeEffectStyle(.soft, for: .bottom)
             .safeAreaBar(edge: .bottom) {
                 VStack(spacing: 0) { bottom() }
-                    .frame(maxWidth: .infinity)
+                    .readingColumn(ReadingWidth.composer)
             }
     }
 

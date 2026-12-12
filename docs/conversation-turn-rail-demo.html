@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>轮次导航 · Mac 原型</title>
+<style>
+@font-face{font-family:"Google Sans Flex";src:url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-flex.ttf") format("truetype");font-style:oblique 0deg 10deg;font-weight:100 1000;font-stretch:25% 151%;font-display:swap}
+@font-face{font-family:"Google Sans Code";src:url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-code.ttf") format("truetype");font-weight:300 800;font-display:swap}
+:root{
+  --font:"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC",sans-serif;
+  --mono:"Google Sans Code",ui-monospace,"SF Mono",Menlo,monospace;
+  --font-axes:"ROND" 0,"slnt" 0,"wdth" 92;
+  --ease:cubic-bezier(.2,0,0,1);
+  --r-card:12px;--chat-size:14.5px;
+}
+/* Token values copied from apps/desktop/src/renderer/src/styles/app.css */
+[data-theme=dark]{
+  --page:#0d0e12;--page-fg:#ececf1;--page-fg2:#9a9ca8;--card:#16171d;--card-bd:rgba(255,255,255,.08);
+  --win:#1e1e21;--side:#25252a;--side-sel:rgba(255,255,255,.105);--side-fg:rgba(255,255,255,.86);--grp-fg:rgba(255,255,255,.37);
+  --l1:rgba(255,255,255,.88);--l2:rgba(255,255,255,.55);--l3:rgba(255,255,255,.32);--l4:rgba(255,255,255,.14);
+  --sep:rgba(255,255,255,.09);--fill:rgba(255,255,255,.05);--fill2:rgba(255,255,255,.085);--fill3:rgba(255,255,255,.14);
+  --accent:#5b79ff;--accent-bg:rgba(91,121,255,.16);--red:#ff6670;--add-fg:#5fe0a0;--del-fg:#ff8c94;
+  --bub:var(--accent);--bub-fg:#fff;--msg:rgba(255,255,255,.95);--code:#18181b;
+  --menu-solid:#2c2c30;--menu-bd:rgba(255,255,255,.12);--pill:#29292d;--pill-bd:rgba(255,255,255,.12);
+  --shine-base:rgba(235,238,248,.68);--shine-peak:#fff;
+  --card-sh:0 0 0 .5px var(--menu-bd),0 16px 40px rgba(0,0,0,.42),0 2px 8px rgba(0,0,0,.24);
+  --shadow-win:0 0 0 .5px rgba(255,255,255,.14),0 24px 70px rgba(0,0,0,.6),0 8px 22px rgba(0,0,0,.35);
+  color-scheme:dark;
+}
+[data-theme=black]{
+  --page:#050507;--page-fg:#f5f5f7;--page-fg2:#87888f;--card:#0c0c10;--card-bd:rgba(255,255,255,.07);
+  --win:#070709;--side:#111114;--side-sel:linear-gradient(180deg,#202025,#1c1c21);--side-fg:#d4d5dd;--grp-fg:rgba(245,245,247,.35);
+  --l1:#f5f5f7;--l2:#bcbdc6;--l3:#87888f;--l4:rgba(255,255,255,.16);
+  --sep:rgba(255,255,255,.06);--fill:rgba(255,255,255,.042);--fill2:rgba(255,255,255,.075);--fill3:rgba(255,255,255,.12);
+  --accent:#2f71e3;--accent-bg:rgba(47,113,227,.14);--red:#de5555;--add-fg:#98ca84;--del-fg:#f28b8b;
+  --bub:linear-gradient(160deg,#172038,#141a2e);--bub-fg:#f0f3fc;--msg:#fafafa;--code:#0d0d11;
+  --menu-solid:#131317;--menu-bd:rgba(255,255,255,.085);--pill:#131317;--pill-bd:rgba(255,255,255,.09);
+  --shine-base:rgba(220,223,234,.64);--shine-peak:#fff;
+  --card-sh:inset 0 1px 0 rgba(255,255,255,.06),0 0 0 .5px var(--menu-bd),0 20px 44px -12px rgba(0,0,0,.6);
+  --shadow-win:0 0 0 .5px rgba(255,255,255,.10),0 24px 60px rgba(0,0,0,.72);
+  color-scheme:dark;
+}
+[data-theme=light]{
+  --page:#e8eaf0;--page-fg:#1b1c22;--page-fg2:#62646f;--card:#fff;--card-bd:rgba(18,22,36,.08);
+  --win:#ffffff;--side:#f4f4f7;--side-sel:rgba(0,0,0,.075);--side-fg:rgba(0,0,0,.84);--grp-fg:rgba(0,0,0,.38);
+  --l1:rgba(0,0,0,.86);--l2:rgba(0,0,0,.54);--l3:rgba(0,0,0,.32);--l4:rgba(0,0,0,.14);
+  --sep:rgba(0,0,0,.075);--fill:rgba(0,0,0,.045);--fill2:rgba(0,0,0,.075);--fill3:rgba(0,0,0,.12);
+  --accent:#3d5bff;--accent-bg:rgba(61,91,255,.10);--red:#d7333f;--add-fg:#127443;--del-fg:#b0232f;
+  --bub:var(--accent);--bub-fg:#fff;--msg:rgba(0,0,0,.86);--code:#f6f7fa;
+  --menu-solid:#f8f8fa;--menu-bd:rgba(0,0,0,.10);--pill:#fff;--pill-bd:rgba(0,0,0,.10);
+  --shine-base:rgba(0,0,0,.58);--shine-peak:#000;
+  --card-sh:0 0 0 .5px var(--menu-bd),0 14px 36px rgba(0,0,0,.14),0 2px 6px rgba(0,0,0,.06);
+  --shadow-win:0 0 0 .5px rgba(0,0,0,.20),0 24px 70px rgba(10,20,50,.30),0 8px 22px rgba(10,20,50,.14);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--page-fg);font:13.5px/1.5 var(--font);font-variation-settings:var(--font-axes);-webkit-font-smoothing:antialiased;min-height:100vh;padding-bottom:110px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+svg{display:block}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* page chrome */
+.top{max-width:1640px;margin:0 auto;padding:22px 24px 2px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.top h1{font-size:18px;margin:0;font-weight:600;letter-spacing:-.01em}
+.top span{color:var(--page-fg2);font-size:13px}
+.wrap{max-width:1640px;margin:0 auto;padding:16px 24px;display:flex;gap:28px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
+.notes{width:360px;max-width:100%;background:var(--card);border:.5px solid var(--card-bd);border-radius:14px;padding:16px 18px;font-size:13px;line-height:1.65}
+.notes h3{margin:0 0 4px;font-size:14px;font-weight:600}
+.notes .blk{margin-top:13px;padding-top:11px;border-top:.5px solid var(--card-bd)}
+.notes .blk>b{display:block;margin-bottom:2px;font-weight:600}
+.notes p{margin:0;color:var(--page-fg2)}
+.notes ul{margin:4px 0 0;padding-left:18px;color:var(--page-fg2)}
+.notes li{margin:3px 0}
+.notes code{font:11.5px var(--mono);background:var(--fill2);padding:1px 4px;border-radius:4px;color:var(--page-fg)}
+.notes .q li{color:var(--page-fg)}
+.ctl{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:.5px solid var(--card-bd);padding:9px 16px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;justify-content:center;font-size:12px;z-index:90}
+.ctl .g{display:flex;gap:2px;align-items:center}
+.ctl .g b{color:var(--page-fg2);font-weight:500;margin-right:6px}
+.ctl button{height:24px;padding:0 10px;border-radius:6px;color:var(--page-fg2)}
+.ctl button:hover{color:var(--page-fg)}
+.ctl button.on{background:var(--accent);color:#fff;font-weight:500}
+
+/* ---------- the window ---------- */
+.mac{position:relative;width:1200px;height:780px;display:flex;background:var(--win);border-radius:12px;box-shadow:var(--shadow-win);overflow:hidden;color:var(--l1);flex:none;font-size:13px;line-height:1.38}
+.mac.noside .side{display:none}
+.lights{position:absolute;top:16px;left:18px;display:flex;gap:8px;z-index:9}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}
+.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+
+/* sidebar (text-only rows, as shipped in #146) */
+.side{width:272px;flex:none;background:var(--side);border-right:.5px solid var(--sep);display:flex;flex-direction:column}
+.side-top{height:44px;flex:none;display:flex;align-items:center;justify-content:flex-end;padding:0 8px 0 79px;gap:2px;color:var(--l2)}
+.tb{height:28px;min-width:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:var(--l2);padding:0 6px}
+.tb:hover,.tb.on{background:var(--fill2);color:var(--l1)}
+.side-nav{padding:12px 8px 8px;display:flex;flex-direction:column;gap:2px}
+.nav-i{display:flex;align-items:center;gap:9px;height:32px;padding:0 10px;border-radius:8px;font-size:14px;color:var(--side-fg);width:100%;text-align:left}
+.nav-i:hover{background:var(--fill)}
+.nav-i .ic{width:17px;height:17px;color:var(--l2)}
+.nav-i .cat{width:18px;height:18px}
+.side-list{padding:4px 8px;flex:1;overflow:hidden}
+.grp-h{font-size:11.5px;font-weight:500;letter-spacing:.02em;color:var(--grp-fg);padding:16px 10px 4px}
+.grp-h:first-child{padding-top:4px}
+.srow{display:flex;align-items:center;gap:6px;width:100%;padding:5px 9px 5px 10px;border-radius:8px;font-size:14px;font-weight:410;letter-spacing:-.008em;color:var(--side-fg);text-align:left;line-height:20px}
+.srow:hover{background:var(--fill)}
+.srow.sel{background:var(--side-sel);font-weight:500;color:var(--l1)}
+.srow .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow .t.run{color:var(--shine-base)}
+.run-dots{display:inline-flex;gap:2.5px;margin-left:6px}
+.run-dots i{width:3px;height:3px;border-radius:50%;background:var(--l2);animation:wave 1.2s ease-in-out infinite}
+.run-dots i:nth-child(2){animation-delay:.15s}.run-dots i:nth-child(3){animation-delay:.3s}
+@keyframes wave{0%,60%,100%{transform:none;opacity:.45}30%{transform:translateY(-2.5px);opacity:1}}
+.side-foot{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 17px;font-size:13px;color:var(--l1)}
+.side-foot .av{width:20px;height:20px;border-radius:50%;background:var(--fill2);color:var(--l2);font-size:11px;font-weight:550;display:flex;align-items:center;justify-content:center}
+
+/* content */
+.content{position:relative;flex:1;display:flex;flex-direction:column;min-width:0}
+.ctool{height:44px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px 0 22px}
+.mac.noside .ctool{padding-left:88px}
+.ctitle{flex:1;min-width:0;display:flex;align-items:center;gap:10px}
+.ctitle h2{margin:0;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.where{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--l2);white-space:nowrap}
+.where .ic{width:13px;height:13px}
+.dwrap{flex:1;min-height:0;position:relative;border-top:.5px solid var(--sep)}
+.cscroll{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none}
+.cscroll::-webkit-scrollbar{display:none}
+.dwrap.dock .cscroll{padding-right:270px}
+.dbody{position:relative;max-width:832px;margin:0 auto;padding:24px 52px 150px;display:flex;flex-direction:column}
+.turn{display:flex;flex-direction:column;gap:10px;padding-bottom:10px}
+.tdiv{align-self:center;font-size:11.5px;color:var(--l3);margin:10px 0 2px}
+.tnote{align-self:center;font-size:12px;color:var(--l3);margin:6px 0 14px;display:flex;align-items:center;gap:6px}
+.tnote .ic{width:13px;height:13px}
+.um{position:relative;align-self:flex-end;max-width:80%;margin-top:4px;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.um .bub{background:var(--bub);color:var(--bub-fg);border-radius:12px;padding:9px 15px;font-size:var(--chat-size);line-height:1.625;white-space:pre-wrap;overflow-wrap:anywhere;transition:box-shadow .3s}
+.um.from{margin-top:12px}
+.um.from .bub{background:var(--fill2);color:var(--msg)}
+.um-badge{position:absolute;left:-11px;top:-11px;z-index:1;padding:2px;border-radius:50%;background:var(--win);display:flex}
+.um-badge .cat{width:20px;height:20px}
+.um.flash .bub{animation:flash 1.7s var(--ease)}
+@keyframes flash{0%{box-shadow:0 0 0 0 var(--accent)}12%{box-shadow:0 0 0 3px var(--accent)}70%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
+.um-atts{display:flex;gap:6px}
+.shot{width:104px;height:70px;border-radius:10px;overflow:hidden;background:var(--fill2);box-shadow:inset 0 0 0 .5px var(--sep);position:relative}
+.shot::before{content:"";position:absolute;left:8px;top:8px;bottom:8px;width:26px;border-radius:4px;background:var(--fill3)}
+.shot::after{content:"";position:absolute;left:40px;right:8px;top:10px;height:5px;border-radius:3px;background:var(--fill3);box-shadow:0 11px 0 var(--fill2),0 22px 0 var(--fill3),0 33px 0 var(--fill2)}
+.am{font-size:var(--chat-size);line-height:1.625;color:var(--msg)}
+.am p{margin:0 0 10px}.am p:last-child{margin:0}
+.am code,.tc code{font:.88em var(--mono);background:var(--fill2);padding:1px 4px;border-radius:5px}
+.am.end{margin-bottom:12px}
+.tool{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--l2);align-self:flex-start}
+.tool .ic{width:11px;height:11px;stroke-width:2;color:var(--l3)}
+.tool code{font:12.5px var(--mono)}
+.fail{display:flex;flex-direction:column;gap:2px;font-size:12.5px;margin-bottom:12px}
+.fail b{color:var(--red);font-weight:500;display:flex;align-items:center;gap:6px}
+.fail b .ic{width:14px;height:14px}
+.fail span{color:var(--l3);padding-left:20px}
+.work{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--l2);margin:4px 0 12px}
+.work i{font-style:normal;color:var(--l3);font-variant-numeric:tabular-nums}
+.mk{width:16px;height:16px}
+.mk circle{animation:breathe 1.2s ease-in-out infinite}
+.mk circle:nth-child(2){animation-delay:.2s}.mk circle:nth-child(3){animation-delay:.4s}
+@keyframes breathe{0%,100%{opacity:.3}50%{opacity:1}}
+.sweep{-webkit-mask-image:linear-gradient(90deg,#000 38%,rgba(0,0,0,.28) 50%,#000 62%);mask-image:linear-gradient(90deg,#000 38%,rgba(0,0,0,.28) 50%,#000 62%);-webkit-mask-size:300% 100%;mask-size:300% 100%;animation:sweep 2.4s linear infinite}
+@keyframes sweep{from{-webkit-mask-position:100% 0;mask-position:100% 0}to{-webkit-mask-position:0 0;mask-position:0 0}}
+
+/* composer */
+.zone{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:28px 32px 16px;background:linear-gradient(to bottom,transparent,var(--win) 28px);pointer-events:none}
+.dwrap.dock .zone{padding-right:302px}
+.zcol{max-width:768px;margin:0 auto;pointer-events:auto}
+.cmp{background:var(--pill);border-radius:12px;box-shadow:0 0 0 .5px var(--pill-bd),0 1px 2px rgba(0,0,0,.04),0 6px 20px rgba(0,0,0,.06);padding:6px;display:flex;align-items:center;gap:4px}
+.cmp span{flex:1;font-size:15px;color:var(--l3);padding:0 4px}
+.mcb{width:32px;height:32px;border-radius:6px;color:var(--l2);display:flex;align-items:center;justify-content:center}
+.mcb .ic{width:18px;height:18px;stroke-width:1.8}
+.mstop{width:32px;height:32px;border-radius:6px;background:var(--fill2);display:flex;align-items:center;justify-content:center}
+.mstop i{width:10px;height:10px;border-radius:2px;background:var(--l1)}
+.msend{width:32px;height:32px;border-radius:6px;background:var(--fill2);color:var(--l3);display:flex;align-items:center;justify-content:center}
+.msend .ic{width:16px;height:16px;stroke-width:2.4}
+
+/* inspector */
+.insp-col{position:absolute;top:12px;right:12px;z-index:5;width:252px;display:flex;flex-direction:column;gap:8px}
+.insp{background:color-mix(in srgb,var(--win) 86%,transparent);backdrop-filter:blur(24px) saturate(1.5);-webkit-backdrop-filter:blur(24px) saturate(1.5);border-radius:16px;box-shadow:0 0 0 .5px var(--sep);padding:12px 16px 10px}
+.insp h3{margin:0 0 4px;font-size:13px;font-weight:600}
+.insp ul{list-style:none;margin:0;padding:0}
+.insp li{display:flex;align-items:center;gap:10px;height:30px;font-size:13px}
+.insp li .ic{color:var(--l2)}
+.insp .dim{color:var(--l2)}.insp .dim b{color:var(--l1);font-weight:inherit}
+
+/* ===================== the turn rail (new) ===================== */
+.rail{position:absolute;left:0;top:0;bottom:84px;width:30px;z-index:6;opacity:0;pointer-events:none;transition:opacity .25s}
+.rail.shown{opacity:.7;pointer-events:auto}
+.rail.shown.awake,.rail.shown:hover{opacity:1}
+/* Every tick is the same length; length only says which turns are on screen (12px) and which one is picked (18px). */
+.rail .tick{position:absolute;left:9px;width:8px;height:2px;margin-top:-1px;border-radius:1px;background:var(--l4);transition:width .16s var(--ease),background .16s;pointer-events:none}
+.rail .tick.in{width:12px;background:var(--l2)}
+.rail .tick.hot{width:18px;background:var(--l1)}
+.rail .tick.err{background:color-mix(in srgb,var(--red) 70%,transparent)}
+.rail .tick.err.in,.rail .tick.err.hot{background:var(--red)}
+.rail .tick.live{background:var(--accent);animation:livetick 1.6s ease-in-out infinite}
+@keyframes livetick{0%,100%{opacity:.45}50%{opacity:1}}
+
+/* A: the card beside the rail (same surface as the sidebar's hover card .shover-card) */
+.tc{position:absolute;left:34px;z-index:7;width:340px;padding:11px 13px 10px;border-radius:var(--r-card);background:color-mix(in srgb,var(--menu-solid) 92%,transparent);backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);box-shadow:var(--card-sh);pointer-events:none;opacity:0;transform:translateX(-4px) scale(.985);transform-origin:left center;transition:opacity .12s,transform .12s var(--ease)}
+.tc.on{opacity:1;transform:none}
+.tc.glide{transition:opacity .12s,transform .12s var(--ease),top .11s var(--ease)}
+.tc-head{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--l3);line-height:16px}
+.tc-head .n{color:var(--l2);font-weight:500;font-variant-numeric:tabular-nums}
+.tc-by{margin-left:auto;display:inline-flex;align-items:center;gap:5px;color:var(--l2)}
+.tc-by .cat{width:14px;height:14px}
+.tc-q{margin-top:5px;font-size:13px;font-weight:500;line-height:1.45;color:var(--l1);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tc-att{margin-top:5px;display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--l2)}
+.tc-att .ic{width:13px;height:13px}
+.tc-a{margin-top:7px;font-size:12.5px;line-height:1.5;color:var(--l2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tc-a.err{color:var(--red)}
+.tc-a.live{color:var(--shine-base)}
+.tc-foot{margin-top:9px;padding-top:8px;border-top:.5px solid var(--sep);display:flex;align-items:center;gap:10px;font-size:11.5px;color:var(--l3);line-height:16px}
+.tc-foot .s{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+@media (prefers-reduced-motion:reduce){.rail .tick,.tc{transition:none}.rail .tick.live,.um.flash .bub{animation:none}}
+</style>
+</head>
+<body>
+<div class="top"><h1>轮次导航 · Mac 原型</h1><span>长对话时，贴着侧边栏右边线出现一列刻度，一条刻度是一轮。悬停或点按刻度试试。</span></div>
+<div class="wrap">
+  <div id="stage"></div>
+  <aside class="notes">
+    <h3>设计说明</h3>
+    <div class="blk"><b>位置</b>
+      <p>放在会话区最左边 30px 宽的一条里，贴着侧边栏的分隔线。右边已经有信息面板和它的按钮，左边空着，也不和滚动操作抢地方。侧边栏收起时，它贴着窗口左边。</p></div>
+    <div class="blk"><b>什么时候出现</b>
+      <p>至少 6 轮，而且内容超过约 2.5 屏才出现，短对话里看不到它。平时 70% 不透明度；滚动时和鼠标移上去时变清晰。（「轮数」切到 5 轮可以看到不出现的情况。）</p></div>
+    <div class="blk"><b>刻度怎么读</b>
+      <ul>
+        <li>一条刻度一轮，从上到下是第 1 轮到最后一轮，等距排列。轮数很多时间距缩小，最小 4px。</li>
+        <li>所有刻度一样长（8px）。长度只表示选中：当前屏幕里的几轮伸到 12px，鼠标指着的那一轮伸到 18px。</li>
+        <li>出错的一轮是红色；正在进行的最后一轮是蓝色，慢慢明暗变化。</li>
+        <li>当前屏幕里的几轮刻度伸长、变亮，滚动时跟着移动，这就表示你在哪里，不另加底色。</li>
+      </ul></div>
+    <div class="blk"><b>悬停与点按</b>
+      <p>鼠标指着的那一轮刻度伸长、变亮，旁边出现卡片；卡片跟着鼠标上下滑，不闪烁。点按刻度滚到那一轮的消息，气泡闪一圈 1.7 秒（和顶部胶囊跳到卡片时一样）。</p></div>
+    <div class="blk"><b>卡片里的信息，都来自现有数据</b>
+      <ul>
+        <li>第几轮、时间：<code>turn.turn</code>、<code>turn.at</code>，时间写法同对话里的时间线</li>
+        <li>谁发起：<code>asker</code>，Her 派的显示头像和「Her 派的活」</li>
+        <li>你的消息和图片数：<code>user.text</code>、<code>attachments</code></li>
+        <li>回复开头：这一轮最后一段 agent 文字的前两行</li>
+        <li>步骤：和对话里那行完全同一句（<code>stepSummary</code>）</li>
+        <li>出错：同「第 N 轮出错：…」那行</li>
+      </ul></div>
+    <div class="blk"><b>实现上</b>
+      <p>对话是虚拟列表，没画出来的行也有估算高度（<code>virtual.ts</code> 的 <code>positions</code>），哪几轮在屏幕里直接用它算，不需要把整段对话都画出来。</p></div>
+    <div class="blk"><b>想和你确认的</b>
+      <ul class="q">
+        <li>出现的门槛（6 轮、2.5 屏）合适吗？</li>
+      </ul></div>
+  </aside>
+</div>
+<div class="ctl" id="ctl"></div>
+
+<script>
+const S = { run: "done", turns: "all", side: "on", info: "off", theme: "dark" };
+
+const P = {
+  plus: "M12 5v14M5 12h14", up: "M12 19V5M6 11l6-6 6 6", chevR: "M9 6l6 6-6 6",
+  laptop: "M4 6h16v10H4zM2 19h20", folder: "M3 7.5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+  branch: "M6 4v10a4 4 0 0 0 4 4h4M6 8a3 3 0 1 0 0-.01M18 18a3 3 0 1 0 0-.01",
+  card: "M4 5h16v14H4zM14 5v14", side: "M4 5h16v14H4zM9 5v14", search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
+  edit: "M5 19h4L19 9l-4-4L5 15zM13 7l4 4", image: "M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15 9h.01",
+  chip: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4", gauge: "M12 14l4-4M4 18a9 9 0 1 1 16 0",
+  alert: "M12 4l9 16H3zM12 10v4M12 17h.01", swap: "M7 7h11l-3-3M17 17H6l3 3",
+};
+const ic = (n) => `<svg class="ic" viewBox="0 0 24 24"><path d="${P[n]}"/></svg>`;
+let cats = 0;
+function cat() {
+  const id = "c" + cats++;
+  const ear = `<path d="M30 53L26 25L50 37Z" fill="#cbd3fb" stroke="#cbd3fb" stroke-width="8" stroke-linejoin="round"/>`;
+  const eye = (x) => `<ellipse cx="${x}" cy="64" rx="4.1" ry="4.7" fill="#3c2f3a"/><circle cx="${x + 1.3}" cy="62.4" r="1.25" fill="#fff"/>`;
+  return `<svg class="cat" viewBox="8 16 104 104"><defs><radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="44" cy="50" r="72"><stop offset="0" stop-color="#f1f3ff"/><stop offset=".55" stop-color="#d7ddff"/><stop offset="1" stop-color="#b3bcf2"/></radialGradient></defs>
+    ${ear}<g transform="translate(120 0) scale(-1 1)">${ear}</g>
+    <path d="M60 30C84 30 100 48 103 72C106 96 92 110 60 110C28 110 14 96 17 72C20 48 36 30 60 30Z" fill="url(#${id})"/>
+    <path d="M46 47H74C86 47 92 55 92 65.5C92 80 82 88 60 88C38 88 28 80 28 65.5C28 55 34 47 46 47Z" fill="#fafbff"/>
+    <ellipse cx="37" cy="73" rx="6.5" ry="4.4" fill="#ffa3be" opacity=".5"/><ellipse cx="83" cy="73" rx="6.5" ry="4.4" fill="#ffa3be" opacity=".5"/>
+    ${eye(48.5)}${eye(71.5)}<path d="M55.2 71.2q2.4 3.3 4.8 0q2.4 3.3 4.8 0" fill="none" stroke="#3c2f3a" stroke-width="2.1" stroke-linecap="round"/></svg>`;
+}
+const mark = `<svg class="mk" viewBox="0 0 16 16"><circle cx="5" cy="8" r="2.2" fill="currentColor"/><circle cx="11" cy="5" r="1.8" fill="currentColor"/><circle cx="11" cy="11" r="1.8" fill="currentColor"/></svg>`;
+
+/* ---------- mock conversation ----------
+   d: days ago (0 today, 1 yesterday, 2 Thursday), t: "HH:MM". by: "owner" | "her".
+   tools: [kind, count] in the order they first appear (stepSummary). */
+const STEP = { read: "读取了 {n} 个文件", search: "搜索了 {n} 次", edit: "编辑了 {n} 个文件", shell: "运行了 {n} 条命令", network: "访问了 {n} 个网页" };
+const T = [
+  { d: 2, t: "14:05", q: "看一下 fresh-app 的登录流程，登录成功后现在固定跳到 /home，我想让它跳回原来的页面", tools: [["read", 6], ["search", 2]],
+    a: ["看完了登录流程。登录成功后在 `src/auth/login.ts` 里写死了 `navigate('/home')`，来源页面在跳到登录页时就丢了。", "两种改法：登录前把来源路径放进 `redirect` 参数，成功后读它跳回；或者存进 `sessionStorage`，不改 URL。第一种刷新和分享链接都不会丢，建议用它。"] },
+  { d: 2, t: "14:12", q: "好的，用第一种，查询参数也要保留", tools: [["edit", 2], ["shell", 1]],
+    a: ["已改好：登录前把来源路径（含查询参数）写进 `redirect`，登录成功后校验是站内路径再跳回。`login` 的 12 个测试全部通过。"] },
+  { d: 2, t: "14:20", q: "redirect 要防开放重定向，外站地址一律回 /home", tools: [["edit", 1], ["shell", 1]],
+    a: ["加了 `isSafeRedirect`：只接受以 `/` 开头、且不是 `//` 开头的路径，其余一律回 `/home`。补了 5 个测试，覆盖外站地址、协议相对地址和空值。"] },
+  { d: 2, t: "14:31", q: "顺便把 /settings 的路由守卫也改成同样的逻辑", tools: [["read", 3], ["edit", 2], ["shell", 1]],
+    a: ["`/settings` 下的 6 个页面原来各自判断登录状态，现在统一走 `requireAuth`，未登录时带上 `redirect` 跳去登录页。", "删掉了重复的判断，测试全部通过。"] },
+  { d: 2, t: "15:02", att: 2, q: "设置页在窄窗口下侧栏和内容挤在一起了，见截图", tools: [["read", 2], ["edit", 1]],
+    a: ["是 `.settings-layout` 在 720px 以下没有换行，侧栏固定 220px，把内容挤窄了。", "改成 640px 以下侧栏收到页面顶部，变成一行选项卡；640–720px 之间侧栏缩到 180px。"] },
+  { d: 2, t: "15:10", q: "选项卡那一行能横向滚动吗，别换行", tools: [["edit", 1]],
+    a: ["可以，选项卡那一行改成不换行、可以横向滚动，并隐藏了滚动条；当前页的选项卡会自动滚到可见位置。"] },
+  { d: 2, t: "21:40", by: "her", q: "Sentry 上 /settings/profile 昨晚报了 3 次 TypeError: Cannot read properties of undefined (reading 'avatar')，帮看一下原因", tools: [["read", 4], ["search", 3], ["edit", 1], ["shell", 1]],
+    a: ["原因是新注册的用户还没有 profile 记录，`useProfile` 返回 `undefined`，页面直接读了 `profile.avatar`。", "已改成在没有 profile 时显示默认头像，并在第一次保存时创建记录。"] },
+  { d: 2, t: "21:52", q: "加一个回归测试，覆盖没有 profile 的用户", tools: [["edit", 1], ["shell", 1]],
+    a: ["加了 `profile.empty.test.ts`，用一个没有 profile 的新用户打开 `/settings/profile`，确认页面正常显示默认头像，保存后创建了记录。测试通过。"] },
+  { d: 1, t: "09:15", q: "今天把设置页的文案都接到 i18n，先列一下还有哪些写死的中文", tools: [["search", 4], ["read", 9]],
+    a: ["一共 41 处写死的中文，集中在 4 个文件：`Profile.tsx` 14 处、`Security.tsx` 11 处、`Notifications.tsx` 9 处、`Billing.tsx` 7 处。", "其中 6 处是拼接出来的句子，接 i18n 时需要改成带参数的写法。"] },
+  { d: 1, t: "09:30", q: "按页面分 key，zh-CN 和 en 都补上", tools: [["edit", 6], ["shell", 1]],
+    a: ["已按页面分成 `settings.profile`、`settings.security`、`settings.notifications`、`settings.billing` 四组，41 处全部换成 `t()`，拼接的 6 句改成了带参数的 key。zh-CN 和 en 都已补齐。"] },
+  { d: 1, t: "09:44", q: "en 的语气太口语了，改得正式一点", tools: [["edit", 1]],
+    a: ["改了 37 条 en 文案，去掉了口语化的说法，比如 “Oops, something broke” 改成 “Something went wrong”，按钮统一用动词开头。"] },
+  { d: 1, t: "10:20", q: "跑一下全部测试和 lint", tools: [["shell", 3], ["edit", 2]],
+    a: ["测试全部通过（318 个）；lint 报了 2 处未使用的 import，已删除，现在没有问题。"] },
+  { d: 1, t: "10:26", q: "提交一下，提交信息用英文", tools: [["shell", 2]],
+    a: ["已提交 `a41c9e2`：Settings: move copy into i18n and guard routes with requireAuth。"] },
+  { d: 1, t: "11:05", switch: true, q: "CI 上 e2e 挂了，看下是不是我们改出来的", tools: [["network", 1], ["shell", 2], ["read", 3]],
+    a: ["是我们改出来的。`settings.spec.ts` 还在按旧文案「保存修改」找按钮，现在这个按钮的文案是「保存」。", "两种改法：改测试，用 `data-testid` 找按钮；或者把文案改回去。"] },
+  { d: 1, t: "11:12", q: "改测试，不要改文案", tools: [["edit", 1], ["shell", 1]],
+    a: ["已把 3 处按文案找按钮的地方改成 `getByTestId`，本地跑 e2e 通过。"] },
+  { d: 1, t: "14:40", att: 1, q: "头像上传后预览是拉伸的，截图里右边那张", tools: [["read", 2], ["edit", 1]],
+    a: ["预览图的宽高写死成 64×64，非正方形的图片就被拉伸了。改成 `object-fit: cover`，居中裁切。"] },
+  { d: 1, t: "14:58", q: "上传大于 5MB 的图片直接报错了，要给个提示", tools: [["read", 2]], fail: "额度已用完", failMsg: "预计 16:20 恢复额度。" },
+  { d: 1, t: "16:30", q: "继续上一轮的事", tools: [["read", 1], ["edit", 2], ["shell", 1]],
+    a: ["接着做完了：选择文件时就检查大小，超过 5MB 直接提示「图片不能超过 5 MB」，不再上传；服务端也加了同样的限制，返回 413。"] },
+  { d: 1, t: "22:10", by: "her", q: "有用户反馈修改邮箱后收不到验证邮件，查一下 /api/account/email 的日志", tools: [["network", 2], ["shell", 3], ["read", 2]],
+    a: ["接口每次都返回 202，请求本身没问题。但邮件队列的消费者从 11 月 30 日之后就没有再处理任务，队列里积压了 213 封。", "我没有动线上。建议先重启 worker，再给积压数量加告警。"] },
+  { d: 1, t: "22:25", q: "先别动线上，把消费者的重试和告警写好", tools: [["edit", 3], ["shell", 1]],
+    a: ["消费者处理失败时按 1、5、30 分钟重试 3 次，之后转入死信队列；积压超过 50 封或 10 分钟没有消费时发告警。都有测试。"] },
+  { d: 0, t: "09:02", q: "邮件模板也顺手看一下，按钮在 Outlook 里是错位的", tools: [["read", 2], ["edit", 1]],
+    a: ["Outlook 不支持按钮上的 `display:inline-block` 和外边距，改成了用表格包一层的写法，在 Outlook、Gmail 和 Apple Mail 的预览里位置一致了。"] },
+  { d: 0, t: "09:20", q: "把这两天的改动整理成一段 PR 描述",
+    a: ["整理好了，分四部分：登录跳回原页面（含开放重定向防护）、设置页路由守卫和窄窗口布局、设置页文案接入 i18n、邮件队列的重试与告警。", "每部分列了改动的文件和测试，末尾写了需要上线后手动重启一次 worker。"] },
+  { d: 0, t: "09:35", q: "PR 描述里不要提 Sentry，改成「线上报错」",
+    a: ["已改，描述里两处 Sentry 都换成了「线上报错」。"] },
+  { d: 0, t: "10:05", q: "推到远端并开 PR", tools: [["shell", 3]],
+    a: ["已推送分支 `hermesh/settings-i18n`，并打开了 PR #212，描述用的是上面整理好的那段。"] },
+  { d: 0, t: "10:40", q: "review 里说 isSafeRedirect 没处理 /\\evil.com 这种写法，补上", tools: [["edit", 1], ["shell", 1]],
+    a: ["说得对，有的浏览器会把 `/\\` 当成 `//`。现在路径里出现反斜杠一律拒绝，补了 2 个测试，已推送。"] },
+  { d: 0, t: "10:52", q: "再全量跑一次 e2e", tools: [["shell", 2]],
+    a: ["e2e 142 个全部通过，用时 6 分 12 秒。"] },
+  { d: 0, t: "11:30", q: "设置页加一个「导出我的数据」按钮，先只做前端", tools: [["read", 3], ["edit", 4], ["shell", 1]],
+    a: ["在 `/settings/account` 加了「导出我的数据」，点按后弹出确认框，说明会导出哪些内容；确认后调用 `POST /api/export`，接口还没有，先用 mock。"] },
+  { d: 0, t: "11:48", att: 1, q: "按钮和截图里那样放在页面最下面，红色太刺眼了，用默认样式", tools: [["edit", 1]],
+    a: ["已移到页面最下面，和「删除账号」之间隔一条分隔线，按钮改成默认样式。"] },
+  { d: 0, t: "12:05", q: "导出完成后给一个下载链接，有效期 24 小时", tools: [["read", 1], ["edit", 3], ["shell", 1]],
+    a: ["导出完成后在页面上显示下载链接和过期时间，24 小时后链接失效，页面上改为「链接已过期，重新导出」。"] },
+];
+T.forEach((t, i) => { t.n = i + 1; t.by = t.by || "owner"; });
+
+const DAY = ["今天", "昨天", "周四"];
+const when = (t) => `${DAY[t.d]} ${t.t}`;
+const mins = (t) => -t.d * 1440 + (+t.t.slice(0, 2)) * 60 + (+t.t.slice(3));
+const steps = (t) => (t.tools || []).map(([k, n]) => STEP[k].replace("{n}", n)).join("、");
+const md = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/`([^`]+)`/g, "<code>$1</code>");
+const plain = (s) => s.replace(/`([^`]+)`/g, "$1");
+
+function turns() { return S.turns === "all" ? T : T.slice(0, 5); }
+const isLive = (t, list) => S.run === "running" && t === list[list.length - 1];
+
+function turnHTML(t, prev, list) {
+  const live = isLive(t, list);
+  const gap = !prev || mins(t) - mins(prev) >= 30;
+  const from = t.by === "her";
+  let h = `<section class="turn" data-n="${t.n}">`;
+  if (t.switch) h += `<div class="tnote">${ic("swap")}模型已从 GPT-5.1-Codex 切换为 GPT-5.2-Codex</div>`;
+  if (gap) h += `<div class="tdiv">${when(t)}</div>`;
+  h += `<div class="um ${from ? "from" : ""}">${from ? `<span class="um-badge">${cat()}</span>` : ""}
+    ${t.att ? `<div class="um-atts">${'<div class="shot"></div>'.repeat(t.att)}</div>` : ""}<div class="bub">${md(t.q)}</div></div>`;
+  if (live) {
+    h += `<div class="tool">已编辑 <code>src/settings/ExportData.tsx</code>${ic("chevR")}</div><div class="tool sweep">正在运行 <code>pnpm test settings</code>${ic("chevR")}</div><div class="work">${mark}处理中<i id="timer">1:48</i></div>`;
+  } else {
+    if (t.tools) h += `<div class="tool">${steps(t)}${ic("chevR")}</div>`;
+    if (t.fail) h += `<div class="fail"><b>${ic("alert")}第 ${t.n} 轮出错：${t.fail}</b><span>${t.failMsg}</span></div>`;
+    else h += `<div class="am end">${t.a.map((p) => `<p>${md(p)}</p>`).join("")}</div>`;
+  }
+  return h + `</section>`;
+}
+
+function render() {
+  document.documentElement.dataset.theme = S.theme;
+  const list = turns();
+  const running = S.run === "running";
+  const dock = S.info === "on" ? "dock" : "";
+  document.getElementById("stage").innerHTML = `<div class="mac ${S.side === "on" ? "" : "noside"}">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="side">
+      <div class="side-top"><button class="tb">${ic("search")}</button><button class="tb">${ic("side")}</button></div>
+      <div class="side-nav"><button class="nav-i">${ic("edit")}新会话</button><button class="nav-i">${cat()}Her</button></div>
+      <div class="side-list">
+        <div class="grp-h">fresh-app</div>
+        <button class="srow sel"><span class="t ${running ? "run" : ""}">设置页重构与 i18n</span>${running ? `<span class="run-dots"><i></i><i></i><i></i></span>` : ""}</button>
+        <button class="srow"><span class="t">登录页的暗色模式</span></button>
+        <button class="srow"><span class="t">把 Webpack 换成 Vite</span></button>
+        <div class="grp-h">hermesh</div>
+        <button class="srow"><span class="t">整理 README 的安装步骤</span></button>
+        <button class="srow"><span class="t">修复 relay 重连时的重复消息</span></button>
+      </div>
+      <div class="side-foot"><span class="av">Y</span>yipengfei</div>
+    </div>
+    <div class="content">
+      <div class="ctool"><div class="ctitle"><h2>设置页重构与 i18n</h2><span class="where">${ic("laptop")}work-mac · fresh-app</span></div>
+        <button class="tb ${S.info === "on" ? "on" : ""}" data-k="info" data-v="${S.info === "on" ? "off" : "on"}" title="显示信息面板 ⌥⌘0">${ic("card")}</button></div>
+      <div class="dwrap ${dock}">
+        <div class="cscroll" id="cs"><div class="dbody" id="db">${list.map((t, i) => turnHTML(t, list[i - 1], list)).join("")}</div></div>
+        <div class="rail" id="rail"></div>
+        <div class="tc" id="tc"></div>
+        <div class="zone"><div class="zcol"><div class="cmp"><button class="mcb">${ic("plus")}</button><span>${running ? "继续说，会排到下一轮…" : "继续聊…"}</span>
+          ${running ? `<button class="mstop"><i></i></button>` : ""}<button class="msend">${ic("up")}</button></div></div></div>
+        ${S.info === "on" ? `<div class="insp-col">
+          <aside class="insp"><h3>环境</h3><ul><li>${ic("laptop")}<span>work-mac</span></li><li>${ic("folder")}<span>fresh-app</span></li><li>${ic("branch")}<span>hermesh/settings-i18n</span></li></ul></aside>
+          <aside class="insp"><h3>上下文</h3><ul><li>${ic("chip")}<span>GPT-5.2-Codex</span></li><li>${ic("gauge")}<span class="dim">推理强度 <b>高</b></span></li></ul></aside></div>` : ""}
+      </div>
+    </div></div>`;
+  renderCtl();
+  Rail.mount(list);
+}
+
+function renderCtl() {
+  const grp = (name, key, opts) => `<div class="g"><b>${name}</b>${opts.map(([v, t]) => `<button class="${S[key] === v ? "on" : ""}" data-k="${key}" data-v="${v}">${t}</button>`).join("")}</div>`;
+  document.getElementById("ctl").innerHTML =
+    grp("最后一轮", "run", [["done", "已完成"], ["running", "进行中"]]) +
+    grp("轮数", "turns", [["all", `${T.length} 轮`], ["few", "5 轮"]]) +
+    grp("侧边栏", "side", [["on", "显示"], ["off", "收起"]]) +
+    grp("信息面板", "info", [["off", "关"], ["on", "开"]]) +
+    grp("外观", "theme", [["dark", "深色"], ["black", "暗黑"], ["light", "浅色"]]);
+}
+
+/* ---------- the rail ---------- */
+const Rail = {
+  list: [], secs: [], top: [], h: [], y: [], ticks: [], pitch: 10, hot: -1, cardOn: false, timers: {},
+
+  mount(list) {
+    this.list = list;
+    this.cs = document.getElementById("cs");
+    this.db = document.getElementById("db");
+    this.el = document.getElementById("rail");
+    this.tc = document.getElementById("tc");
+    this.hot = -1; this.cardOn = false;
+    this.measure();
+    this.cs.scrollTop = this.cs.scrollHeight;
+    this.cs.addEventListener("scroll", () => { this.wake(); this.sync(); }, { passive: true });
+    this.el.addEventListener("mousemove", (e) => this.move(e));
+    this.el.addEventListener("mouseleave", () => this.leave());
+    this.el.addEventListener("click", () => { if (this.hot >= 0) this.jump(this.hot); });
+    this.sync();
+  },
+
+  measure() {
+    this.secs = [...this.db.querySelectorAll(".turn")];
+    const base = this.db.offsetTop;
+    this.top = this.secs.map((s) => base + s.offsetTop);
+    this.h = this.secs.map((s) => s.offsetHeight);
+    const n = this.secs.length;
+    const shown = n >= 6 && this.cs.scrollHeight > this.cs.clientHeight * 2.5;
+    this.el.classList.toggle("shown", shown);
+    this.el.querySelectorAll(".tick").forEach((x) => x.remove());
+    this.ticks = [];
+    if (!shown) return;
+    // Evenly spaced, centred in the rail.
+    this.pitch = Math.max(4, Math.min(11, (this.el.clientHeight - 28) / n));
+    const y0 = (this.el.clientHeight - n * this.pitch) / 2 + this.pitch / 2;
+    this.y = this.list.map((t, i) => y0 + i * this.pitch);
+    this.list.forEach((t, i) => {
+      const k = document.createElement("i");
+      k.className = "tick" + (t.fail ? " err" : "") + (isLive(t, this.list) ? " live" : "");
+      k.style.top = `${this.y[i]}px`;
+      this.el.appendChild(k); this.ticks.push(k);
+    });
+  },
+
+  sync() {
+    if (!this.ticks.length) return;
+    const st = this.cs.scrollTop, vb = st + this.cs.clientHeight - 84;
+    let a = -1, b = -1;
+    this.top.forEach((t, i) => { if (t < vb && t + this.h[i] > st + 8) { if (a < 0) a = i; b = i; } });
+    this.ticks.forEach((k, i) => k.classList.toggle("in", i >= a && i <= b));
+  },
+
+  wake() {
+    this.el.classList.add("awake");
+    clearTimeout(this.timers.wake);
+    this.timers.wake = setTimeout(() => this.el.classList.remove("awake"), 1200);
+  },
+
+  move(e) {
+    if (!this.ticks.length) return;
+    const r = this.el.getBoundingClientRect();
+    const y = e.clientY - r.top;
+    let best = -1, bd = 1e9;
+    this.y.forEach((ty, i) => { const d = Math.abs(ty - y); if (d < bd) { bd = d; best = i; } });
+    if (bd > 24) best = -1;
+    this.setHot(best);
+    clearTimeout(this.timers.close);
+  },
+
+  setHot(i) {
+    if (i === this.hot) return;
+    this.hot = i;
+    this.ticks.forEach((k, j) => k.classList.toggle("hot", j === i));
+    this.el.style.cursor = i >= 0 ? "pointer" : "default";
+    this.showCard(i);
+  },
+
+  showCard(i) {
+    const tc = this.tc;
+    if (i < 0) { tc.classList.remove("on", "glide"); this.cardOn = false; return; }
+    const t = this.list[i], live = isLive(t, this.list);
+    const by = t.by === "her" ? `<span class="tc-by">${cat()}Her 派的活</span>` : "";
+    let ans;
+    if (live) ans = `<div class="tc-a live">进行中</div>`;
+    else if (t.fail) ans = `<div class="tc-a err">第 ${t.n} 轮出错：${t.fail}</div>`;
+    else ans = `<div class="tc-a">${md(t.a[0])}</div>`;
+    const s = live ? "已编辑 1 个文件，正在运行测试" : steps(t);
+    tc.innerHTML = `<div class="tc-head"><span class="n">第 ${t.n} 轮</span><span>·</span><span>${when(t)}</span>${by}</div>
+      <div class="tc-q">${md(t.q)}</div>
+      ${t.att ? `<div class="tc-att">${ic("image")}${t.att} 张图片</div>` : ""}
+      ${ans}
+      ${s ? `<div class="tc-foot"><span class="s">${s}</span></div>` : ""}`;
+    const box = this.el.parentElement.clientHeight;
+    const h = tc.offsetHeight;
+    const top = Math.max(10, Math.min(box - 92 - h, this.y[i] - h / 2));
+    tc.classList.toggle("glide", this.cardOn);
+    tc.style.top = `${top}px`;
+    if (!this.cardOn) requestAnimationFrame(() => tc.classList.add("on"));
+    this.cardOn = true;
+  },
+
+  leave() {
+    this.timers.close = setTimeout(() => this.setHot(-1), 60);
+  },
+
+  jump(i) {
+    const sec = this.secs[i];
+    const um = sec.querySelector(".um");
+    // The turn's top, with its time line when it has one, a little below the toolbar.
+    this.cs.scrollTo({ top: this.top[i] - 16, behavior: "smooth" });
+    um.classList.remove("flash"); void um.offsetWidth; um.classList.add("flash");
+  },
+};
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-k]");
+  if (b) { S[b.dataset.k] = b.dataset.v; render(); }
+});
+new URLSearchParams(location.hash.slice(1)).forEach((v, k) => { if (k in S) S[k] = v; });
+render();
+if (document.fonts) document.fonts.ready.then(() => { Rail.measure(); Rail.sync(); });
+</script>
+</body>
+</html>

@@ -6,7 +6,7 @@ import { dateOf, displayTitle, pendingQuestion } from "@hermesh/core";
 import { i18n } from "../../../shared/i18n";
 import { opensActivityMonitor, problemBody, problemsOf, problemTitle, severe } from "../health";
 import { Icon } from "../icons";
-import { senderLine } from "../Sidebar";
+import { placeLine } from "../Sidebar";
 import { useStore, type Store } from "../store";
 import { QuickAnswer, questionWords, useTeam } from "../team";
 
@@ -60,7 +60,7 @@ export function Attention({ now }: { now: Date }) {
         {team.waiting.map((s) => {
           const words = questionWords(pendingQuestion(s), tc);
           return (
-            <Row key={s.sessionId} icon="q" tint="y" title={displayTitle(s)} detail={words ? `${senderLine(st, s)} · ${words}` : senderLine(st, s)}>
+            <Row key={s.sessionId} icon="q" tint="y" title={displayTitle(s)} detail={words ? `${placeLine(st, s)} · ${words}` : placeLine(st, s)}>
               <QuickAnswer s={s} />
               <button className="btn" onClick={() => st.select(s.sessionId)}>{t("attention.open")}</button>
             </Row>
@@ -89,7 +89,7 @@ export function Attention({ now }: { now: Date }) {
           </Row>
         ))}
         {team.failed.map((s) => (
-          <Row key={s.sessionId} icon="alert" tint="r" title={displayTitle(s)} detail={`${senderLine(st, s)} · ${s.progress?.lastFailure?.message || i18n.t("common:team.lastTurnFailed")}`}>
+          <Row key={s.sessionId} icon="alert" tint="r" title={displayTitle(s)} detail={`${placeLine(st, s)} · ${s.progress?.lastFailure?.message || i18n.t("common:team.lastTurnFailed")}`}>
             <button className="btn" onClick={() => st.select(s.sessionId)}>{t("attention.open")}</button>
           </Row>
         ))}

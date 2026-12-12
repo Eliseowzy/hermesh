@@ -28,6 +28,7 @@ class RouteTests(unittest.TestCase):
             (["apps/ios/scripts/highlighter/entry.js"], "ios android"),
             (["apps/android/app/src/main/kotlin/io/hermesh/android/AppModel.kt"], "android"),
             (["apps/android/build.gradle.kts", "docs/android-plan.md"], "android"),
+            ([".github/workflows/android-beta.yml"], "android packaging"),
             (["packages/HermeshKit/Sources/HermeshKit/A.swift"], "ios hermeshkit mac_signer android"),
             (["apps/desktop/src/renderer/x.tsx"], "app"),
             (["apps/desktop/src/renderer/src/session/markdown/Table.tsx"], "app"),

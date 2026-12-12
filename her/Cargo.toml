@@ -57,19 +57,18 @@ async-trait = "0.1"
 # branch fork/main. No font packs (fonts-latin, fonts-intl, fonts-cjk): every face comes from the
 # machine (her-slide's SystemFonts). Local work against a checkout of the fork:
 # crates/her-slide/README.md.
-betteroffice-pptx = { git = "https://github.com/Eliseowzy/betteroffice", rev = "c8914e259f5150761ddf37665dda6375599964c8", default-features = false, features = ["raster", "fonts"] }
+betteroffice-pptx = { git = "https://github.com/Eliseowzy/betteroffice", rev = "77aee4319f4ed8686523051288bf57ca17b5c543", default-features = false, features = ["raster", "fonts"] }
 # Word on the same fork: the editing session (Yrs) and rasterization of saved bytes.
-betteroffice-docx = { git = "https://github.com/Eliseowzy/betteroffice", rev = "c8914e259f5150761ddf37665dda6375599964c8", default-features = false, features = ["raster", "fonts"] }
-docx-edit = { package = "betteroffice-docx-edit", git = "https://github.com/Eliseowzy/betteroffice", rev = "c8914e259f5150761ddf37665dda6375599964c8" }
-ooxml-metafile = { package = "betteroffice-metafile", git = "https://github.com/Eliseowzy/betteroffice", rev = "c8914e259f5150761ddf37665dda6375599964c8", features = ["svg"] }
+betteroffice-docx = { git = "https://github.com/Eliseowzy/betteroffice", rev = "77aee4319f4ed8686523051288bf57ca17b5c543", default-features = false, features = ["raster", "fonts"] }
+docx-edit = { package = "betteroffice-docx-edit", git = "https://github.com/Eliseowzy/betteroffice", rev = "77aee4319f4ed8686523051288bf57ca17b5c543" }
+ooxml-metafile = { package = "betteroffice-metafile", git = "https://github.com/Eliseowzy/betteroffice", rev = "77aee4319f4ed8686523051288bf57ca17b5c543", features = ["svg"] }
 # The .docx written from the session in Rust: the fork's port of the JS engine's saveYrsDocx.
-docx-native-save = { package = "betteroffice-docx-native-save", git = "https://github.com/Eliseowzy/betteroffice", rev = "c8914e259f5150761ddf37665dda6375599964c8" }
+docx-native-save = { package = "betteroffice-docx-native-save", git = "https://github.com/Eliseowzy/betteroffice", rev = "77aee4319f4ed8686523051288bf57ca17b5c543" }
+betteroffice-xlsx = { git = "https://github.com/Eliseowzy/betteroffice", rev = "77aee4319f4ed8686523051288bf57ca17b5c543", default-features = false }
 base64 = "0.22"
 bytes = "1"
 calamine = "0.38"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-# IronCalc's time zones. Named here only for `filter-by-regex`: `.cargo/config.toml` keeps UTC out of ~600 zones.
-chrono-tz = { version = "0.10", default-features = false, features = ["filter-by-regex"] }
 clap = { version = "4", features = ["derive"] }
 crossterm = { version = "0.29", default-features = false, features = ["events", "bracketed-paste", "windows"] }
 # Canonical paths without Windows' `\\?\` prefix, which few programs take; std's elsewhere.
@@ -78,7 +77,6 @@ unicode-width = "0.2"
 eventsource-stream = "0.2"
 futures = "0.3"
 flate2 = "1"
-ironcalc_base = "0.9"
 tar = "0.4"
 libc = "0.2"
 md-5 = "0.10"
@@ -166,6 +164,18 @@ opt-level = 3
 [profile.dev.package.her-sheet]
 opt-level = 3
 
+[profile.dev.package.betteroffice-xlsx]
+opt-level = 3
+
+[profile.dev.package.betteroffice-xlsx-calc]
+opt-level = 3
+
+[profile.dev.package.betteroffice-xlsx-parse]
+opt-level = 3
+
+[profile.dev.package.betteroffice-xlsx-ops]
+opt-level = 3
+
 [profile.dev.package.zlib-rs]
 opt-level = 3
 
@@ -191,9 +201,4 @@ codegen-units = 4
 inherits = "release"
 lto = "thin"
 codegen-units = 1
-
-[patch.crates-io]
-# IronCalc 0.9.1 with our patches (AGGREGATE, TEXTJOIN, a fixed INFO("release")), one commit each on
-# https://github.com/Eliseowzy/IronCalc/tree/finx/0.9.1. Drop this once an upstream release has them.
-ironcalc_base = { git = "https://github.com/Eliseowzy/IronCalc", rev = "58e6c4869046cada533543f1dd7efdbfd3f0476a" }
 

@@ -447,9 +447,29 @@ jobs:
             RELEASE_SIGNING_KEY_FILE="$RUNNER_TEMP/release.key" node apps/desktop/scripts/package-linux.mjs
           rm -f "$RUNNER_TEMP/release.key"
       - run: gh release upload "$TAG" dist/Hermesh-linux-${{ matrix.arch }}.deb dist/Hermesh-linux-${{ matrix.arch }}.rpm dist/Hermesh-linux-${{ matrix.arch }}.tar.gz dist/RELEASES-linux-${{ matrix.arch }}.json dist/RELEASES-linux-${{ matrix.arch }}.json.sig --clobber
+  # The Android app's APK, signed with the Android release key (android-beta.yml, docs/android-beta.md): the version
+  # code follows from the tag, so each release's APK installs over the last one handed out.
+  android-app:
+    needs: notes
+    uses: ./.github/workflows/android-beta.yml
+    with:
+      version: ${{ github.ref_name }}
+    secrets: inherit
+  android-upload:
+    needs: android-app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: hermesh-android-*
+          path: ${{ runner.temp }}/android
+          merge-multiple: true
+      - run: |
+          mv "$RUNNER_TEMP/android/hermesh-android-${TAG#v}.apk" "$RUNNER_TEMP/Hermesh-android-arm64.apk"
+          gh release upload "$TAG" "$RUNNER_TEMP/Hermesh-android-arm64.apk" --clobber
   # Every file there and right, then a prerelease.
   publish:
-    needs: [binaries, relay-image, mac-app, windows-app, linux-app]
+    needs: [binaries, relay-image, mac-app, windows-app, linux-app, android-upload]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

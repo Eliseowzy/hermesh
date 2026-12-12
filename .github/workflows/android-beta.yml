@@ -1,0 +1,83 @@
+name: android-beta
+# Builds the Android app's release APK, signed with the release key: by hand, for beta testers between releases, and
+# for every release (release.yml calls it with the tag and uploads the APK to the release). Every APK handed out must
+# be signed with the same key: keep the keystore and its passwords safe, as a lost key means testers uninstall (and
+# pair again) to take the next build. The version code follows from the version (app/build.gradle.kts), so a later
+# version installs over an earlier one; a version is built once.
+#
+# Secrets: ANDROID_KEYSTORE_BASE64 (the keystore file, base64), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
+# ANDROID_KEY_PASSWORD (docs/android-beta.md). Make the key once, and keep the file and passwords outside the repository:
+#   keytool -genkeypair -keystore hermesh-android.keystore -alias hermesh -keyalg RSA -keysize 4096 -validity 10000
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version name, e.g. 0.7.2-beta.1
+        type: string
+        required: true
+  workflow_call:
+    inputs:
+      version:
+        description: The release's tag, e.g. v0.7.2
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          VERSION="${VERSION#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]{1,3}\.[0-9]{1,2}\.[0-9]{1,2}(-[A-Za-z]+\.[0-9]{1,2})?$ ]]; then
+            echo "::error::version must look like 0.7.2 or 0.7.2-beta.1"; exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      # The NDK the app's build.gradle.kts names; the runner's own default may be another.
+      - name: NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+      - name: release key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then echo "::error::the ANDROID_KEYSTORE_BASE64 secret is not set"; exit 1; fi
+          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "HERMESH_ANDROID_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+      - name: release build
+        env:
+          HERMESH_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          HERMESH_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          HERMESH_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          cd apps/android
+          ./gradlew --quiet :app:assembleRelease -PhermeshVersion="$VERSION"
+          mv app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/hermesh-android-$VERSION.apk"
+      # Fails when the APK is unsigned; prints the key's fingerprint, which every build handed out must share.
+      - name: check the signature
+        run: |
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          "$apksigner" verify --print-certs "$RUNNER_TEMP/hermesh-android-$VERSION.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hermesh-android-${{ env.VERSION }}
+          path: ${{ runner.temp }}/hermesh-android-${{ env.VERSION }}.apk
+          retention-days: 90

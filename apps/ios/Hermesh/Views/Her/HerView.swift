@@ -124,6 +124,7 @@ private struct HerPage: View {
                     .accessibilityIdentifier("her-more")
                 }
             }
+            .containerCornerOffset(.leading, sizeToFit: true) // clear of an iPad window's controls
             VStack(spacing: -16) {
                 avatar(chat, size: 72).zIndex(1)
                 HerCapsule(chat: chat, machine: machine, name: chat.bot?.name ?? "Her", listing: Binding(get: { team }, set: { showTeam($0) }))
@@ -467,6 +468,7 @@ struct HerConversationPage: View {
                     Spacer()
                 }
                 .padding(.horizontal, 16).padding(.bottom, 4)
+                .containerCornerOffset(.leading, sizeToFit: true) // clear of an iPad window's controls
             }
             .toolbar(sideBars && !menuCoversPage ? .visible : .hidden, for: .navigationBar)
             .toolbar {
@@ -503,6 +505,7 @@ struct HerConversationPage: View {
                     .sessionDialogs(session, renaming: $renaming, archiving: $archiving, deleting: $deleting)
                 }
             }
+            .containerCornerOffset(.leading, sizeToFit: true) // clear of an iPad window's controls
             VStack(spacing: -16) {
                 Button {
                     if team {
@@ -563,6 +566,7 @@ struct HerConversationPage: View {
                 ConnectionLine(machine: machine, linkUp: reachable)
             }
             .padding(.horizontal, 20).padding(.top, 13).padding(.bottom, 21)
+            .readingColumn(ReadingWidth.column)
         }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
     }

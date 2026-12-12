@@ -108,7 +108,7 @@ struct QuestionCard: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.map { $0.text.isEmpty ? $0.header : $0.text } ?? session.displayTitle)
                             .font(.callout.weight(.semibold)).multilineTextAlignment(.leading)
-                        Text(model.senderLine(session)).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        Text(model.listLine(session)).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Circle().fill(.orange).frame(width: 9, height: 9).padding(.top, 6)

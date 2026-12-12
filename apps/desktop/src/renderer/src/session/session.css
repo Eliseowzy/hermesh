@@ -36,10 +36,6 @@
 .mig-in-cancel{border:0;border-radius:6px;background:var(--fill2);color:var(--l2);font:inherit;font-size:11px;padding:2px 7px;cursor:pointer;flex:none;transition:background .12s,color .12s}
 .mig-in-cancel:hover{background:var(--fill3);color:var(--l1)}
 
-.th-env-btn{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;color:inherit;font:inherit;padding:1px 5px;margin:-1px -5px;border-radius:6px;cursor:pointer;transition:background .12s}
-.th-env-btn:hover{background:var(--fill)}
-.th-env-caret{font-size:10px;opacity:.65}
-
 .mig-banner{display:flex;flex-direction:column;gap:6px;margin:0 18px 8px;padding:9px 12px;border-radius:10px;border:.5px solid var(--sep);background:var(--win2);font-size:12.5px;color:var(--l1);transition:background .18s,border-color .18s}
 .mig-banner.done{flex-direction:row;align-items:center;gap:8px;border-color:color-mix(in srgb,var(--green) 40%,var(--sep));background:color-mix(in srgb,var(--green) 10%,var(--win2));color:var(--green);font-weight:500}
 .mig-banner.failed{flex-direction:row;align-items:center;gap:8px;border-color:color-mix(in srgb,var(--red) 45%,var(--sep));background:color-mix(in srgb,var(--red) 10%,var(--win2))}
@@ -62,3 +58,36 @@
 .mig-div-ok{color:var(--green);font-weight:600}
 .mig-div-muted{color:var(--l3)}
 .mig-div-sync{font-size:11.5px;margin-left:4px}
+/* The turn rail (TurnRail.tsx): a tick per turn down a long conversation's left edge, against the sidebar's line.
+   Every tick is as long as the next; length says only which turns are in sight (12px) and which one is pointed at (18px). */
+.trail{position:absolute;left:0;top:var(--sp-3);width:30px;z-index:4;opacity:0;pointer-events:none;transition:opacity .25s}
+.spage .trail,.her .trail{top:calc(44px + var(--sp-2))}
+.trail.on{opacity:.7;pointer-events:auto}
+.trail.on.awake,.trail.on:hover{opacity:1}
+.trail-tick{position:absolute;left:9px;width:8px;height:2px;margin-top:-1px;border-radius:1px;background:var(--l4);transition:width .16s var(--ease-out),background .16s;pointer-events:none}
+.trail-tick.in{width:12px;background:var(--l2)}
+.trail-tick.hot{width:18px;background:var(--l1)}
+.trail-tick.err{background:color-mix(in srgb,var(--red) 70%,transparent)}
+.trail-tick.err:is(.in,.hot){background:var(--red)}
+.trail-tick.live{background:var(--accent);animation:trail-live 1.6s ease-in-out infinite}
+@keyframes trail-live{0%,100%{opacity:.45}50%{opacity:1}}
+/* Its card: the sidebar's hover card (.shover-card), beside the rail. */
+.trail-card{position:absolute;left:34px;width:340px;max-width:calc(100vw - 60px);padding:11px 13px 10px;border-radius:var(--r-card);pointer-events:none;
+  background:color-mix(in srgb,var(--menu-solid) 92%,transparent);backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);
+  box-shadow:0 0 0 .5px var(--menu-bd),0 14px 36px rgba(0,0,0,.20),0 2px 6px rgba(0,0,0,.08);
+  opacity:0;transform:translate3d(-4px,0,0) scale(.985);transform-origin:left center;transition:opacity .12s,transform .12s var(--ease-out)}
+.trail-card.on{opacity:1;transform:none}
+.trail-card.glide{transition:opacity .12s,transform .12s var(--ease-out),top .11s var(--ease-out)}
+.trail-h{display:flex;align-items:center;gap:6px;font-size:11.5px;line-height:16px;color:var(--l3);white-space:nowrap}
+.trail-n{color:var(--l2);font-weight:var(--font-weight-medium);font-variant-numeric:tabular-nums}
+.trail-by{margin-left:auto;min-width:0;display:inline-flex;align-items:center;gap:5px;color:var(--l2);overflow:hidden;text-overflow:ellipsis}
+.trail-q{margin-top:5px;font-size:13px;font-weight:var(--font-weight-medium);line-height:1.45;color:var(--l1);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;white-space:pre-line}
+.trail-att{margin-top:5px;font-size:11.5px;color:var(--l2)}
+.trail-a{margin-top:7px;font-size:12.5px;line-height:1.5;color:var(--l2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.trail-a.err{color:var(--red)}
+.trail-f{margin-top:9px;padding-top:8px;border-top:.5px solid var(--sep);font-size:11.5px;line-height:16px;color:var(--l3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (prefers-reduced-motion:reduce){.trail-tick,.trail-card{transition:none}.trail-tick.live{animation:none}}
+/* A turn brought into view from the rail lands below the bar over the conversation's top. */
+.spage .cscroll{scroll-padding-top:calc(44px + var(--sp-2))}
+/* Her's: under her avatar and capsule, where her conversation starts. */
+.her .cscroll{scroll-padding-top:56px}

@@ -85,6 +85,7 @@ struct OnboardingView: View {
             // loops and its marks redraw every frame otherwise, for as long as the demo is open.
             if !demoCovers {
                 page(step)
+                    .readingColumn(ReadingWidth.firstRun)
                     .id(step)
                     .transition(.opacity.animation(.easeOut(duration: 0.16)))
             }
@@ -219,6 +220,7 @@ struct OnboardingView: View {
                 .rise(1, after: lead)
             }
             .padding(.horizontal, 20).padding(.top, 14)
+            .containerCornerOffset(.leading, sizeToFit: true) // clear of an iPad window's controls
             Text("Welcome to Hermesh")
                 .font(.largeTitle.bold())
                 .fixedSize(horizontal: false, vertical: true)

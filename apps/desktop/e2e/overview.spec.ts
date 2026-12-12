@@ -52,7 +52,8 @@ test("进行中 is a row per session at work: who sent it to whom, the tool in u
   await expect(rows).toHaveCount(1);
   await expect(work.locator(".sec-h .n")).toHaveText("1");
   const running = rows.filter({ hasText: "跑很久" });
-  await expect(running).toContainText("bot → Gemini · demo");
+  await expect(running).toContainText(/demo · \S/);
+  await expect(running).not.toContainText("→");
   await expect(running.locator(".tm-when")).toHaveText(/^\d+:\d\d$/);
   // The question and the failures are under 需要你处理 only (docs/her-team.md §14.4), who waits before what failed,
   // and the overview's row says so with a dot.

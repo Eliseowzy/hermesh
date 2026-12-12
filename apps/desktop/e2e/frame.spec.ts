@@ -243,7 +243,10 @@ test("long titles are cut, coding rows are text-only with one trailing mark, and
   const edge = async (l: ReturnType<typeof page.locator>) => (await box(l)).x + (await box(l)).width;
   expect(Math.abs((await edge(running.locator(".stime"))) - (await edge(running.locator(".smeta"))))).toBeLessThanOrEqual(1);
   await expect(list.getByRole("listitem").filter({ hasText: "写 hello" }).locator(".stime")).toHaveText(/^(刚刚|\d+ 分钟前|\d+ 小时前)$/);
-  await expect(list.getByRole("listitem").filter({ hasText: "写 hello" })).toContainText("bot → Gemini · demo");
+  // The project and the machine it runs on; this machine's sessions carry no cloud.
+  const hello = list.getByRole("listitem").filter({ hasText: "写 hello" });
+  await expect(hello.locator(".sl2t")).toHaveText(/^demo · \S/);
+  await expect(hello.locator(".sremote")).toHaveCount(0);
   await snap(page, "sidebar-metadata");
   await app.close();
 });
@@ -427,12 +430,13 @@ test("the view menu groups, sorts and shows the list from submenus, opaque over 
   await sort.getByRole("menuitemradio", { name: "最早在前" }).click();
   await expect(today.last()).toHaveText(newest);
 
-  // With the metadata, each row says who sent the work to which agent, and the project.
-  await expect(list).not.toContainText("bot → Gemini · demo");
+  // With the metadata, each row says its project and the machine it runs on.
+  await expect(list).not.toContainText(/demo · \S/);
   await button.click();
   await menu.getByRole("menuitem", { name: /显示/ }).hover();
   await page.getByRole("menu", { name: "显示" }).getByRole("menuitemcheckbox", { name: "元数据" }).click();
-  await expect(list).toContainText("bot → Gemini · demo");
+  await expect(list).toContainText(/demo · \S/);
+  await expect(list).not.toContainText("→");
   await snap(page, "view-metadata");
 
   // The view stays as it was left.
@@ -440,7 +444,7 @@ test("the view menu groups, sorts and shows the list from submenus, opaque over 
   ({ app, page } = await launch(fixture.socket, { profile }));
   await expect((await sessionList(page))).toContainText("写 hello");
   expect((await groups(page)).at(-1)).toBe("今天");
-  await expect((await sessionList(page))).toContainText("bot → Gemini · demo");
+  await expect((await sessionList(page))).toContainText(/demo · \S/);
   await page.getByRole("button", { name: "视图选项" }).click();
   await expect(page.getByRole("menu", { name: "视图选项" }).getByRole("menuitem")).toHaveText(["分组按日期", "排序最早在前", "显示元数据、嵌套"]);
   await app.close();

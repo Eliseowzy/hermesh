@@ -158,6 +158,7 @@ struct DrawerView: View {
         }
         .frame(minHeight: button)
         .padding(.leading, 24).padding(.trailing, 16).padding(.top, menuOwnsBar ? 24 : 8).padding(.bottom, 14)
+        .containerCornerOffset(.leading, sizeToFit: true) // clear of an iPad window's controls
     }
 
     /// New Session, over Her (docs/thread-composer.md §4.6): the composer, on the machine and project used last.

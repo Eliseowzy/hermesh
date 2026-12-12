@@ -1,0 +1,1198 @@
+--------- beginning of main
+         1796658862.848  7237  7260 I NETLAB  : CB available handle=450082295821
+         1796658862.851  7237  7260 I NETLAB  : CB caps handle=450082295821 wifi=true cellular=false validated=true
+         1796658862.852  7237  7260 I NETLAB  : CB link handle=450082295821 if=wlan0
+         1796658862.852  7237  7257 I NETLAB  : EV raw_chatty up local=10.0.2.16:43968
+         1796658862.852  7237  7254 I NETLAB  : EV raw_silent up local=10.0.2.16:46748
+         1796658862.852  7237  7256 I NETLAB  : EV callback dial_fail ms=9 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": context canceled"
+         1796658862.852  7237  7256 I NETLAB  : EV callback redial reason=kick
+         1796658862.853  7237  7256 I NETLAB  : EV bound dial_fail ms=10 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": context canceled"
+         1796658862.853  7237  7256 I NETLAB  : EV bound redial reason=kick
+         1796658862.858  7237  7262 I NETLAB  : EV watchdog up dial_ms=15 src=10.0.2.16
+         1796658862.859  7237  7256 I NETLAB  : EV callback up dial_ms=7 src=10.0.2.16
+         1796658862.860  7237  7262 I NETLAB  : EV bound up dial_ms=7 src=10.0.2.16
+         1796658868.731  7272  7272 I NETLAB  : DRV wifi_off 1
+         1796658868.950  7237  7260 I NETLAB  : CB lost handle=450082295821
+         1796658868.951  7237  7262 I NETLAB  : EV callback down reason=kick after_ms=6090
+         1796658868.951  7237  7256 I NETLAB  : EV bound down reason=kick after_ms=6090
+         1796658868.983  7237  7258 I NETLAB  : EV raw_chatty down after_ms=6133 err="read tcp4 10.0.2.16:43968->10.0.2.2:18082: read: software caused connection abort"
+         1796658868.983  7237  7256 I NETLAB  : EV raw_silent down after_ms=6134 err="read tcp4 10.0.2.16:46748->10.0.2.2:18081: read: software caused connection abort"
+         1796658868.984  7237  7261 I NETLAB  : EV watchdog down reason=closed after_ms=6125
+         1796658868.995  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796658868.996  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796658868.996  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796658868.997  7237  7258 I NETLAB  : EV callback dial_fail ms=45 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796658868.997  7237  7258 I NETLAB  : EV callback redial reason=kick
+         1796658868.997  7237  7258 I NETLAB  : EV bound dial_fail ms=45 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796658868.997  7237  7258 I NETLAB  : EV bound redial reason=kick
+         1796658869.000  7237  7262 I NETLAB  : EV bound up dial_ms=3 src=10.0.2.15
+         1796658869.000  7237  7258 I NETLAB  : EV callback up dial_ms=3 src=10.0.2.15
+         1796658869.001  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796658869.088  7237  7256 I NETLAB  : EV watchdog up dial_ms=103 src=10.0.2.15
+         1796658869.991  7237  7262 I NETLAB  : EV raw_chatty up local=10.0.2.15:47108
+         1796658869.992  7237  7258 I NETLAB  : EV raw_silent up local=10.0.2.15:59266
+         1796658880.790  7284  7284 I NETLAB  : DRV wifi_on 1
+         1796658887.568  7237  7260 I NETLAB  : CB available handle=454377263117
+         1796658887.568  7237  7260 I NETLAB  : CB caps handle=454377263117 wifi=true cellular=false validated=true
+         1796658887.568  7237  7260 I NETLAB  : CB link handle=454377263117 if=wlan0
+         1796658887.572  7237  7258 I NETLAB  : EV callback down reason=kick after_ms=18571
+         1796658887.574  7237  7257 I NETLAB  : EV bound down reason=kick after_ms=18574
+         1796658887.581  7237  7258 I NETLAB  : EV callback up dial_ms=9 src=10.0.2.16
+         1796658887.583  7237  7261 I NETLAB  : EV bound up dial_ms=8 src=10.0.2.16
+         1796658887.589  7237  7260 I NETLAB  : CB caps handle=454377263117 wifi=true cellular=false validated=true
+         1796658887.772  7237  7260 I NETLAB  : CB caps handle=454377263117 wifi=true cellular=false validated=true
+         1796658890.001  7237  7261 I NETLAB  : EV raw_chatty down after_ms=20009 err="read tcp4 10.0.2.15:47108->10.0.2.2:18082: read: connection reset by peer"
+         1796658890.002  7237  7258 I NETLAB  : EV raw_chatty up local=10.0.2.16:33960
+         1796658899.098  7237  7262 I NETLAB  : EV watchdog down reason=closed after_ms=30009
+         1796658899.604  7237  7258 I NETLAB  : EV watchdog up dial_ms=505 src=10.0.2.16
+         1796658900.228  7237  7262 I NETLAB  : EV raw_silent down after_ms=30235 err="read tcp4 10.0.2.15:59266->10.0.2.2:18081: read: connection reset by peer"
+         1796658900.231  7237  7258 I NETLAB  : EV raw_silent up local=10.0.2.16:49768
+         1796658905.842  7318  7318 I NETLAB  : DRV wifi_off 2
+         1796658906.067  7237  7260 I NETLAB  : CB lost handle=454377263117
+         1796658906.068  7237  7256 I NETLAB  : EV bound down reason=kick after_ms=18484
+         1796658906.068  7237  7261 I NETLAB  : EV callback down reason=kick after_ms=18486
+         1796658906.086  7237  7262 I NETLAB  : EV raw_chatty down after_ms=16083 err="read tcp4 10.0.2.16:33960->10.0.2.2:18082: read: software caused connection abort"
+         1796658906.086  7237  7261 I NETLAB  : EV raw_silent down after_ms=5855 err="read tcp4 10.0.2.16:49768->10.0.2.2:18081: read: software caused connection abort"
+         1796658906.087  7237  7258 I NETLAB  : EV watchdog down reason=closed after_ms=6483
+         1796658906.088  7237  7258 I NETLAB  : EV raw_silent up local=10.0.2.15:39616
+         1796658906.090  7237  7258 I NETLAB  : EV watchdog up dial_ms=3 src=10.0.2.15
+         1796658906.092  7237  7257 I NETLAB  : EV raw_chatty up local=10.0.2.15:58916
+         1796658906.110  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796658906.110  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796658906.110  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796658906.111  7237  7262 I NETLAB  : EV callback dial_fail ms=42 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796658906.111  7237  7262 I NETLAB  : EV callback redial reason=kick
+         1796658906.111  7237  7258 I NETLAB  : EV bound dial_fail ms=43 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796658906.111  7237  7258 I NETLAB  : EV bound redial reason=kick
+         1796658906.114  7237  7262 I NETLAB  : EV callback up dial_ms=3 src=10.0.2.15
+         1796658906.114  7237  7256 I NETLAB  : EV bound up dial_ms=3 src=10.0.2.15
+         1796658917.906  7332  7332 I NETLAB  : DRV wifi_on 2
+         1796658924.504  7237  7260 I NETLAB  : CB available handle=458672230413
+         1796658924.506  7237  7262 I NETLAB  : EV callback down reason=kick after_ms=18392
+         1796658924.507  7237  7256 I NETLAB  : EV bound down reason=kick after_ms=18392
+         1796658924.508  7237  7260 I NETLAB  : CB caps handle=458672230413 wifi=true cellular=false validated=true
+         1796658924.508  7237  7260 I NETLAB  : CB link handle=458672230413 if=wlan0
+         1796658924.526  7237  7260 I NETLAB  : CB caps handle=458672230413 wifi=true cellular=false validated=true
+         1796658924.528  7237  7258 I NETLAB  : EV callback up dial_ms=21 src=10.0.2.16
+         1796658924.528  7237  7262 I NETLAB  : EV bound up dial_ms=21 src=10.0.2.16
+         1796658924.934  7237  7260 I NETLAB  : CB caps handle=458672230413 wifi=true cellular=false validated=true
+         1796658926.099  7237  7258 I NETLAB  : EV raw_chatty down after_ms=20007 err="read tcp4 10.0.2.15:58916->10.0.2.2:18082: read: connection reset by peer"
+         1796658926.102  7237  7258 I NETLAB  : EV raw_chatty up local=10.0.2.16:37526
+         1796658936.098  7237  7256 I NETLAB  : EV watchdog down reason=closed after_ms=30007
+         1796658936.106  7237  7258 I NETLAB  : EV watchdog up dial_ms=7 src=10.0.2.16
+         1796658936.325  7237  7262 I NETLAB  : EV raw_silent down after_ms=30236 err="read tcp4 10.0.2.15:39616->10.0.2.2:18081: read: connection reset by peer"
+         1796658936.329  7237  7258 I NETLAB  : EV raw_silent up local=10.0.2.16:53394
+         1796658942.956  7363  7363 I NETLAB  : DRV wifi_off 3
+         1796658943.188  7237  7260 I NETLAB  : CB lost handle=458672230413
+         1796658943.188  7237  7256 I NETLAB  : EV callback down reason=kick after_ms=18660
+         1796658943.190  7237  7258 I NETLAB  : EV bound down reason=kick after_ms=18661
+         1796658943.194  7237  7262 I NETLAB  : EV bound up dial_ms=3 src=10.0.2.15
+         1796658943.211  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796658943.211  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796658943.211  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796658943.211  7237  7262 I NETLAB  : EV callback dial_fail ms=22 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796658943.211  7237  7262 I NETLAB  : EV callback redial reason=kick
+         1796658943.212  7237  7257 I NETLAB  : EV bound down reason=kick after_ms=18
+         1796658943.215  7237  7261 I NETLAB  : EV callback up dial_ms=4 src=10.0.2.15
+         1796658943.218  7237  7257 I NETLAB  : EV bound up dial_ms=5 src=10.0.2.15
+         1796658943.221  7237  7258 I NETLAB  : EV raw_silent down after_ms=6892 err="read tcp4 10.0.2.16:53394->10.0.2.2:18081: read: software caused connection abort"
+         1796658943.221  7237  7256 I NETLAB  : EV raw_chatty down after_ms=17119 err="read tcp4 10.0.2.16:37526->10.0.2.2:18082: read: software caused connection abort"
+         1796658943.222  7237  7256 I NETLAB  : EV raw_chatty up local=10.0.2.15:42932
+         1796658943.223  7237  7257 I NETLAB  : EV watchdog down reason=closed after_ms=7117
+         1796658943.227  7237  7257 I NETLAB  : EV watchdog up dial_ms=3 src=10.0.2.15
+         1796658943.228  7237  7258 I NETLAB  : EV raw_silent up local=10.0.2.15:53806
+         1796658955.023  7373  7373 I NETLAB  : DRV wifi_on 3
+         1796658961.378  7237  7260 I NETLAB  : CB available handle=462967197709
+         1796658961.378  7237  7260 I NETLAB  : CB caps handle=462967197709 wifi=true cellular=false validated=true
+         1796658961.378  7237  7260 I NETLAB  : CB link handle=462967197709 if=wlan0
+         1796658961.380  7237  7258 I NETLAB  : EV callback down reason=kick after_ms=18164
+         1796658961.382  7237  7257 I NETLAB  : EV bound down reason=kick after_ms=18163
+         1796658961.389  7237  7257 I NETLAB  : EV callback up dial_ms=8 src=10.0.2.16
+         1796658961.390  7237  7260 I NETLAB  : CB caps handle=462967197709 wifi=true cellular=false validated=true
+         1796658961.391  7237  7261 I NETLAB  : EV bound up dial_ms=9 src=10.0.2.16
+         1796658961.989  7237  7260 I NETLAB  : CB caps handle=462967197709 wifi=true cellular=false validated=true
+         1796658963.231  7237  7258 I NETLAB  : EV raw_chatty down after_ms=20009 err="read tcp4 10.0.2.15:42932->10.0.2.2:18082: read: connection reset by peer"
+         1796658963.233  7237  7258 I NETLAB  : EV raw_chatty up local=10.0.2.16:55220
+         1796658973.233  7237  7257 I NETLAB  : EV watchdog down reason=closed after_ms=30005
+         1796658973.446  7237  7257 I NETLAB  : EV raw_silent down after_ms=30217 err="read tcp4 10.0.2.15:53806->10.0.2.2:18081: read: connection reset by peer"
+         1796658973.449  7237  7257 I NETLAB  : EV raw_silent up local=10.0.2.16:36664
+         1796658973.452  7237  7261 I NETLAB  : EV watchdog up dial_ms=219 src=10.0.2.16
+         1796658980.088  7402  7402 I NETLAB  : DRV wifi_off 4
+         1796658980.316  7237  7260 I NETLAB  : CB lost handle=462967197709
+         1796658980.318  7237  7257 I NETLAB  : EV bound down reason=kick after_ms=18926
+         1796658980.318  7237  7258 I NETLAB  : EV callback down reason=kick after_ms=18928
+         1796658980.334  7237  7256 I NETLAB  : EV raw_chatty down after_ms=17100 err="read tcp4 10.0.2.16:55220->10.0.2.2:18082: read: software caused connection abort"
+         1796658980.335  7237  7256 I NETLAB  : EV raw_silent down after_ms=6885 err="read tcp4 10.0.2.16:36664->10.0.2.2:18081: read: software caused connection abort"
+         1796658980.335  7237  7261 I NETLAB  : EV watchdog down reason=closed after_ms=6882
+         1796658980.337  7237  7261 I NETLAB  : EV raw_silent up local=10.0.2.15:44362
+         1796658980.338  7237  7262 I NETLAB  : EV raw_chatty up local=10.0.2.15:45128
+         1796658980.339  7237  7258 I NETLAB  : EV watchdog up dial_ms=4 src=10.0.2.15
+         1796658980.351  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796658980.351  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796658980.351  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796658980.351  7237  7262 I NETLAB  : EV callback dial_fail ms=33 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796658980.351  7237  7262 I NETLAB  : EV callback redial reason=kick
+         1796658980.351  7237  7256 I NETLAB  : EV bound dial_fail ms=33 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796658980.352  7237  7256 I NETLAB  : EV bound redial reason=kick
+         1796658980.354  7237  7262 I NETLAB  : EV callback up dial_ms=2 src=10.0.2.15
+         1796658980.356  7237  7256 I NETLAB  : EV bound up dial_ms=3 src=10.0.2.15
+         1796658992.160  7413  7413 I NETLAB  : DRV wifi_on 4
+         1796658998.044  7237  7260 I NETLAB  : CB available handle=467262165005
+         1796658998.046  7237  7260 I NETLAB  : CB caps handle=467262165005 wifi=true cellular=false validated=true
+         1796658998.047  7237  7260 I NETLAB  : CB link handle=467262165005 if=wlan0
+         1796658998.047  7237  7262 I NETLAB  : EV callback down reason=kick after_ms=17693
+         1796658998.048  7237  7258 I NETLAB  : EV bound down reason=kick after_ms=17692
+         1796658998.058  7237  7260 I NETLAB  : CB caps handle=467262165005 wifi=true cellular=false validated=true
+         1796658998.074  7237  7261 I NETLAB  : EV callback up dial_ms=25 src=10.0.2.16
+         1796658998.075  7237  7258 I NETLAB  : EV bound up dial_ms=26 src=10.0.2.16
+         1796658999.205  7237  7260 I NETLAB  : CB caps handle=467262165005 wifi=true cellular=false validated=true
+         1796659000.344  7237  7262 I NETLAB  : EV raw_chatty down after_ms=20006 err="read tcp4 10.0.2.15:45128->10.0.2.2:18082: read: connection reset by peer"
+         1796659000.346  7237  7258 I NETLAB  : EV raw_chatty up local=10.0.2.16:40006
+         1796659010.345  7237  7258 I NETLAB  : EV watchdog down reason=closed after_ms=30005
+         1796659010.562  7237  7258 I NETLAB  : EV raw_silent down after_ms=30225 err="read tcp4 10.0.2.15:44362->10.0.2.2:18081: read: connection reset by peer"
+         1796659010.565  7237  7262 I NETLAB  : EV raw_silent up local=10.0.2.16:51740
+         1796659010.567  7237  7258 I NETLAB  : EV watchdog up dial_ms=222 src=10.0.2.16
+         1796659017.228  7442  7442 I NETLAB  : DRV wifi_off 5
+         1796659017.454  7237  7260 I NETLAB  : CB lost handle=467262165005
+         1796659017.455  7237  7262 I NETLAB  : EV callback down reason=kick after_ms=19380
+         1796659017.455  7237  7261 I NETLAB  : EV bound down reason=kick after_ms=19380
+         1796659017.465  7237  7256 I NETLAB  : EV watchdog down reason=closed after_ms=6897
+         1796659017.466  7237  7258 I NETLAB  : EV raw_silent down after_ms=6900 err="read tcp4 10.0.2.16:51740->10.0.2.2:18081: read: software caused connection abort"
+         1796659017.466  7237  7261 I NETLAB  : EV raw_chatty down after_ms=17119 err="read tcp4 10.0.2.16:40006->10.0.2.2:18082: read: software caused connection abort"
+         1796659017.467  7237  7261 I NETLAB  : EV raw_silent up local=10.0.2.15:36072
+         1796659017.468  7237  7262 I NETLAB  : EV raw_chatty up local=10.0.2.15:33726
+         1796659017.471  7237  7262 I NETLAB  : EV watchdog up dial_ms=5 src=10.0.2.15
+         1796659017.489  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796659017.489  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796659017.490  7237  7261 I NETLAB  : EV bound dial_fail ms=34 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659017.490  7237  7261 I NETLAB  : EV bound redial reason=kick
+         1796659017.490  7237  7258 I NETLAB  : EV callback dial_fail ms=35 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659017.490  7237  7258 I NETLAB  : EV callback redial reason=kick
+         1796659017.491  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796659017.495  7237  7261 I NETLAB  : EV bound up dial_ms=3 src=10.0.2.15
+         1796659017.495  7237  7261 I NETLAB  : EV callback up dial_ms=4 src=10.0.2.15
+         1796659029.288  7456  7456 I NETLAB  : DRV wifi_on 5
+         1796659035.685  7237  7260 I NETLAB  : CB available handle=471557132301
+         1796659035.688  7237  7260 I NETLAB  : CB caps handle=471557132301 wifi=true cellular=false validated=true
+         1796659035.688  7237  7260 I NETLAB  : CB link handle=471557132301 if=wlan0
+         1796659035.688  7237  7256 I NETLAB  : EV callback down reason=kick after_ms=18193
+         1796659035.689  7237  7262 I NETLAB  : EV bound down reason=kick after_ms=18194
+         1796659035.704  7237  7262 I NETLAB  : EV bound up dial_ms=14 src=10.0.2.16
+         1796659035.708  7237  7262 I NETLAB  : EV callback up dial_ms=19 src=10.0.2.16
+         1796659035.713  7237  7260 I NETLAB  : CB caps handle=471557132301 wifi=true cellular=false validated=true
+         1796659036.266  7237  7260 I NETLAB  : CB caps handle=471557132301 wifi=true cellular=false validated=true
+         1796659037.476  7237  7261 I NETLAB  : EV raw_chatty down after_ms=20007 err="read tcp4 10.0.2.15:33726->10.0.2.2:18082: read: connection reset by peer"
+         1796659037.479  7237  7261 I NETLAB  : EV raw_chatty up local=10.0.2.16:41342
+         1796659047.478  7237  7262 I NETLAB  : EV watchdog down reason=closed after_ms=30007
+         1796659047.505  7237  7258 I NETLAB  : EV watchdog up dial_ms=26 src=10.0.2.16
+         1796659047.682  7237  7261 I NETLAB  : EV raw_silent down after_ms=30214 err="read tcp4 10.0.2.15:36072->10.0.2.2:18081: read: connection reset by peer"
+         1796659047.685  7237  7261 I NETLAB  : EV raw_silent up local=10.0.2.16:43380
+         1796659054.357  7502  7502 I NETLAB  : DRV wifi_off 6
+         1796659054.557  7237  7260 I NETLAB  : CB lost handle=471557132301
+         1796659054.558  7237  7262 I NETLAB  : EV bound down reason=kick after_ms=18853
+         1796659054.558  7237  7258 I NETLAB  : EV callback down reason=kick after_ms=18850
+         1796659054.582  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796659054.583  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796659054.583  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796659054.584  7237  7256 I NETLAB  : EV callback dial_fail ms=25 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659054.584  7237  7256 I NETLAB  : EV callback redial reason=kick
+         1796659054.584  7237  7258 I NETLAB  : EV bound dial_fail ms=25 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659054.584  7237  7258 I NETLAB  : EV bound redial reason=kick
+         1796659054.590  7237  7258 I NETLAB  : EV bound up dial_ms=6 src=10.0.2.15
+         1796659054.591  7237  7258 I NETLAB  : EV callback up dial_ms=7 src=10.0.2.15
+         1796659054.606  7237  7256 I NETLAB  : EV raw_silent down after_ms=6921 err="read tcp4 10.0.2.16:43380->10.0.2.2:18081: read: software caused connection abort"
+         1796659054.606  7237  7257 I NETLAB  : EV raw_chatty down after_ms=17127 err="read tcp4 10.0.2.16:41342->10.0.2.2:18082: read: software caused connection abort"
+         1796659054.606  7237  7258 I NETLAB  : EV watchdog down reason=closed after_ms=7100
+         1796659054.608  7237  7257 I NETLAB  : EV raw_chatty up local=10.0.2.15:49778
+         1796659054.608  7237  7257 I NETLAB  : EV raw_silent up local=10.0.2.15:36280
+         1796659054.610  7237  7258 I NETLAB  : EV watchdog up dial_ms=3 src=10.0.2.15
+         1796659066.429  7520  7520 I NETLAB  : DRV wifi_on 6
+         1796659072.773  7237  7260 I NETLAB  : CB available handle=475852099597
+         1796659072.773  7237  7260 I NETLAB  : CB caps handle=475852099597 wifi=true cellular=false validated=true
+         1796659072.773  7237  7260 I NETLAB  : CB link handle=475852099597 if=wlan0
+         1796659072.773  7237  7258 I NETLAB  : EV bound down reason=kick after_ms=18183
+         1796659072.776  7237  7256 I NETLAB  : EV callback down reason=kick after_ms=18184
+         1796659072.782  7237  7260 I NETLAB  : CB caps handle=475852099597 wifi=true cellular=false validated=true
+         1796659072.784  7237  7256 I NETLAB  : EV callback up dial_ms=7 src=10.0.2.16
+         1796659072.785  7237  7256 I NETLAB  : EV bound up dial_ms=11 src=10.0.2.16
+         1796659073.374  7237  7260 I NETLAB  : CB caps handle=475852099597 wifi=true cellular=false validated=true
+         1796659074.617  7237  7256 I NETLAB  : EV raw_chatty down after_ms=20009 err="read tcp4 10.0.2.15:49778->10.0.2.2:18082: read: connection reset by peer"
+         1796659074.619  7237  7256 I NETLAB  : EV raw_chatty up local=10.0.2.16:44060
+         1796659084.619  7237  7258 I NETLAB  : EV watchdog down reason=closed after_ms=30008
+         1796659084.802  7237  7256 I NETLAB  : EV raw_silent down after_ms=30194 err="read tcp4 10.0.2.15:36280->10.0.2.2:18081: read: connection reset by peer"
+         1796659084.805  7237  7258 I NETLAB  : EV raw_silent up local=10.0.2.16:39838
+         1796659084.807  7237  7257 I NETLAB  : EV watchdog up dial_ms=187 src=10.0.2.16
+         1796659091.499  7548  7548 I NETLAB  : DRV wifi_off 7
+         1796659091.749  7237  7260 I NETLAB  : CB lost handle=475852099597
+         1796659091.751  7237  7262 I NETLAB  : EV callback down reason=kick after_ms=18967
+         1796659091.752  7237  7262 I NETLAB  : EV bound down reason=kick after_ms=18966
+         1796659091.757  7237  7262 I NETLAB  : EV callback up dial_ms=5 src=10.0.2.15
+         1796659091.759  7237  7257 I NETLAB  : EV bound up dial_ms=7 src=10.0.2.15
+         1796659091.774  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796659091.774  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796659091.774  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796659091.775  7237  7258 I NETLAB  : EV bound down reason=kick after_ms=16
+         1796659091.782  7237  7261 I NETLAB  : EV bound up dial_ms=5 src=10.0.2.15
+         1796659091.782  7237  7256 I NETLAB  : EV callback down reason=kick after_ms=24
+         1796659091.784  7237  7261 I NETLAB  : EV watchdog down reason=closed after_ms=6976
+         1796659091.784  7237  7256 I NETLAB  : EV callback up dial_ms=2 src=10.0.2.15
+         1796659091.785  7237  7257 I NETLAB  : EV raw_silent down after_ms=6979 err="read tcp4 10.0.2.16:39838->10.0.2.2:18081: read: software caused connection abort"
+         1796659091.786  7237  7257 I NETLAB  : EV raw_chatty down after_ms=17167 err="read tcp4 10.0.2.16:44060->10.0.2.2:18082: read: software caused connection abort"
+         1796659091.786  7237  7257 I NETLAB  : EV raw_silent up local=10.0.2.15:48682
+         1796659091.787  7237  7257 I NETLAB  : EV raw_chatty up local=10.0.2.15:48836
+         1796659091.788  7237  7256 I NETLAB  : EV watchdog up dial_ms=4 src=10.0.2.15
+         1796659103.561  7559  7559 I NETLAB  : DRV wifi_on 7
+         1796659109.369  7237  7260 I NETLAB  : CB available handle=480147066893
+         1796659109.369  7237  7260 I NETLAB  : CB caps handle=480147066893 wifi=true cellular=false validated=true
+         1796659109.369  7237  7260 I NETLAB  : CB link handle=480147066893 if=wlan0
+         1796659109.370  7237  7257 I NETLAB  : EV bound down reason=kick after_ms=17588
+         1796659109.370  7237  7261 I NETLAB  : EV callback down reason=kick after_ms=17586
+         1796659109.381  7237  7257 I NETLAB  : EV callback up dial_ms=10 src=10.0.2.16
+         1796659109.382  7237  7258 I NETLAB  : EV bound up dial_ms=12 src=10.0.2.16
+         1796659109.386  7237  7260 I NETLAB  : CB caps handle=480147066893 wifi=true cellular=false validated=true
+         1796659110.508  7237  7260 I NETLAB  : CB caps handle=480147066893 wifi=true cellular=false validated=true
+         1796659111.792  7237  7258 I NETLAB  : EV raw_chatty down after_ms=20004 err="read tcp4 10.0.2.15:48836->10.0.2.2:18082: read: connection reset by peer"
+         1796659111.796  7237  7258 I NETLAB  : EV raw_chatty up local=10.0.2.16:51366
+         1796659121.793  7237  7262 I NETLAB  : EV watchdog down reason=closed after_ms=30004
+         1796659121.923  7237  7262 I NETLAB  : EV raw_silent down after_ms=30136 err="read tcp4 10.0.2.15:48682->10.0.2.2:18081: read: connection reset by peer"
+         1796659121.926  7237  7262 I NETLAB  : EV raw_silent up local=10.0.2.16:54388
+         1796659121.928  7237  7261 I NETLAB  : EV watchdog up dial_ms=135 src=10.0.2.16
+         1796659128.609  7591  7591 I NETLAB  : DRV wifi_off 8
+         1796659128.827  7237  7260 I NETLAB  : CB lost handle=480147066893
+         1796659128.828  7237  7261 I NETLAB  : EV bound down reason=kick after_ms=19445
+         1796659128.828  7237  7261 I NETLAB  : EV callback down reason=kick after_ms=19446
+         1796659128.841  7237  7261 I NETLAB  : EV raw_chatty down after_ms=17045 err="read tcp4 10.0.2.16:51366->10.0.2.2:18082: read: software caused connection abort"
+         1796659128.841  7237  7258 I NETLAB  : EV watchdog down reason=closed after_ms=6912
+         1796659128.841  7237  7262 I NETLAB  : EV raw_silent down after_ms=6915 err="read tcp4 10.0.2.16:54388->10.0.2.2:18081: read: software caused connection abort"
+         1796659128.843  7237  7258 I NETLAB  : EV raw_chatty up local=10.0.2.15:36778
+         1796659128.843  7237  7262 I NETLAB  : EV raw_silent up local=10.0.2.15:57492
+         1796659128.847  7237  7261 I NETLAB  : EV watchdog up dial_ms=6 src=10.0.2.15
+         1796659128.876  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796659128.876  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796659128.876  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796659128.876  7237  7257 I NETLAB  : EV bound dial_fail ms=48 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659128.877  7237  7257 I NETLAB  : EV bound redial reason=kick
+         1796659128.877  7237  7262 I NETLAB  : EV callback dial_fail ms=49 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659128.877  7237  7262 I NETLAB  : EV callback redial reason=kick
+         1796659128.880  7237  7262 I NETLAB  : EV callback up dial_ms=2 src=10.0.2.15
+         1796659128.881  7237  7257 I NETLAB  : EV bound up dial_ms=4 src=10.0.2.15
+         1796659140.658  7602  7602 I NETLAB  : DRV wifi_on 8
+         1796659146.303  7237  7260 I NETLAB  : CB available handle=484442034189
+         1796659146.303  7237  7260 I NETLAB  : CB caps handle=484442034189 wifi=true cellular=false validated=true
+         1796659146.303  7237  7260 I NETLAB  : CB link handle=484442034189 if=wlan0
+         1796659146.304  7237  7256 I NETLAB  : EV callback down reason=kick after_ms=17424
+         1796659146.305  7237  7258 I NETLAB  : EV bound down reason=kick after_ms=17424
+         1796659146.311  7237  7261 I NETLAB  : EV callback up dial_ms=6 src=10.0.2.16
+         1796659146.315  7237  7256 I NETLAB  : EV bound up dial_ms=9 src=10.0.2.16
+         1796659146.316  7237  7260 I NETLAB  : CB caps handle=484442034189 wifi=true cellular=false validated=true
+         1796659147.609  7237  7260 I NETLAB  : CB caps handle=484442034189 wifi=true cellular=false validated=true
+         1796659148.850  7237  7256 I NETLAB  : EV raw_chatty down after_ms=20006 err="read tcp4 10.0.2.15:36778->10.0.2.2:18082: read: connection reset by peer"
+         1796659148.851  7237  7256 I NETLAB  : EV raw_chatty up local=10.0.2.16:42656
+         1796659158.850  7237  7258 I NETLAB  : EV watchdog down reason=closed after_ms=30002
+         1796659159.050  7237  7262 I NETLAB  : EV raw_silent down after_ms=30206 err="read tcp4 10.0.2.15:57492->10.0.2.2:18081: read: connection reset by peer"
+         1796659159.052  7237  7262 I NETLAB  : EV raw_silent up local=10.0.2.16:46624
+         1796659159.054  7237  7262 I NETLAB  : EV watchdog up dial_ms=203 src=10.0.2.16
+         1796659165.709  7632  7632 I NETLAB  : DRV wifi_off 9
+         1796659165.914  7237  7260 I NETLAB  : CB lost handle=484442034189
+         1796659165.914  7237  7262 I NETLAB  : EV callback down reason=kick after_ms=19603
+         1796659165.914  7237  7261 I NETLAB  : EV bound down reason=kick after_ms=19598
+         1796659165.941  7237  7258 I NETLAB  : EV raw_silent down after_ms=6889 err="read tcp4 10.0.2.16:46624->10.0.2.2:18081: read: software caused connection abort"
+         1796659165.941  7237  7256 I NETLAB  : EV raw_chatty down after_ms=17089 err="read tcp4 10.0.2.16:42656->10.0.2.2:18082: read: software caused connection abort"
+         1796659165.942  7237  7262 I NETLAB  : EV watchdog down reason=closed after_ms=6887
+         1796659165.943  7237  7256 I NETLAB  : EV raw_silent up local=10.0.2.15:47268
+         1796659165.943  7237  7258 I NETLAB  : EV raw_chatty up local=10.0.2.15:57106
+         1796659165.945  7237  7256 I NETLAB  : EV watchdog up dial_ms=2 src=10.0.2.15
+         1796659165.949  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796659165.950  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796659165.950  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796659165.950  7237  7256 I NETLAB  : EV callback dial_fail ms=36 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659165.951  7237  7262 I NETLAB  : EV bound dial_fail ms=36 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659165.951  7237  7262 I NETLAB  : EV bound redial reason=kick
+         1796659165.951  7237  7256 I NETLAB  : EV callback redial reason=kick
+         1796659165.954  7237  7261 I NETLAB  : EV callback up dial_ms=2 src=10.0.2.15
+         1796659165.954  7237  7261 I NETLAB  : EV bound up dial_ms=3 src=10.0.2.15
+         1796659177.758  7642  7642 I NETLAB  : DRV wifi_on 9
+         1796659183.995  7237  7260 I NETLAB  : CB available handle=488737001485
+         1796659183.995  7237  7260 I NETLAB  : CB caps handle=488737001485 wifi=true cellular=false validated=true
+         1796659183.995  7237  7260 I NETLAB  : CB link handle=488737001485 if=wlan0
+         1796659183.996  7237  7258 I NETLAB  : EV callback down reason=kick after_ms=18042
+         1796659183.997  7237  7262 I NETLAB  : EV bound down reason=kick after_ms=18043
+         1796659184.004  7237  7261 I NETLAB  : EV callback up dial_ms=7 src=10.0.2.16
+         1796659184.005  7237  7256 I NETLAB  : EV bound up dial_ms=7 src=10.0.2.16
+         1796659184.006  7237  7260 I NETLAB  : CB caps handle=488737001485 wifi=true cellular=false validated=true
+         1796659184.692  7237  7260 I NETLAB  : CB caps handle=488737001485 wifi=true cellular=false validated=true
+         1796659185.949  7237  7261 I NETLAB  : EV raw_chatty down after_ms=20005 err="read tcp4 10.0.2.15:57106->10.0.2.2:18082: read: connection reset by peer"
+         1796659185.951  7237  7261 I NETLAB  : EV raw_chatty up local=10.0.2.16:41496
+         1796659195.949  7237  7261 I NETLAB  : EV watchdog down reason=closed after_ms=30004
+         1796659196.165  7237  7256 I NETLAB  : EV raw_silent down after_ms=30221 err="read tcp4 10.0.2.15:47268->10.0.2.2:18081: read: connection reset by peer"
+         1796659196.166  7237  7261 I NETLAB  : EV raw_silent up local=10.0.2.16:39704
+         1796659196.169  7237  7256 I NETLAB  : EV watchdog up dial_ms=219 src=10.0.2.16
+         1796659202.809  7683  7683 I NETLAB  : DRV wifi_off 10
+         1796659202.996  7237  7260 I NETLAB  : CB lost handle=488737001485
+         1796659202.996  7237  7257 I NETLAB  : EV bound down reason=kick after_ms=18991
+         1796659202.996  7237  7262 I NETLAB  : EV callback down reason=kick after_ms=18991
+         1796659203.011  7237  7256 I NETLAB  : EV raw_silent down after_ms=6844 err="read tcp4 10.0.2.16:39704->10.0.2.2:18081: read: software caused connection abort"
+         1796659203.011  7237  7256 I NETLAB  : EV raw_chatty down after_ms=17060 err="read tcp4 10.0.2.16:41496->10.0.2.2:18082: read: software caused connection abort"
+         1796659203.012  7237  7261 I NETLAB  : EV raw_silent up local=10.0.2.15:34578
+         1796659203.012  7237  7258 I NETLAB  : EV watchdog down reason=closed after_ms=6842
+         1796659203.014  7237  7256 I NETLAB  : EV raw_chatty up local=10.0.2.15:55138
+         1796659203.014  7237  7256 I NETLAB  : EV watchdog up dial_ms=1 src=10.0.2.15
+         1796659203.026  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796659203.026  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796659203.026  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796659203.026  7237  7256 I NETLAB  : EV callback dial_fail ms=29 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659203.026  7237  7256 I NETLAB  : EV callback redial reason=kick
+         1796659203.026  7237  7256 I NETLAB  : EV bound dial_fail ms=30 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659203.026  7237  7256 I NETLAB  : EV bound redial reason=kick
+         1796659203.029  7237  7262 I NETLAB  : EV callback up dial_ms=2 src=10.0.2.15
+         1796659203.029  7237  7256 I NETLAB  : EV bound up dial_ms=2 src=10.0.2.15
+         1796659214.858  7695  7695 I NETLAB  : DRV wifi_on 10
+         1796659220.635  7237  7260 I NETLAB  : CB available handle=493031968781
+         1796659220.635  7237  7260 I NETLAB  : CB caps handle=493031968781 wifi=true cellular=false validated=true
+         1796659220.635  7237  7260 I NETLAB  : CB link handle=493031968781 if=wlan0
+         1796659220.637  7237  7262 I NETLAB  : EV bound down reason=kick after_ms=17608
+         1796659220.637  7237  7258 I NETLAB  : EV callback down reason=kick after_ms=17608
+         1796659220.644  7237  7258 I NETLAB  : EV callback up dial_ms=6 src=10.0.2.16
+         1796659220.645  7237  7256 I NETLAB  : EV bound up dial_ms=7 src=10.0.2.16
+         1796659220.649  7237  7260 I NETLAB  : CB caps handle=493031968781 wifi=true cellular=false validated=true
+         1796659221.797  7237  7260 I NETLAB  : CB caps handle=493031968781 wifi=true cellular=false validated=true
+         1796659223.021  7237  7256 I NETLAB  : EV raw_chatty down after_ms=20007 err="read tcp4 10.0.2.15:55138->10.0.2.2:18082: read: connection reset by peer"
+         1796659223.023  7237  7256 I NETLAB  : EV raw_chatty up local=10.0.2.16:45818
+         1796659233.018  7237  7258 I NETLAB  : EV watchdog down reason=closed after_ms=30004
+         1796659233.025  7237  7261 I NETLAB  : EV watchdog up dial_ms=6 src=10.0.2.16
+         1796659233.283  7237  7256 I NETLAB  : EV raw_silent down after_ms=30271 err="read tcp4 10.0.2.15:34578->10.0.2.2:18081: read: connection reset by peer"
+         1796659233.285  7237  7256 I NETLAB  : EV raw_silent up local=10.0.2.16:55784
+         1796659239.906  7729  7729 I NETLAB  : DRV wifi_off 11
+         1796659240.113  7237  7260 I NETLAB  : CB lost handle=493031968781
+         1796659240.114  7237  7258 I NETLAB  : EV callback down reason=kick after_ms=19469
+         1796659240.114  7237  7258 I NETLAB  : EV bound down reason=kick after_ms=19469
+         1796659240.143  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796659240.144  7237  7261 I NETLAB  : EV callback dial_fail ms=30 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659240.144  7237  7261 I NETLAB  : EV callback redial reason=kick
+         1796659240.144  7237  7257 I NETLAB  : EV bound dial_fail ms=30 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659240.144  7237  7257 I NETLAB  : EV bound redial reason=kick
+         1796659240.144  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796659240.144  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796659240.145  7237  7261 I NETLAB  : EV raw_silent down after_ms=6859 err="read tcp4 10.0.2.16:55784->10.0.2.2:18081: read: software caused connection abort"
+         1796659240.145  7237  7262 I NETLAB  : EV raw_chatty down after_ms=17122 err="read tcp4 10.0.2.16:45818->10.0.2.2:18082: read: software caused connection abort"
+         1796659240.146  7237  7257 I NETLAB  : EV raw_silent up local=10.0.2.15:33430
+         1796659240.146  7237  7258 I NETLAB  : EV watchdog down reason=closed after_ms=7119
+         1796659240.146  7237  7257 I NETLAB  : EV raw_chatty up local=10.0.2.15:37182
+         1796659240.146  7237  7262 I NETLAB  : EV callback up dial_ms=2 src=10.0.2.15
+         1796659240.148  7237  7256 I NETLAB  : EV bound up dial_ms=3 src=10.0.2.15
+         1796659240.149  7237  7254 I NETLAB  : EV watchdog up dial_ms=2 src=10.0.2.15
+         1796659251.959  7739  7739 I NETLAB  : DRV wifi_on 11
+         1796659258.406  7237  7260 I NETLAB  : CB available handle=497326936077
+         1796659258.406  7237  7260 I NETLAB  : CB caps handle=497326936077 wifi=true cellular=false validated=true
+         1796659258.406  7237  7260 I NETLAB  : CB link handle=497326936077 if=wlan0
+         1796659258.406  7237  7262 I NETLAB  : EV bound down reason=kick after_ms=18258
+         1796659258.410  7237  7258 I NETLAB  : EV callback down reason=kick after_ms=18262
+         1796659258.413  7237  7258 I NETLAB  : EV bound up dial_ms=6 src=10.0.2.16
+         1796659258.414  7237  7258 I NETLAB  : EV callback up dial_ms=4 src=10.0.2.16
+         1796659258.419  7237  7260 I NETLAB  : CB caps handle=497326936077 wifi=true cellular=false validated=true
+         1796659258.929  7237  7260 I NETLAB  : CB caps handle=497326936077 wifi=true cellular=false validated=true
+         1796659260.152  7237  7258 I NETLAB  : EV raw_chatty down after_ms=20006 err="read tcp4 10.0.2.15:37182->10.0.2.2:18082: read: connection reset by peer"
+         1796659260.156  7237  7258 I NETLAB  : EV raw_chatty up local=10.0.2.16:41598
+         1796659270.153  7237  7254 I NETLAB  : EV watchdog down reason=closed after_ms=30004
+         1796659270.404  7237  7262 I NETLAB  : EV raw_silent down after_ms=30257 err="read tcp4 10.0.2.15:33430->10.0.2.2:18081: read: connection reset by peer"
+         1796659270.406  7237  7262 I NETLAB  : EV raw_silent up local=10.0.2.16:44416
+         1796659270.407  7237  7262 I NETLAB  : EV watchdog up dial_ms=253 src=10.0.2.16
+         1796659277.023  7767  7767 I NETLAB  : DRV wifi_off 12
+         1796659277.248  7237  7260 I NETLAB  : CB lost handle=497326936077
+         1796659277.249  7237  7254 I NETLAB  : EV bound down reason=kick after_ms=18835
+         1796659277.249  7237  7258 I NETLAB  : EV callback down reason=kick after_ms=18834
+         1796659277.268  7237  7262 I NETLAB  : EV raw_silent down after_ms=6862 err="read tcp4 10.0.2.16:44416->10.0.2.2:18081: read: software caused connection abort"
+         1796659277.268  7237  7262 I NETLAB  : EV raw_chatty down after_ms=17112 err="read tcp4 10.0.2.16:41598->10.0.2.2:18082: read: software caused connection abort"
+         1796659277.269  7237  7254 I NETLAB  : EV watchdog down reason=closed after_ms=6861
+         1796659277.270  7237  7256 I NETLAB  : EV raw_silent up local=10.0.2.15:41364
+         1796659277.270  7237  7256 I NETLAB  : EV raw_chatty up local=10.0.2.15:40264
+         1796659277.276  7237  7256 I NETLAB  : EV watchdog up dial_ms=6 src=10.0.2.15
+         1796659277.282  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796659277.282  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796659277.282  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796659277.282  7237  7256 I NETLAB  : EV callback dial_fail ms=33 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659277.282  7237  7256 I NETLAB  : EV callback redial reason=kick
+         1796659277.282  7237  7256 I NETLAB  : EV bound dial_fail ms=33 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659277.282  7237  7256 I NETLAB  : EV bound redial reason=kick
+         1796659277.285  7237  7256 I NETLAB  : EV callback up dial_ms=2 src=10.0.2.15
+         1796659277.285  7237  7256 I NETLAB  : EV bound up dial_ms=2 src=10.0.2.15
+         1796659289.088  7778  7778 I NETLAB  : DRV wifi_on 12
+         1796659294.772  7237  7260 I NETLAB  : CB available handle=501621903373
+         1796659294.772  7237  7260 I NETLAB  : CB caps handle=501621903373 wifi=true cellular=false validated=true
+         1796659294.772  7237  7260 I NETLAB  : CB link handle=501621903373 if=wlan0
+         1796659294.773  7237  7256 I NETLAB  : EV bound down reason=kick after_ms=17488
+         1796659294.775  7237  7258 I NETLAB  : EV callback down reason=kick after_ms=17490
+         1796659294.782  7237  7261 I NETLAB  : EV bound up dial_ms=9 src=10.0.2.16
+         1796659294.784  7237  7261 I NETLAB  : EV callback up dial_ms=8 src=10.0.2.16
+         1796659294.792  7237  7260 I NETLAB  : CB caps handle=501621903373 wifi=true cellular=false validated=true
+         1796659296.066  7237  7260 I NETLAB  : CB caps handle=501621903373 wifi=true cellular=false validated=true
+         1796659297.277  7237  7261 I NETLAB  : EV raw_chatty down after_ms=20007 err="read tcp4 10.0.2.15:40264->10.0.2.2:18082: read: connection reset by peer"
+         1796659297.280  7237  7261 I NETLAB  : EV raw_chatty up local=10.0.2.16:54152
+         1796659307.282  7237  7258 I NETLAB  : EV watchdog down reason=closed after_ms=30006
+         1796659307.531  7237  7261 I NETLAB  : EV raw_silent down after_ms=30261 err="read tcp4 10.0.2.15:41364->10.0.2.2:18081: read: connection reset by peer"
+         1796659307.534  7237  7261 I NETLAB  : EV raw_silent up local=10.0.2.16:58318
+         1796659307.538  7237  7254 I NETLAB  : EV watchdog up dial_ms=255 src=10.0.2.16
+         1796659314.153  7806  7806 I NETLAB  : DRV wifi_off 13
+         1796659314.376  7237  7260 I NETLAB  : CB lost handle=501621903373
+         1796659314.376  7237  7258 I NETLAB  : EV bound down reason=kick after_ms=19593
+         1796659314.377  7237  7256 I NETLAB  : EV callback down reason=kick after_ms=19592
+         1796659314.394  7237  7258 I NETLAB  : EV raw_chatty down after_ms=17114 err="read tcp4 10.0.2.16:54152->10.0.2.2:18082: read: software caused connection abort"
+         1796659314.394  7237  7261 I NETLAB  : EV watchdog down reason=closed after_ms=6856
+         1796659314.394  7237  7258 I NETLAB  : EV raw_silent down after_ms=6860 err="read tcp4 10.0.2.16:58318->10.0.2.2:18081: read: software caused connection abort"
+         1796659314.396  7237  7261 I NETLAB  : EV raw_silent up local=10.0.2.15:33656
+         1796659314.397  7237  7258 I NETLAB  : EV raw_chatty up local=10.0.2.15:50746
+         1796659314.398  7237  7261 I NETLAB  : EV watchdog up dial_ms=2 src=10.0.2.15
+         1796659314.404  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796659314.404  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796659314.405  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796659314.406  7237  7261 I NETLAB  : EV callback dial_fail ms=29 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659314.406  7237  7261 I NETLAB  : EV callback redial reason=kick
+         1796659314.406  7237  7256 I NETLAB  : EV bound dial_fail ms=30 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659314.406  7237  7256 I NETLAB  : EV bound redial reason=kick
+         1796659314.408  7237  7258 I NETLAB  : EV bound up dial_ms=1 src=10.0.2.15
+         1796659314.408  7237  7254 I NETLAB  : EV callback up dial_ms=1 src=10.0.2.15
+         1796659326.219  7822  7822 I NETLAB  : DRV wifi_on 13
+         1796659332.417  7237  7260 I NETLAB  : CB available handle=505916870669
+         1796659332.418  7237  7260 I NETLAB  : CB caps handle=505916870669 wifi=true cellular=false validated=true
+         1796659332.418  7237  7260 I NETLAB  : CB link handle=505916870669 if=wlan0
+         1796659332.418  7237  7261 I NETLAB  : EV bound down reason=kick after_ms=18010
+         1796659332.420  7237  7254 I NETLAB  : EV callback down reason=kick after_ms=18011
+         1796659332.430  7237  7260 I NETLAB  : CB caps handle=505916870669 wifi=true cellular=false validated=true
+         1796659332.445  7237  7256 I NETLAB  : EV callback up dial_ms=23 src=10.0.2.16
+         1796659332.446  7237  7258 I NETLAB  : EV bound up dial_ms=26 src=10.0.2.16
+         1796659333.170  7237  7260 I NETLAB  : CB caps handle=505916870669 wifi=true cellular=false validated=true
+         1796659334.403  7237  7256 I NETLAB  : EV raw_chatty down after_ms=20006 err="read tcp4 10.0.2.15:50746->10.0.2.2:18082: read: connection reset by peer"
+         1796659334.406  7237  7256 I NETLAB  : EV raw_chatty up local=10.0.2.16:50546
+         1796659344.406  7237  7256 I NETLAB  : EV watchdog down reason=closed after_ms=30007
+         1796659344.643  7237  7256 I NETLAB  : EV raw_silent down after_ms=30246 err="read tcp4 10.0.2.15:33656->10.0.2.2:18081: read: connection reset by peer"
+         1796659344.646  7237  7256 I NETLAB  : EV raw_silent up local=10.0.2.16:58452
+         1796659344.649  7237  7254 I NETLAB  : EV watchdog up dial_ms=243 src=10.0.2.16
+         1796659351.285  7850  7850 I NETLAB  : DRV wifi_off 14
+         1796659351.490  7237  7260 I NETLAB  : CB lost handle=505916870669
+         1796659351.491  7237  7256 I NETLAB  : EV callback down reason=kick after_ms=19046
+         1796659351.491  7237  7258 I NETLAB  : EV bound down reason=kick after_ms=19045
+         1796659351.514  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796659351.514  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796659351.514  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796659351.514  7237  7258 I NETLAB  : EV raw_chatty down after_ms=17108 err="read tcp4 10.0.2.16:50546->10.0.2.2:18082: read: software caused connection abort"
+         1796659351.514  7237  7254 I NETLAB  : EV raw_silent down after_ms=6868 err="read tcp4 10.0.2.16:58452->10.0.2.2:18081: read: software caused connection abort"
+         1796659351.514  7237  7254 I NETLAB  : EV watchdog down reason=closed after_ms=6864
+         1796659351.514  7237  7258 I NETLAB  : EV callback dial_fail ms=23 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659351.514  7237  7258 I NETLAB  : EV callback redial reason=kick
+         1796659351.515  7237  7258 I NETLAB  : EV bound dial_fail ms=22 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659351.515  7237  7258 I NETLAB  : EV bound redial reason=kick
+         1796659351.516  7237  7258 I NETLAB  : EV raw_chatty up local=10.0.2.15:44052
+         1796659351.516  7237  7262 I NETLAB  : EV raw_silent up local=10.0.2.15:44782
+         1796659351.518  7237  7254 I NETLAB  : EV callback up dial_ms=3 src=10.0.2.15
+         1796659351.518  7237  7258 I NETLAB  : EV bound up dial_ms=3 src=10.0.2.15
+         1796659351.520  7237  7261 I NETLAB  : EV watchdog up dial_ms=5 src=10.0.2.15
+         1796659363.356  7862  7862 I NETLAB  : DRV wifi_on 14
+         1796659368.939  7237  7260 I NETLAB  : CB available handle=510211837965
+         1796659368.939  7237  7260 I NETLAB  : CB caps handle=510211837965 wifi=true cellular=false validated=true
+         1796659368.939  7237  7260 I NETLAB  : CB link handle=510211837965 if=wlan0
+         1796659368.941  7237  7262 I NETLAB  : EV bound down reason=kick after_ms=17423
+         1796659368.942  7237  7261 I NETLAB  : EV callback down reason=kick after_ms=17424
+         1796659368.958  7237  7256 I NETLAB  : EV callback up dial_ms=15 src=10.0.2.16
+         1796659368.958  7237  7261 I NETLAB  : EV bound up dial_ms=16 src=10.0.2.16
+         1796659368.960  7237  7260 I NETLAB  : CB caps handle=510211837965 wifi=true cellular=false validated=true
+         1796659370.307  7237  7260 I NETLAB  : CB caps handle=510211837965 wifi=true cellular=false validated=true
+         1796659371.525  7237  7256 I NETLAB  : EV raw_chatty down after_ms=20008 err="read tcp4 10.0.2.15:44052->10.0.2.2:18082: read: connection reset by peer"
+         1796659371.528  7237  7256 I NETLAB  : EV raw_chatty up local=10.0.2.16:59150
+         1796659381.526  7237  7256 I NETLAB  : EV watchdog down reason=closed after_ms=30006
+         1796659381.773  7237  7256 I NETLAB  : EV raw_silent down after_ms=30255 err="read tcp4 10.0.2.15:44782->10.0.2.2:18081: read: connection reset by peer"
+         1796659381.776  7237  7261 I NETLAB  : EV raw_silent up local=10.0.2.16:60410
+         1796659381.780  7237  7256 I NETLAB  : EV watchdog up dial_ms=252 src=10.0.2.16
+         1796659388.427  7895  7895 I NETLAB  : DRV wifi_off 15
+         1796659388.658  7237  7260 I NETLAB  : CB lost handle=510211837965
+         1796659388.660  7237  7254 I NETLAB  : EV callback down reason=kick after_ms=19702
+         1796659388.661  7237  7261 I NETLAB  : EV bound down reason=kick after_ms=19703
+         1796659388.665  7237  7262 I NETLAB  : EV bound up dial_ms=3 src=10.0.2.15
+         1796659388.665  7237  7261 I NETLAB  : EV callback up dial_ms=4 src=10.0.2.15
+         1796659388.681  7237  7262 I NETLAB  : EV raw_silent down after_ms=6905 err="read tcp4 10.0.2.16:60410->10.0.2.2:18081: read: software caused connection abort"
+         1796659388.681  7237  7256 I NETLAB  : EV raw_chatty down after_ms=17153 err="read tcp4 10.0.2.16:59150->10.0.2.2:18082: read: software caused connection abort"
+         1796659388.681  7237  7256 I NETLAB  : EV watchdog down reason=closed after_ms=6901
+         1796659388.682  7237  7256 I NETLAB  : EV raw_chatty up local=10.0.2.15:36830
+         1796659388.684  7237  7254 I NETLAB  : EV raw_silent up local=10.0.2.15:46320
+         1796659388.685  7237  7256 I NETLAB  : EV watchdog up dial_ms=4 src=10.0.2.15
+         1796659388.696  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796659388.696  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796659388.696  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796659388.696  7237  7254 I NETLAB  : EV callback down reason=kick after_ms=31
+         1796659388.696  7237  7254 I NETLAB  : EV bound down reason=kick after_ms=31
+         1796659388.699  7237  7262 I NETLAB  : EV callback up dial_ms=2 src=10.0.2.15
+         1796659388.699  7237  7254 I NETLAB  : EV bound up dial_ms=3 src=10.0.2.15
+         1796659400.495  7905  7905 I NETLAB  : DRV wifi_on 15
+         1796659406.742  7237  7260 I NETLAB  : CB available handle=514506805261
+         1796659406.742  7237  7260 I NETLAB  : CB caps handle=514506805261 wifi=true cellular=false validated=true
+         1796659406.742  7237  7260 I NETLAB  : CB link handle=514506805261 if=wlan0
+         1796659406.745  7237  7262 I NETLAB  : EV bound down reason=kick after_ms=18045
+         1796659406.746  7237  7254 I NETLAB  : EV callback down reason=kick after_ms=18047
+         1796659406.756  7237  7260 I NETLAB  : CB caps handle=514506805261 wifi=true cellular=false validated=true
+         1796659406.764  7237  7256 I NETLAB  : EV callback up dial_ms=17 src=10.0.2.16
+         1796659406.764  7237  7261 I NETLAB  : EV bound up dial_ms=19 src=10.0.2.16
+         1796659407.471  7237  7260 I NETLAB  : CB caps handle=514506805261 wifi=true cellular=false validated=true
+         1796659408.693  7237  7256 I NETLAB  : EV raw_chatty down after_ms=20010 err="read tcp4 10.0.2.15:36830->10.0.2.2:18082: read: connection reset by peer"
+         1796659408.696  7237  7262 I NETLAB  : EV raw_chatty up local=10.0.2.16:52044
+         1796659418.692  7237  7256 I NETLAB  : EV watchdog down reason=closed after_ms=30006
+         1796659418.699  7237  7256 I NETLAB  : EV watchdog up dial_ms=6 src=10.0.2.16
+         1796659418.884  7237  7262 I NETLAB  : EV raw_silent down after_ms=30200 err="read tcp4 10.0.2.15:46320->10.0.2.2:18081: read: connection reset by peer"
+         1796659418.888  7237  7262 I NETLAB  : EV raw_silent up local=10.0.2.16:53504
+         1796659425.545  7936  7936 I NETLAB  : DRV wifi_off 16
+         1796659425.738  7237  7260 I NETLAB  : CB lost handle=514506805261
+         1796659425.739  7237  7256 I NETLAB  : EV callback down reason=kick after_ms=18975
+         1796659425.739  7237  7262 I NETLAB  : EV bound down reason=kick after_ms=18975
+         1796659425.762  7237  7258 I NETLAB  : EV raw_chatty down after_ms=17066 err="read tcp4 10.0.2.16:52044->10.0.2.2:18082: read: software caused connection abort"
+         1796659425.762  7237  7262 I NETLAB  : EV raw_silent down after_ms=6874 err="read tcp4 10.0.2.16:53504->10.0.2.2:18081: read: software caused connection abort"
+         1796659425.762  7237  7261 I NETLAB  : EV watchdog down reason=closed after_ms=7063
+         1796659425.764  7237  7261 I NETLAB  : EV raw_chatty up local=10.0.2.15:39424
+         1796659425.764  7237  7261 I NETLAB  : EV raw_silent up local=10.0.2.15:53424
+         1796659425.765  7237  7261 I NETLAB  : EV watchdog up dial_ms=2 src=10.0.2.15
+         1796659425.770  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796659425.770  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796659425.770  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796659425.772  7237  7258 I NETLAB  : EV bound dial_fail ms=32 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659425.772  7237  7258 I NETLAB  : EV bound redial reason=kick
+         1796659425.772  7237  7261 I NETLAB  : EV callback dial_fail ms=32 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659425.772  7237  7261 I NETLAB  : EV callback redial reason=kick
+         1796659425.775  7237  7256 I NETLAB  : EV bound up dial_ms=3 src=10.0.2.15
+         1796659425.775  7237  7256 I NETLAB  : EV callback up dial_ms=2 src=10.0.2.15
+         1796659437.612  7946  7946 I NETLAB  : DRV wifi_on 16
+         1796659443.815  7237  7260 I NETLAB  : CB available handle=518801772557
+         1796659443.815  7237  7260 I NETLAB  : CB caps handle=518801772557 wifi=true cellular=false validated=true
+         1796659443.815  7237  7260 I NETLAB  : CB link handle=518801772557 if=wlan0
+         1796659443.817  7237  7258 I NETLAB  : EV callback down reason=kick after_ms=18042
+         1796659443.818  7237  7254 I NETLAB  : EV bound down reason=kick after_ms=18042
+         1796659443.833  7237  7258 I NETLAB  : EV bound up dial_ms=14 src=10.0.2.16
+         1796659443.833  7237  7258 I NETLAB  : EV callback up dial_ms=14 src=10.0.2.16
+         1796659443.839  7237  7260 I NETLAB  : CB caps handle=518801772557 wifi=true cellular=false validated=true
+         1796659444.598  7237  7260 I NETLAB  : CB caps handle=518801772557 wifi=true cellular=false validated=true
+         1796659445.771  7237  7258 I NETLAB  : EV raw_chatty down after_ms=20006 err="read tcp4 10.0.2.15:39424->10.0.2.2:18082: read: connection reset by peer"
+         1796659445.773  7237  7258 I NETLAB  : EV raw_chatty up local=10.0.2.16:49114
+         1796659455.773  7237  7256 I NETLAB  : EV watchdog down reason=closed after_ms=30007
+         1796659456.003  7237  7256 I NETLAB  : EV raw_silent down after_ms=30238 err="read tcp4 10.0.2.15:53424->10.0.2.2:18081: read: connection reset by peer"
+         1796659456.006  7237  7256 I NETLAB  : EV raw_silent up local=10.0.2.16:60090
+         1796659456.008  7237  7256 I NETLAB  : EV watchdog up dial_ms=235 src=10.0.2.16
+         1796659462.685  7982  7982 I NETLAB  : DRV wifi_off 17
+         1796659462.893  7237  7260 I NETLAB  : CB lost handle=518801772557
+         1796659462.894  7237  7256 I NETLAB  : EV callback down reason=kick after_ms=19061
+         1796659462.896  7237  7254 I NETLAB  : EV bound down reason=kick after_ms=19061
+         1796659462.921  7237  7262 I NETLAB  : EV raw_silent down after_ms=6915 err="read tcp4 10.0.2.16:60090->10.0.2.2:18081: read: software caused connection abort"
+         1796659462.921  7237  7254 I NETLAB  : EV raw_chatty down after_ms=17148 err="read tcp4 10.0.2.16:49114->10.0.2.2:18082: read: software caused connection abort"
+         1796659462.921  7237  7262 I NETLAB  : EV watchdog down reason=closed after_ms=6912
+         1796659462.922  7237  7262 I NETLAB  : EV raw_chatty up local=10.0.2.15:51510
+         1796659462.922  7237  7254 I NETLAB  : EV raw_silent up local=10.0.2.15:54946
+         1796659462.924  7237  7254 I NETLAB  : EV watchdog up dial_ms=2 src=10.0.2.15
+         1796659462.926  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796659462.926  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796659462.926  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796659462.926  7237  7258 I NETLAB  : EV callback dial_fail ms=32 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659462.926  7237  7258 I NETLAB  : EV callback redial reason=kick
+         1796659462.926  7237  7258 I NETLAB  : EV bound dial_fail ms=30 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659462.926  7237  7258 I NETLAB  : EV bound redial reason=kick
+         1796659462.930  7237  7262 I NETLAB  : EV callback up dial_ms=3 src=10.0.2.15
+         1796659462.930  7237  7258 I NETLAB  : EV bound up dial_ms=3 src=10.0.2.15
+         1796659474.753  7992  7992 I NETLAB  : DRV wifi_on 17
+         1796659480.958  7237  7260 I NETLAB  : CB available handle=523096739853
+         1796659480.958  7237  7260 I NETLAB  : CB caps handle=523096739853 wifi=true cellular=false validated=true
+         1796659480.958  7237  7260 I NETLAB  : CB link handle=523096739853 if=wlan0
+         1796659480.960  7237  7262 I NETLAB  : EV callback down reason=kick after_ms=18030
+         1796659480.961  7237  7254 I NETLAB  : EV bound down reason=kick after_ms=18029
+         1796659480.969  7237  7254 I NETLAB  : EV callback up dial_ms=9 src=10.0.2.16
+         1796659480.971  7237  7254 I NETLAB  : EV bound up dial_ms=10 src=10.0.2.16
+         1796659480.976  7237  7260 I NETLAB  : CB caps handle=523096739853 wifi=true cellular=false validated=true
+         1796659481.731  7237  7260 I NETLAB  : CB caps handle=523096739853 wifi=true cellular=false validated=true
+         1796659482.932  7237  7258 I NETLAB  : EV raw_chatty down after_ms=20010 err="read tcp4 10.0.2.15:51510->10.0.2.2:18082: read: connection reset by peer"
+         1796659482.934  7237  7258 I NETLAB  : EV raw_chatty up local=10.0.2.16:33460
+         1796659492.934  7237  7262 I NETLAB  : EV watchdog down reason=closed after_ms=30010
+         1796659493.125  7237  7254 I NETLAB  : EV raw_silent down after_ms=30203 err="read tcp4 10.0.2.15:54946->10.0.2.2:18081: read: connection reset by peer"
+         1796659493.129  7237  7262 I NETLAB  : EV raw_silent up local=10.0.2.16:44832
+         1796659493.133  7237  7254 I NETLAB  : EV watchdog up dial_ms=198 src=10.0.2.16
+         1796659499.824  8021  8021 I NETLAB  : DRV wifi_off 18
+         1796659500.015  7237  7260 I NETLAB  : CB lost handle=523096739853
+         1796659500.016  7237  7254 I NETLAB  : EV callback down reason=kick after_ms=19046
+         1796659500.016  7237  7258 I NETLAB  : EV bound down reason=kick after_ms=19045
+         1796659500.038  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796659500.038  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796659500.038  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796659500.038  7237  7262 I NETLAB  : EV raw_silent down after_ms=6909 err="read tcp4 10.0.2.16:44832->10.0.2.2:18081: read: software caused connection abort"
+         1796659500.038  7237  7254 I NETLAB  : EV raw_chatty down after_ms=17104 err="read tcp4 10.0.2.16:33460->10.0.2.2:18082: read: software caused connection abort"
+         1796659500.039  7237  7256 I NETLAB  : EV callback dial_fail ms=22 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659500.039  7237  7256 I NETLAB  : EV callback redial reason=kick
+         1796659500.039  7237  7256 I NETLAB  : EV watchdog down reason=closed after_ms=6905
+         1796659500.039  7237  7256 I NETLAB  : EV bound dial_fail ms=22 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659500.039  7237  7256 I NETLAB  : EV bound redial reason=kick
+         1796659500.040  7237  7262 I NETLAB  : EV raw_silent up local=10.0.2.15:54740
+         1796659500.040  7237  7256 I NETLAB  : EV raw_chatty up local=10.0.2.15:45634
+         1796659500.050  7237  7254 I NETLAB  : EV callback up dial_ms=11 src=10.0.2.15
+         1796659500.050  7237  7256 I NETLAB  : EV watchdog up dial_ms=11 src=10.0.2.15
+         1796659500.062  7237  7261 I NETLAB  : EV bound up dial_ms=23 src=10.0.2.15
+         1796659511.891  8033  8033 I NETLAB  : DRV wifi_on 18
+         1796659519.152  7237  7260 I NETLAB  : CB available handle=527391707149
+         1796659519.152  7237  7260 I NETLAB  : CB caps handle=527391707149 wifi=true cellular=false validated=true
+         1796659519.153  7237  7260 I NETLAB  : CB link handle=527391707149 if=wlan0
+         1796659519.153  7237  7258 I NETLAB  : EV callback down reason=kick after_ms=19103
+         1796659519.155  7237  7254 I NETLAB  : EV bound down reason=kick after_ms=19093
+         1796659519.161  7237  7260 I NETLAB  : CB caps handle=527391707149 wifi=true cellular=false validated=true
+         1796659519.165  7237  7261 I NETLAB  : EV callback up dial_ms=10 src=10.0.2.16
+         1796659519.167  7237  7261 I NETLAB  : EV bound up dial_ms=8 src=10.0.2.16
+         1796659520.049  7237  7254 I NETLAB  : EV raw_chatty down after_ms=20008 err="read tcp4 10.0.2.15:45634->10.0.2.2:18082: read: connection reset by peer"
+         1796659520.052  7237  7254 I NETLAB  : EV raw_chatty up local=10.0.2.16:41924
+         1796659530.051  7237  7256 I NETLAB  : EV watchdog down reason=closed after_ms=30001
+         1796659530.248  7237  7261 I NETLAB  : EV raw_silent down after_ms=30207 err="read tcp4 10.0.2.15:54740->10.0.2.2:18081: read: connection reset by peer"
+         1796659530.251  7237  7262 I NETLAB  : EV raw_silent up local=10.0.2.16:36810
+         1796659530.255  7237  7256 I NETLAB  : EV watchdog up dial_ms=202 src=10.0.2.16
+         1796659536.959  8068  8068 I NETLAB  : DRV wifi_off 19
+         1796659537.157  7237  7260 I NETLAB  : CB lost handle=527391707149
+         1796659537.158  7237  7262 I NETLAB  : EV bound down reason=kick after_ms=17991
+         1796659537.158  7237  7262 I NETLAB  : EV callback down reason=kick after_ms=17993
+         1796659537.188  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796659537.188  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796659537.188  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796659537.188  7237  7261 I NETLAB  : EV callback dial_fail ms=30 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659537.188  7237  7261 I NETLAB  : EV callback redial reason=kick
+         1796659537.189  7237  7261 I NETLAB  : EV bound dial_fail ms=30 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659537.189  7237  7261 I NETLAB  : EV bound redial reason=kick
+         1796659537.191  7237  7262 I NETLAB  : EV callback up dial_ms=3 src=10.0.2.15
+         1796659537.193  7237  7261 I NETLAB  : EV bound up dial_ms=3 src=10.0.2.15
+         1796659537.202  7237  7256 I NETLAB  : EV raw_silent down after_ms=6951 err="read tcp4 10.0.2.16:36810->10.0.2.2:18081: read: software caused connection abort"
+         1796659537.202  7237  7254 I NETLAB  : EV watchdog down reason=closed after_ms=6947
+         1796659537.202  7237  7261 I NETLAB  : EV raw_chatty down after_ms=17150 err="read tcp4 10.0.2.16:41924->10.0.2.2:18082: read: software caused connection abort"
+         1796659537.203  7237  7262 I NETLAB  : EV raw_silent up local=10.0.2.15:54456
+         1796659537.204  7237  7262 I NETLAB  : EV raw_chatty up local=10.0.2.15:39412
+         1796659537.205  7237  7262 I NETLAB  : EV watchdog up dial_ms=3 src=10.0.2.15
+         1796659549.031  8079  8079 I NETLAB  : DRV wifi_on 19
+         1796659554.704  7237  7260 I NETLAB  : CB available handle=531686674445
+         1796659554.705  7237  7260 I NETLAB  : CB caps handle=531686674445 wifi=true cellular=false validated=true
+         1796659554.705  7237  7260 I NETLAB  : CB link handle=531686674445 if=wlan0
+         1796659554.705  7237  7261 I NETLAB  : EV callback down reason=kick after_ms=17513
+         1796659554.706  7237  7261 I NETLAB  : EV bound down reason=kick after_ms=17513
+         1796659554.720  7237  7262 I NETLAB  : EV bound up dial_ms=13 src=10.0.2.16
+         1796659554.721  7237  7260 I NETLAB  : CB caps handle=531686674445 wifi=true cellular=false validated=true
+         1796659554.722  7237  7262 I NETLAB  : EV callback up dial_ms=16 src=10.0.2.16
+         1796659556.019  7237  7260 I NETLAB  : CB caps handle=531686674445 wifi=true cellular=false validated=true
+         1796659557.213  7237  7262 I NETLAB  : EV raw_chatty down after_ms=20008 err="read tcp4 10.0.2.15:39412->10.0.2.2:18082: read: connection reset by peer"
+         1796659557.215  7237  7262 I NETLAB  : EV raw_chatty up local=10.0.2.16:47844
+         1796659567.213  7237  7256 I NETLAB  : EV watchdog down reason=closed after_ms=30007
+         1796659567.369  7237  7262 I NETLAB  : EV raw_silent down after_ms=30166 err="read tcp4 10.0.2.15:54456->10.0.2.2:18081: read: connection reset by peer"
+         1796659567.372  7237  7262 I NETLAB  : EV raw_silent up local=10.0.2.16:46994
+         1796659567.376  7237  7256 I NETLAB  : EV watchdog up dial_ms=163 src=10.0.2.16
+         1796659574.097  8107  8107 I NETLAB  : DRV wifi_off 20
+         1796659574.313  7237  7260 I NETLAB  : CB lost handle=531686674445
+         1796659574.316  7237  7256 I NETLAB  : EV callback down reason=kick after_ms=19594
+         1796659574.317  7237  7258 I NETLAB  : EV bound down reason=kick after_ms=19596
+         1796659574.321  7237  7256 I NETLAB  : EV bound up dial_ms=3 src=10.0.2.15
+         1796659574.322  7237  7258 I NETLAB  : EV callback up dial_ms=4 src=10.0.2.15
+         1796659574.339  7237  7260 I NETLAB  : CB available handle=437197393933
+         1796659574.339  7237  7260 I NETLAB  : CB caps handle=437197393933 wifi=false cellular=true validated=true
+         1796659574.339  7237  7260 I NETLAB  : CB link handle=437197393933 if=eth0
+         1796659574.340  7237  7256 I NETLAB  : EV bound down reason=kick after_ms=18
+         1796659574.340  7237  7258 I NETLAB  : EV callback down reason=kick after_ms=18
+         1796659574.344  7237  7256 I NETLAB  : EV bound up dial_ms=3 src=10.0.2.15
+         1796659574.345  7237  7258 I NETLAB  : EV callback up dial_ms=5 src=10.0.2.15
+         1796659574.353  7237  7256 I NETLAB  : EV raw_chatty down after_ms=17138 err="read tcp4 10.0.2.16:47844->10.0.2.2:18082: read: software caused connection abort"
+         1796659574.353  7237  7261 I NETLAB  : EV raw_silent down after_ms=6981 err="read tcp4 10.0.2.16:46994->10.0.2.2:18081: read: software caused connection abort"
+         1796659574.353  7237  7256 I NETLAB  : EV watchdog down reason=closed after_ms=6976
+         1796659574.355  7237  7261 I NETLAB  : EV raw_chatty up local=10.0.2.15:33136
+         1796659574.355  7237  7261 I NETLAB  : EV raw_silent up local=10.0.2.15:58350
+         1796659574.358  7237  7254 I NETLAB  : EV watchdog up dial_ms=4 src=10.0.2.15
+         1796659586.164  8117  8117 I NETLAB  : DRV wifi_on 20
+         1796659592.648  7237  7260 I NETLAB  : CB available handle=535981641741
+         1796659592.649  7237  7260 I NETLAB  : CB caps handle=535981641741 wifi=true cellular=false validated=true
+         1796659592.650  7237  7260 I NETLAB  : CB link handle=535981641741 if=wlan0
+         1796659592.650  7237  7256 I NETLAB  : EV callback down reason=kick after_ms=18303
+         1796659592.650  7237  7262 I NETLAB  : EV bound down reason=kick after_ms=18306
+         1796659592.664  7237  7262 I NETLAB  : EV callback up dial_ms=12 src=10.0.2.16
+         1796659592.664  7237  7256 I NETLAB  : EV bound up dial_ms=12 src=10.0.2.16
+         1796659592.668  7237  7260 I NETLAB  : CB caps handle=535981641741 wifi=true cellular=false validated=true
+         1796659593.150  7237  7260 I NETLAB  : CB caps handle=535981641741 wifi=true cellular=false validated=true
+         1796659594.364  7237  7262 I NETLAB  : EV raw_chatty down after_ms=20008 err="read tcp4 10.0.2.15:33136->10.0.2.2:18082: read: connection reset by peer"
+         1796659594.368  7237  7262 I NETLAB  : EV raw_chatty up local=10.0.2.16:38398
+         1796659604.366  7237  7254 I NETLAB  : EV watchdog down reason=closed after_ms=30007
+         1796659604.480  7237  7254 I NETLAB  : EV raw_silent down after_ms=30124 err="read tcp4 10.0.2.15:58350->10.0.2.2:18081: read: connection reset by peer"
+         1796659604.484  7237  7254 I NETLAB  : EV raw_silent up local=10.0.2.16:44164
+         1796659604.486  7237  7254 I NETLAB  : EV watchdog up dial_ms=119 src=10.0.2.16
+         1796659611.234  8149  8149 I NETLAB  : DRV airplane_on 1
+         1796659611.472  7237  7260 I NETLAB  : CB lost handle=535981641741
+         1796659611.473  7237  7261 I NETLAB  : EV callback down reason=kick after_ms=18809
+         1796659611.474  7237  7254 I NETLAB  : EV bound down reason=kick after_ms=18810
+         1796659611.507  7237  7256 I NETLAB  : EV watchdog down reason=closed after_ms=7021
+         1796659611.508  7237  7261 I NETLAB  : EV raw_silent down after_ms=7023 err="read tcp4 10.0.2.16:44164->10.0.2.2:18081: read: software caused connection abort"
+         1796659611.508  7237  7258 I NETLAB  : EV raw_chatty down after_ms=17140 err="read tcp4 10.0.2.16:38398->10.0.2.2:18082: read: software caused connection abort"
+         1796659611.677  7237  7257 I NETLAB  : EV bound dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659611.677  7237  8169 I NETLAB  : EV callback dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659611.710  7237  7257 I NETLAB  : EV watchdog dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659612.882  7237  7262 I NETLAB  : EV bound dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659612.882  7237  7258 I NETLAB  : EV callback dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659612.916  7237  7262 I NETLAB  : EV watchdog dial_fail ms=205 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659615.092  7237  8169 I NETLAB  : EV callback dial_fail ms=206 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659615.092  7237  7258 I NETLAB  : EV bound dial_fail ms=206 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659615.123  7237  7262 I NETLAB  : EV watchdog dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659619.302  7237  7262 I NETLAB  : EV callback dial_fail ms=208 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659619.302  7237  8169 I NETLAB  : EV bound dial_fail ms=208 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659619.329  7237  7262 I NETLAB  : EV watchdog dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659627.512  7237  7262 I NETLAB  : EV bound dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659627.512  7237  8169 I NETLAB  : EV callback dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659627.536  7237  7262 I NETLAB  : EV watchdog dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659633.278  8186  8186 I NETLAB  : DRV airplane_off 1
+         1796659634.512  7237  7260 I NETLAB  : CB available handle=540276609037
+         1796659634.512  7237  7260 I NETLAB  : CB caps handle=540276609037 wifi=false cellular=true validated=false
+         1796659634.512  7237  7260 I NETLAB  : CB link handle=540276609037 if=eth0
+         1796659634.515  7237  7262 I NETLAB  : EV callback up dial_ms=2 src=10.0.2.15
+         1796659634.515  7237  7258 I NETLAB  : EV bound up dial_ms=3 src=10.0.2.15
+         1796659634.586  7237  7258 I NETLAB  : EV raw_silent up local=10.0.2.15:52516
+         1796659634.586  7237  7262 I NETLAB  : EV raw_chatty up local=10.0.2.15:52760
+         1796659636.056  7237  7260 I NETLAB  : CB caps handle=540276609037 wifi=false cellular=true validated=true
+         1796659637.543  7237  7262 I NETLAB  : EV watchdog up dial_ms=3 src=10.0.2.15
+         1796659639.566  7237  7260 I NETLAB  : CB available handle=544571576333
+         1796659639.566  7237  7260 I NETLAB  : CB caps handle=544571576333 wifi=true cellular=false validated=true
+         1796659639.566  7237  7260 I NETLAB  : CB link handle=544571576333 if=wlan0
+         1796659639.567  7237  7258 I NETLAB  : EV callback down reason=kick after_ms=5052
+         1796659639.567  7237  7254 I NETLAB  : EV bound down reason=kick after_ms=5052
+         1796659639.575  7237  7260 I NETLAB  : CB caps handle=544571576333 wifi=true cellular=false validated=true
+         1796659639.588  7237  7254 I NETLAB  : EV bound up dial_ms=20 src=10.0.2.16
+         1796659639.589  7237  7254 I NETLAB  : EV callback up dial_ms=21 src=10.0.2.16
+         1796659639.589  7237  7262 I NETLAB  : EV raw_chatty down after_ms=5003 err="read tcp4 10.0.2.15:52760->10.0.2.2:18082: read: connection reset by peer"
+         1796659639.590  7237  8169 I NETLAB  : EV raw_chatty up local=10.0.2.16:42606
+         1796659640.267  7237  7260 I NETLAB  : CB caps handle=544571576333 wifi=true cellular=false validated=true
+         1796659649.794  7237  8169 I NETLAB  : EV raw_silent down after_ms=15208 err="read tcp4 10.0.2.15:52516->10.0.2.2:18081: read: connection reset by peer"
+         1796659649.797  7237  8169 I NETLAB  : EV raw_silent up local=10.0.2.16:39620
+         1796659652.549  7237  7254 I NETLAB  : EV watchdog down reason=closed after_ms=15005
+         1796659653.057  7237  7254 I NETLAB  : EV watchdog up dial_ms=507 src=10.0.2.16
+         1796659658.324  8323  8323 I NETLAB  : DRV airplane_on 2
+         1796659658.536  7237  7260 I NETLAB  : CB lost handle=544571576333
+         1796659658.536  7237  7254 I NETLAB  : EV callback down reason=kick after_ms=18947
+         1796659658.536  7237  7258 I NETLAB  : EV bound down reason=kick after_ms=18948
+         1796659658.544  7237  7262 I NETLAB  : EV raw_chatty down after_ms=18954 err="read tcp4 10.0.2.16:42606->10.0.2.2:18082: read: software caused connection abort"
+         1796659658.544  7237  7254 I NETLAB  : EV raw_silent down after_ms=8747 err="read tcp4 10.0.2.16:39620->10.0.2.2:18081: read: software caused connection abort"
+         1796659658.544  7237  7258 I NETLAB  : EV watchdog down reason=closed after_ms=5487
+         1796659658.740  7237  7258 I NETLAB  : EV bound dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659658.740  7237  7262 I NETLAB  : EV callback dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659658.748  7237  7254 I NETLAB  : EV watchdog dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659659.946  7237  7254 I NETLAB  : EV callback dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659659.946  7237  7257 I NETLAB  : EV bound dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659659.953  7237  8169 I NETLAB  : EV watchdog dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659662.163  7237  7258 I NETLAB  : EV bound dial_fail ms=207 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659662.164  7237  7257 I NETLAB  : EV watchdog dial_fail ms=208 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659662.164  7237  7257 I NETLAB  : EV callback dial_fail ms=208 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659666.374  7237  8169 I NETLAB  : EV bound dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659666.374  7237  8169 I NETLAB  : EV callback dial_fail ms=205 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659666.374  7237  7257 I NETLAB  : EV watchdog dial_fail ms=205 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659674.582  7237  7262 I NETLAB  : EV bound dial_fail ms=205 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659674.582  7237  7262 I NETLAB  : EV watchdog dial_fail ms=206 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659674.584  7237  7254 I NETLAB  : EV callback dial_fail ms=207 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659680.373  8349  8349 I NETLAB  : DRV airplane_off 2
+         1796659681.611  7237  7254 I NETLAB  : EV raw_silent up local=10.0.2.15:48306
+         1796659681.611  7237  7254 I NETLAB  : EV raw_chatty up local=10.0.2.15:50972
+         1796659681.612  7237  7260 I NETLAB  : CB available handle=548866543629
+         1796659681.612  7237  7260 I NETLAB  : CB caps handle=548866543629 wifi=false cellular=true validated=false
+         1796659681.612  7237  7260 I NETLAB  : CB link handle=548866543629 if=eth0
+         1796659681.614  7237  7254 I NETLAB  : EV bound up dial_ms=2 src=10.0.2.15
+         1796659681.615  7237  8169 I NETLAB  : EV callback up dial_ms=3 src=10.0.2.15
+         1796659683.792  7237  7260 I NETLAB  : CB caps handle=548866543629 wifi=false cellular=true validated=true
+         1796659684.589  7237  7258 I NETLAB  : EV watchdog up dial_ms=4 src=10.0.2.15
+         1796659685.174  7237  7260 I NETLAB  : CB caps handle=548866543629 wifi=false cellular=true validated=true
+         1796659686.487  7237  7260 I NETLAB  : CB available handle=553161510925
+         1796659686.487  7237  7260 I NETLAB  : CB caps handle=553161510925 wifi=true cellular=false validated=true
+         1796659686.487  7237  7260 I NETLAB  : CB link handle=553161510925 if=wlan0
+         1796659686.488  7237  7254 I NETLAB  : EV bound down reason=kick after_ms=4873
+         1796659686.490  7237  7258 I NETLAB  : EV callback down reason=kick after_ms=4874
+         1796659686.499  7237  7254 I NETLAB  : EV callback up dial_ms=8 src=10.0.2.16
+         1796659686.500  7237  7258 I NETLAB  : EV bound up dial_ms=12 src=10.0.2.16
+         1796659686.505  7237  7260 I NETLAB  : CB caps handle=553161510925 wifi=true cellular=false validated=true
+         1796659686.619  7237  7258 I NETLAB  : EV raw_chatty down after_ms=5007 err="read tcp4 10.0.2.15:50972->10.0.2.2:18082: read: connection reset by peer"
+         1796659686.620  7237  7258 I NETLAB  : EV raw_chatty up local=10.0.2.16:41264
+         1796659687.331  7237  7260 I NETLAB  : CB caps handle=553161510925 wifi=true cellular=false validated=true
+         1796659696.644  7237  7258 I NETLAB  : EV raw_silent down after_ms=15032 err="read tcp4 10.0.2.15:48306->10.0.2.2:18081: read: connection reset by peer"
+         1796659696.646  7237  7254 I NETLAB  : EV raw_silent up local=10.0.2.16:48246
+         1796659699.593  7237  8169 I NETLAB  : EV watchdog down reason=closed after_ms=15004
+         1796659700.101  7237  8169 I NETLAB  : EV watchdog up dial_ms=507 src=10.0.2.16
+         1796659705.438  8485  8485 I NETLAB  : DRV airplane_on 3
+         1796659705.687  7237  7260 I NETLAB  : CB lost handle=553161510925
+         1796659705.688  7237  7258 I NETLAB  : EV callback down reason=kick after_ms=19189
+         1796659705.689  7237  8169 I NETLAB  : EV bound down reason=kick after_ms=19188
+         1796659705.707  7237  7254 I NETLAB  : EV watchdog down reason=closed after_ms=5605
+         1796659705.707  7237  7262 I NETLAB  : EV raw_silent down after_ms=9060 err="read tcp4 10.0.2.16:48246->10.0.2.2:18081: read: software caused connection abort"
+         1796659705.707  7237  7262 I NETLAB  : EV raw_chatty down after_ms=19086 err="read tcp4 10.0.2.16:41264->10.0.2.2:18082: read: software caused connection abort"
+         1796659705.889  7237  8169 I NETLAB  : EV callback dial_fail ms=201 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659705.890  7237  7262 I NETLAB  : EV bound dial_fail ms=201 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659705.910  7237  7254 I NETLAB  : EV watchdog dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659707.097  7237  7258 I NETLAB  : EV bound dial_fail ms=206 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659707.097  7237  7254 I NETLAB  : EV callback dial_fail ms=206 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659707.118  7237  7258 I NETLAB  : EV watchdog dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659709.312  7237  7262 I NETLAB  : EV callback dial_fail ms=211 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659709.313  7237  7254 I NETLAB  : EV bound dial_fail ms=212 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659709.329  7237  7254 I NETLAB  : EV watchdog dial_fail ms=209 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659713.531  7237  7257 I NETLAB  : EV bound dial_fail ms=214 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659713.533  7237  7254 I NETLAB  : EV callback dial_fail ms=215 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659713.533  7237  8169 I NETLAB  : EV watchdog dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659721.741  7237  7258 I NETLAB  : EV bound dial_fail ms=206 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659721.741  7237  7262 I NETLAB  : EV callback dial_fail ms=206 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659721.741  7237  8169 I NETLAB  : EV watchdog dial_fail ms=206 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659727.502  8511  8511 I NETLAB  : DRV airplane_off 3
+         1796659728.761  7237  7260 I NETLAB  : CB available handle=557456478221
+         1796659728.761  7237  7260 I NETLAB  : CB caps handle=557456478221 wifi=false cellular=true validated=false
+         1796659728.761  7237  7260 I NETLAB  : CB link handle=557456478221 if=eth0
+         1796659728.764  7237  7258 I NETLAB  : EV bound up dial_ms=2 src=10.0.2.15
+         1796659728.765  7237  7258 I NETLAB  : EV callback up dial_ms=3 src=10.0.2.15
+         1796659728.770  7237  8169 I NETLAB  : EV raw_chatty up local=10.0.2.15:49154
+         1796659728.771  7237  8169 I NETLAB  : EV raw_silent up local=10.0.2.15:47200
+         1796659730.304  7237  7260 I NETLAB  : CB caps handle=557456478221 wifi=false cellular=true validated=true
+         1796659731.747  7237  8169 I NETLAB  : EV watchdog up dial_ms=4 src=10.0.2.15
+         1796659733.020  7237  7260 I NETLAB  : CB available handle=561751445517
+         1796659733.020  7237  7260 I NETLAB  : CB caps handle=561751445517 wifi=true cellular=false validated=true
+         1796659733.020  7237  7260 I NETLAB  : CB link handle=561751445517 if=wlan0
+         1796659733.024  7237  7262 I NETLAB  : EV bound down reason=kick after_ms=4259
+         1796659733.024  7237  8169 I NETLAB  : EV callback down reason=kick after_ms=4258
+         1796659733.031  7237  7254 I NETLAB  : EV callback up dial_ms=6 src=10.0.2.16
+         1796659733.032  7237  7254 I NETLAB  : EV bound up dial_ms=7 src=10.0.2.16
+         1796659733.045  7237  7260 I NETLAB  : CB caps handle=561751445517 wifi=true cellular=false validated=true
+         1796659733.774  7237  7257 I NETLAB  : EV raw_chatty down after_ms=5003 err="read tcp4 10.0.2.15:49154->10.0.2.2:18082: read: connection reset by peer"
+         1796659733.776  7237  7257 I NETLAB  : EV raw_chatty up local=10.0.2.16:60022
+         1796659734.501  7237  7260 I NETLAB  : CB caps handle=561751445517 wifi=true cellular=false validated=true
+         1796659744.007  7237  7257 I NETLAB  : EV raw_silent down after_ms=15236 err="read tcp4 10.0.2.15:47200->10.0.2.2:18081: read: connection reset by peer"
+         1796659744.011  7237  7257 I NETLAB  : EV raw_silent up local=10.0.2.16:48358
+         1796659746.752  7237  7262 I NETLAB  : EV watchdog down reason=closed after_ms=15004
+         1796659747.259  7237  7257 I NETLAB  : EV watchdog up dial_ms=506 src=10.0.2.16
+         1796659752.562  8646  8646 I NETLAB  : DRV airplane_on 4
+         1796659752.735  7237  7260 I NETLAB  : CB lost handle=561751445517
+         1796659752.735  7237  7254 I NETLAB  : EV callback down reason=kick after_ms=19704
+         1796659752.735  7237  8169 I NETLAB  : EV bound down reason=kick after_ms=19703
+         1796659752.770  7237  7257 I NETLAB  : EV raw_silent down after_ms=8759 err="read tcp4 10.0.2.16:48358->10.0.2.2:18081: read: software caused connection abort"
+         1796659752.770  7237  7257 I NETLAB  : EV raw_chatty down after_ms=18993 err="read tcp4 10.0.2.16:60022->10.0.2.2:18082: read: software caused connection abort"
+         1796659752.770  7237  7257 I NETLAB  : EV watchdog down reason=closed after_ms=5511
+         1796659752.939  7237  7257 I NETLAB  : EV bound dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659752.939  7237  7254 I NETLAB  : EV callback dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659752.973  7237  7257 I NETLAB  : EV watchdog dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659754.147  7237  8169 I NETLAB  : EV bound dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659754.148  7237  7257 I NETLAB  : EV callback dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659754.185  7237  8169 I NETLAB  : EV watchdog dial_fail ms=210 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659756.363  7237  7257 I NETLAB  : EV bound dial_fail ms=211 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659756.365  7237  7254 I NETLAB  : EV callback dial_fail ms=213 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659756.399  7237  7257 I NETLAB  : EV watchdog dial_fail ms=209 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659760.581  7237  7257 I NETLAB  : EV bound dial_fail ms=208 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659760.581  7237  7262 I NETLAB  : EV callback dial_fail ms=208 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659760.612  7237  7257 I NETLAB  : EV watchdog dial_fail ms=210 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659768.788  7237  7262 I NETLAB  : EV callback dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659768.789  7237  7257 I NETLAB  : EV bound dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659768.820  7237  8169 I NETLAB  : EV watchdog dial_fail ms=206 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659774.629  8672  8672 I NETLAB  : DRV airplane_off 4
+         1796659775.852  7237  7257 I NETLAB  : EV raw_silent up local=10.0.2.15:58106
+         1796659775.854  7237  8169 I NETLAB  : EV raw_chatty up local=10.0.2.15:39186
+         1796659775.860  7237  7260 I NETLAB  : CB available handle=566046412813
+         1796659775.860  7237  7260 I NETLAB  : CB caps handle=566046412813 wifi=false cellular=true validated=false
+         1796659775.860  7237  7260 I NETLAB  : CB link handle=566046412813 if=eth0
+         1796659775.865  7237  7257 I NETLAB  : EV callback up dial_ms=4 src=10.0.2.15
+         1796659775.866  7237  8169 I NETLAB  : EV bound up dial_ms=4 src=10.0.2.15
+         1796659777.421  7237  7260 I NETLAB  : CB caps handle=566046412813 wifi=false cellular=true validated=true
+         1796659778.828  7237  8169 I NETLAB  : EV watchdog up dial_ms=4 src=10.0.2.15
+         1796659780.762  7237  7260 I NETLAB  : CB available handle=570341380109
+         1796659780.762  7237  7260 I NETLAB  : CB caps handle=570341380109 wifi=true cellular=false validated=true
+         1796659780.762  7237  7260 I NETLAB  : CB link handle=570341380109 if=wlan0
+         1796659780.763  7237  7258 I NETLAB  : EV bound down reason=kick after_ms=4897
+         1796659780.764  7237  7254 I NETLAB  : EV callback down reason=kick after_ms=4898
+         1796659780.776  7237  7257 I NETLAB  : EV callback up dial_ms=11 src=10.0.2.16
+         1796659780.776  7237  7257 I NETLAB  : EV bound up dial_ms=13 src=10.0.2.16
+         1796659780.780  7237  7260 I NETLAB  : CB caps handle=570341380109 wifi=true cellular=false validated=true
+         1796659780.854  7237  7257 I NETLAB  : EV raw_chatty down after_ms=4999 err="read tcp4 10.0.2.15:39186->10.0.2.2:18082: read: connection reset by peer"
+         1796659780.856  7237  7257 I NETLAB  : EV raw_chatty up local=10.0.2.16:57842
+         1796659781.605  7237  7260 I NETLAB  : CB caps handle=570341380109 wifi=true cellular=false validated=true
+         1796659791.110  7237  7257 I NETLAB  : EV raw_silent down after_ms=15258 err="read tcp4 10.0.2.15:58106->10.0.2.2:18081: read: connection reset by peer"
+         1796659791.113  7237  7257 I NETLAB  : EV raw_silent up local=10.0.2.16:43782
+         1796659793.833  7237  7258 I NETLAB  : EV watchdog down reason=closed after_ms=15005
+         1796659794.340  7237  7258 I NETLAB  : EV watchdog up dial_ms=506 src=10.0.2.16
+         1796659799.695  8808  8808 I NETLAB  : DRV airplane_on 5
+         1796659799.912  7237  7260 I NETLAB  : CB lost handle=570341380109
+         1796659799.912  7237  7257 I NETLAB  : EV callback down reason=kick after_ms=19136
+         1796659799.913  7237  7262 I NETLAB  : EV bound down reason=kick after_ms=19136
+         1796659799.942  7237  7258 I NETLAB  : EV raw_chatty down after_ms=19086 err="read tcp4 10.0.2.16:57842->10.0.2.2:18082: read: software caused connection abort"
+         1796659799.942  7237  7254 I NETLAB  : EV raw_silent down after_ms=8829 err="read tcp4 10.0.2.16:43782->10.0.2.2:18081: read: software caused connection abort"
+         1796659799.943  7237  7254 I NETLAB  : EV watchdog down reason=closed after_ms=5602
+         1796659800.115  7237  7254 I NETLAB  : EV bound dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659800.115  7237  7262 I NETLAB  : EV callback dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659800.145  7237  7257 I NETLAB  : EV watchdog dial_fail ms=201 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659801.322  7237  7257 I NETLAB  : EV bound dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659801.322  7237  7262 I NETLAB  : EV callback dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659801.359  7237  7258 I NETLAB  : EV watchdog dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659803.529  7237  7262 I NETLAB  : EV bound dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659803.529  7237  7257 I NETLAB  : EV callback dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659803.572  7237  7254 I NETLAB  : EV watchdog dial_fail ms=210 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659807.738  7237  7257 I NETLAB  : EV bound dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659807.738  7237  7254 I NETLAB  : EV callback dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659807.788  7237  8169 I NETLAB  : EV watchdog dial_fail ms=210 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659815.948  7237  7257 I NETLAB  : EV bound dial_fail ms=209 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659815.948  7237  8169 I NETLAB  : EV callback dial_fail ms=209 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659815.996  7237  7262 I NETLAB  : EV watchdog dial_fail ms=206 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796659821.746  8841  8841 I NETLAB  : DRV airplane_off 5
+         1796659823.003  7237  7260 I NETLAB  : CB available handle=574636347405
+         1796659823.003  7237  7260 I NETLAB  : CB caps handle=574636347405 wifi=false cellular=true validated=false
+         1796659823.003  7237  7260 I NETLAB  : CB link handle=574636347405 if=eth0
+         1796659823.008  7237  7257 I NETLAB  : EV callback up dial_ms=5 src=10.0.2.15
+         1796659823.011  7237  8169 I NETLAB  : EV bound up dial_ms=7 src=10.0.2.15
+         1796659823.011  7237  8169 I NETLAB  : EV raw_chatty up local=10.0.2.15:56078
+         1796659823.013  7237  8169 I NETLAB  : EV raw_silent up local=10.0.2.15:53578
+         1796659825.835  7237  7260 I NETLAB  : CB available handle=578931314701
+         1796659825.835  7237  7260 I NETLAB  : CB caps handle=578931314701 wifi=true cellular=false validated=false
+         1796659825.835  7237  7260 I NETLAB  : CB link handle=578931314701 if=wlan0
+         1796659825.835  7237  7258 I NETLAB  : EV bound down reason=kick after_ms=2824
+         1796659825.836  7237  7262 I NETLAB  : EV callback down reason=kick after_ms=2827
+         1796659825.848  7237  7262 I NETLAB  : EV callback up dial_ms=11 src=10.0.2.16
+         1796659825.850  7237  7258 I NETLAB  : EV bound up dial_ms=14 src=10.0.2.16
+         1796659826.505  7237  8169 I NETLAB  : EV watchdog up dial_ms=506 src=10.0.2.16
+         1796659826.549  7237  7260 I NETLAB  : CB link handle=578931314701 if=wlan0
+         1796659827.474  7237  7260 I NETLAB  : CB available handle=574636347405
+         1796659827.474  7237  7260 I NETLAB  : CB caps handle=574636347405 wifi=false cellular=true validated=true
+         1796659827.474  7237  7260 I NETLAB  : CB link handle=574636347405 if=eth0
+         1796659827.475  7237  8169 I NETLAB  : EV callback down reason=kick after_ms=1627
+         1796659827.477  7237  7258 I NETLAB  : EV bound down reason=kick after_ms=1626
+         1796659827.478  7237  7258 I NETLAB  : EV bound bind_fail handle=574636347405
+         1796659827.490  7237  7260 I NETLAB  : CB caps handle=574636347405 wifi=false cellular=true validated=true
+         1796659827.504  7237  7260 I NETLAB  : CB caps handle=574636347405 wifi=false cellular=true validated=true
+         1796659827.584  7237  7258 I NETLAB  : EV bound up dial_ms=107 src=10.0.2.15
+         1796659827.584  7237  8169 I NETLAB  : EV callback up dial_ms=109 src=10.0.2.15
+         1796659827.929  7237  7260 I NETLAB  : CB available handle=578931314701
+         1796659827.929  7237  7260 I NETLAB  : CB caps handle=578931314701 wifi=true cellular=false validated=true
+         1796659827.929  7237  7260 I NETLAB  : CB link handle=578931314701 if=wlan0
+         1796659827.929  7237  8169 I NETLAB  : EV callback down reason=kick after_ms=345
+         1796659827.931  7237  7257 I NETLAB  : EV bound down reason=kick after_ms=345
+         1796659827.943  7237  7260 I NETLAB  : CB caps handle=578931314701 wifi=true cellular=false validated=true
+         1796659828.013  7237  7254 I NETLAB  : EV raw_chatty down after_ms=5001 err="read tcp4 10.0.2.15:56078->10.0.2.2:18082: read: connection reset by peer"
+         1796659828.020  7237  7257 I NETLAB  : EV raw_chatty up local=10.0.2.16:56182
+         1796659828.022  7237  7254 I NETLAB  : EV bound up dial_ms=90 src=10.0.2.16
+         1796659828.022  7237  7257 I NETLAB  : EV callback up dial_ms=90 src=10.0.2.16
+         1796659828.781  7237  7260 I NETLAB  : CB caps handle=578931314701 wifi=true cellular=false validated=true
+         1796659838.209  7237  7254 I NETLAB  : EV raw_silent down after_ms=15195 err="read tcp4 10.0.2.15:53578->10.0.2.2:18081: read: connection reset by peer"
+         1796659838.212  7237  7254 I NETLAB  : EV raw_silent up local=10.0.2.16:40976
+         1796660708.783  9006  9006 I NETLAB  : DRV airplane_on 6
+         1796660709.057  7237  7260 I NETLAB  : CB lost handle=578931314701
+         1796660709.057  7237  7257 I NETLAB  : EV bound down reason=kick after_ms=19069
+         1796660709.057  7237  7262 I NETLAB  : EV callback down reason=kick after_ms=19069
+         1796660709.093  7237  7262 I NETLAB  : EV raw_silent down after_ms=8913 err="read tcp4 10.0.2.16:40976->10.0.2.2:18081: read: software caused connection abort"
+         1796660709.093  7237  7262 I NETLAB  : EV raw_chatty down after_ms=19106 err="read tcp4 10.0.2.16:56182->10.0.2.2:18082: read: software caused connection abort"
+         1796660709.094  7237  7262 I NETLAB  : EV watchdog down reason=closed after_ms=20622
+         1796660709.259  7237  7258 I NETLAB  : EV bound dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660709.260  7237  7262 I NETLAB  : EV callback dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660709.296  7237  7254 I NETLAB  : EV watchdog dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660710.464  7237  8169 I NETLAB  : EV bound dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660710.464  7237  7254 I NETLAB  : EV callback dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660710.500  7237  8169 I NETLAB  : EV watchdog dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660712.670  7237  8169 I NETLAB  : EV bound dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660712.670  7237  7262 I NETLAB  : EV callback dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660716.876  7237  7258 I NETLAB  : EV callback dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660716.877  7237  8169 I NETLAB  : EV bound dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660716.911  7237  7262 I NETLAB  : EV watchdog dial_fail ms=205 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660725.084  7237  7254 I NETLAB  : EV callback dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660725.085  7237  7258 I NETLAB  : EV bound dial_fail ms=205 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660725.117  7237  8169 I NETLAB  : EV watchdog dial_fail ms=205 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660730.843  9032  9032 I NETLAB  : DRV airplane_off 6
+         1796660732.097  7237  7260 I NETLAB  : CB available handle=583226281997
+         1796660732.099  7237  7260 I NETLAB  : CB caps handle=583226281997 wifi=false cellular=true validated=false
+         1796660732.099  7237  7260 I NETLAB  : CB link handle=583226281997 if=eth0
+         1796660732.100  7237  7262 I NETLAB  : EV callback up dial_ms=3 src=10.0.2.15
+         1796660732.102  7237  7262 I NETLAB  : EV bound up dial_ms=4 src=10.0.2.15
+         1796660732.137  7237  7254 I NETLAB  : EV raw_silent up local=10.0.2.15:52446
+         1796660732.138  7237  7254 I NETLAB  : EV raw_chatty up local=10.0.2.15:55572
+         1796660734.206  7237  7260 I NETLAB  : CB caps handle=583226281997 wifi=false cellular=true validated=true
+         1796660735.122  7237  7254 I NETLAB  : EV watchdog up dial_ms=4 src=10.0.2.15
+         1796660736.542  7237  7260 I NETLAB  : CB available handle=587521249293
+         1796660736.543  7237  7260 I NETLAB  : CB caps handle=587521249293 wifi=true cellular=false validated=true
+         1796660736.546  7237  7260 I NETLAB  : CB link handle=587521249293 if=wlan0
+         1796660736.547  7237  7254 I NETLAB  : EV bound down reason=kick after_ms=4441
+         1796660736.547  7237  7262 I NETLAB  : EV callback down reason=kick after_ms=4446
+         1796660736.561  7237  7260 I NETLAB  : CB caps handle=587521249293 wifi=true cellular=false validated=true
+         1796660736.566  7237  7262 I NETLAB  : EV bound up dial_ms=19 src=10.0.2.16
+         1796660736.566  7237  7254 I NETLAB  : EV callback up dial_ms=19 src=10.0.2.16
+         1796660737.140  7237  8169 I NETLAB  : EV raw_chatty down after_ms=5001 err="read tcp4 10.0.2.15:55572->10.0.2.2:18082: read: connection reset by peer"
+         1796660737.142  7237  8169 I NETLAB  : EV raw_chatty up local=10.0.2.16:58026
+         1796660737.782  7237  7260 I NETLAB  : CB caps handle=587521249293 wifi=true cellular=false validated=true
+         1796660747.278  7237  8169 I NETLAB  : EV raw_silent down after_ms=15141 err="read tcp4 10.0.2.15:52446->10.0.2.2:18081: read: connection reset by peer"
+         1796660747.279  7237  7258 I NETLAB  : EV raw_silent up local=10.0.2.16:43562
+         1796660750.127  7237  7254 I NETLAB  : EV watchdog down reason=closed after_ms=15004
+         1796660750.632  7237  8169 I NETLAB  : EV watchdog up dial_ms=504 src=10.0.2.16
+         1796660755.900  9181  9181 I NETLAB  : DRV airplane_on 7
+         1796660756.154  7237  7260 I NETLAB  : CB lost handle=587521249293
+         1796660756.154  7237  7254 I NETLAB  : EV callback down reason=kick after_ms=19587
+         1796660756.154  7237  7262 I NETLAB  : EV bound down reason=kick after_ms=19587
+         1796660756.184  7237  8169 I NETLAB  : EV raw_chatty down after_ms=19041 err="read tcp4 10.0.2.16:58026->10.0.2.2:18082: read: software caused connection abort"
+         1796660756.184  7237  8169 I NETLAB  : EV raw_silent down after_ms=8904 err="read tcp4 10.0.2.16:43562->10.0.2.2:18081: read: software caused connection abort"
+         1796660756.184  7237  8169 I NETLAB  : EV watchdog down reason=closed after_ms=5552
+         1796660756.358  7237  8169 I NETLAB  : EV callback dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660756.358  7237  7258 I NETLAB  : EV bound dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660756.390  7237  7254 I NETLAB  : EV watchdog dial_fail ms=206 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660757.564  7237  8169 I NETLAB  : EV bound dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660757.564  7237  7254 I NETLAB  : EV callback dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660759.773  7237  7262 I NETLAB  : EV bound dial_fail ms=208 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660759.774  7237  8169 I NETLAB  : EV callback dial_fail ms=208 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660759.804  7237  7262 I NETLAB  : EV watchdog dial_fail ms=205 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660763.979  7237  7262 I NETLAB  : EV bound dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660763.979  7237  7258 I NETLAB  : EV callback dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660764.014  7237  8169 I NETLAB  : EV watchdog dial_fail ms=208 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660772.188  7237  7258 I NETLAB  : EV bound dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660772.188  7237  7262 I NETLAB  : EV callback dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660772.219  7237  8169 I NETLAB  : EV watchdog dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660777.951  9210  9210 I NETLAB  : DRV airplane_off 7
+         1796660779.193  7237  7260 I NETLAB  : CB available handle=591816216589
+         1796660779.193  7237  7260 I NETLAB  : CB caps handle=591816216589 wifi=false cellular=true validated=false
+         1796660779.193  7237  7260 I NETLAB  : CB link handle=591816216589 if=eth0
+         1796660779.196  7237  7254 I NETLAB  : EV bound up dial_ms=3 src=10.0.2.15
+         1796660779.197  7237  7254 I NETLAB  : EV callback up dial_ms=3 src=10.0.2.15
+         1796660779.238  7237  8169 I NETLAB  : EV raw_silent up local=10.0.2.15:52768
+         1796660779.239  7237  8169 I NETLAB  : EV raw_chatty up local=10.0.2.15:40330
+         1796660780.870  7237  7260 I NETLAB  : CB caps handle=591816216589 wifi=false cellular=true validated=true
+         1796660782.226  7237  7258 I NETLAB  : EV watchdog up dial_ms=6 src=10.0.2.15
+         1796660784.211  7237  7260 I NETLAB  : CB available handle=596111183885
+         1796660784.213  7237  7260 I NETLAB  : CB caps handle=596111183885 wifi=true cellular=false validated=true
+         1796660784.216  7237  8169 I NETLAB  : EV callback down reason=kick after_ms=5018
+         1796660784.216  7237  7258 I NETLAB  : EV bound down reason=kick after_ms=5020
+         1796660784.217  7237  7260 I NETLAB  : CB link handle=596111183885 if=wlan0
+         1796660784.221  7237  7254 I NETLAB  : EV callback up dial_ms=5 src=10.0.2.16
+         1796660784.222  7237  8169 I NETLAB  : EV bound up dial_ms=5 src=10.0.2.16
+         1796660784.223  7237  7260 I NETLAB  : CB caps handle=596111183885 wifi=true cellular=false validated=true
+         1796660784.235  7237  7254 I NETLAB  : EV raw_chatty down after_ms=4996 err="read tcp4 10.0.2.15:40330->10.0.2.2:18082: read: connection reset by peer"
+         1796660784.236  7237  7254 I NETLAB  : EV raw_chatty up local=10.0.2.16:50380
+         1796660784.943  7237  7260 I NETLAB  : CB caps handle=596111183885 wifi=true cellular=false validated=true
+         1796660794.383  7237  8169 I NETLAB  : EV raw_silent down after_ms=15144 err="read tcp4 10.0.2.15:52768->10.0.2.2:18081: read: connection reset by peer"
+         1796660794.386  7237  8169 I NETLAB  : EV raw_silent up local=10.0.2.16:41088
+         1796660797.230  7237  8169 I NETLAB  : EV watchdog down reason=closed after_ms=15003
+         1796660797.736  7237  7258 I NETLAB  : EV watchdog up dial_ms=505 src=10.0.2.16
+         1796660803.015  9350  9350 I NETLAB  : DRV airplane_on 8
+         1796660803.242  7237  7260 I NETLAB  : CB lost handle=596111183885
+         1796660803.243  7237  7262 I NETLAB  : EV bound down reason=kick after_ms=19020
+         1796660803.243  7237  7258 I NETLAB  : EV callback down reason=kick after_ms=19021
+         1796660803.304  7237  7258 I NETLAB  : EV raw_silent down after_ms=8918 err="read tcp4 10.0.2.16:41088->10.0.2.2:18081: read: software caused connection abort"
+         1796660803.304  7237  8169 I NETLAB  : EV raw_chatty down after_ms=19067 err="read tcp4 10.0.2.16:50380->10.0.2.2:18082: read: software caused connection abort"
+         1796660803.304  7237  8169 I NETLAB  : EV watchdog down reason=closed after_ms=5567
+         1796660803.444  7237  7261 I NETLAB  : EV callback dial_fail ms=201 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660803.444  7237  8169 I NETLAB  : EV bound dial_fail ms=201 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660803.508  7237  7261 I NETLAB  : EV watchdog dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660804.648  7237  7261 I NETLAB  : EV callback dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660804.648  7237  7262 I NETLAB  : EV bound dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660804.711  7237  7262 I NETLAB  : EV watchdog dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660806.852  7237  7262 I NETLAB  : EV bound dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660806.852  7237  7261 I NETLAB  : EV callback dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660806.922  7237  7262 I NETLAB  : EV watchdog dial_fail ms=208 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660811.061  7237  7262 I NETLAB  : EV bound dial_fail ms=206 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660811.064  7237  8169 I NETLAB  : EV callback dial_fail ms=209 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660811.131  7237  7261 I NETLAB  : EV watchdog dial_fail ms=205 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660819.267  7237  7262 I NETLAB  : EV bound dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660819.267  7237  7254 I NETLAB  : EV callback dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660819.340  7237  7254 I NETLAB  : EV watchdog dial_fail ms=207 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660825.078  9377  9377 I NETLAB  : DRV airplane_off 8
+         1796660826.338  7237  7260 I NETLAB  : CB available handle=600406151181
+         1796660826.338  7237  7260 I NETLAB  : CB caps handle=600406151181 wifi=false cellular=true validated=false
+         1796660826.338  7237  7260 I NETLAB  : CB link handle=600406151181 if=eth0
+         1796660826.342  7237  7254 I NETLAB  : EV callback up dial_ms=2 src=10.0.2.15
+         1796660826.343  7237  7254 I NETLAB  : EV bound up dial_ms=4 src=10.0.2.15
+         1796660826.349  7237  7262 I NETLAB  : EV raw_chatty up local=10.0.2.15:35604
+         1796660826.349  7237  7254 I NETLAB  : EV raw_silent up local=10.0.2.15:59908
+         1796660828.632  7237  7260 I NETLAB  : CB caps handle=600406151181 wifi=false cellular=true validated=true
+         1796660829.344  7237  7254 I NETLAB  : EV watchdog up dial_ms=2 src=10.0.2.15
+         1796660831.326  7237  7260 I NETLAB  : CB available handle=604701118477
+         1796660831.328  7237  7262 I NETLAB  : EV callback down reason=kick after_ms=4985
+         1796660831.328  7237  7261 I NETLAB  : EV bound down reason=kick after_ms=4985
+         1796660831.329  7237  7260 I NETLAB  : CB caps handle=604701118477 wifi=true cellular=false validated=true
+         1796660831.329  7237  7260 I NETLAB  : CB link handle=604701118477 if=wlan0
+         1796660831.330  7237  7260 I NETLAB  : CB caps handle=604701118477 wifi=true cellular=false validated=true
+         1796660831.332  7237  8169 I NETLAB  : EV callback up dial_ms=4 src=10.0.2.16
+         1796660831.334  7237  7261 I NETLAB  : EV bound up dial_ms=6 src=10.0.2.16
+         1796660831.351  7237  7261 I NETLAB  : EV raw_chatty down after_ms=5001 err="read tcp4 10.0.2.15:35604->10.0.2.2:18082: read: connection reset by peer"
+         1796660831.352  7237  7261 I NETLAB  : EV raw_chatty up local=10.0.2.16:40544
+         1796660831.988  7237  7260 I NETLAB  : CB caps handle=604701118477 wifi=true cellular=false validated=true
+         1796660841.488  7237  7261 I NETLAB  : EV raw_silent down after_ms=15138 err="read tcp4 10.0.2.15:59908->10.0.2.2:18081: read: connection reset by peer"
+         1796660841.492  7237  7261 I NETLAB  : EV raw_silent up local=10.0.2.16:37938
+         1796660844.349  7237  8169 I NETLAB  : EV watchdog down reason=closed after_ms=15004
+         1796660844.858  7237  8169 I NETLAB  : EV watchdog up dial_ms=506 src=10.0.2.16
+         1796660850.132  9517  9517 I NETLAB  : DRV airplane_on 9
+         1796660850.360  7237  7260 I NETLAB  : CB lost handle=604701118477
+         1796660850.360  7237  7258 I NETLAB  : EV callback down reason=kick after_ms=19027
+         1796660850.361  7237  8169 I NETLAB  : EV bound down reason=kick after_ms=19026
+         1796660850.390  7237  7261 I NETLAB  : EV watchdog down reason=closed after_ms=5532
+         1796660850.391  7237  7254 I NETLAB  : EV raw_chatty down after_ms=19038 err="read tcp4 10.0.2.16:40544->10.0.2.2:18082: read: software caused connection abort"
+         1796660850.391  7237  7254 I NETLAB  : EV raw_silent down after_ms=8899 err="read tcp4 10.0.2.16:37938->10.0.2.2:18081: read: software caused connection abort"
+         1796660850.563  7237  7254 I NETLAB  : EV callback dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660850.563  7237  7261 I NETLAB  : EV bound dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660850.594  7237  7254 I NETLAB  : EV watchdog dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660851.768  7237  7261 I NETLAB  : EV bound dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660851.769  7237  8169 I NETLAB  : EV callback dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660851.798  7237  8169 I NETLAB  : EV watchdog dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660853.975  7237  7261 I NETLAB  : EV bound dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660853.975  7237  7258 I NETLAB  : EV callback dial_fail ms=205 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660854.003  7237  7261 I NETLAB  : EV watchdog dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660858.182  7237  7261 I NETLAB  : EV callback dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660858.182  7237  7254 I NETLAB  : EV bound dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660858.207  7237  8169 I NETLAB  : EV watchdog dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660866.388  7237  8169 I NETLAB  : EV bound dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660866.388  7237  7254 I NETLAB  : EV callback dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660866.417  7237  7258 I NETLAB  : EV watchdog dial_fail ms=208 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660872.199  9544  9544 I NETLAB  : DRV airplane_off 9
+         1796660873.437  7237  8169 I NETLAB  : EV raw_silent up local=10.0.2.15:45068
+         1796660873.438  7237  8169 I NETLAB  : EV raw_chatty up local=10.0.2.15:55956
+         1796660873.444  7237  7260 I NETLAB  : CB available handle=608996085773
+         1796660873.444  7237  7260 I NETLAB  : CB caps handle=608996085773 wifi=false cellular=true validated=false
+         1796660873.444  7237  7260 I NETLAB  : CB link handle=608996085773 if=eth0
+         1796660873.448  7237  7261 I NETLAB  : EV callback up dial_ms=3 src=10.0.2.15
+         1796660873.449  7237  7262 I NETLAB  : EV bound up dial_ms=4 src=10.0.2.15
+         1796660875.512  7237  7260 I NETLAB  : CB caps handle=608996085773 wifi=false cellular=true validated=true
+         1796660876.423  7237  7262 I NETLAB  : EV watchdog up dial_ms=4 src=10.0.2.15
+         1796660878.401  7237  7260 I NETLAB  : CB available handle=613291053069
+         1796660878.401  7237  7260 I NETLAB  : CB caps handle=613291053069 wifi=true cellular=false validated=true
+         1796660878.401  7237  7260 I NETLAB  : CB link handle=613291053069 if=wlan0
+         1796660878.401  7237  7254 I NETLAB  : EV bound down reason=kick after_ms=4952
+         1796660878.403  7237  8169 I NETLAB  : EV callback down reason=kick after_ms=4954
+         1796660878.418  7237  8169 I NETLAB  : EV callback up dial_ms=14 src=10.0.2.16
+         1796660878.418  7237  8169 I NETLAB  : EV bound up dial_ms=16 src=10.0.2.16
+         1796660878.422  7237  7260 I NETLAB  : CB caps handle=613291053069 wifi=true cellular=false validated=true
+         1796660878.441  7237  7262 I NETLAB  : EV raw_chatty down after_ms=5002 err="read tcp4 10.0.2.15:55956->10.0.2.2:18082: read: connection reset by peer"
+         1796660878.443  7237  7262 I NETLAB  : EV raw_chatty up local=10.0.2.16:58042
+         1796660879.148  7237  7260 I NETLAB  : CB caps handle=613291053069 wifi=true cellular=false validated=true
+         1796660888.594  7237  7262 I NETLAB  : EV raw_silent down after_ms=15156 err="read tcp4 10.0.2.15:45068->10.0.2.2:18081: read: connection reset by peer"
+         1796660888.595  7237  7257 I NETLAB  : EV raw_silent up local=10.0.2.16:40178
+         1796660891.425  7237  7257 I NETLAB  : EV watchdog down reason=closed after_ms=15002
+         1796660891.932  7237  7257 I NETLAB  : EV watchdog up dial_ms=506 src=10.0.2.16
+         1796660897.260  9693  9693 I NETLAB  : DRV airplane_on 10
+         1796660897.489  7237  7260 I NETLAB  : CB lost handle=613291053069
+         1796660897.489  7237  7262 I NETLAB  : EV bound down reason=kick after_ms=19071
+         1796660897.490  7237  7254 I NETLAB  : EV callback down reason=kick after_ms=19071
+         1796660897.515  7237  8169 I NETLAB  : EV watchdog down reason=closed after_ms=5583
+         1796660897.515  7237  7254 I NETLAB  : EV raw_chatty down after_ms=19072 err="read tcp4 10.0.2.16:58042->10.0.2.2:18082: read: software caused connection abort"
+         1796660897.515  7237  7257 I NETLAB  : EV raw_silent down after_ms=8919 err="read tcp4 10.0.2.16:40178->10.0.2.2:18081: read: software caused connection abort"
+         1796660897.692  7237  7258 I NETLAB  : EV bound dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660897.692  7237  7254 I NETLAB  : EV callback dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660897.718  7237  7262 I NETLAB  : EV watchdog dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660898.896  7237  7258 I NETLAB  : EV bound dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660898.899  7237  7262 I NETLAB  : EV callback dial_fail ms=206 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660898.922  7237  7254 I NETLAB  : EV watchdog dial_fail ms=202 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660901.105  7237  7262 I NETLAB  : EV callback dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660901.105  7237  7254 I NETLAB  : EV bound dial_fail ms=208 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660901.130  7237  8169 I NETLAB  : EV watchdog dial_fail ms=207 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660905.314  7237  7262 I NETLAB  : EV callback dial_fail ms=206 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660905.315  7237  7254 I NETLAB  : EV bound dial_fail ms=206 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660905.340  7237  7258 I NETLAB  : EV watchdog dial_fail ms=205 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660913.521  7237  7257 I NETLAB  : EV bound dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660913.521  7237  7258 I NETLAB  : EV callback dial_fail ms=203 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660913.547  7237  8169 I NETLAB  : EV watchdog dial_fail ms=204 err="dial relay: failed to WebSocket dial: failed to send handshake request: Get \"http://10.0.2.2:18080/v1/connect\": dial tcp 10.0.2.2:18080: connect: network is unreachable"
+         1796660919.310  9718  9718 I NETLAB  : DRV airplane_off 10
+         1796660920.536  7237  7260 I NETLAB  : CB available handle=617586020365
+         1796660920.536  7237  7260 I NETLAB  : CB caps handle=617586020365 wifi=false cellular=true validated=false
+         1796660920.536  7237  7260 I NETLAB  : CB link handle=617586020365 if=eth0
+         1796660920.540  7237  7262 I NETLAB  : EV callback up dial_ms=3 src=10.0.2.15
+         1796660920.540  7237  7258 I NETLAB  : EV bound up dial_ms=3 src=10.0.2.15
+         1796660920.570  7237  7258 I NETLAB  : EV raw_chatty up local=10.0.2.15:56640
+         1796660920.570  7237  7258 I NETLAB  : EV raw_silent up local=10.0.2.15:49750
+         1796660922.955  7237  7260 I NETLAB  : CB caps handle=617586020365 wifi=false cellular=true validated=true
+         1796660923.552  7237  7258 I NETLAB  : EV watchdog up dial_ms=3 src=10.0.2.15
+         1796660925.454  7237  7260 I NETLAB  : CB available handle=621880987661
+         1796660925.455  7237  7260 I NETLAB  : CB caps handle=621880987661 wifi=true cellular=false validated=true
+         1796660925.455  7237  7260 I NETLAB  : CB link handle=621880987661 if=wlan0
+         1796660925.457  7237  7262 I NETLAB  : EV callback down reason=kick after_ms=4914
+         1796660925.457  7237  7258 I NETLAB  : EV bound down reason=kick after_ms=4914
+         1796660925.466  7237  8169 I NETLAB  : EV callback up dial_ms=9 src=10.0.2.16
+         1796660925.467  7237  8169 I NETLAB  : EV bound up dial_ms=9 src=10.0.2.16
+         1796660925.475  7237  7260 I NETLAB  : CB caps handle=621880987661 wifi=true cellular=false validated=true
+         1796660925.570  7237  7258 I NETLAB  : EV raw_chatty down after_ms=5000 err="read tcp4 10.0.2.15:56640->10.0.2.2:18082: read: connection reset by peer"
+         1796660925.571  7237  8169 I NETLAB  : EV raw_chatty up local=10.0.2.16:51586
+         1796660926.262  7237  7260 I NETLAB  : CB caps handle=621880987661 wifi=true cellular=false validated=true
+         1796660935.695  7237  8169 I NETLAB  : EV raw_silent down after_ms=15125 err="read tcp4 10.0.2.15:49750->10.0.2.2:18081: read: connection reset by peer"
+         1796660935.699  7237  8169 I NETLAB  : EV raw_silent up local=10.0.2.16:50120
+         1796660938.557  7237  8169 I NETLAB  : EV watchdog down reason=closed after_ms=15004
+         1796660939.062  7237  7254 I NETLAB  : EV watchdog up dial_ms=504 src=10.0.2.16
+         1796660944.371  9850  9850 I NETLAB  : DRV end

@@ -1,0 +1,10 @@
+=== RUN   TestAndroidLab
+    zz_androidlab_test.go:165: app:  CORE {"port":44457,"token":"…"} load_ms=20.422917 start_ms=61.867084
+    zz_androidlab_test.go:188: RESULT join: request 1.022s, whole pairing 1.03s
+    zz_androidlab_test.go:208: RESULT world: Mac reachable from the phone 12ms after pairing
+    zz_androidlab_test.go:219: RESULT tunnel: phase=ready path=relay rtt=3ms err=""
+    zz_androidlab_test.go:522: pathcheck run 0: relay connection dropped 0 times on PathChanged with nothing changed, 0 times by itself in the 4 s after Wi-Fi came back, 0 times on PathChanged after that; tunnel phase=ready path=quic_lan rtt=1ms err=""
+    zz_androidlab_test.go:522: pathcheck run 1: relay connection dropped 0 times on PathChanged with nothing changed, 0 times by itself in the 4 s after Wi-Fi came back, 0 times on PathChanged after that; tunnel phase=ready path=quic_lan rtt=2ms err=""
+--- PASS: TestAndroidLab (113.62s)
+PASS
+ok  	github.com/hermeshai/hermesh/e2e	114.393s

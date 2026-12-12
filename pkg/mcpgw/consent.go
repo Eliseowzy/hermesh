@@ -283,33 +283,59 @@ func withDevice(t map[string]string, device string) map[string]string {
 }
 
 // device names the owner's trusted devices by their platforms in the root
-// chain: "your iPhone", "your Mac", or both, in the page's language.
+// chain: "your iPhone", "your Mac", "your Android phone", or two of them, in
+// the page's language.
 func (g *Gateway) device(ownerID, lang string) string {
-	ios, mac, win, linux := false, false, false, false
+	var platforms []string
 	if ownerID != "" {
 		if rc, err := g.cfg.Relay.RootChain(ownerID); err == nil && rc != nil {
 			tr := identity.NewTrust(ownerID)
 			if _, err := tr.AcceptRootChain(rc); err == nil {
 				for _, k := range tr.Root().RootKeys {
-					switch k.Platform {
-					case "ios":
-						ios = true
-					case "macos", "":
-						mac = true
-					case "windows":
-						win = true
-					case "linux":
-						linux = true
-					default:
-						ios, mac = true, true
-					}
+					platforms = append(platforms, k.Platform)
 				}
 			}
+		}
+	}
+	return deviceName(platforms, lang)
+}
+
+// deviceName names trusted devices by their platforms, as device does.
+func deviceName(platforms []string, lang string) string {
+	ios, android, mac, win, linux := false, false, false, false, false
+	for _, p := range platforms {
+		switch p {
+		case "ios":
+			ios = true
+		case "android":
+			android = true
+		case "macos", "":
+			mac = true
+		case "windows":
+			win = true
+		case "linux":
+			linux = true
+		default:
+			ios, mac = true, true
 		}
 	}
 	var names []string
 	if ios {
 		names = append(names, "iPhone")
+	}
+	if android {
+		switch lang {
+		case "zh":
+			names = append(names, "Android 手机")
+		case "ja":
+			names = append(names, "Android スマートフォン")
+		case "ko":
+			names = append(names, "Android 휴대폰")
+		case "de":
+			names = append(names, "Android-Handy")
+		default:
+			names = append(names, "Android phone")
+		}
 	}
 	if mac {
 		names = append(names, "Mac")

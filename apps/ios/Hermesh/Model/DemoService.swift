@@ -1565,7 +1565,12 @@ final class DemoService {
         let id = HerReviewDemo.codingID
         switch herReview.codingState {
         case .running:
-            world.sessions.removeAll { $0.sessionID == id }
+            // A retry starts the task over from its first event. The app keeps whichever state of a session has the
+            // later event, so the failed run goes first, as deleted; else the new one reads as older and never shows.
+            if world.sessions.contains(where: { $0.sessionID == id }) {
+                world.sessions.removeAll { $0.sessionID == id }
+                world.deletedSessionIds = [id]; publish(); world.deletedSessionIds = []
+            }
             var s = session(id, title: "Her sample task", machine: "demo-linux", status: .running)
             s.createdBy = "her"
             s.activeRunID = "r1"

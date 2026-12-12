@@ -1,0 +1,10 @@
+const vm = require('vm'), fs = require('fs');
+const [ROOT, run, mode] = process.argv.slice(2);
+const lines = [];
+const ctx = vm.createContext({ ROOT, readFile: (p) => fs.readFileSync(p, 'utf8'), print: (s) => lines.push(s), readLanguage: (id) => fs.readFileSync(ROOT + '/langs/' + id + '.json', 'utf8') });
+const noV = `(typeof a[1]==='string' && a[1].includes('v'))`, noMod = `(typeof a[0]==='string' && /\\(\\?[ims]*-?[ims]*:/.test(a[0].replace(/\\(\\?:/g,'')))`;
+const bad = mode === 'es2018' ? `${noV} || ${noMod}` : mode === 'es2024' ? noMod : null;
+if (bad) vm.runInContext(`(function(){ const R = RegExp; const P = new Proxy(R, { construct(t,a,nt){ if (${bad}) throw new SyntaxError('unsupported'); return Reflect.construct(t,a,nt===P?t:nt); } }); globalThis.RegExp = P; R.prototype.constructor = P; })()`, ctx);
+vm.runInContext(fs.readFileSync(ROOT + '/highlighter.js', 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(run, 'utf8'), ctx);
+console.log(lines.join('\n'));

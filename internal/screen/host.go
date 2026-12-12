@@ -25,6 +25,7 @@ import (
 	"github.com/pion/rtcp"
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
+	"github.com/wlynxg/anet"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
@@ -609,9 +610,9 @@ func (s *hostSession) logConnectivity() {
 	s.cmu.Unlock()
 	networks := map[string]*net.IPNet{}
 	interfaces := map[string]string{}
-	ifaces, _ := net.Interfaces()
+	ifaces, _ := anet.Interfaces()
 	for _, iface := range ifaces {
-		addrs, _ := iface.Addrs()
+		addrs, _ := anet.InterfaceAddrsByInterface(&iface)
 		for _, a := range addrs {
 			if n, ok := a.(*net.IPNet); ok && !n.IP.IsLoopback() {
 				networks[n.IP.String()], interfaces[n.IP.String()] = n, iface.Name

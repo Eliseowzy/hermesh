@@ -1,0 +1,21 @@
+MD same tree: buffer==callbacks true, buffer==handles true, nodes 184
+MD bytes=590 nodes=62 way=parse only (no tree in Java)               p50_us=13 p95_us=14
+MD bytes=590 nodes=62 way=one buffer                                 p50_us=33 p95_us=57
+MD bytes=590 nodes=62 way=callback per node                          p50_us=50 p95_us=58
+MD bytes=590 nodes=62 way=JNI call per node (handles)                p50_us=35 p95_us=44
+MD bytes=590 nodes=62 way=commonmark-java (pure Java, other parser)  p50_us=390 p95_us=540
+MD bytes=4720 nodes=489 way=parse only (no tree in Java)               p50_us=92 p95_us=99
+MD bytes=4720 nodes=489 way=one buffer                                 p50_us=195 p95_us=241
+MD bytes=4720 nodes=489 way=callback per node                          p50_us=348 p95_us=397
+MD bytes=4720 nodes=489 way=JNI call per node (handles)                p50_us=220 p95_us=262
+MD bytes=4720 nodes=489 way=commonmark-java (pure Java, other parser)  p50_us=1142 p95_us=2106
+MD bytes=71060 nodes=7321 way=parse only (no tree in Java)               p50_us=1432 p95_us=1474
+MD bytes=71060 nodes=7321 way=one buffer                                 p50_us=3004 p95_us=3938
+MD bytes=71060 nodes=7321 way=callback per node                          p50_us=5299 p95_us=5637
+MD bytes=71060 nodes=7321 way=JNI call per node (handles)                p50_us=3402 p95_us=4484
+MD bytes=71060 nodes=7321 way=commonmark-java (pure Java, other parser)  p50_us=15176 p95_us=15917
+MD streaming to 4720 bytes way=parse only (no tree in Java)               parses=144 mean_us=53 worst_us=685
+MD streaming to 4720 bytes way=one buffer                                 parses=144 mean_us=99 worst_us=204
+MD streaming to 4720 bytes way=callback per node                          parses=144 mean_us=178 worst_us=877
+MD streaming to 4720 bytes way=JNI call per node (handles)                parses=144 mean_us=115 worst_us=788
+MD streaming to 4720 bytes way=commonmark-java (pure Java, other parser)  parses=144 mean_us=517 worst_us=1866

@@ -46,7 +46,7 @@ nonisolated enum RootKey {
     /// authentication.
     static func sign(_ messages: [Data], keyID: String, context: LAContext?) throws -> [Data] {
         guard let key = try keys(context).first(where: { $0.id == keyID })?.key else {
-            throw NSError(domain: NSOSStatusErrorDomain, code: Int(errSecItemNotFound), userInfo: [NSLocalizedDescriptionKey: "This iPhone does not have that owner key"])
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(errSecItemNotFound), userInfo: [NSLocalizedDescriptionKey: String(localized: "This iPhone does not have that owner key")])
         }
         return try messages.map { m in
             var err: Unmanaged<CFError>?

@@ -1,0 +1,22 @@
+=== RUN   TestAndroidLab
+    zz_androidlab_test.go:165: app:  CORE {"port":40689,"token":"…"} load_ms=52.995958 start_ms=93.712042
+    zz_androidlab_test.go:188: RESULT join: request 1.032s, whole pairing 1.046s
+    zz_androidlab_test.go:208: RESULT world: Mac reachable from the phone 12ms after pairing
+    zz_androidlab_test.go:219: RESULT tunnel: phase=ready path=relay rtt=6ms err=""
+    zz_androidlab_test.go:331: screen run 0 core=android: connected after 91ms, first picture after 578ms, 1372 frames (2 key) 233 KiB in 11.428s, path=direct local="host 10.0.2.15:46380" remote="host 192.168.x.x:64475" rtt=13ms, phases [connecting/ connected/direct], err=""
+    zz_androidlab_test.go:331: screen run 0 core=mac: connected after 50ms, first picture after 348ms, 1399 frames (1 key) 237 KiB in 11.653s, path=direct local="host 192.168.x.x:64414" remote="host 192.168.x.x:50149" rtt=2ms, phases [connecting/ connected/direct], err=""
+    zz_androidlab_test.go:331: screen run 1 core=android: connected after 75ms, first picture after 365ms, 1398 frames (1 key) 237 KiB in 11.642s, path=direct local="host 10.0.2.15:60397" remote="host 192.168.x.x:58320" rtt=12ms, phases [connecting/ connected/direct], err=""
+    zz_androidlab_test.go:331: screen run 1 core=mac: connected after 44ms, first picture after 345ms, 1399 frames (1 key) 237 KiB in 11.658s, path=direct local="host 192.168.x.x:51335" remote="host 127.0.0.1:58239" rtt=3ms, phases [connecting/ connected/direct], err=""
+    zz_androidlab_test.go:331: screen run 2 core=android: connected after 254ms, first picture after 386ms, 1396 frames (2 key) 237 KiB in 11.621s, path=direct local="host 10.0.2.15:43794" remote="host 192.168.x.x:58061" rtt=11ms, phases [connecting/ connected/direct], err=""
+    zz_androidlab_test.go:331: screen run 2 core=mac: connected after 50ms, first picture after 384ms, 1394 frames (1 key) 236 KiB in 11.618s, path=direct local="host 192.168.x.x:52373" remote="host 127.0.0.1:64461" rtt=2ms, phases [connecting/ connected/direct], err=""
+    zz_androidlab_test.go:520: air hook=none run 0: shown unreachable 250ms after the network went, reachable 1.65s after airplane mode off (system reported a network: true), tunnel phase=ready path=relay rtt=2ms err=""
+    zz_androidlab_test.go:520: air hook=none run 1: shown unreachable 210ms after the network went, reachable 2.53s after airplane mode off (system reported a network: true), tunnel phase=ready path=quic_lan rtt=4ms err=""
+    zz_androidlab_test.go:520: air hook=none run 2: shown unreachable 4.91s after the network went, reachable 1.26s after airplane mode off (system reported a network: true), tunnel phase=ready path=quic_lan rtt=1ms err=""
+    zz_androidlab_test.go:523: RESULT air hook=none: reachable again after median 1.65s worst 2.53s; shown unreachable after median 250ms (n=3)
+    zz_androidlab_test.go:520: air hook=callback run 0: shown unreachable 1.12s after the network went, reachable 1.25s after airplane mode off (system reported a network: true), tunnel phase=ready path=relay rtt=3ms err=""
+    zz_androidlab_test.go:520: air hook=callback run 1: shown unreachable 1.13s after the network went, reachable 1.28s after airplane mode off (system reported a network: true), tunnel phase=ready path=relay rtt=3ms err=""
+    zz_androidlab_test.go:520: air hook=callback run 2: shown unreachable 280ms after the network went, reachable 1.29s after airplane mode off (system reported a network: true), tunnel phase=ready path=relay rtt=2ms err=""
+    zz_androidlab_test.go:523: RESULT air hook=callback: reachable again after median 1.28s worst 1.29s; shown unreachable after median 1.12s (n=3)
+--- PASS: TestAndroidLab (304.92s)
+PASS
+ok  	github.com/hermeshai/hermesh/e2e	305.659s

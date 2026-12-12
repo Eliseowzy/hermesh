@@ -1,0 +1,6 @@
+# Gradle, Kotlin and CMake output, and the SDK path of this computer.
+build/
+.gradle/
+.kotlin/
+.cxx/
+local.properties

@@ -4,6 +4,8 @@ package identity
 
 import (
 	"crypto"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -16,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // Signer signs domain-separated messages with an ECDSA P-256 key. The
@@ -49,7 +52,40 @@ func (k *SoftwareKey) SignMessage(message []byte) ([]byte, error) {
 // CryptoSigner exposes the key for crypto/tls.
 func (k *SoftwareKey) CryptoSigner() crypto.Signer { return k.Key }
 
-// SaveKey writes the key as PKCS#8 PEM with mode 0600.
+// fileKey, once set, seals the key files SaveKey writes.
+var fileKey struct {
+	sync.RWMutex
+	aead cipher.AEAD
+}
+
+// sealedKeyType is the PEM type of a key file sealed with the file key:
+// a 12-byte nonce, then the AES-256-GCM ciphertext of the PKCS#8 DER.
+const sealedKeyType = "HERMESH SEALED PRIVATE KEY"
+
+// SetFileKey makes SaveKey seal the key files it writes with key (32 bytes,
+// AES-256-GCM) and LoadKey open them. The Android app passes a key that its
+// system keystore keeps, so the files are of no use on another device. Key
+// files written in plain before stay readable.
+func SetFileKey(key []byte) error {
+	if len(key) != 32 {
+		return errors.New("a file key is 32 bytes")
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return err
+	}
+	aead, err := cipher.NewGCM(block)
+	if err != nil {
+		return err
+	}
+	fileKey.Lock()
+	fileKey.aead = aead
+	fileKey.Unlock()
+	return nil
+}
+
+// SaveKey writes the key as PKCS#8 PEM with mode 0600, sealed with the file
+// key if one is set.
 func SaveKey(path string, k *SoftwareKey) error {
 	der, err := x509.MarshalPKCS8PrivateKey(k.Key)
 	if err != nil {
@@ -58,7 +94,18 @@ func SaveKey(path string, k *SoftwareKey) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	data := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
+	block := &pem.Block{Type: "PRIVATE KEY", Bytes: der}
+	fileKey.RLock()
+	aead := fileKey.aead
+	fileKey.RUnlock()
+	if aead != nil {
+		nonce := make([]byte, aead.NonceSize())
+		if _, err := rand.Read(nonce); err != nil {
+			return err
+		}
+		block = &pem.Block{Type: sealedKeyType, Bytes: aead.Seal(nonce, nonce, der, nil)}
+	}
+	data := pem.EncodeToMemory(block)
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return err
@@ -75,7 +122,20 @@ func LoadKey(path string) (*SoftwareKey, error) {
 	if block == nil {
 		return nil, fmt.Errorf("%s: no PEM block", path)
 	}
-	k, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	der := block.Bytes
+	if block.Type == sealedKeyType {
+		fileKey.RLock()
+		aead := fileKey.aead
+		fileKey.RUnlock()
+		if aead == nil || len(der) < aead.NonceSize() {
+			return nil, fmt.Errorf("%s: sealed, and no file key opens it", path)
+		}
+		n := aead.NonceSize()
+		if der, err = aead.Open(nil, der[:n], der[n:], nil); err != nil {
+			return nil, fmt.Errorf("%s: sealed, and no file key opens it", path)
+		}
+	}
+	k, err := x509.ParsePKCS8PrivateKey(der)
 	if err != nil {
 		return nil, err
 	}

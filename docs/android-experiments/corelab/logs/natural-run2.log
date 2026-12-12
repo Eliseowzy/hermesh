@@ -1,0 +1,14 @@
+=== RUN   TestAndroidLab
+    zz_androidlab_test.go:165: app:  CORE {"port":45565,"token":"…"} load_ms=145.101667 start_ms=172.441792
+    zz_androidlab_test.go:188: RESULT join: request 1.032s, whole pairing 1.041s
+    zz_androidlab_test.go:208: RESULT world: Mac reachable from the phone 12ms after pairing
+    zz_androidlab_test.go:219: RESULT tunnel: phase=ready path=relay rtt=3ms err=""
+    zz_androidlab_test.go:617: natural life=pause run 0: frozen by the system 1m11s after leaving (still frozen at return: true), Pause had run before return: true, the new session shown and the Mac reachable 170ms after return (snapshots since return 1, session listed true, Mac ready true, session id "s_nnpfubgb_01m99t764zzfy29sp4fwncs1x9"), tunnel phase=ready path=quic_lan rtt=5ms err=""
+    zz_androidlab_test.go:617: natural life=pause run 1: frozen by the system 1m11s after leaving (still frozen at return: true), Pause had run before return: true, the new session shown and the Mac reachable 170ms after return (snapshots since return 1, session listed true, Mac ready true, session id "s_nnpfubgb_01m99tbvt7wqva2jb5r6gzkm5g"), tunnel phase=ready path=quic_lan rtt=3ms err=""
+    zz_androidlab_test.go:620: RESULT natural life=pause: median 170ms worst 170ms (n=2)
+    zz_androidlab_test.go:617: natural life=grace run 0: frozen by the system 1m11s after leaving (still frozen at return: true), Pause had run before return: true, the new session shown and the Mac reachable 170ms after return (snapshots since return 1, session listed true, Mac ready true, session id "s_nnpfubgb_01m99tgr2sd59khr50gakyw210"), tunnel phase=ready path=quic_lan rtt=2ms err=""
+    zz_androidlab_test.go:617: natural life=grace run 1: frozen by the system 1m11s after leaving (still frozen at return: true), Pause had run before return: true, the new session shown and the Mac reachable 160ms after return (snapshots since return 1, session listed true, Mac ready true, session id "s_nnpfubgb_01m99tn7xshwj75rd1yh0kphmg"), tunnel phase=ready path=quic_lan rtt=2ms err=""
+    zz_androidlab_test.go:620: RESULT natural life=grace: median 170ms worst 170ms (n=2)
+--- PASS: TestAndroidLab (630.89s)
+PASS
+ok  	github.com/hermeshai/hermesh/e2e	631.270s

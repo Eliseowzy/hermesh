@@ -1,7 +1,8 @@
 // Builds the code highlighter for the iPhone app from the desktop app's
 // Shiki, so code reads in the same colours on both:
 //   highlighter.js    entry.js and Shiki, one script for JavaScriptCore
-//   langs/<id>.json   each language's grammar, read when first shown
+//   langs/<id>.json   each language's grammar, read when first shown, and
+//                     each grammar a language keeps for itself (cpp-macro)
 //   langs/index.json  each language's id by its id and aliases
 // Usage: node build.mjs <out dir>
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -44,10 +45,14 @@ await build({
 });
 
 const index = {};
+const languages = new Set(bundledLanguagesInfo.map((info) => info.id));
 for (const info of bundledLanguagesInfo) {
   const regs = (await info.import()).default;
-  // The language comes last, after the ones it embeds (each written as its own).
-  await writeFile(join(out, "langs", `${info.id}.json`), JSON.stringify(regs.at(-1)));
+  // The language comes last, after the ones it embeds: other languages (each
+  // written as its own), and grammars of its own, written here under their names.
+  for (const grammar of regs) {
+    if (grammar.name === info.id || !languages.has(grammar.name)) await writeFile(join(out, "langs", `${grammar.name}.json`), JSON.stringify(grammar));
+  }
   for (const name of [info.id, ...(info.aliases ?? [])]) index[name.toLowerCase()] = info.id;
 }
 await writeFile(join(out, "langs", "index.json"), JSON.stringify(index));

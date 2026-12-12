@@ -1,0 +1,9 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>DestructuringDeclarationWithTooManyEntries:Strings.kt:Strings$val (pos, flags, width, precision, _, conv) = m.destructured</ID>
+    <ID>TooGenericExceptionCaught:LocalAPI.kt:LocalAPI$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:LoopbackHTTP.kt:LoopbackHTTP$e: Throwable</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -1,0 +1,754 @@
+--------- beginning of main
+         1796662347.328 12840 12861 I NETLAB  : EV q_tol_migrate up dial_ms=4 src=10.0.2.16
+         1796662347.328 12840 12860 I NETLAB  : EV q_keep up dial_ms=3 src=10.0.2.16
+         1796662347.328 12840 12860 I NETLAB  : EV q_redial up dial_ms=4 src=10.0.2.16
+         1796662347.329 12840 12861 I NETLAB  : EV q_tol_keep up dial_ms=4 src=10.0.2.16
+         1796662347.329 12840 12863 I NETLAB  : CB available handle=797974646797
+         1796662347.329 12840 12863 I NETLAB  : CB caps handle=797974646797 wifi=true cellular=false validated=true
+         1796662347.329 12840 12863 I NETLAB  : CB link handle=797974646797 if=wlan0
+         1796662347.332 12840 12859 I NETLAB  : EV q_redial down reason=kick after_ms=3
+         1796662347.336 12840 12860 I NETLAB  : EV q_redial up dial_ms=3 src=10.0.2.16
+         1796662347.338 12840 12860 I NETLAB  : EV q_migrate up dial_ms=12 src=10.0.2.16
+         1796662347.338 12840 12859 I NETLAB  : EV q_tol_migrate migrated ms=5 src=10.0.2.16
+         1796662347.342 12840 12860 I NETLAB  : EV q_migrate migrated ms=3 src=10.0.2.16
+         1796662353.163 12875 12875 I NETLAB  : DRV wifi_off 1
+         1796662353.404 12840 12863 I NETLAB  : CB lost handle=797974646797
+         1796662353.405 12840 12857 I NETLAB  : EV q_redial down reason=kick after_ms=6068
+         1796662353.406 12840 12857 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:33531->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662353.432 12840 12861 I NETLAB  : EV q_migrate down reason=closed after_ms=6094 err="write udp4 0.0.0.0:52257->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662353.433 12840 12861 I NETLAB  : EV q_keep down reason=closed after_ms=6104 err="write udp4 0.0.0.0:51153->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662353.433 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796662353.433 12840 12861 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:56299->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662353.434 12840 12857 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:45950->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662353.434 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662353.434 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796662353.436 12840 12864 I NETLAB  : EV q_tol_migrate migrated ms=2 src=10.0.2.15
+         1796662353.438 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662353.439 12840 12857 I NETLAB  : EV q_migrate up dial_ms=4 src=10.0.2.15
+         1796662353.440 12840 12864 I NETLAB  : EV q_migrate migrated ms=1 src=10.0.2.15
+         1796662354.441 12840 12861 I NETLAB  : EV q_redial up dial_ms=5 src=10.0.2.15
+         1796662354.441 12840 12860 I NETLAB  : EV q_keep up dial_ms=6 src=10.0.2.15
+         1796662354.444 12840 12857 I NETLAB  : EV q_keep gap ms=1410
+         1796662354.444 12840 12861 I NETLAB  : EV q_redial gap ms=1212
+         1796662365.216 12894 12894 I NETLAB  : DRV wifi_on 1
+         1796662368.442 12840 12859 I NETLAB  : EV q_tol_migrate down reason=closed after_ms=21114 err="timeout: no recent network activity"
+         1796662368.448 12840 12857 I NETLAB  : EV q_tol_migrate up dial_ms=5 src=10.0.2.15
+         1796662368.450 12840 12859 I NETLAB  : EV q_tol_migrate gap ms=15416
+         1796662371.386 12840 12863 I NETLAB  : CB available handle=802269614093
+         1796662371.387 12840 12863 I NETLAB  : CB caps handle=802269614093 wifi=true cellular=false validated=true
+         1796662371.390 12840 12863 I NETLAB  : CB link handle=802269614093 if=wlan0
+         1796662371.390 12840 12857 I NETLAB  : EV q_redial down reason=kick after_ms=16946
+         1796662371.391 12840 12861 I NETLAB  : EV q_tol_migrate migrated ms=2 src=10.0.2.16
+         1796662371.392 12840 12864 I NETLAB  : EV q_migrate migrated ms=5 src=10.0.2.16
+         1796662371.398 12840 12861 I NETLAB  : EV q_redial up dial_ms=6 src=10.0.2.16
+         1796662371.407 12840 12863 I NETLAB  : CB caps handle=802269614093 wifi=true cellular=false validated=true
+         1796662372.156 12840 12863 I NETLAB  : CB caps handle=802269614093 wifi=true cellular=false validated=true
+         1796662390.279 12923 12923 I NETLAB  : DRV wifi_off 2
+         1796662390.478 12840 12863 I NETLAB  : CB lost handle=802269614093
+         1796662390.479 12840 12859 I NETLAB  : EV q_redial down reason=kick after_ms=19080
+         1796662390.482 12840 12859 I NETLAB  : EV q_redial dial_fail ms=3 err="write udp4 0.0.0.0:42545->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662390.497 12840 12861 I NETLAB  : EV q_migrate down reason=closed after_ms=37058 err="write udp4 0.0.0.0:34153->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662390.501 12840 12861 I NETLAB  : EV q_migrate up dial_ms=3 src=10.0.2.15
+         1796662390.532 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796662390.534 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662390.534 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796662390.535 12840 12864 I NETLAB  : EV q_migrate migrated ms=1 src=10.0.2.15
+         1796662390.535 12840 12861 I NETLAB  : EV q_tol_migrate migrated ms=1 src=10.0.2.15
+         1796662390.535 12840 12857 I NETLAB  : EV q_redial up dial_ms=1 src=10.0.2.15
+         1796662402.348 12935 12935 I NETLAB  : DRV wifi_on 2
+         1796662405.498 12840 12857 I NETLAB  : EV q_tol_keep down reason=closed after_ms=58169 err="timeout: no recent network activity"
+         1796662405.506 12840 12859 I NETLAB  : EV q_tol_keep up dial_ms=7 src=10.0.2.15
+         1796662405.508 12840 12860 I NETLAB  : EV q_tol_keep gap ms=15210
+         1796662405.535 12840 12857 I NETLAB  : EV q_tol_migrate down reason=closed after_ms=37086 err="timeout: no recent network activity"
+         1796662405.539 12840 12861 I NETLAB  : EV q_tol_migrate up dial_ms=3 src=10.0.2.15
+         1796662405.541 12840 12860 I NETLAB  : EV q_tol_migrate gap ms=15242
+         1796662408.706 12840 12863 I NETLAB  : CB available handle=806564581389
+         1796662408.706 12840 12863 I NETLAB  : CB caps handle=806564581389 wifi=true cellular=false validated=true
+         1796662408.706 12840 12863 I NETLAB  : CB link handle=806564581389 if=wlan0
+         1796662408.710 12840 12857 I NETLAB  : EV q_redial down reason=kick after_ms=18174
+         1796662408.711 12840 12860 I NETLAB  : EV q_tol_migrate migrated ms=3 src=10.0.2.16
+         1796662408.711 12840 12857 I NETLAB  : EV q_migrate migrated ms=3 src=10.0.2.16
+         1796662408.715 12840 12859 I NETLAB  : EV q_redial up dial_ms=4 src=10.0.2.16
+         1796662408.734 12840 12863 I NETLAB  : CB caps handle=806564581389 wifi=true cellular=false validated=true
+         1796662409.300 12840 12863 I NETLAB  : CB caps handle=806564581389 wifi=true cellular=false validated=true
+         1796662427.415 12964 12964 I NETLAB  : DRV wifi_off 3
+         1796662427.630 12840 12865 I NETLAB  : EV q_redial down reason=closed after_ms=18915 err="write udp4 0.0.0.0:56446->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662427.632 12840 12865 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:34788->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662427.655 12840 12861 I NETLAB  : EV q_keep down reason=closed after_ms=73213 err="write udp4 0.0.0.0:35477->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662427.656 12840 12865 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:33042->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662427.658 12840 12865 I NETLAB  : EV q_migrate down reason=closed after_ms=37157 err="write udp4 0.0.0.0:38598->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662427.659 12840 12865 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:49349->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662427.670 12840 12863 I NETLAB  : CB lost handle=806564581389
+         1796662427.672 12840 12859 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:55217->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662427.672 12840 12859 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:51754->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662427.697 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796662427.698 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662427.698 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796662427.701 12840 12857 I NETLAB  : EV q_redial up dial_ms=2 src=10.0.2.15
+         1796662427.701 12840 12857 I NETLAB  : EV q_migrate up dial_ms=2 src=10.0.2.15
+         1796662427.703 12840 12857 I NETLAB  : EV q_tol_migrate migrated ms=4 src=10.0.2.15
+         1796662428.661 12840 12857 I NETLAB  : EV q_keep up dial_ms=1 src=10.0.2.15
+         1796662428.662 12840 12859 I NETLAB  : EV q_keep gap ms=1301
+         1796662439.478 12976 12976 I NETLAB  : DRV wifi_on 3
+         1796662442.706 12840 12861 I NETLAB  : EV q_tol_migrate down reason=closed after_ms=37166 err="timeout: no recent network activity"
+         1796662442.712 12840 12864 I NETLAB  : EV q_tol_migrate up dial_ms=5 src=10.0.2.15
+         1796662442.714 12840 12859 I NETLAB  : EV q_tol_migrate gap ms=15353
+         1796662445.127 12840 12863 I NETLAB  : CB available handle=810859548685
+         1796662445.127 12840 12863 I NETLAB  : CB caps handle=810859548685 wifi=true cellular=false validated=true
+         1796662445.127 12840 12863 I NETLAB  : CB link handle=810859548685 if=wlan0
+         1796662445.128 12840 12864 I NETLAB  : EV q_redial down reason=kick after_ms=17427
+         1796662445.133 12840 12861 I NETLAB  : EV q_tol_migrate migrated ms=5 src=10.0.2.16
+         1796662445.134 12840 12857 I NETLAB  : EV q_redial up dial_ms=4 src=10.0.2.16
+         1796662445.134 12840 12861 I NETLAB  : EV q_migrate migrated ms=5 src=10.0.2.16
+         1796662445.142 12840 12863 I NETLAB  : CB caps handle=810859548685 wifi=true cellular=false validated=true
+         1796662446.467 12840 12863 I NETLAB  : CB caps handle=810859548685 wifi=true cellular=false validated=true
+         1796662464.551 13006 13006 I NETLAB  : DRV wifi_off 4
+         1796662464.768 12840 12857 I NETLAB  : EV q_redial down reason=closed after_ms=19634 err="write udp4 0.0.0.0:35195->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662464.768 12840 12857 I NETLAB  : EV q_migrate down reason=closed after_ms=37067 err="write udp4 0.0.0.0:53845->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662464.768 12840 12865 I NETLAB  : EV q_keep down reason=closed after_ms=36106 err="write udp4 0.0.0.0:48718->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662464.768 12840 12857 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:41221->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662464.769 12840 12864 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:45133->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662464.769 12840 12865 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:41045->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662464.787 12840 12863 I NETLAB  : CB lost handle=810859548685
+         1796662464.788 12840 12861 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:40646->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662464.788 12840 12857 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:49922->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662464.832 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796662464.832 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662464.832 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796662464.834 12840 12859 I NETLAB  : EV q_redial up dial_ms=1 src=10.0.2.15
+         1796662464.835 12840 12859 I NETLAB  : EV q_tol_migrate migrated ms=1 src=10.0.2.15
+         1796662464.837 12840 12865 I NETLAB  : EV q_migrate up dial_ms=4 src=10.0.2.15
+         1796662465.775 12840 12857 I NETLAB  : EV q_keep up dial_ms=4 src=10.0.2.15
+         1796662465.776 12840 12857 I NETLAB  : EV q_keep gap ms=1204
+         1796662476.618 13023 13023 I NETLAB  : DRV wifi_on 4
+         1796662479.835 12840 12859 I NETLAB  : EV q_tol_migrate down reason=closed after_ms=37122 err="timeout: no recent network activity"
+         1796662479.842 12840 12865 I NETLAB  : EV q_tol_migrate up dial_ms=5 src=10.0.2.15
+         1796662479.845 12840 12859 I NETLAB  : EV q_tol_migrate gap ms=15272
+         1796662482.991 12840 12863 I NETLAB  : CB available handle=815154515981
+         1796662482.992 12840 12863 I NETLAB  : CB caps handle=815154515981 wifi=true cellular=false validated=true
+         1796662482.993 12840 12863 I NETLAB  : CB link handle=815154515981 if=wlan0
+         1796662482.994 12840 12861 I NETLAB  : EV q_redial down reason=kick after_ms=18159
+         1796662482.994 12840 12859 I NETLAB  : EV q_tol_migrate migrated ms=2 src=10.0.2.16
+         1796662482.996 12840 12865 I NETLAB  : EV q_migrate migrated ms=3 src=10.0.2.16
+         1796662483.002 12840 12865 I NETLAB  : EV q_redial up dial_ms=7 src=10.0.2.16
+         1796662483.004 12840 12863 I NETLAB  : CB caps handle=815154515981 wifi=true cellular=false validated=true
+         1796662483.545 12840 12863 I NETLAB  : CB caps handle=815154515981 wifi=true cellular=false validated=true
+         1796662501.673 13065 13065 I NETLAB  : DRV wifi_off 5
+         1796662501.836 12840 12861 I NETLAB  : EV q_keep down reason=closed after_ms=36060 err="write udp4 0.0.0.0:56591->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662501.836 12840 12860 I NETLAB  : EV q_redial down reason=closed after_ms=18834 err="write udp4 0.0.0.0:60547->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662501.838 12840 12861 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:49303->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662501.838 12840 12860 I NETLAB  : EV q_redial dial_fail ms=1 err="write udp4 0.0.0.0:49466->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662501.862 12840 12863 I NETLAB  : CB lost handle=815154515981
+         1796662501.863 12840 12857 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:34577->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662501.896 12840 12864 I NETLAB  : EV q_migrate down reason=closed after_ms=37059 err="write udp4 0.0.0.0:34610->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662501.900 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796662501.900 12840 12857 I NETLAB  : EV q_migrate up dial_ms=4 src=10.0.2.15
+         1796662501.903 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662501.903 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796662501.904 12840 12865 I NETLAB  : EV q_redial up dial_ms=2 src=10.0.2.15
+         1796662501.907 12840 12861 I NETLAB  : EV q_migrate migrated ms=3 src=10.0.2.15
+         1796662501.914 12840 12865 I NETLAB  : EV q_tol_migrate migrated ms=2 src=10.0.2.15
+         1796662502.848 12840 12864 I NETLAB  : EV q_keep up dial_ms=8 src=10.0.2.15
+         1796662502.851 12840 12857 I NETLAB  : EV q_keep gap ms=1212
+         1796662513.738 13076 13076 I NETLAB  : DRV wifi_on 5
+         1796662516.911 12840 12864 I NETLAB  : EV q_tol_migrate down reason=closed after_ms=37068 err="timeout: no recent network activity"
+         1796662516.918 12840 12864 I NETLAB  : EV q_tol_migrate up dial_ms=5 src=10.0.2.15
+         1796662516.919 12840 12865 I NETLAB  : EV q_tol_migrate gap ms=15221
+         1796662520.000 12840 12863 I NETLAB  : CB available handle=819449483277
+         1796662520.000 12840 12863 I NETLAB  : CB caps handle=819449483277 wifi=true cellular=false validated=true
+         1796662520.003 12840 12857 I NETLAB  : EV q_redial down reason=kick after_ms=18098
+         1796662520.003 12840 12863 I NETLAB  : CB link handle=819449483277 if=wlan0
+         1796662520.006 12840 12863 I NETLAB  : CB caps handle=819449483277 wifi=true cellular=false validated=true
+         1796662520.007 12840 12859 I NETLAB  : EV q_tol_migrate migrated ms=5 src=10.0.2.16
+         1796662520.008 12840 12864 I NETLAB  : EV q_migrate migrated ms=6 src=10.0.2.16
+         1796662520.011 12840 12857 I NETLAB  : EV q_redial up dial_ms=6 src=10.0.2.16
+         1796662520.720 12840 12863 I NETLAB  : CB caps handle=819449483277 wifi=true cellular=false validated=true
+         1796662538.801 13105 13105 I NETLAB  : DRV wifi_off 6
+         1796662538.977 12840 12857 I NETLAB  : EV q_redial down reason=closed after_ms=18965 err="write udp4 0.0.0.0:32862->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662538.978 12840 12857 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:56587->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662539.009 12840 12861 I NETLAB  : EV q_keep down reason=closed after_ms=36160 err="write udp4 0.0.0.0:42853->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662539.010 12840 12861 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:46158->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662539.012 12840 12860 I NETLAB  : EV q_migrate down reason=closed after_ms=37111 err="write udp4 0.0.0.0:48138->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662539.012 12840 12860 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:54258->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662539.025 12840 12863 I NETLAB  : CB lost handle=819449483277
+         1796662539.027 12840 12864 I NETLAB  : EV q_redial dial_fail ms=1 err="write udp4 0.0.0.0:37053->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662539.027 12840 12857 I NETLAB  : EV q_migrate dial_fail ms=1 err="write udp4 0.0.0.0:41426->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662539.048 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796662539.048 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662539.048 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796662539.053 12840 12864 I NETLAB  : EV q_redial up dial_ms=4 src=10.0.2.15
+         1796662539.056 12840 12857 I NETLAB  : EV q_migrate up dial_ms=6 src=10.0.2.15
+         1796662540.021 12840 12861 I NETLAB  : EV q_keep up dial_ms=5 src=10.0.2.15
+         1796662540.021 12840 12857 I NETLAB  : EV q_keep gap ms=1304
+         1796662542.056 12840 12857 I NETLAB  : EV q_tol_migrate migrate_fail ms=3005 err="context deadline exceeded"
+         1796662542.056 12840 12857 I NETLAB  : EV q_tol_migrate down reason=migrate_fail after_ms=25138
+         1796662542.062 12840 12860 I NETLAB  : EV q_tol_migrate up dial_ms=5 src=10.0.2.15
+         1796662542.065 12840 12857 I NETLAB  : EV q_tol_migrate gap ms=3316
+         1796662550.871 13116 13116 I NETLAB  : DRV wifi_on 6
+         1796662556.925 12840 12863 I NETLAB  : CB available handle=823744450573
+         1796662556.925 12840 12863 I NETLAB  : CB caps handle=823744450573 wifi=true cellular=false validated=true
+         1796662556.925 12840 12863 I NETLAB  : CB link handle=823744450573 if=wlan0
+         1796662556.925 12840 12859 I NETLAB  : EV q_redial down reason=kick after_ms=17872
+         1796662556.929 12840 12859 I NETLAB  : EV q_tol_migrate migrated ms=2 src=10.0.2.16
+         1796662556.929 12840 12859 I NETLAB  : EV q_migrate migrated ms=3 src=10.0.2.16
+         1796662556.930 12840 12861 I NETLAB  : EV q_redial up dial_ms=4 src=10.0.2.16
+         1796662556.937 12840 12863 I NETLAB  : CB caps handle=823744450573 wifi=true cellular=false validated=true
+         1796662557.857 12840 12863 I NETLAB  : CB caps handle=823744450573 wifi=true cellular=false validated=true
+         1796662575.925 13146 13146 I NETLAB  : DRV wifi_off 7
+         1796662576.095 12840 12857 I NETLAB  : EV q_redial down reason=closed after_ms=19164 err="write udp4 0.0.0.0:51573->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662576.096 12840 12857 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:49492->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662576.104 12840 12859 I NETLAB  : EV q_migrate down reason=closed after_ms=37047 err="write udp4 0.0.0.0:51338->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662576.104 12840 12859 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:43923->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662576.105 12840 12860 I NETLAB  : EV q_keep down reason=closed after_ms=36084 err="write udp4 0.0.0.0:37812->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662576.106 12840 12860 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:49362->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662576.137 12840 12863 I NETLAB  : CB lost handle=823744450573
+         1796662576.138 12840 12861 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:50509->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662576.138 12840 12860 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:47500->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662576.193 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796662576.193 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662576.193 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796662576.196 12840 12861 I NETLAB  : EV q_tol_migrate migrated ms=1 src=10.0.2.15
+         1796662576.198 12840 12859 I NETLAB  : EV q_redial up dial_ms=3 src=10.0.2.15
+         1796662576.198 12840 12864 I NETLAB  : EV q_migrate up dial_ms=4 src=10.0.2.15
+         1796662577.118 12840 12861 I NETLAB  : EV q_keep up dial_ms=5 src=10.0.2.15
+         1796662577.120 12840 12859 I NETLAB  : EV q_keep gap ms=1249
+         1796662587.987 13157 13157 I NETLAB  : DRV wifi_on 7
+         1796662591.204 12840 12857 I NETLAB  : EV q_tol_migrate down reason=closed after_ms=49142 err="timeout: no recent network activity"
+         1796662591.209 12840 12859 I NETLAB  : EV q_tol_migrate up dial_ms=4 src=10.0.2.15
+         1796662591.211 12840 12859 I NETLAB  : EV q_tol_migrate gap ms=15340
+         1796662594.262 12840 12863 I NETLAB  : CB available handle=828039417869
+         1796662594.262 12840 12863 I NETLAB  : CB caps handle=828039417869 wifi=true cellular=false validated=true
+         1796662594.262 12840 12863 I NETLAB  : CB link handle=828039417869 if=wlan0
+         1796662594.262 12840 12859 I NETLAB  : EV q_redial down reason=kick after_ms=18064
+         1796662594.267 12840 12860 I NETLAB  : EV q_migrate migrated ms=4 src=10.0.2.16
+         1796662594.273 12840 12857 I NETLAB  : EV q_redial up dial_ms=9 src=10.0.2.16
+         1796662594.274 12840 12864 I NETLAB  : EV q_tol_migrate migrated ms=10 src=10.0.2.16
+         1796662594.287 12840 12863 I NETLAB  : CB caps handle=828039417869 wifi=true cellular=false validated=true
+         1796662594.901 12840 12863 I NETLAB  : CB caps handle=828039417869 wifi=true cellular=false validated=true
+         1796662613.054 13186 13186 I NETLAB  : DRV wifi_off 8
+         1796662613.229 12840 12865 I NETLAB  : EV q_migrate down reason=closed after_ms=37031 err="write udp4 0.0.0.0:54713->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662613.230 12840 12865 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:52381->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662613.230 12840 12864 I NETLAB  : EV q_redial down reason=closed after_ms=18956 err="write udp4 0.0.0.0:35980->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662613.231 12840 12864 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:37738->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662613.242 12840 12865 I NETLAB  : EV q_keep down reason=closed after_ms=36122 err="write udp4 0.0.0.0:49389->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662613.243 12840 12865 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:55158->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662613.278 12840 12863 I NETLAB  : CB lost handle=828039417869
+         1796662613.279 12840 12861 I NETLAB  : EV q_migrate dial_fail ms=1 err="write udp4 0.0.0.0:56208->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662613.282 12840 12859 I NETLAB  : EV q_redial dial_fail ms=2 err="write udp4 0.0.0.0:44702->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662613.301 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796662613.301 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662613.301 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796662613.309 12840 12859 I NETLAB  : EV q_redial up dial_ms=6 src=10.0.2.15
+         1796662613.312 12840 12859 I NETLAB  : EV q_migrate up dial_ms=8 src=10.0.2.15
+         1796662614.250 12840 12860 I NETLAB  : EV q_keep up dial_ms=4 src=10.0.2.15
+         1796662614.252 12840 12859 I NETLAB  : EV q_keep gap ms=1239
+         1796662616.310 12840 12861 I NETLAB  : EV q_tol_migrate migrate_fail ms=3008 err="context deadline exceeded"
+         1796662616.311 12840 12861 I NETLAB  : EV q_tol_migrate down reason=migrate_fail after_ms=25099
+         1796662616.317 12840 12859 I NETLAB  : EV q_tol_migrate up dial_ms=5 src=10.0.2.15
+         1796662616.318 12840 12861 I NETLAB  : EV q_tol_migrate gap ms=3388
+         1796662625.117 13197 13197 I NETLAB  : DRV wifi_on 8
+         1796662631.340 12840 12863 I NETLAB  : CB available handle=832334385165
+         1796662631.341 12840 12863 I NETLAB  : CB caps handle=832334385165 wifi=true cellular=false validated=true
+         1796662631.341 12840 12863 I NETLAB  : CB link handle=832334385165 if=wlan0
+         1796662631.342 12840 12857 I NETLAB  : EV q_redial down reason=kick after_ms=18032
+         1796662631.345 12840 12859 I NETLAB  : EV q_tol_migrate migrated ms=3 src=10.0.2.16
+         1796662631.346 12840 12865 I NETLAB  : EV q_redial up dial_ms=4 src=10.0.2.16
+         1796662631.347 12840 12859 I NETLAB  : EV q_migrate migrated ms=5 src=10.0.2.16
+         1796662631.356 12840 12863 I NETLAB  : CB caps handle=832334385165 wifi=true cellular=false validated=true
+         1796662632.106 12840 12863 I NETLAB  : CB caps handle=832334385165 wifi=true cellular=false validated=true
+         1796662650.179 13225 13225 I NETLAB  : DRV wifi_off 9
+         1796662650.325 12840 12864 I NETLAB  : EV q_keep down reason=closed after_ms=36074 err="write udp4 0.0.0.0:57950->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662650.325 12840 12860 I NETLAB  : EV q_migrate down reason=closed after_ms=37012 err="write udp4 0.0.0.0:44677->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662650.326 12840 12864 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:58922->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662650.326 12840 12860 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:56939->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662650.328 12840 12857 I NETLAB  : EV q_redial down reason=closed after_ms=18982 err="write udp4 0.0.0.0:49457->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662650.329 12840 12857 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:33071->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662650.370 12840 12863 I NETLAB  : CB lost handle=832334385165
+         1796662650.370 12840 12864 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:42311->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662650.370 12840 12864 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:56839->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662650.395 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796662650.396 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662650.396 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796662650.404 12840 12864 I NETLAB  : EV q_migrate up dial_ms=7 src=10.0.2.15
+         1796662650.404 12840 12860 I NETLAB  : EV q_redial up dial_ms=6 src=10.0.2.15
+         1796662651.339 12840 12859 I NETLAB  : EV q_keep up dial_ms=6 src=10.0.2.15
+         1796662651.343 12840 12859 I NETLAB  : EV q_keep gap ms=1216
+         1796662653.406 12840 12860 I NETLAB  : EV q_tol_migrate migrate_fail ms=3009 err="context deadline exceeded"
+         1796662653.409 12840 12864 I NETLAB  : EV q_tol_migrate down reason=migrate_fail after_ms=37092
+         1796662653.415 12840 12859 I NETLAB  : EV q_tol_migrate up dial_ms=4 src=10.0.2.15
+         1796662653.416 12840 12857 I NETLAB  : EV q_tol_migrate gap ms=3290
+         1796662662.232 13236 13236 I NETLAB  : DRV wifi_on 9
+         1796662669.437 12840 12863 I NETLAB  : CB available handle=836629352461
+         1796662669.438 12840 12863 I NETLAB  : CB caps handle=836629352461 wifi=true cellular=false validated=true
+         1796662669.438 12840 12863 I NETLAB  : CB link handle=836629352461 if=wlan0
+         1796662669.438 12840 12859 I NETLAB  : EV q_redial down reason=kick after_ms=19033
+         1796662669.440 12840 12857 I NETLAB  : EV q_tol_migrate migrated ms=1 src=10.0.2.16
+         1796662669.442 12840 12857 I NETLAB  : EV q_migrate migrated ms=3 src=10.0.2.16
+         1796662669.443 12840 12864 I NETLAB  : EV q_redial up dial_ms=4 src=10.0.2.16
+         1796662669.455 12840 12863 I NETLAB  : CB caps handle=836629352461 wifi=true cellular=false validated=true
+         1796662687.285 13285 13285 I NETLAB  : DRV wifi_off 10
+         1796662687.485 12840 12859 I NETLAB  : EV q_redial down reason=closed after_ms=18042 err="write udp4 0.0.0.0:46834->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662687.487 12840 12859 I NETLAB  : EV q_redial dial_fail ms=1 err="write udp4 0.0.0.0:44646->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662687.523 12840 12863 I NETLAB  : CB lost handle=836629352461
+         1796662687.524 12840 12860 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:33804->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662687.553 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796662687.555 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662687.555 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796662687.561 12840 12857 I NETLAB  : EV q_redial up dial_ms=7 src=10.0.2.15
+         1796662690.556 12840 12859 I NETLAB  : EV q_tol_migrate migrate_fail ms=3001 err="context deadline exceeded"
+         1796662690.556 12840 12864 I NETLAB  : EV q_migrate migrate_fail ms=3002 err="context deadline exceeded"
+         1796662690.556 12840 12864 I NETLAB  : EV q_migrate down reason=migrate_fail after_ms=40152
+         1796662690.557 12840 12859 I NETLAB  : EV q_tol_migrate down reason=migrate_fail after_ms=37141
+         1796662690.562 12840 12865 I NETLAB  : EV q_migrate up dial_ms=4 src=10.0.2.15
+         1796662690.562 12840 12859 I NETLAB  : EV q_tol_migrate up dial_ms=4 src=10.0.2.15
+         1796662690.566 12840 12859 I NETLAB  : EV q_tol_migrate gap ms=3406
+         1796662690.566 12840 12864 I NETLAB  : EV q_migrate gap ms=3406
+         1796662699.351 13297 13297 I NETLAB  : DRV wifi_on 10
+         1796662705.583 12840 12863 I NETLAB  : CB available handle=840924319757
+         1796662705.584 12840 12863 I NETLAB  : CB caps handle=840924319757 wifi=true cellular=false validated=true
+         1796662705.584 12840 12863 I NETLAB  : CB link handle=840924319757 if=wlan0
+         1796662705.589 12840 12864 I NETLAB  : EV q_redial down reason=kick after_ms=18028
+         1796662705.592 12840 12859 I NETLAB  : EV q_tol_migrate migrated ms=7 src=10.0.2.16
+         1796662705.593 12840 12859 I NETLAB  : EV q_migrate migrated ms=6 src=10.0.2.16
+         1796662705.596 12840 12857 I NETLAB  : EV q_redial up dial_ms=5 src=10.0.2.16
+         1796662705.608 12840 12863 I NETLAB  : CB caps handle=840924319757 wifi=true cellular=false validated=true
+         1796662706.317 12840 12863 I NETLAB  : CB caps handle=840924319757 wifi=true cellular=false validated=true
+         1796662724.422 13329 13329 I NETLAB  : DRV wifi_off 11
+         1796662724.621 12840 12860 I NETLAB  : EV q_redial down reason=closed after_ms=19024 err="write udp4 0.0.0.0:52873->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662724.621 12840 12864 I NETLAB  : EV q_keep down reason=closed after_ms=73281 err="write udp4 0.0.0.0:39299->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662724.621 12840 12860 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:49167->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662724.621 12840 12860 I NETLAB  : EV q_migrate down reason=closed after_ms=34059 err="write udp4 0.0.0.0:49856->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662724.621 12840 12864 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:34937->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662724.622 12840 12860 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:38346->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662724.652 12840 12863 I NETLAB  : CB lost handle=840924319757
+         1796662724.653 12840 12860 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:55769->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662724.654 12840 12861 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:57730->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662724.696 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796662724.696 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662724.696 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796662724.704 12840 12860 I NETLAB  : EV q_tol_migrate migrated ms=2 src=10.0.2.15
+         1796662724.705 12840 12859 I NETLAB  : EV q_redial up dial_ms=7 src=10.0.2.15
+         1796662724.706 12840 12861 I NETLAB  : EV q_migrate up dial_ms=8 src=10.0.2.15
+         1796662725.630 12840 12861 I NETLAB  : EV q_keep up dial_ms=4 src=10.0.2.15
+         1796662725.631 12840 12857 I NETLAB  : EV q_keep gap ms=1304
+         1796662736.494 13343 13343 I NETLAB  : DRV wifi_on 11
+         1796662739.713 12840 12859 I NETLAB  : EV q_tol_migrate down reason=closed after_ms=49150 err="timeout: no recent network activity"
+         1796662739.720 12840 12857 I NETLAB  : EV q_tol_migrate up dial_ms=6 src=10.0.2.15
+         1796662739.723 12840 12864 I NETLAB  : EV q_tol_migrate gap ms=15394
+         1796662742.279 12840 12863 I NETLAB  : CB available handle=845219287053
+         1796662742.279 12840 12863 I NETLAB  : CB caps handle=845219287053 wifi=true cellular=false validated=true
+         1796662742.279 12840 12863 I NETLAB  : CB link handle=845219287053 if=wlan0
+         1796662742.280 12840 12860 I NETLAB  : EV q_redial down reason=kick after_ms=17575
+         1796662742.289 12840 12859 I NETLAB  : EV q_tol_migrate migrated ms=9 src=10.0.2.16
+         1796662742.289 12840 12859 I NETLAB  : EV q_migrate migrated ms=7 src=10.0.2.16
+         1796662742.295 12840 12857 I NETLAB  : EV q_redial up dial_ms=14 src=10.0.2.16
+         1796662742.303 12840 12863 I NETLAB  : CB caps handle=845219287053 wifi=true cellular=false validated=true
+         1796662743.461 12840 12863 I NETLAB  : CB caps handle=845219287053 wifi=true cellular=false validated=true
+         1796662761.553 13372 13372 I NETLAB  : DRV wifi_off 12
+         1796662761.766 12840 12864 I NETLAB  : EV q_migrate down reason=closed after_ms=37059 err="write udp4 0.0.0.0:53467->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662761.766 12840 12859 I NETLAB  : EV q_keep down reason=closed after_ms=36136 err="write udp4 0.0.0.0:35809->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662761.766 12840 12864 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:54129->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662761.766 12840 12859 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:34982->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662761.768 12840 12857 I NETLAB  : EV q_redial down reason=closed after_ms=19472 err="write udp4 0.0.0.0:34884->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662761.768 12840 12857 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:47515->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662761.805 12840 12863 I NETLAB  : CB lost handle=845219287053
+         1796662761.806 12840 12859 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:56644->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662761.810 12840 12861 I NETLAB  : EV q_migrate dial_fail ms=4 err="write udp4 0.0.0.0:57793->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662761.836 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796662761.836 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662761.836 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796662761.839 12840 12859 I NETLAB  : EV q_redial up dial_ms=3 src=10.0.2.15
+         1796662761.840 12840 12860 I NETLAB  : EV q_tol_migrate migrated ms=2 src=10.0.2.15
+         1796662761.842 12840 12857 I NETLAB  : EV q_migrate up dial_ms=5 src=10.0.2.15
+         1796662762.779 12840 12859 I NETLAB  : EV q_keep up dial_ms=6 src=10.0.2.15
+         1796662762.780 12840 12857 I NETLAB  : EV q_keep gap ms=1243
+         1796662773.623 13386 13386 I NETLAB  : DRV wifi_on 12
+         1796662776.843 12840 12857 I NETLAB  : EV q_tol_migrate down reason=closed after_ms=37123 err="timeout: no recent network activity"
+         1796662776.847 12840 12861 I NETLAB  : EV q_tol_migrate up dial_ms=3 src=10.0.2.15
+         1796662776.849 12840 12860 I NETLAB  : EV q_tol_migrate gap ms=15376
+         1796662779.867 12840 12863 I NETLAB  : CB available handle=849514254349
+         1796662779.867 12840 12863 I NETLAB  : CB caps handle=849514254349 wifi=true cellular=false validated=true
+         1796662779.867 12840 12863 I NETLAB  : CB link handle=849514254349 if=wlan0
+         1796662779.868 12840 12860 I NETLAB  : EV q_redial down reason=kick after_ms=18028
+         1796662779.871 12840 12857 I NETLAB  : EV q_redial up dial_ms=3 src=10.0.2.16
+         1796662779.874 12840 12864 I NETLAB  : EV q_migrate migrated ms=6 src=10.0.2.16
+         1796662779.874 12840 12857 I NETLAB  : EV q_tol_migrate migrated ms=5 src=10.0.2.16
+         1796662779.887 12840 12863 I NETLAB  : CB caps handle=849514254349 wifi=true cellular=false validated=true
+         1796662780.597 12840 12863 I NETLAB  : CB caps handle=849514254349 wifi=true cellular=false validated=true
+         1796662798.676 13432 13432 I NETLAB  : DRV wifi_off 13
+         1796662798.852 12840 12864 I NETLAB  : EV q_redial down reason=closed after_ms=18980 err="write udp4 0.0.0.0:41393->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662798.852 12840 12864 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:35845->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662798.852 12840 12864 I NETLAB  : EV q_keep down reason=closed after_ms=36073 err="write udp4 0.0.0.0:42808->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662798.853 12840 12864 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:37238->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662798.882 12840 12864 I NETLAB  : EV q_migrate down reason=closed after_ms=37040 err="write udp4 0.0.0.0:53287->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662798.883 12840 12864 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:42106->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662798.891 12840 12863 I NETLAB  : CB lost handle=849514254349
+         1796662798.894 12840 12857 I NETLAB  : EV q_redial dial_fail ms=2 err="write udp4 0.0.0.0:56001->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662798.897 12840 12861 I NETLAB  : EV q_migrate dial_fail ms=3 err="write udp4 0.0.0.0:49437->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662798.925 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796662798.925 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662798.925 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796662798.930 12840 12861 I NETLAB  : EV q_redial up dial_ms=4 src=10.0.2.15
+         1796662798.930 12840 12860 I NETLAB  : EV q_migrate up dial_ms=1 src=10.0.2.15
+         1796662799.860 12840 12860 I NETLAB  : EV q_keep up dial_ms=3 src=10.0.2.15
+         1796662799.861 12840 12860 I NETLAB  : EV q_keep gap ms=1207
+         1796662801.928 12840 12864 I NETLAB  : EV q_tol_migrate migrate_fail ms=3003 err="context deadline exceeded"
+         1796662801.929 12840 12864 I NETLAB  : EV q_tol_migrate down reason=migrate_fail after_ms=25081
+         1796662801.935 12840 12860 I NETLAB  : EV q_tol_migrate up dial_ms=5 src=10.0.2.15
+         1796662801.938 12840 12864 I NETLAB  : EV q_tol_migrate gap ms=3284
+         1796662810.733 13455 13455 I NETLAB  : DRV wifi_on 13
+         1796662816.368 12840 12863 I NETLAB  : CB available handle=853809221645
+         1796662816.369 12840 12863 I NETLAB  : CB caps handle=853809221645 wifi=true cellular=false validated=true
+         1796662816.369 12840 12863 I NETLAB  : CB link handle=853809221645 if=wlan0
+         1796662816.369 12840 12860 I NETLAB  : EV q_redial down reason=kick after_ms=17439
+         1796662816.374 12840 12864 I NETLAB  : EV q_tol_migrate migrated ms=4 src=10.0.2.16
+         1796662816.376 12840 12864 I NETLAB  : EV q_migrate migrated ms=5 src=10.0.2.16
+         1796662816.382 12840 12860 I NETLAB  : EV q_redial up dial_ms=12 src=10.0.2.16
+         1796662816.396 12840 12863 I NETLAB  : CB caps handle=853809221645 wifi=true cellular=false validated=true
+         1796662817.700 12840 12863 I NETLAB  : CB caps handle=853809221645 wifi=true cellular=false validated=true
+         1796662835.790 13483 13483 I NETLAB  : DRV wifi_off 14
+         1796662835.992 12840 12863 I NETLAB  : CB lost handle=853809221645
+         1796662835.994 12840 12860 I NETLAB  : EV q_redial down reason=kick after_ms=19610
+         1796662835.994 12840 12860 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:55347->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662836.006 12840 12859 I NETLAB  : EV q_migrate down reason=closed after_ms=37075 err="write udp4 0.0.0.0:48095->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662836.008 12840 12859 I NETLAB  : EV q_migrate up dial_ms=2 src=10.0.2.15
+         1796662836.013 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796662836.013 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662836.013 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796662836.015 12840 12861 I NETLAB  : EV q_migrate migrated ms=2 src=10.0.2.15
+         1796662836.015 12840 12861 I NETLAB  : EV q_tol_migrate migrated ms=1 src=10.0.2.15
+         1796662836.019 12840 12857 I NETLAB  : EV q_redial up dial_ms=4 src=10.0.2.15
+         1796662847.849 13494 13494 I NETLAB  : DRV wifi_on 14
+         1796662851.016 12840 12860 I NETLAB  : EV q_tol_migrate down reason=closed after_ms=49081 err="timeout: no recent network activity"
+         1796662851.022 12840 12860 I NETLAB  : EV q_tol_migrate up dial_ms=4 src=10.0.2.15
+         1796662851.024 12840 12864 I NETLAB  : EV q_tol_migrate gap ms=15311
+         1796662854.295 12840 12863 I NETLAB  : CB available handle=858104188941
+         1796662854.296 12840 12863 I NETLAB  : CB caps handle=858104188941 wifi=true cellular=false validated=true
+         1796662854.296 12840 12863 I NETLAB  : CB link handle=858104188941 if=wlan0
+         1796662854.297 12840 12861 I NETLAB  : EV q_redial down reason=kick after_ms=18278
+         1796662854.301 12840 13319 I NETLAB  : EV q_migrate migrated ms=2 src=10.0.2.16
+         1796662854.303 12840 12864 I NETLAB  : EV q_tol_migrate migrated ms=5 src=10.0.2.16
+         1796662854.312 12840 12864 I NETLAB  : EV q_redial up dial_ms=11 src=10.0.2.16
+         1796662854.323 12840 12863 I NETLAB  : CB caps handle=858104188941 wifi=true cellular=false validated=true
+         1796662854.811 12840 12863 I NETLAB  : CB caps handle=858104188941 wifi=true cellular=false validated=true
+         1796662872.920 13524 13524 I NETLAB  : DRV wifi_off 15
+         1796662873.118 12840 12863 I NETLAB  : CB lost handle=858104188941
+         1796662873.118 12840 12859 I NETLAB  : EV q_redial down reason=kick after_ms=18806
+         1796662873.119 12840 12859 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:55383->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662873.168 12840 12860 I NETLAB  : EV q_migrate down reason=closed after_ms=37160 err="write udp4 0.0.0.0:33918->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662873.170 12840 12859 I NETLAB  : EV q_migrate up dial_ms=1 src=10.0.2.15
+         1796662873.172 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796662873.172 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662873.172 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796662873.174 12840 12861 I NETLAB  : EV q_migrate migrated ms=1 src=10.0.2.15
+         1796662873.177 12840 12861 I NETLAB  : EV q_redial up dial_ms=3 src=10.0.2.15
+         1796662876.174 12840 12860 I NETLAB  : EV q_tol_migrate migrate_fail ms=3001 err="context deadline exceeded"
+         1796662876.174 12840 12860 I NETLAB  : EV q_tol_migrate down reason=migrate_fail after_ms=25151
+         1796662876.182 12840 12864 I NETLAB  : EV q_tol_migrate up dial_ms=6 src=10.0.2.15
+         1796662876.184 12840 12864 I NETLAB  : EV q_tol_migrate gap ms=3384
+         1796662884.979 13535 13535 I NETLAB  : DRV wifi_on 15
+         1796662890.688 12840 12863 I NETLAB  : CB available handle=862399156237
+         1796662890.688 12840 12863 I NETLAB  : CB caps handle=862399156237 wifi=true cellular=false validated=true
+         1796662890.688 12840 12863 I NETLAB  : CB link handle=862399156237 if=wlan0
+         1796662890.689 12840 12861 I NETLAB  : EV q_redial down reason=kick after_ms=17511
+         1796662890.693 12840 12859 I NETLAB  : EV q_tol_migrate migrated ms=3 src=10.0.2.16
+         1796662890.694 12840 12861 I NETLAB  : EV q_migrate migrated ms=4 src=10.0.2.16
+         1796662890.701 12840 12859 I NETLAB  : EV q_redial up dial_ms=12 src=10.0.2.16
+         1796662890.705 12840 12863 I NETLAB  : CB caps handle=862399156237 wifi=true cellular=false validated=true
+         1796662891.931 12840 12863 I NETLAB  : CB caps handle=862399156237 wifi=true cellular=false validated=true
+         1796662910.043 13563 13563 I NETLAB  : DRV wifi_off 16
+         1796662910.216 12840 12860 I NETLAB  : EV q_redial down reason=closed after_ms=19514 err="write udp4 0.0.0.0:56819->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662910.216 12840 12860 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:40121->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662910.221 12840 12861 I NETLAB  : EV q_migrate down reason=closed after_ms=37051 err="write udp4 0.0.0.0:57231->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662910.222 12840 12857 I NETLAB  : EV q_keep down reason=closed after_ms=110361 err="write udp4 0.0.0.0:33050->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662910.222 12840 12861 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:44406->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662910.222 12840 12857 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:41434->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662910.252 12840 12863 I NETLAB  : CB lost handle=862399156237
+         1796662910.253 12840 12857 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:33700->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662910.254 12840 13319 I NETLAB  : EV q_redial dial_fail ms=1 err="write udp4 0.0.0.0:46297->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662910.276 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796662910.276 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662910.276 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796662910.278 12840 12865 I NETLAB  : EV q_redial up dial_ms=1 src=10.0.2.15
+         1796662910.278 12840 12860 I NETLAB  : EV q_migrate up dial_ms=1 src=10.0.2.15
+         1796662910.279 12840 12860 I NETLAB  : EV q_tol_migrate migrated ms=1 src=10.0.2.15
+         1796662911.231 12840 12861 I NETLAB  : EV q_keep up dial_ms=6 src=10.0.2.15
+         1796662911.233 12840 12857 I NETLAB  : EV q_keep gap ms=1312
+         1796662922.112 13574 13574 I NETLAB  : DRV wifi_on 16
+         1796662925.280 12840 12865 I NETLAB  : EV q_tol_migrate down reason=closed after_ms=49098 err="timeout: no recent network activity"
+         1796662925.286 12840 13319 I NETLAB  : EV q_tol_migrate up dial_ms=4 src=10.0.2.15
+         1796662925.288 12840 12857 I NETLAB  : EV q_tol_migrate gap ms=15367
+         1796662927.882 12840 12863 I NETLAB  : CB available handle=866694123533
+         1796662927.883 12840 12863 I NETLAB  : CB caps handle=866694123533 wifi=true cellular=false validated=true
+         1796662927.883 12840 12863 I NETLAB  : CB link handle=866694123533 if=wlan0
+         1796662927.888 12840 12861 I NETLAB  : EV q_redial down reason=kick after_ms=17609
+         1796662927.890 12840 13319 I NETLAB  : EV q_migrate migrated ms=5 src=10.0.2.16
+         1796662927.891 12840 12860 I NETLAB  : EV q_tol_migrate migrated ms=4 src=10.0.2.16
+         1796662927.893 12840 12863 I NETLAB  : CB caps handle=866694123533 wifi=true cellular=false validated=true
+         1796662927.900 12840 12861 I NETLAB  : EV q_redial up dial_ms=10 src=10.0.2.16
+         1796662929.100 12840 12863 I NETLAB  : CB caps handle=866694123533 wifi=true cellular=false validated=true
+         1796662947.175 13602 13602 I NETLAB  : DRV wifi_off 17
+         1796662947.399 12840 12863 I NETLAB  : CB lost handle=866694123533
+         1796662947.400 12840 12865 I NETLAB  : EV q_redial down reason=kick after_ms=19499
+         1796662947.400 12840 12865 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:41809->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662947.405 12840 13319 I NETLAB  : EV q_migrate down reason=closed after_ms=37126 err="write udp4 0.0.0.0:60362->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662947.408 12840 12865 I NETLAB  : EV q_migrate up dial_ms=2 src=10.0.2.15
+         1796662947.440 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796662947.440 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662947.440 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796662947.451 12840 12861 I NETLAB  : EV q_redial up dial_ms=10 src=10.0.2.15
+         1796662947.452 12840 12861 I NETLAB  : EV q_migrate migrated ms=10 src=10.0.2.15
+         1796662947.452 12840 12860 I NETLAB  : EV q_tol_migrate migrated ms=11 src=10.0.2.15
+         1796662959.247 13613 13613 I NETLAB  : DRV wifi_on 17
+         1796662962.454 12840 12859 I NETLAB  : EV q_tol_migrate down reason=closed after_ms=37167 err="timeout: no recent network activity"
+         1796662962.463 12840 12859 I NETLAB  : EV q_tol_migrate up dial_ms=8 src=10.0.2.15
+         1796662962.465 12840 12859 I NETLAB  : EV q_tol_migrate gap ms=15357
+         1796662965.481 12840 12863 I NETLAB  : CB available handle=870989090829
+         1796662965.481 12840 12863 I NETLAB  : CB caps handle=870989090829 wifi=true cellular=false validated=true
+         1796662965.481 12840 12863 I NETLAB  : CB link handle=870989090829 if=wlan0
+         1796662965.482 12840 12861 I NETLAB  : EV q_redial down reason=kick after_ms=18030
+         1796662965.486 12840 12859 I NETLAB  : EV q_tol_migrate migrated ms=4 src=10.0.2.16
+         1796662965.486 12840 12859 I NETLAB  : EV q_redial up dial_ms=4 src=10.0.2.16
+         1796662965.487 12840 12864 I NETLAB  : EV q_migrate migrated ms=3 src=10.0.2.16
+         1796662965.503 12840 12863 I NETLAB  : CB caps handle=870989090829 wifi=true cellular=false validated=true
+         1796662966.220 12840 12863 I NETLAB  : CB caps handle=870989090829 wifi=true cellular=false validated=true
+         1796662984.314 13644 13644 I NETLAB  : DRV wifi_off 18
+         1796662984.505 12840 12865 I NETLAB  : EV q_migrate down reason=closed after_ms=37096 err="write udp4 0.0.0.0:43595->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662984.505 12840 12859 I NETLAB  : EV q_keep down reason=closed after_ms=73273 err="write udp4 0.0.0.0:35487->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662984.505 12840 12859 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:41585->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662984.505 12840 12865 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:40825->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662984.542 12840 12863 I NETLAB  : CB lost handle=870989090829
+         1796662984.543 12840 12865 I NETLAB  : EV q_redial down reason=kick after_ms=19056
+         1796662984.543 12840 12865 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:49985->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662984.544 12840 12865 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:55261->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796662984.567 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796662984.567 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796662984.567 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796662984.571 12840 12857 I NETLAB  : EV q_migrate up dial_ms=2 src=10.0.2.15
+         1796662984.576 12840 12865 I NETLAB  : EV q_redial up dial_ms=8 src=10.0.2.15
+         1796662985.515 12840 12860 I NETLAB  : EV q_keep up dial_ms=6 src=10.0.2.15
+         1796662985.516 12840 12857 I NETLAB  : EV q_keep gap ms=1303
+         1796662987.574 12840 12861 I NETLAB  : EV q_tol_migrate migrate_fail ms=3005 err="context deadline exceeded"
+         1796662987.574 12840 12861 I NETLAB  : EV q_tol_migrate down reason=migrate_fail after_ms=25110
+         1796662987.578 12840 12861 I NETLAB  : EV q_tol_migrate up dial_ms=4 src=10.0.2.15
+         1796662987.580 12840 12865 I NETLAB  : EV q_tol_migrate gap ms=3226
+         1796662996.380 13655 13655 I NETLAB  : DRV wifi_on 18
+         1796663002.665 12840 12863 I NETLAB  : CB available handle=875284058125
+         1796663002.670 12840 12857 I NETLAB  : EV q_redial down reason=kick after_ms=18093
+         1796663002.672 12840 12863 I NETLAB  : CB caps handle=875284058125 wifi=true cellular=false validated=true
+         1796663002.672 12840 12863 I NETLAB  : CB link handle=875284058125 if=wlan0
+         1796663002.677 12840 12860 I NETLAB  : EV q_redial up dial_ms=3 src=10.0.2.16
+         1796663002.679 12840 12865 I NETLAB  : EV q_tol_migrate migrated ms=8 src=10.0.2.16
+         1796663002.679 12840 12863 I NETLAB  : CB caps handle=875284058125 wifi=true cellular=false validated=true
+         1796663002.681 12840 12865 I NETLAB  : EV q_migrate migrated ms=8 src=10.0.2.16
+         1796663003.353 12840 12863 I NETLAB  : CB caps handle=875284058125 wifi=true cellular=false validated=true
+         1796663021.451 13683 13683 I NETLAB  : DRV wifi_off 19
+         1796663021.655 12840 12860 I NETLAB  : EV q_redial down reason=closed after_ms=18977 err="write udp4 0.0.0.0:33486->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663021.656 12840 12860 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:42411->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663021.666 12840 12863 I NETLAB  : CB lost handle=875284058125
+         1796663021.667 12840 12864 I NETLAB  : EV q_keep down reason=closed after_ms=36151 err="write udp4 0.0.0.0:50952->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663021.667 12840 12864 I NETLAB  : EV q_migrate down reason=closed after_ms=37095 err="write udp4 0.0.0.0:47485->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663021.667 12840 12864 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:42598->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663021.667 12840 12864 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:33353->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663021.667 12840 12864 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:60843->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663021.667 12840 12860 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:58282->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663021.717 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796663021.717 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796663021.717 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796663021.719 12840 12857 I NETLAB  : EV q_tol_migrate migrated ms=1 src=10.0.2.15
+         1796663021.720 12840 12859 I NETLAB  : EV q_redial up dial_ms=2 src=10.0.2.15
+         1796663021.721 12840 12857 I NETLAB  : EV q_migrate up dial_ms=2 src=10.0.2.15
+         1796663022.676 12840 12860 I NETLAB  : EV q_keep up dial_ms=4 src=10.0.2.15
+         1796663022.679 12840 12860 I NETLAB  : EV q_keep gap ms=1208
+         1796663033.519 13694 13694 I NETLAB  : DRV wifi_on 19
+         1796663036.719 12840 12859 I NETLAB  : EV q_tol_migrate down reason=closed after_ms=49140 err="timeout: no recent network activity"
+         1796663036.724 12840 12860 I NETLAB  : EV q_tol_migrate up dial_ms=4 src=10.0.2.15
+         1796663036.728 12840 12860 I NETLAB  : EV q_tol_migrate gap ms=15257
+         1796663039.249 12840 12863 I NETLAB  : CB available handle=879579025421
+         1796663039.249 12840 12863 I NETLAB  : CB caps handle=879579025421 wifi=true cellular=false validated=true
+         1796663039.249 12840 12863 I NETLAB  : CB link handle=879579025421 if=wlan0
+         1796663039.253 12840 12860 I NETLAB  : EV q_migrate migrated ms=3 src=10.0.2.16
+         1796663039.254 12840 12860 I NETLAB  : EV q_tol_migrate migrated ms=4 src=10.0.2.16
+         1796663039.255 12840 12865 I NETLAB  : EV q_redial down reason=kick after_ms=17535
+         1796663039.265 12840 12859 I NETLAB  : EV q_redial up dial_ms=9 src=10.0.2.16
+         1796663039.275 12840 12863 I NETLAB  : CB caps handle=879579025421 wifi=true cellular=false validated=true
+         1796663040.499 12840 12863 I NETLAB  : CB caps handle=879579025421 wifi=true cellular=false validated=true
+         1796663058.588 13722 13722 I NETLAB  : DRV wifi_off 20
+         1796663058.826 12840 12863 I NETLAB  : CB lost handle=879579025421
+         1796663058.826 12840 12857 I NETLAB  : EV q_keep down reason=closed after_ms=36150 err="write udp4 0.0.0.0:53777->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663058.827 12840 12864 I NETLAB  : EV q_redial down reason=kick after_ms=19561
+         1796663058.827 12840 12857 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:37430->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663058.827 12840 12864 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:47411->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663058.828 12840 12865 I NETLAB  : EV q_migrate down reason=closed after_ms=37107 err="write udp4 0.0.0.0:55898->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663058.829 12840 12865 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:40870->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663058.852 12840 12863 I NETLAB  : CB available handle=793679679501
+         1796663058.852 12840 12863 I NETLAB  : CB caps handle=793679679501 wifi=false cellular=true validated=true
+         1796663058.852 12840 12863 I NETLAB  : CB link handle=793679679501 if=eth0
+         1796663058.856 12840 12865 I NETLAB  : EV q_redial up dial_ms=3 src=10.0.2.15
+         1796663058.856 12840 12865 I NETLAB  : EV q_tol_migrate migrated ms=3 src=10.0.2.15
+         1796663058.857 12840 12860 I NETLAB  : EV q_migrate up dial_ms=4 src=10.0.2.15
+         1796663059.834 12840 12865 I NETLAB  : EV q_keep up dial_ms=5 src=10.0.2.15
+         1796663059.835 12840 12864 I NETLAB  : EV q_keep gap ms=1304
+         1796663070.657 13734 13734 I NETLAB  : DRV wifi_on 20
+         1796663073.859 12840 12857 I NETLAB  : EV q_tol_migrate down reason=closed after_ms=37134 err="timeout: no recent network activity"
+         1796663073.866 12840 12857 I NETLAB  : EV q_tol_migrate up dial_ms=5 src=10.0.2.15
+         1796663073.869 12840 12859 I NETLAB  : EV q_tol_migrate gap ms=15239
+         1796663076.280 12840 12863 I NETLAB  : CB available handle=883873992717
+         1796663076.280 12840 12863 I NETLAB  : CB caps handle=883873992717 wifi=true cellular=false validated=true
+         1796663076.280 12840 12863 I NETLAB  : CB link handle=883873992717 if=wlan0
+         1796663076.281 12840 12864 I NETLAB  : EV q_redial down reason=kick after_ms=17425
+         1796663076.289 12840 12859 I NETLAB  : EV q_migrate migrated ms=7 src=10.0.2.16
+         1796663076.291 12840 12859 I NETLAB  : EV q_tol_migrate migrated ms=8 src=10.0.2.16
+         1796663076.294 12840 12864 I NETLAB  : EV q_redial up dial_ms=11 src=10.0.2.16
+         1796663076.306 12840 12863 I NETLAB  : CB caps handle=883873992717 wifi=true cellular=false validated=true
+         1796663077.634 12840 12863 I NETLAB  : CB caps handle=883873992717 wifi=true cellular=false validated=true
+         1796663095.727 13765 13765 I NETLAB  : DRV airplane_on 1
+         1796663095.921 12840 12863 I NETLAB  : CB lost handle=883873992717
+         1796663095.922 12840 12865 I NETLAB  : EV q_redial down reason=kick after_ms=19628
+         1796663095.922 12840 12865 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:52458->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663095.958 12840 12865 I NETLAB  : EV q_keep down reason=closed after_ms=36123 err="write udp4 0.0.0.0:56245->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663095.958 12840 12865 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:36914->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663095.959 12840 12860 I NETLAB  : EV q_migrate down reason=closed after_ms=37102 err="write udp4 0.0.0.0:43694->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663095.959 12840 12860 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:45697->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663096.927 12840 12865 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:55545->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663096.960 12840 12864 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:35464->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663096.961 12840 12865 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:57009->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663098.930 12840 12865 I NETLAB  : EV q_redial dial_fail ms=1 err="write udp4 0.0.0.0:53565->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663098.962 12840 12864 I NETLAB  : EV q_keep dial_fail ms=1 err="write udp4 0.0.0.0:54324->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663098.964 12840 12860 I NETLAB  : EV q_migrate dial_fail ms=2 err="write udp4 0.0.0.0:56308->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663102.932 12840 12859 I NETLAB  : EV q_redial dial_fail ms=1 err="write udp4 0.0.0.0:37827->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663102.963 12840 12861 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:45392->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663102.966 12840 12859 I NETLAB  : EV q_migrate dial_fail ms=1 err="write udp4 0.0.0.0:45682->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663110.877 12840 12860 I NETLAB  : EV q_tol_keep down reason=closed after_ms=705370 err="timeout: no recent network activity"
+         1796663110.938 12840 12861 I NETLAB  : EV q_redial dial_fail ms=2 err="write udp4 0.0.0.0:40604->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663110.960 12840 12865 I NETLAB  : EV q_tol_migrate down reason=closed after_ms=37094 err="timeout: no recent network activity"
+         1796663110.965 12840 12860 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:43416->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663110.969 12840 12861 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:58184->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663115.888 12840 12859 I NETLAB  : EV q_tol_keep dial_fail ms=5010 err="timeout: no recent network activity"
+         1796663115.964 12840 12865 I NETLAB  : EV q_tol_migrate dial_fail ms=5003 err="timeout: no recent network activity"
+         1796663117.777 13800 13800 I NETLAB  : DRV airplane_off 1
+         1796663119.019 12840 12863 I NETLAB  : CB available handle=888168960013
+         1796663119.020 12840 12863 I NETLAB  : CB caps handle=888168960013 wifi=false cellular=true validated=false
+         1796663119.020 12840 12863 I NETLAB  : CB link handle=888168960013 if=eth0
+         1796663119.023 12840 12865 I NETLAB  : EV q_redial up dial_ms=2 src=10.0.2.15
+         1796663119.024 12840 12865 I NETLAB  : EV q_redial gap ms=23263
+         1796663119.027 12840 12861 I NETLAB  : EV q_migrate up dial_ms=5 src=10.0.2.15
+         1796663119.028 12840 12865 I NETLAB  : EV q_migrate gap ms=23267
+         1796663119.918 12840 12860 I NETLAB  : EV q_tol_keep up dial_ms=3023 src=10.0.2.15
+         1796663119.920 12840 12860 I NETLAB  : EV q_tol_keep gap ms=24246
+         1796663119.993 12840 12859 I NETLAB  : EV q_tol_migrate up dial_ms=3026 src=10.0.2.15
+         1796663119.995 12840 12859 I NETLAB  : EV q_tol_migrate gap ms=24234
+         1796663119.997 12840 12861 I NETLAB  : EV q_tol_migrate migrated ms=3 src=10.0.2.15
+         1796663120.644 12840 12863 I NETLAB  : CB caps handle=888168960013 wifi=false cellular=true validated=true
+         1796663120.976 12840 12861 I NETLAB  : EV q_keep up dial_ms=7 src=10.0.2.15
+         1796663120.979 12840 12859 I NETLAB  : EV q_keep gap ms=25220
+         1796663123.535 12840 12863 I NETLAB  : CB available handle=892463927309
+         1796663123.538 12840 12865 I NETLAB  : EV q_redial down reason=kick after_ms=4515
+         1796663123.539 12840 12863 I NETLAB  : CB caps handle=892463927309 wifi=true cellular=false validated=true
+         1796663123.539 12840 12863 I NETLAB  : CB link handle=892463927309 if=wlan0
+         1796663123.541 12840 12859 I NETLAB  : EV q_migrate migrated ms=2 src=10.0.2.16
+         1796663123.544 12840 12861 I NETLAB  : EV q_redial up dial_ms=3 src=10.0.2.16
+         1796663123.544 12840 12860 I NETLAB  : EV q_tol_migrate migrated ms=2 src=10.0.2.16
+         1796663123.555 12840 12863 I NETLAB  : CB caps handle=892463927309 wifi=true cellular=false validated=true
+         1796663124.804 12840 12863 I NETLAB  : CB caps handle=892463927309 wifi=true cellular=false validated=true
+         1796663142.838 13943 13943 I NETLAB  : DRV airplane_on 2
+         1796663143.218 12840 12863 I NETLAB  : CB lost handle=892463927309
+         1796663143.218 12840 12860 I NETLAB  : EV q_redial down reason=kick after_ms=19673
+         1796663143.219 12840 12860 I NETLAB  : EV q_redial dial_fail ms=1 err="write udp4 0.0.0.0:54618->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663143.235 12840 12861 I NETLAB  : EV q_keep down reason=closed after_ms=22258 err="write udp4 0.0.0.0:49140->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663143.235 12840 12860 I NETLAB  : EV q_migrate down reason=closed after_ms=24207 err="write udp4 0.0.0.0:49382->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663143.236 12840 12861 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:56419->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663143.236 12840 12865 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:46320->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663144.223 12840 12860 I NETLAB  : EV q_redial dial_fail ms=1 err="write udp4 0.0.0.0:50398->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663144.237 12840 12859 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:41563->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663144.237 12840 12865 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:48764->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663146.231 12840 12861 I NETLAB  : EV q_redial dial_fail ms=1 err="write udp4 0.0.0.0:48292->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663146.240 12840 12859 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:36461->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663146.240 12840 12861 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:49369->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663150.234 12840 12859 I NETLAB  : EV q_redial dial_fail ms=1 err="write udp4 0.0.0.0:44477->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663150.241 12840 12865 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:51705->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663150.242 12840 12860 I NETLAB  : EV q_migrate dial_fail ms=1 err="write udp4 0.0.0.0:40381->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663158.038 12840 12861 I NETLAB  : EV q_tol_migrate down reason=closed after_ms=38044 err="timeout: no recent network activity"
+         1796663158.038 12840 12860 I NETLAB  : EV q_tol_keep down reason=closed after_ms=38119 err="timeout: no recent network activity"
+         1796663158.237 12840 12865 I NETLAB  : EV q_redial dial_fail ms=1 err="write udp4 0.0.0.0:47994->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663158.242 12840 12861 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:44380->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663158.243 12840 12859 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:57130->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663163.048 12840 12865 I NETLAB  : EV q_tol_migrate dial_fail ms=5009 err="timeout: no recent network activity"
+         1796663163.048 12840 12859 I NETLAB  : EV q_tol_keep dial_fail ms=5009 err="timeout: no recent network activity"
+         1796663164.901 13968 13968 I NETLAB  : DRV airplane_off 2
+         1796663166.145 12840 12863 I NETLAB  : CB available handle=896758894605
+         1796663166.146 12840 12863 I NETLAB  : CB caps handle=896758894605 wifi=false cellular=true validated=false
+         1796663166.146 12840 12863 I NETLAB  : CB link handle=896758894605 if=eth0
+         1796663166.149 12840 12861 I NETLAB  : EV q_migrate up dial_ms=3 src=10.0.2.15
+         1796663166.151 12840 12864 I NETLAB  : EV q_redial up dial_ms=5 src=10.0.2.15
+         1796663166.153 12840 12860 I NETLAB  : EV q_migrate gap ms=23315
+         1796663166.155 12840 12860 I NETLAB  : EV q_redial gap ms=23376
+         1796663167.066 12840 12861 I NETLAB  : EV q_tol_keep up dial_ms=3015 src=10.0.2.15
+         1796663167.067 12840 12864 I NETLAB  : EV q_tol_migrate up dial_ms=3015 src=10.0.2.15
+         1796663167.069 12840 12860 I NETLAB  : EV q_tol_migrate gap ms=24260
+         1796663167.069 12840 12860 I NETLAB  : EV q_tol_keep gap ms=24291
+         1796663167.071 12840 12860 I NETLAB  : EV q_tol_migrate migrated ms=3 src=10.0.2.15
+         1796663167.733 12840 12863 I NETLAB  : CB caps handle=896758894605 wifi=false cellular=true validated=true
+         1796663168.251 12840 12864 I NETLAB  : EV q_keep up dial_ms=4 src=10.0.2.15
+         1796663168.252 12840 12860 I NETLAB  : EV q_keep gap ms=25473
+         1796663170.669 12840 12863 I NETLAB  : CB available handle=901053861901
+         1796663170.671 12840 12865 I NETLAB  : EV q_redial down reason=kick after_ms=4519
+         1796663170.676 12840 12864 I NETLAB  : EV q_redial up dial_ms=4 src=10.0.2.16
+         1796663170.678 12840 12863 I NETLAB  : CB caps handle=901053861901 wifi=true cellular=false validated=true
+         1796663170.678 12840 12863 I NETLAB  : CB link handle=901053861901 if=wlan0
+         1796663170.683 12840 12864 I NETLAB  : EV q_migrate migrated ms=4 src=10.0.2.16
+         1796663170.685 12840 12860 I NETLAB  : EV q_tol_migrate migrated ms=5 src=10.0.2.16
+         1796663170.686 12840 12863 I NETLAB  : CB caps handle=901053861901 wifi=true cellular=false validated=true
+         1796663171.842 12840 12863 I NETLAB  : CB caps handle=901053861901 wifi=true cellular=false validated=true
+         1796663189.963 14101 14101 I NETLAB  : DRV airplane_on 3
+         1796663190.163 12840 12865 I NETLAB  : EV q_keep down reason=closed after_ms=21912 err="write udp4 0.0.0.0:32854->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663190.163 12840 12865 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:53331->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663190.166 12840 12864 I NETLAB  : EV q_redial down reason=closed after_ms=19489 err="write udp4 0.0.0.0:59047->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663190.166 12840 12864 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:56163->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663190.179 12840 12865 I NETLAB  : EV q_migrate down reason=closed after_ms=24029 err="write udp4 0.0.0.0:57937->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663190.179 12840 12865 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:45116->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663190.206 12840 12863 I NETLAB  : CB lost handle=901053861901
+         1796663190.207 12840 12860 I NETLAB  : EV q_redial dial_fail ms=0 err="write udp4 0.0.0.0:37418->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663190.207 12840 12864 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:39166->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663191.166 12840 12864 I NETLAB  : EV q_keep dial_fail ms=0 err="write udp4 0.0.0.0:35778->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663191.210 12840 12860 I NETLAB  : EV q_redial dial_fail ms=1 err="write udp4 0.0.0.0:43504->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663191.210 12840 12865 I NETLAB  : EV q_migrate dial_fail ms=1 err="write udp4 0.0.0.0:34532->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663193.178 12840 12865 I NETLAB  : EV q_keep dial_fail ms=9 err="write udp4 0.0.0.0:41628->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663193.217 12840 12864 I NETLAB  : EV q_migrate dial_fail ms=1 err="write udp4 0.0.0.0:46292->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663193.218 12840 12865 I NETLAB  : EV q_redial dial_fail ms=1 err="write udp4 0.0.0.0:53706->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663197.183 12840 12865 I NETLAB  : EV q_keep dial_fail ms=3 err="write udp4 0.0.0.0:37703->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663197.220 12840 12861 I NETLAB  : EV q_redial dial_fail ms=1 err="write udp4 0.0.0.0:38219->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663197.221 12840 12865 I NETLAB  : EV q_migrate dial_fail ms=0 err="write udp4 0.0.0.0:48849->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663205.142 12840 12860 I NETLAB  : EV q_tol_keep down reason=closed after_ms=38074 err="timeout: no recent network activity"
+         1796663205.142 12840 12864 I NETLAB  : EV q_tol_migrate down reason=closed after_ms=38074 err="timeout: no recent network activity"
+         1796663205.186 12840 12865 I NETLAB  : EV q_keep dial_fail ms=1 err="write udp4 0.0.0.0:48107->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663205.224 12840 12865 I NETLAB  : EV q_redial dial_fail ms=1 err="write udp4 0.0.0.0:50526->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663205.224 12840 12861 I NETLAB  : EV q_migrate dial_fail ms=1 err="write udp4 0.0.0.0:43525->10.0.2.2:18443: sendmsg: network is unreachable"
+         1796663210.144 12840 12864 I NETLAB  : EV q_tol_migrate dial_fail ms=5002 err="timeout: no recent network activity"
+         1796663210.145 12840 12861 I NETLAB  : EV q_tol_keep dial_fail ms=5002 err="timeout: no recent network activity"
+         1796663212.037 14135 14135 I NETLAB  : DRV airplane_off 3
+         1796663213.290 12840 12863 I NETLAB  : CB available handle=905348829197
+         1796663213.290 12840 12863 I NETLAB  : CB caps handle=905348829197 wifi=false cellular=true validated=false
+         1796663213.290 12840 12863 I NETLAB  : CB link handle=905348829197 if=eth0
+         1796663213.294 12840 12864 I NETLAB  : EV q_migrate up dial_ms=3 src=10.0.2.15
+         1796663213.296 12840 12861 I NETLAB  : EV q_redial up dial_ms=6 src=10.0.2.15
+         1796663213.298 12840 12861 I NETLAB  : EV q_migrate gap ms=23317
+         1796663213.299 12840 12861 I NETLAB  : EV q_redial gap ms=23365
+         1796663214.168 12840 12864 I NETLAB  : EV q_tol_keep up dial_ms=3021 src=10.0.2.15
+         1796663214.168 12840 12861 I NETLAB  : EV q_tol_migrate up dial_ms=3021 src=10.0.2.15
+         1796663214.171 12840 12865 I NETLAB  : EV q_tol_migrate gap ms=24236
+         1796663214.171 12840 12865 I NETLAB  : EV q_tol_keep gap ms=24237
+         1796663214.171 12840 12859 I NETLAB  : EV q_tol_migrate migrated ms=2 src=10.0.2.15
+         1796663215.003 12840 12863 I NETLAB  : CB caps handle=905348829197 wifi=false cellular=true validated=true
+         1796663215.193 12840 12861 I NETLAB  : EV q_keep up dial_ms=2 src=10.0.2.15
+         1796663215.195 12840 12865 I NETLAB  : EV q_keep gap ms=25262
+         1796663218.353 12840 12863 I NETLAB  : CB available handle=909643796493
+         1796663218.354 12840 12860 I NETLAB  : EV q_redial down reason=kick after_ms=5056
+         1796663218.355 12840 12863 I NETLAB  : CB caps handle=909643796493 wifi=true cellular=false validated=true
+         1796663218.355 12840 12863 I NETLAB  : CB link handle=909643796493 if=wlan0
+         1796663218.359 12840 13319 I NETLAB  : EV q_tol_migrate migrated ms=3 src=10.0.2.16
+         1796663218.360 12840 12861 I NETLAB  : EV q_redial up dial_ms=4 src=10.0.2.16
+         1796663218.361 12840 12859 I NETLAB  : EV q_migrate migrated ms=6 src=10.0.2.16
+         1796663218.366 12840 12863 I NETLAB  : CB caps handle=909643796493 wifi=true cellular=false validated=true
+         1796663219.000 12840 12863 I NETLAB  : CB caps handle=909643796493 wifi=true cellular=false validated=true
+         1796663237.097 14269 14269 I NETLAB  : DRV end

@@ -88,8 +88,12 @@ final class HerReviewUITests: XCTestCase {
         tap("her-allow-once")
         tap("Show sample result")
         XCTAssertTrue(words("intentional simulated error").waitForExistence(timeout: 20))
+        // Retried, the task runs again: its card stops saying it failed.
+        let card = app.buttons["her-session-Her sample task"].firstMatch
+        wait(for: [expectation(for: NSPredicate(format: "label CONTAINS 'Failed'"), evaluatedWith: card)], timeout: 10)
         tap("Retry sample task")
         tap("her-allow-once")
+        wait(for: [expectation(for: NSPredicate(format: "NOT (label CONTAINS 'Failed')"), evaluatedWith: card)], timeout: 10)
         XCUIDevice.shared.press(.home)
         app.activate()
         XCTAssertFalse(words("Sample task complete.").exists, "the reviewer controls when the preset result appears")

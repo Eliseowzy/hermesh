@@ -1,0 +1,10 @@
+=== RUN   TestAndroidLab
+    zz_androidlab_test.go:165: app:  CORE {"port":36781,"token":"…"} load_ms=26.244 start_ms=319.940292
+    zz_androidlab_test.go:188: RESULT join: request 1.043s, whole pairing 1.054s
+    zz_androidlab_test.go:208: RESULT world: Mac reachable from the phone 10ms after pairing
+    zz_androidlab_test.go:219: RESULT tunnel: phase=ready path=relay rtt=2ms err=""
+    zz_androidlab_test.go:609: natural life=pause run 0: frozen by the system 0s after leaving (still frozen at return: false), Pause had run before return: true, the new session shown and the Mac reachable 100ms after return (snapshots since return 1, session listed true, Mac ready true, session id "s_dqwrr2dv_01m99svb8zwe3fn544bmcza1mt"), tunnel phase=ready path=quic_lan rtt=4ms err=""
+    zz_androidlab_test.go:612: RESULT natural life=pause: median 100ms worst 100ms (n=1)
+--- PASS: TestAndroidLab (61.70s)
+PASS
+ok  	github.com/hermeshai/hermesh/e2e	62.512s

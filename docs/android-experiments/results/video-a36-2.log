@@ -1,0 +1,4 @@
+VIDEO view=surface low_latency=true codec=c2.goldfish.h264.decoder picture=640x400 frames=1372 decoded=1372 rendered_reported=1372  queue->decoded ms p50=3.6 p95=11.6 max=48.8  queue->rendered ms p50=4.3 p95=12.5
+VIDEO view=surface low_latency=false codec=c2.goldfish.h264.decoder picture=640x400 frames=1372 decoded=1372 rendered_reported=1372  queue->decoded ms p50=2.9 p95=8.8 max=48.6  queue->rendered ms p50=3.2 p95=9.6
+VIDEO view=texture low_latency=true codec=c2.goldfish.h264.decoder picture=640x400 frames=1372 decoded=1372 rendered_reported=1372  queue->decoded ms p50=5.3 p95=18.1 max=44.0  queue->rendered ms p50=7.0 p95=25.9
+VIDEO view=texture low_latency=false codec=c2.goldfish.h264.decoder picture=640x400 frames=1372 decoded=1372 rendered_reported=1372  queue->decoded ms p50=5.1 p95=18.9 max=43.1  queue->rendered ms p50=6.3 p95=24.6

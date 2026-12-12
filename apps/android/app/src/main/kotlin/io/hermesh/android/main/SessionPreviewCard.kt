@@ -1,0 +1,233 @@
+package io.hermesh.android.main
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import hermesh.session.v1.SessionOuterClass.GitState
+import hermesh.session.v1.SessionOuterClass.GitStatus
+import hermesh.session.v1.SessionOuterClass.PullRequestState
+import hermesh.session.v1.SessionOuterClass.Session
+import hermesh.session.v1.SessionOuterClass.SessionStatus
+import io.hermesh.android.LocalModel
+import io.hermesh.android.ui.AgentLogo
+import io.hermesh.android.ui.GitGlyph
+import io.hermesh.android.ui.GitIcon
+import io.hermesh.android.ui.GitPalette
+import io.hermesh.android.ui.Rounded
+import io.hermesh.android.ui.T
+import io.hermesh.android.ui.Type
+import io.hermesh.android.ui.colors
+import io.hermesh.android.ui.monospaced
+import io.hermesh.android.ui.monospacedDigits
+import io.hermesh.android.ui.semibold
+import io.hermesh.kit.L
+import io.hermesh.sessions.DiffBlock
+import io.hermesh.sessions.SessionExcerpt
+import io.hermesh.sessions.clockText
+import io.hermesh.sessions.createdDate
+import io.hermesh.sessions.diffBarBlocks
+import io.hermesh.sessions.displayTitle
+import io.hermesh.sessions.effectiveBranch
+import io.hermesh.sessions.listTime
+import io.hermesh.sessions.searchExcerpt
+import io.hermesh.sessions.turnStartedDate
+import io.hermesh.sessions.updatedDate
+import java.time.Duration
+
+/**
+ * What a long press on a session shows over its menu (the Mac sidebar's hover card): the whole title, who sent it and
+ * when, and where its Git work stands (branch → target, the diff bar, the latest commit, a hint). Read only.
+ */
+@Composable
+fun SessionGitPreviewCard(session: Session, senderLine: String, showExcerpt: Boolean = false) {
+    val model = LocalModel.current
+    val p = colors
+    val s = model.session(session.sessionId) ?: session
+    val gs = s.gitStatus
+    val gitState = if (s.hasGitStatus()) gs.state else GitState.GIT_STATE_UNSPECIFIED
+    val branch = s.effectiveBranch
+    val time = if (s.status == SessionStatus.SESSION_STATUS_RUNNING) {
+        clockText(Duration.between(s.turnStartedDate ?: s.createdDate, model.now).seconds.coerceAtLeast(0).toDouble())
+    } else {
+        listTime(s.updatedDate, model.now)
+    }
+    LaunchedEffect(session.sessionId) { model.inspectSessionsGit(listOf(session.sessionId)) }
+    val shape = Rounded(14.dp)
+    Column(
+        Modifier.width(308.dp).clip(shape).background(p.secondaryGroupedBackground).padding(horizontal = 14.dp, vertical = 13.dp).testTag("session-git-preview"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+            AgentLogo(s.agent, 20.dp, Modifier.padding(top = 1.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                T(s.displayTitle, Modifier.testTag("session-git-preview-title"), style = Type.subheadline.semibold, maxLines = 3)
+                T("$senderLine · $time", style = Type.caption.monospacedDigits, color = p.secondaryLabel, maxLines = 1)
+            }
+        }
+        if (showExcerpt) s.searchExcerpt?.let { ExcerptBox(it) }
+        if ((gitState != GitState.GIT_STATE_UNSPECIFIED && gitState != GitState.GIT_STATE_CLEAN) || gs.prNumber > 0) {
+            GitBox(s, gs, gitState)
+        } else if (showExcerpt && branch.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                GitIcon(GitGlyph.BRANCH, p.tertiaryLabel, 12.5.dp, 1.3f)
+                RefPill(branch)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExcerptBox(excerpt: SessionExcerpt) {
+    val p = colors
+    val dark = p.dark
+    val shape = Rounded(9.dp)
+    val (title, tone, bg, border) = when (excerpt.kind) {
+        SessionExcerpt.Kind.Waiting -> Quad(L("Needs You"), p.orange, p.orange.copy(alpha = if (dark) 0.14f else 0.10f), p.orange.copy(alpha = 0.22f))
+        SessionExcerpt.Kind.Failed -> Quad(L("Failed"), p.red, p.red.copy(alpha = if (dark) 0.14f else 0.09f), p.red.copy(alpha = 0.20f))
+        SessionExcerpt.Kind.Running -> Quad(L("In Progress"), p.secondaryLabel, p.label.copy(alpha = if (dark) 0.06f else 0.045f), p.label.copy(alpha = 0.08f))
+        SessionExcerpt.Kind.Latest -> Quad(L("Latest"), p.secondaryLabel, p.label.copy(alpha = if (dark) 0.06f else 0.045f), p.label.copy(alpha = 0.08f))
+    }
+    Column(
+        Modifier.fillMaxWidth().background(bg, shape).border(0.5.dp, border, shape).padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        T(title, style = Type.caption2.semibold, color = tone)
+        T(excerpt.text, style = Type.caption, color = p.label, maxLines = 3)
+    }
+}
+
+private data class Quad(val title: String, val tone: Color, val bg: Color, val border: Color)
+
+private class GitBoxSpec(val tone: Color, val background: Color, val border: Color, val label: String, val hint: String)
+
+@Composable
+private fun GitBox(s: Session, gs: GitStatus, state: GitState) {
+    val p = colors
+    val dark = p.dark
+    val spec = gitSpec(s, gs, state)
+    val diff = s.progress.diffStat
+    val ins = diff.insertions
+    val del = diff.deletions
+    val glyph = when {
+        state == GitState.GIT_STATE_DIRTY -> GitGlyph.DIRTY
+        state == GitState.GIT_STATE_UNPUSHED -> GitGlyph.UNPUSHED
+        gs.prState == PullRequestState.PULL_REQUEST_STATE_MERGED || state == GitState.GIT_STATE_MERGED -> GitGlyph.MERGED
+        gs.prNumber > 0 || state == GitState.GIT_STATE_PUSHED -> GitGlyph.PUSHED
+        else -> GitGlyph.CHECK
+    }
+    val shape = Rounded(9.dp)
+    Column(
+        Modifier.fillMaxWidth().background(spec.background, shape).border(0.5.dp, spec.border, shape).padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            GitIcon(glyph, spec.tone, 14.dp, 1.4f)
+            T(spec.label, Modifier.weight(1f).testTag("session-git-preview-state"), style = Type.caption.semibold, color = spec.tone, maxLines = 1)
+            if (ins > 0 || del > 0) {
+                val mono = Type.caption.monospaced.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    T("+$ins", style = mono, color = GitPalette.pushed(dark))
+                    T("−$del", style = mono, color = GitPalette.deletion(dark))
+                    Row(Modifier.padding(start = 1.dp), horizontalArrangement = Arrangement.spacedBy(1.5.dp)) {
+                        for (b in diffBarBlocks(ins, del)) {
+                            Box(
+                                Modifier.size(6.dp).background(
+                                    when (b) {
+                                        DiffBlock.Add -> GitPalette.pushed(dark)
+                                        DiffBlock.Del -> GitPalette.deletion(dark)
+                                        DiffBlock.Empty -> p.label.copy(alpha = if (dark) 0.14f else 0.12f)
+                                    },
+                                    Rounded(1.3.dp),
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (gs.branch.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                GitIcon(GitGlyph.BRANCH, p.tertiaryLabel, 12.5.dp, 1.3f)
+                RefPill(gs.branch, Modifier.weight(1f, fill = false))
+                if (gs.targetRef.isNotEmpty() && gs.targetRef != gs.branch) {
+                    T("→", style = Type.caption.copy(fontSize = 11.sp), color = p.tertiaryLabel)
+                    RefPill(gs.targetRef, Modifier.weight(1f, fill = false))
+                }
+            }
+        }
+        if (gs.headCommit.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                GitIcon(GitGlyph.COMMIT, p.tertiaryLabel, 12.5.dp, 1.3f)
+                T(gs.headCommit, style = Type.caption.monospaced.copy(fontSize = 11.sp), color = p.secondaryLabel, maxLines = 1)
+                if (gs.headSubject.isNotEmpty()) T(gs.headSubject, style = Type.caption, color = p.label, maxLines = 1)
+            }
+        }
+        T(spec.hint, style = Type.caption2, color = p.secondaryLabel)
+    }
+}
+
+@Composable
+private fun RefPill(ref: String, modifier: Modifier = Modifier) {
+    val p = colors
+    T(
+        ref,
+        modifier.background(p.label.copy(alpha = if (p.dark) 0.08f else 0.055f), Rounded(4.dp)).padding(horizontal = 5.dp, vertical = 1.5.dp),
+        style = Type.caption.monospaced.copy(fontSize = 11.sp),
+        color = p.label,
+        maxLines = 1,
+        overflow = TextOverflow.MiddleEllipsis,
+    )
+}
+
+@Composable
+private fun gitSpec(s: Session, gs: GitStatus, state: GitState): GitBoxSpec {
+    val p = colors
+    val dark = p.dark
+    fun semantic(c: Color, label: String, hint: String) = GitBoxSpec(c, c.copy(alpha = if (dark) 0.095f else 0.07f), c.copy(alpha = 0.16f), label, hint)
+    fun quiet(label: String, hint: String) = GitBoxSpec(p.secondaryLabel, p.label.copy(alpha = if (dark) 0.05f else 0.04f), p.label.copy(alpha = 0.08f), label, hint)
+    val pr = gs.prNumber
+    if (state != GitState.GIT_STATE_DIRTY && state != GitState.GIT_STATE_UNPUSHED && pr > 0) {
+        return when (gs.prState) {
+            PullRequestState.PULL_REQUEST_STATE_CLOSED -> quiet(L("PR #%lld · Closed", pr), L("Closed on GitHub without merging"))
+            PullRequestState.PULL_REQUEST_STATE_MERGED -> {
+                val target = gs.targetRef.ifEmpty { "main" }
+                semantic(GitPalette.merged(dark), L("PR #%lld · Merged into %@", pr, target), L("Changes are already in %@", target))
+            }
+            PullRequestState.PULL_REQUEST_STATE_DRAFT -> quiet(L("PR #%lld · Draft", pr), L("Waiting for review or merge on GitHub"))
+            else -> semantic(GitPalette.pushed(dark), L("PR #%lld · Open", pr), L("Waiting for review or merge on GitHub"))
+        }
+    }
+    return when (state) {
+        GitState.GIT_STATE_PUSHED -> semantic(GitPalette.pushed(dark), L("Committed & pushed"), L("Synced to remote branch %@", gs.targetRef.ifEmpty { "origin" }))
+        GitState.GIT_STATE_MERGED -> {
+            val target = gs.targetRef.ifEmpty { "main" }
+            semantic(GitPalette.merged(dark), L("Merged into %@", target), L("Changes are already in %@", target))
+        }
+        GitState.GIT_STATE_UNPUSHED -> {
+            val count = maxOf(1, gs.commitsAhead)
+            semantic(GitPalette.unpushed(dark), if (count == 1) L("1 local commit unpushed") else L("%lld local commits unpushed", count), L("Committed locally; push when ready"))
+        }
+        GitState.GIT_STATE_DIRTY -> {
+            val count = maxOf(1, if (gs.dirtyFiles > 0) gs.dirtyFiles else s.progress.diffStat.filesChanged)
+            semantic(GitPalette.dirty(dark), if (count == 1) L("1 uncommitted file") else L("%lld uncommitted files", count), L("Modified in working tree, not yet committed"))
+        }
+        else -> quiet(L("No code changes"), L("Working tree clean, no new commits"))
+    }
+}

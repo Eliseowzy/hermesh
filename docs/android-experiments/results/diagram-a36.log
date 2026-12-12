@@ -1,0 +1,12 @@
+DIAGRAM page loaded ms=399
+DIAGRAM flow size=360x675 css px, js_ms=243 bitmap1x_ms=9 (945x1771 blank=false) bitmap4x_ms=129 (3780x7087, 102 MB) canvas_pdf_ms=37 (85088 bytes) pdf_raster4x_ms=117
+DIAGRAM flow print_pdf ok=true why=null ms=12 bytes=59123 pages=1
+DIAGRAM seq size=688x462 css px, js_ms=36 bitmap1x_ms=32 (1806x1212 blank=false) bitmap4x_ms=350 (7224x4851, 133 MB) canvas_pdf_ms=60 (60641 bytes) pdf_raster4x_ms=50
+DIAGRAM seq print_pdf ok=true why=null ms=45 bytes=82880 pages=1
+DIAGRAM big size=744x1006 css px, js_ms=159 bitmap1x_ms=18 (1953x2640 blank=false) bitmap4x_ms=327 (7812x10563, 314 MB) canvas_pdf_ms=112 (260720 bytes) pdf_raster4x_ms=123
+DIAGRAM big print_pdf ok=true why=null ms=16 bytes=36182 pages=1
+DIAGRAM pictures done; ending the render process
+DIAGRAM terminate asked=true
+DIAGRAM render process gone crashed=false
+DIAGRAM page loaded ms=212
+DIAGRAM recovered after render process gone: ms=522 blank=false

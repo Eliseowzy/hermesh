@@ -1,0 +1,17 @@
+=== RUN   TestAndroidLab
+    zz_androidlab_test.go:165: app:  CORE {"port":45969,"token":"…"} load_ms=15.763833 start_ms=79.626042
+    zz_androidlab_test.go:188: RESULT join: request 1.026s, whole pairing 1.035s
+    zz_androidlab_test.go:208: RESULT world: Mac reachable from the phone 12ms after pairing
+    zz_androidlab_test.go:219: RESULT tunnel: phase=ready path=relay rtt=3ms err=""
+    zz_androidlab_test.go:600: natural life=none run 0: frozen by the system 1m11s after leaving (still frozen at return: true), Pause had run before return: false, the new session shown and the Mac reachable 250ms after return, tunnel phase=ready path=quic_lan rtt=11ms err=""
+    zz_androidlab_test.go:600: natural life=none run 1: frozen by the system 1m11s after leaving (still frozen at return: true), Pause had run before return: false, the new session shown and the Mac reachable 120ms after return, tunnel phase=ready path=quic_lan rtt=3ms err=""
+    zz_androidlab_test.go:603: RESULT natural life=none: median 250ms worst 250ms (n=2)
+    zz_androidlab_test.go:600: natural life=pause run 0: frozen by the system 1m11s after leaving (still frozen at return: true), Pause had run before return: true, the new session shown and the Mac reachable 0s after return, tunnel phase=ready path=quic_lan rtt=3ms err=""
+    zz_androidlab_test.go:600: natural life=pause run 1: frozen by the system 1m11s after leaving (still frozen at return: true), Pause had run before return: true, the new session shown and the Mac reachable 0s after return, tunnel phase=ready path=quic_lan rtt=3ms err=""
+    zz_androidlab_test.go:603: RESULT natural life=pause: median 0s worst 0s (n=2)
+    zz_androidlab_test.go:600: natural life=grace run 0: frozen by the system 1m11s after leaving (still frozen at return: true), Pause had run before return: true, the new session shown and the Mac reachable 0s after return, tunnel phase=ready path=quic_lan rtt=3ms err=""
+    zz_androidlab_test.go:600: natural life=grace run 1: frozen by the system 1m11s after leaving (still frozen at return: true), Pause had run before return: true, the new session shown and the Mac reachable 0s after return, tunnel phase=ready path=quic_lan rtt=3ms err=""
+    zz_androidlab_test.go:603: RESULT natural life=grace: median 0s worst 0s (n=2)
+--- PASS: TestAndroidLab (1302.26s)
+PASS
+ok  	github.com/hermeshai/hermesh/e2e	1302.993s

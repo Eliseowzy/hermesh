@@ -1,0 +1,832 @@
+//go:build unix
+
+package e2e
+
+// Temporary: the Android selection experiments' host side (docs/android-plan.md
+// §15). The owner's Mac, relay and a scripted agent run here; the phone is the
+// corelab app on the Android emulator, with the unmodified mobile core loaded
+// through JNI. Its LocalService is reached over `adb forward`.
+//
+//	HERMESH_ANDROID_LAB=join,session,streams,net,freeze go test ./e2e -run TestAndroidLab -count=1 -v -timeout 90m
+
+import (
+	"bufio"
+	"context"
+	"crypto/ecdsa"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	localv1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
+	"github.com/hermeshai/hermesh/gen/go/hermesh/local/v1/localv1connect"
+	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
+	"github.com/hermeshai/hermesh/gen/go/hermesh/session/v1/sessionv1connect"
+	"github.com/hermeshai/hermesh/pkg/identity"
+)
+
+const labPkg = "io.hermesh.corelab"
+
+func adb(args ...string) string {
+	bin := os.Getenv("HERMESH_ADB")
+	if bin == "" {
+		bin = filepath.Join(os.Getenv("HOME"), "Library/Android/sdk/platform-tools/adb")
+	}
+	out, _ := exec.Command(bin, args...).CombinedOutput()
+	return string(out)
+}
+
+// labLog is the app's log lines that contain what, newest last.
+func labLog(what string) []string {
+	var out []string
+	for _, l := range strings.Split(adb("logcat", "-d", "-s", "corelab:I"), "\n") {
+		if strings.Contains(l, what) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func labCmd(t *testing.T, extras ...string) {
+	adb(append([]string{"shell", "am", "start", "-n", labPkg + "/.MainActivity"}, extras...)...)
+}
+
+// labDid waits for the app's "DID cmd" line after since.
+func labWait(t *testing.T, what string, n int, timeout time.Duration) []string {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for {
+		if l := labLog(what); len(l) >= n {
+			return l
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no %q line from the app", what)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// labConnect forwards the core's LocalService port and returns a mobileCore over it.
+func labConnect(t *testing.T, root *identity.SoftwareKey, signer bool) *mobileCore {
+	t.Helper()
+	line := labWait(t, "CORE {", 1, 30*time.Second)
+	last := line[len(line)-1]
+	var core struct {
+		Port  int
+		Token string
+		Error string
+	}
+	if err := json.Unmarshal([]byte(regexp.MustCompile(`\{.*\}`).FindString(last)), &core); err != nil || core.Port == 0 {
+		t.Fatalf("core did not start: %v %s", err, core.Error)
+	}
+	hostPort := strings.TrimSpace(adb("forward", "tcp:0", fmt.Sprintf("tcp:%d", core.Port)))
+	m := &mobileCore{t: t, started: time.Now(), port: hostPort, token: core.Token}
+	hc := &http.Client{Transport: &bearer{token: core.Token, next: &http.Transport{}}}
+	m.client = localv1connect.NewLocalServiceClient(hc, "http://127.0.0.1:"+hostPort)
+	m.sessions = sessionv1connect.NewSessionServiceClient(hc, "http://127.0.0.1:"+hostPort)
+	m.app = &testApp{t: t, client: m.client, sessions: m.sessions, root: root, keys: map[string]*identity.SoftwareKey{identity.KeyID(root.Public()): root}}
+	if signer {
+		ctx, cancel := context.WithCancel(context.Background())
+		m.app.cancel = cancel
+		t.Cleanup(cancel)
+		go m.app.signLoop(ctx)
+	}
+	return m
+}
+
+func pct(d []time.Duration, p float64) time.Duration {
+	if len(d) == 0 {
+		return -1
+	}
+	s := append([]time.Duration(nil), d...)
+	sort.Slice(s, func(i, j int) bool { return s[i] < s[j] })
+	return s[min(len(s)-1, int(float64(len(s))*p))]
+}
+
+func TestAndroidLab(t *testing.T) {
+	stages := os.Getenv("HERMESH_ANDROID_LAB")
+	if stages == "" {
+		t.Skip("set HERMESH_ANDROID_LAB to the stages to run")
+	}
+	on := func(s string) bool { return strings.Contains(","+stages+",", ","+s+",") }
+	reps := 5
+	fmt.Sscan(os.Getenv("HERMESH_ANDROID_LAB_REPS"), &reps)
+
+	fake := filepath.Join(binaries(t), "fakeacp")
+	env := []string{"HERMESH_GEMINI_BIN=" + fake, "FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp"), "FAKE_ACP_MODELS=gemini-3-pro", "GEMINI_HOME=" + t.TempDir()}
+	if on("screen") {
+		scrEnv, _ := screenEnv(t)
+		env = append(env, scrEnv...)
+	}
+	w := newOwnerMac(t, env, &localv1.GrantSpec{Agents: []string{"gemini"}})
+	if on("screen") {
+		// STUN and TURN at the Mac's LAN address, which the emulator reaches too.
+		lan := strings.TrimSpace(run(t, nil, 5*time.Second, "ipconfig", "getifaddr", "en0").stdout)
+		w.relayArgs = append(w.relayArgs, "--turn-listen", fmt.Sprintf("0.0.0.0:%d", freePort(t)), "--turn-host", lan)
+		w.restartRelay()
+		eventually(t, 30*time.Second, "the machine is back on the relay", func() bool {
+			r := w.cli(30*time.Second, "project", "list")
+			return r.code == 0 && strings.Contains(r.stdout, "owner-mac/demo")
+		})
+	}
+	ctx := context.Background()
+	st, err := w.app.client.GetStatus(ctx, &localv1.GetStatusRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	phoneRelay := strings.Replace(st.RelayUrl, "127.0.0.1", "10.0.2.2", 1)
+
+	// A new install: the app starts its core.
+	adb("shell", "svc", "wifi", "enable")
+	adb("shell", "am", "force-stop", labPkg)
+	adb("shell", "pm", "clear", labPkg)
+	adb("forward", "--remove-all")
+	adb("logcat", "-c")
+	labCmd(t)
+	root, _ := identity.GenerateKey()
+	m := labConnect(t, root, !on("keystore"))
+	rootPublic := rootPub(root)
+	if on("keystore") {
+		rootPublic = labKeystoreSigner(t, m)
+	}
+	for _, l := range labLog("CORE {") {
+		t.Log("app: ", regexp.MustCompile(`"token":"[^"]*"`).ReplaceAllString(l[strings.Index(l, "CORE"):], `"token":"…"`))
+	}
+
+	// Pairing: the phone asks to join, the Mac approves, the phone confirms the digits.
+	began := time.Now()
+	join, err := m.client.RequestJoin(ctx, &localv1.RequestJoinRequest{RelayUrl: phoneRelay, OwnerId: st.OwnerId,
+		RootPublicKey: rootPublic, RootLabel: "lab-android", RootPlatform: "android"})
+	if err != nil {
+		t.Fatalf("request join: %v", err)
+	}
+	requested := time.Since(began)
+	var approval *localv1.ApproveDevicePairingResponse
+	eventually(t, 30*time.Second, "the phone's request approved on the Mac", func() bool {
+		approval, err = w.app.client.ApproveDevicePairing(ctx, &localv1.ApproveDevicePairingRequest{Code: join.Code})
+		return err == nil
+	})
+	eventually(t, 60*time.Second, "the approval reaches the phone", func() bool {
+		r, err := m.client.WaitJoin(ctx, &localv1.WaitJoinRequest{Code: join.Code})
+		return err == nil && r.Done
+	})
+	if _, err := m.client.ConfirmJoin(ctx, &localv1.ConfirmJoinRequest{Code: join.Code, Accept: true, MatchCode: approval.MatchCode}); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("RESULT join: request %v, whole pairing %v", requested.Round(time.Millisecond), time.Since(began).Round(time.Millisecond))
+
+	front, leave := context.WithCancel(ctx)
+	scr := watchScreenOf(front, t, m.client)
+	ready := func(s *screen) bool {
+		for _, x := range s.machines {
+			if !x.Online || x.Unreachable != "" || x.Syncing || x.Status == nil || x.GetTunnel().GetPhase() != "ready" {
+				return false
+			}
+		}
+		return len(s.machines) == 1
+	}
+	if d := within(60*time.Second, scr.has(ready)); d < 0 {
+		scr.mu.Lock()
+		for _, x := range scr.machines {
+			t.Logf("machine %s online=%v unreachable=%q tunnel=%v", x.MachineName, x.Online, x.Unreachable, x.GetTunnel())
+		}
+		scr.mu.Unlock()
+		t.Fatal("the Mac did not become reachable from the phone")
+	} else {
+		t.Logf("RESULT world: Mac reachable from the phone %v after pairing", d.Round(time.Millisecond))
+	}
+	tunnel := func() string {
+		scr.mu.Lock()
+		defer scr.mu.Unlock()
+		for _, x := range scr.machines {
+			return fmt.Sprintf("phase=%s path=%s rtt=%dms err=%q", x.GetTunnel().GetPhase(), x.GetTunnel().GetPath(), x.GetTunnel().GetRttMs(), x.GetTunnel().GetLastError())
+		}
+		return ""
+	}
+	time.Sleep(8 * time.Second) // a direct path, if one is to come
+	t.Logf("RESULT tunnel: %s", tunnel())
+	if on("direct") {
+		scr.mu.Lock()
+		for _, x := range scr.machines {
+			t.Logf("RESULT direct: the Mac offers tcp %v quic %v", x.GetStatus().GetDirectAddrs(), x.GetStatus().GetDirectQuicAddrs())
+		}
+		scr.mu.Unlock()
+		// The same core in a process on the Mac, for comparison.
+		hostRoot, _ := identity.GenerateKey()
+		hm := joinMobile(t, w, st.RelayUrl, t.TempDir(), hostRoot)
+		hscr := watchScreenOf(front, t, hm.client)
+		eventually(t, 60*time.Second, "the Mac reachable from the core on the Mac", hscr.has(ready))
+		for i := range 4 {
+			labCmd(t, "--es", "cmd", "network")
+			hm.do("network")
+			time.Sleep(6 * time.Second)
+			hscr.mu.Lock()
+			for _, x := range hscr.machines {
+				t.Logf("RESULT direct try %d: core on the Mac: phase=%s path=%s rtt=%dms; core on Android: %s", i, x.GetTunnel().GetPhase(), x.GetTunnel().GetPath(), x.GetTunnel().GetRttMs(), tunnel())
+			}
+			hscr.mu.Unlock()
+		}
+	}
+
+	// stream follows a session's reply on the phone: when each piece arrived, and the reply.
+	type piece struct {
+		at   time.Time
+		size int
+	}
+	follow := func(sid string, timeout time.Duration, pieces chan<- piece) (string, error) {
+		sctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		for sctx.Err() == nil {
+			stream, err := m.sessions.SubscribeSession(sctx, &sessionv1.SubscribeSessionRequest{SessionId: sid})
+			if err != nil {
+				time.Sleep(100 * time.Millisecond)
+				continue
+			}
+			for stream.Receive() {
+				e := stream.Msg()
+				if e.Type == "item.delta" && e.TextDelta != "" {
+					pieces <- piece{time.Now(), len(e.TextDelta)}
+					continue
+				}
+				if it := e.GetItem(); it != nil && it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE {
+					if it.Streaming {
+						pieces <- piece{time.Now(), 0}
+					} else {
+						stream.Close()
+						return it.Text, nil
+					}
+				}
+			}
+			stream.Close()
+		}
+		return "", sctx.Err()
+	}
+	text := func(n int) string {
+		var b strings.Builder
+		for i := 0; b.Len() < n; i++ {
+			fmt.Fprintf(&b, "第 %d 句，流式输出里的一小段文字。", i)
+		}
+		return b.String()
+	}
+
+	if on("session") {
+		// A session started on the Mac, its reply streamed to the phone; then the phone sends a message.
+		want := text(600)
+		s, r := w.startSession(time.Minute, "--agent", "gemini", "--title", "安卓内核", "--prompt", "stream "+want)
+		if s.SessionID == "" {
+			t.Fatalf("start: %+v", r)
+		}
+		pieces := make(chan piece, 4096)
+		got, err := follow(s.SessionID, 2*time.Minute, pieces)
+		if err != nil || got != want {
+			t.Fatalf("streamed reply: %v, %d bytes of %d", err, len(got), len(want))
+		}
+		t.Logf("RESULT session: reply streamed to the phone whole (%d pieces, %d bytes)", len(pieces), len(got))
+		eventually(t, 30*time.Second, "the session idle", func() bool { return w.get(s.SessionID).Status == "idle" })
+		if _, err := m.sessions.DispatchMessage(ctx, &sessionv1.DispatchMessageRequest{SessionId: s.SessionID, Text: "say 手机发来的消息已收到"}); err != nil {
+			t.Fatalf("dispatch from the phone: %v", err)
+		}
+		eventually(t, 60*time.Second, "the agent answers the phone's message", func() bool {
+			g := w.get(s.SessionID)
+			return g.Status == "idle" && strings.Contains(g.Result, "手机发来的消息已收到")
+		})
+		t.Logf("RESULT session: a message sent from the phone was answered")
+		res, err := m.sessions.GetSession(ctx, &sessionv1.GetSessionRequest{SessionId: s.SessionID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("RESULT session: projection on the phone has %d items", len(res.GetProjection().GetItems()))
+	}
+
+	if on("screen") {
+		// Computer Control: the Mac's test picture through each core's /screen/ endpoint, for 12 s.
+		var machineID string
+		scr.mu.Lock()
+		for id := range scr.machines {
+			machineID = id
+		}
+		scr.mu.Unlock()
+		hostRoot, _ := identity.GenerateKey()
+		hm := joinMobile(t, w, st.RelayUrl, t.TempDir(), hostRoot)
+		hscr := watchScreenOf(front, t, hm.client)
+		eventually(t, 60*time.Second, "the Mac reachable from the core on the Mac", hscr.has(ready))
+		for i := range reps {
+			for _, c := range []struct {
+				name string
+				m    *mobileCore
+			}{{"android", m}, {"mac", hm}} {
+				r := labScreen(t, c.m, machineID, 12*time.Second)
+				t.Logf("screen run %d core=%s: connected after %v, first picture after %v, %d frames (%d key) %d KiB in %v, path=%s local=%q remote=%q rtt=%dms, phases %v, err=%q",
+					i, c.name, r.connected.Round(time.Millisecond), r.first.Round(time.Millisecond), r.frames, r.keys, r.bytes>>10, r.span.Round(time.Millisecond), r.last.Path, r.last.Local, r.last.Remote, r.last.RTT, r.phases, r.err)
+				if c.name == "android" && i == 0 && len(r.annexB) > 0 {
+					if dir := os.Getenv("HERMESH_ANDROID_LAB_CORELOG"); dir != "" {
+						os.WriteFile(filepath.Join(dir, "screen.h264"), r.annexB, 0o600)
+						os.WriteFile(filepath.Join(dir, "screen-frames.txt"), []byte(r.sizes), 0o600)
+					}
+				}
+				time.Sleep(2 * time.Second)
+			}
+		}
+	}
+
+	if on("streams") {
+		for _, n := range []int{1, 20, 100} {
+			before := len(labLog("STREAMS n="))
+			labCmd(t, "--es", "cmd", "streams", "--ei", "n", fmt.Sprint(n), "--ei", "secs", "5")
+			l := labWait(t, "STREAMS n=", before+1, 60*time.Second)
+			t.Logf("RESULT %s", l[len(l)-1][strings.Index(l[len(l)-1], "STREAMS"):])
+		}
+		for _, method := range []string{"GetStatus", "ListMachines"} {
+			before := len(labLog("UNARY " + method + " n="))
+			labCmd(t, "--es", "cmd", "unary", "--es", "method", method, "--ei", "n", "200")
+			l := labWait(t, "UNARY "+method+" n=", before+1, 60*time.Second)
+			t.Logf("RESULT %s", l[len(l)-1][strings.Index(l[len(l)-1], "UNARY"):])
+		}
+		before := len(labLog("STATS"))
+		labCmd(t, "--es", "cmd", "stats")
+		l := labWait(t, "STATS", before+1, 30*time.Second)
+		t.Logf("RESULT %s", l[len(l)-1][strings.Index(l[len(l)-1], "STATS"):])
+	}
+
+	if on("net") {
+		// A reply streams to the phone for about 45 s; Wi-Fi goes off 6 s in and comes back at 22 s.
+		// What counts: the longest silence around each switch, and whether the reply arrived whole.
+		for _, hook := range []string{"none", "callback", "path"} {
+			if h := os.Getenv("HERMESH_ANDROID_LAB_HOOKS"); h != "" && !strings.Contains(h, hook) {
+				continue
+			}
+			var offGap, onGap []time.Duration
+			whole := 0
+			appHook := hook
+			if hook == "path" {
+				appHook = "none"
+			}
+			labCmd(t, "--es", "hook", appHook)
+			for i := range reps {
+				adb("shell", "svc", "wifi", "enable")
+				eventually(t, 60*time.Second, "the Mac reachable before the run", scr.has(ready))
+				time.Sleep(8 * time.Second)
+				want := text(11000) // about 900 pieces of 4 characters, 50 ms apart
+				s, r := w.startSession(time.Minute, "--agent", "gemini", "--title", fmt.Sprintf("切网 %s %d", hook, i), "--prompt", "stream "+want)
+				if s.SessionID == "" {
+					t.Fatalf("start: %+v", r)
+				}
+				pieces := make(chan piece, 8192)
+				done := make(chan string, 1)
+				go func() {
+					got, _ := follow(s.SessionID, 3*time.Minute, pieces)
+					done <- got
+				}()
+				start := time.Now()
+				time.Sleep(6 * time.Second)
+				off := time.Now()
+				adb("shell", "svc", "wifi", "disable")
+				if hook == "path" {
+					time.Sleep(300 * time.Millisecond)
+					labCmd(t, "--es", "cmd", "path")
+				}
+				time.Sleep(time.Until(start.Add(22 * time.Second)))
+				back := time.Now()
+				adb("shell", "svc", "wifi", "enable")
+				if hook == "path" {
+					time.Sleep(8 * time.Second)
+					labCmd(t, "--es", "cmd", "path")
+				}
+				got := <-done
+				end := time.Now()
+				close(pieces)
+				// The longest silence that began in the 12 s after each switch.
+				var at []time.Time
+				for p := range pieces {
+					at = append(at, p.at)
+				}
+				at = append(at, end)
+				gap := func(from time.Time) time.Duration {
+					var worst time.Duration
+					prev := start
+					for _, a := range at {
+						if a.After(from) && prev.Before(from.Add(14*time.Second)) {
+							worst = max(worst, a.Sub(max2(prev, from)))
+						}
+						prev = a
+					}
+					return worst
+				}
+				g1, g2 := gap(off), gap(back)
+				offGap, onGap = append(offGap, g1), append(onGap, g2)
+				ok := got == want
+				if ok {
+					whole++
+				}
+				t.Logf("net hook=%s run %d: silence after Wi-Fi off %v, after Wi-Fi on %v, reply whole=%v (%d of %d bytes), took %v, tunnel %s",
+					hook, i, g1.Round(10*time.Millisecond), g2.Round(10*time.Millisecond), ok, len(got), len(want), end.Sub(start).Round(time.Second), tunnel())
+			}
+			t.Logf("RESULT net hook=%s: silence after Wi-Fi off median %v worst %v; after Wi-Fi on median %v worst %v; reply whole %d/%d",
+				hook, pct(offGap, 0.5).Round(10*time.Millisecond), pct(offGap, 1).Round(10*time.Millisecond), pct(onGap, 0.5).Round(10*time.Millisecond), pct(onGap, 1).Round(10*time.Millisecond), whole, reps)
+		}
+		labCmd(t, "--es", "hook", "none")
+	}
+
+	if on("freeze") {
+		// The app leaves the front and is frozen for a minute, a session is made on the Mac meanwhile;
+		// back in front, how long until the phone shows that session with the Mac reachable.
+		for _, life := range []string{"none", "pause", "reconnect", "grace"} {
+			if h := os.Getenv("HERMESH_ANDROID_LAB_LIFE"); h != "" && !strings.Contains(h, life) {
+				continue
+			}
+			var took []time.Duration
+			for i := range reps {
+				appLife := life
+				if life == "reconnect" {
+					appLife = "none"
+				}
+				labCmd(t, "--es", "lifecycle", appLife)
+				eventually(t, 90*time.Second, "the Mac reachable before the run", scr.has(ready))
+				time.Sleep(3 * time.Second)
+				leave()
+				adb("shell", "input", "keyevent", "KEYCODE_HOME")
+				time.Sleep(3 * time.Second)
+				adb("shell", "am", "freeze", "--sticky", labPkg)
+				away, r := w.startSession(time.Minute, "--agent", "gemini", "--title", fmt.Sprintf("后台 %s %d", life, i), "--prompt", "say 手机在后台时的回复", "--wait")
+				if away.Status != "idle" {
+					t.Fatalf("session: %+v", r)
+				}
+				time.Sleep(60 * time.Second)
+				adb("shell", "am", "unfreeze", "--sticky", labPkg)
+				back := time.Now()
+				if life == "reconnect" {
+					labCmd(t, "--es", "cmd", "network")
+				} else {
+					labCmd(t)
+				}
+				scr.mu.Lock()
+				resets := scr.resets
+				scr.mu.Unlock()
+				front, leave = context.WithCancel(ctx)
+				var d time.Duration = -1
+				deadline := time.Now().Add(90 * time.Second)
+				for time.Now().Before(deadline) {
+					fctx, stop := context.WithTimeout(ctx, 2*time.Second)
+					_, err := m.client.GetStatus(fctx, &localv1.GetStatusRequest{})
+					stop()
+					if err == nil {
+						break
+					}
+					time.Sleep(20 * time.Millisecond)
+				}
+				answered := time.Since(back)
+				scr.follow(front, t, m.client)
+				if w := within(90*time.Second, scr.has(func(s *screen) bool { return s.resets > resets && s.sessions[away.SessionID] != nil && ready(s) })); w >= 0 {
+					d = time.Since(back)
+				}
+				took = append(took, d)
+				t.Logf("freeze life=%s run %d: LocalService answered after %v, the new session shown and the Mac reachable after %v, tunnel %s", life, i, answered.Round(10*time.Millisecond), d.Round(10*time.Millisecond), tunnel())
+			}
+			t.Logf("RESULT freeze life=%s: median %v worst %v (n=%d)", life, pct(took, 0.5).Round(10*time.Millisecond), pct(took, 1).Round(10*time.Millisecond), len(took))
+		}
+	}
+	if on("pathcheck") {
+		// Does PathChanged see that the addresses changed? On cellular with Wi-Fi off, Wi-Fi comes back
+		// (the connection made on cellular lives on), then the app calls PathChanged.
+		drops := func() int {
+			return strings.Count(adb("shell", "run-as", labPkg, "cat", "files/core/logs/core.log"), "owner: relay disconnected")
+		}
+		labCmd(t, "--es", "hook", "none")
+		for i := range reps {
+			adb("shell", "svc", "wifi", "disable")
+			time.Sleep(20 * time.Second)
+			labCmd(t, "--es", "cmd", "path") // the kernel's remembered addresses are those of cellular alone
+			time.Sleep(3 * time.Second)
+			c0 := drops()
+			labCmd(t, "--es", "cmd", "path")
+			time.Sleep(3 * time.Second)
+			c1 := drops()
+			adb("shell", "svc", "wifi", "enable")
+			time.Sleep(4 * time.Second)
+			c2 := drops()
+			labCmd(t, "--es", "cmd", "path")
+			time.Sleep(3 * time.Second)
+			c3 := drops()
+			t.Logf("pathcheck run %d: relay connection dropped %d times on PathChanged with nothing changed, %d times by itself in the 4 s after Wi-Fi came back, %d times on PathChanged after that; tunnel %s", i, c1-c0, c2-c1, c3-c2, tunnel())
+			time.Sleep(15 * time.Second)
+		}
+	}
+
+	if on("air") {
+		// No network at all for 25 s (airplane mode), then back: how long until the Mac is reachable again.
+		for _, hook := range []string{"none", "callback"} {
+			if h := os.Getenv("HERMESH_ANDROID_LAB_HOOKS"); h != "" && !strings.Contains(h, hook) {
+				continue
+			}
+			labCmd(t, "--es", "hook", hook)
+			var took, lost []time.Duration
+			for i := range reps {
+				eventually(t, 90*time.Second, "the Mac reachable before the run", scr.has(ready))
+				time.Sleep(5 * time.Second)
+				off := time.Now()
+				adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
+				l := within(40*time.Second, scr.has(func(s *screen) bool { return !ready(s) }))
+				time.Sleep(time.Until(off.Add(25 * time.Second)))
+				before := len(labLog("NET available"))
+				adb("shell", "cmd", "connectivity", "airplane-mode", "disable")
+				d := within(90*time.Second, scr.has(ready))
+				sawNet := len(labLog("NET available")) > before
+				took, lost = append(took, d), append(lost, l)
+				t.Logf("air hook=%s run %d: shown unreachable %v after the network went, reachable %v after airplane mode off (system reported a network: %v), tunnel %s",
+					hook, i, l.Round(10*time.Millisecond), d.Round(10*time.Millisecond), sawNet, tunnel())
+			}
+			t.Logf("RESULT air hook=%s: reachable again after median %v worst %v; shown unreachable after median %v (n=%d)",
+				hook, pct(took, 0.5).Round(10*time.Millisecond), pct(took, 1).Round(10*time.Millisecond), pct(lost, 0.5).Round(10*time.Millisecond), len(took))
+		}
+		labCmd(t, "--es", "hook", "none")
+	}
+
+	if on("natural") {
+		// No forced freeze: the app goes home and the system does what it does for 150 s.
+		// life=pause calls Pause at once on leaving; life=grace calls it 15 s later (the iPhone app's rule).
+		frozen := func() bool {
+			return strings.Contains(adb("shell", "dumpsys activity processes "+labPkg+" | grep -m1 isFrozen"), "isFrozen=true")
+		}
+		for _, life := range []string{"none", "pause", "grace"} {
+			if h := os.Getenv("HERMESH_ANDROID_LAB_LIFE"); h != "" && !strings.Contains(h, life) {
+				continue
+			}
+			var took []time.Duration
+			for i := range reps {
+				labCmd(t, "--es", "lifecycle", life, "--ei", "grace_ms", "15000")
+				eventually(t, 90*time.Second, "the Mac reachable before the run", scr.has(ready))
+				time.Sleep(3 * time.Second)
+				leave()
+				pauses := len(labLog("LIFE called pause"))
+				home := time.Now()
+				adb("shell", "input", "keyevent", "KEYCODE_HOME")
+				frozeAfter := time.Duration(-1)
+				var away sessionJSON
+				awayFor, sessionAt := 150*time.Second, 30*time.Second
+				if v := os.Getenv("HERMESH_ANDROID_LAB_AWAY"); v != "" { // "40,10": away 40 s, the session made 10 s in
+					var x, y int
+					fmt.Sscanf(v, "%d,%d", &x, &y)
+					awayFor, sessionAt = time.Duration(x)*time.Second, time.Duration(y)*time.Second
+				}
+				for time.Since(home) < awayFor {
+					if frozeAfter < 0 && frozen() {
+						frozeAfter = time.Since(home)
+					}
+					if away.SessionID == "" && time.Since(home) > sessionAt {
+						away, _ = w.startSession(time.Minute, "--agent", "gemini", "--title", fmt.Sprintf("自然后台 %s %d", life, i), "--prompt", "say 手机在后台时的回复", "--wait")
+					}
+					time.Sleep(time.Second)
+				}
+				paused := len(labLog("LIFE called pause")) > pauses
+				stillFrozen := frozen()
+				back := time.Now()
+				labCmd(t)
+				scr.mu.Lock()
+				resets := scr.resets
+				scr.mu.Unlock()
+				front, leave = context.WithCancel(ctx)
+				for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+					fctx, stop := context.WithTimeout(ctx, 2*time.Second)
+					_, err := m.client.GetStatus(fctx, &localv1.GetStatusRequest{})
+					stop()
+					if err == nil {
+						break
+					}
+				}
+				scr.follow(front, t, m.client)
+				d := within(90*time.Second, scr.has(func(s *screen) bool { return s.resets > resets && s.sessions[away.SessionID] != nil && ready(s) }))
+				if d >= 0 {
+					d = time.Since(back)
+				}
+				took = append(took, d)
+				scr.mu.Lock()
+				detail := fmt.Sprintf("snapshots since return %d, session listed %v, Mac ready %v, session id %q", scr.resets-resets, scr.sessions[away.SessionID] != nil, ready(scr), away.SessionID)
+				scr.mu.Unlock()
+				t.Logf("natural life=%s run %d: frozen by the system %v after leaving (still frozen at return: %v), Pause had run before return: %v, the new session shown and the Mac reachable %v after return (%s), tunnel %s",
+					life, i, frozeAfter.Round(time.Second), stillFrozen, paused, d.Round(10*time.Millisecond), detail, tunnel())
+			}
+			t.Logf("RESULT natural life=%s: median %v worst %v (n=%d)", life, pct(took, 0.5).Round(10*time.Millisecond), pct(took, 1).Round(10*time.Millisecond), len(took))
+		}
+	}
+	leave()
+	if dir := os.Getenv("HERMESH_ANDROID_LAB_CORELOG"); dir != "" {
+		os.WriteFile(filepath.Join(dir, "core.log"), []byte(adb("shell", "run-as", labPkg, "cat", "files/core/logs/core.log")), 0o600)
+		os.WriteFile(filepath.Join(dir, "app.log"), []byte(regexp.MustCompile(`"token":"[^"]*"`).ReplaceAllString(adb("logcat", "-d", "-s", "corelab:I"), `"token":"…"`)), 0o600)
+	}
+}
+
+func max2(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+type labScreenResult struct {
+	connected, first, span time.Duration
+	frames, keys, bytes    int
+	last                   struct {
+		Phase, Path, Local, Remote string
+		RTT                        int `json:"rtt_ms"`
+	}
+	phases []string
+	err    string
+	annexB []byte
+	sizes  string
+}
+
+// labScreen watches machineID's screen through the core's /screen/ endpoint for d.
+func labScreen(t *testing.T, m *mobileCore, machineID string, d time.Duration) (r labScreenResult) {
+	r.connected, r.first = -1, -1
+	conn, err := net.Dial("tcp", "127.0.0.1:"+m.port)
+	if err != nil {
+		r.err = err.Error()
+		return
+	}
+	defer conn.Close()
+	began := time.Now()
+	fmt.Fprintf(conn, "GET /screen/%s?name=lab HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: hermesh-screen\r\nAuthorization: Bearer %s\r\n\r\n", machineID, m.token)
+	br := bufio.NewReader(conn)
+	res, err := http.ReadResponse(br, nil)
+	if err != nil || res.StatusCode != 101 {
+		r.err = fmt.Sprint("upgrade: ", err, res)
+		return
+	}
+	conn.SetReadDeadline(time.Now().Add(d))
+	var firstAt time.Time
+	var sizes strings.Builder
+	for {
+		var head [4]byte
+		if _, err := io.ReadFull(br, head[:]); err != nil {
+			break
+		}
+		body := make([]byte, binary.BigEndian.Uint32(head[:]))
+		if _, err := io.ReadFull(br, body); err != nil {
+			break
+		}
+		switch body[0] {
+		case 'p':
+			var st struct {
+				Phase, Path, Local, Remote, Error string
+				RTT                               int `json:"rtt_ms"`
+			}
+			json.Unmarshal(body[1:], &st)
+			if len(r.phases) == 0 || r.phases[len(r.phases)-1] != st.Phase+"/"+st.Path {
+				r.phases = append(r.phases, st.Phase+"/"+st.Path)
+			}
+			if st.Phase == "connected" && r.connected < 0 {
+				r.connected = time.Since(began)
+			}
+			if st.Error != "" {
+				r.err = st.Error
+			}
+			r.last.Phase, r.last.Path, r.last.Local, r.last.Remote, r.last.RTT = st.Phase, st.Path, st.Local, st.Remote, st.RTT
+		case 'v':
+			if r.first < 0 {
+				r.first = time.Since(began)
+				firstAt = time.Now()
+			}
+			r.frames++
+			if body[1]&1 != 0 {
+				r.keys++
+			}
+			data := body[1+9:]
+			r.bytes += len(data)
+			r.annexB = append(r.annexB, data...)
+			fmt.Fprintf(&sizes, "%d %d %d\n", time.Since(began).Milliseconds(), len(data), body[1]&1)
+		}
+	}
+	if !firstAt.IsZero() {
+		r.span = time.Since(firstAt)
+	}
+	r.sizes = sizes.String()
+	return
+}
+
+const lab3Pkg = "io.hermesh.lab3"
+
+func lab3Log(what string) []string {
+	var out []string
+	for _, l := range strings.Split(adb("logcat", "-d", "-s", "lab3:I"), "\n") {
+		if strings.Contains(l, what) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func lab3Wait(t *testing.T, what string, timeout time.Duration) string {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for {
+		if l := lab3Log(what); len(l) > 0 {
+			return l[len(l)-1]
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no %q line from lab3", what)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// labKeystoreSigner makes a root key in the Android Keystore as option B has it (P-256, usable for 5 s
+// after the person is verified) and answers the core's signing requests with it: each batch is one
+// verification (the emulator's PIN, typed here) and then its signatures. Returns the key's SPKI.
+func labKeystoreSigner(t *testing.T, m *mobileCore) []byte {
+	t.Helper()
+	adb("shell", "locksettings", "set-pin", "1234")
+	adb("shell", "am", "start", "-n", lab3Pkg+"/.MainActivity", "--es", "cmd", "ks_create", "--ei", "auth_secs", "5")
+	created := lab3Wait(t, "KS created", 20*time.Second)
+	t.Logf("RESULT keystore: %s", regexp.MustCompile(` spki=\S+`).ReplaceAllString(created[strings.Index(created, "KS created"):], ""))
+	spki, err := base64.StdEncoding.DecodeString(regexp.MustCompile(`spki=(\S+)`).FindStringSubmatch(created)[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := identity.ParsePublicKey(spki)
+	if err != nil {
+		t.Fatalf("the core does not read the Keystore's public key: %v", err)
+	}
+	adb("shell", "am", "start", "-n", labPkg+"/.MainActivity")
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go func() {
+		batch := 0
+		for ctx.Err() == nil {
+			stream, err := m.client.WatchSigningRequests(ctx, &localv1.WatchSigningRequestsRequest{})
+			if err != nil {
+				time.Sleep(200 * time.Millisecond)
+				continue
+			}
+			reqs := make(chan *localv1.SigningRequest, 64)
+			go func() {
+				for stream.Receive() {
+					reqs <- stream.Msg()
+				}
+				close(reqs)
+			}()
+			for req := range reqs {
+				if req.CreateRootKey {
+					m.client.CompleteSigningRequest(ctx, &localv1.CompleteSigningRequestRequest{RequestId: req.RequestId, PublicKey: spki})
+					continue
+				}
+				// The requests that come within 300 ms are one batch, as the app's signer takes them.
+				pending := []*localv1.SigningRequest{req}
+			collect:
+				for {
+					select {
+					case r, ok := <-reqs:
+						if !ok {
+							break collect
+						}
+						pending = append(pending, r)
+					case <-time.After(300 * time.Millisecond):
+						break collect
+					}
+				}
+				batch++
+				tag := fmt.Sprintf("b%d", batch)
+				var msgs, types []string
+				for _, r := range pending {
+					msgs = append(msgs, base64.StdEncoding.EncodeToString(r.Message))
+					types = append(types, r.Type)
+				}
+				began := time.Now()
+				adb("shell", "am", "start", "-n", lab3Pkg+"/.MainActivity", "--es", "cmd", "ks_auth", "--es", "tag", tag, "--es", "msgs", strings.Join(msgs, ","))
+				time.Sleep(1500 * time.Millisecond)
+				adb("shell", "input", "text", "1234")
+				adb("shell", "input", "keyevent", "66")
+				done := lab3Wait(t, "KS batch tag="+tag, 30*time.Second)
+				adb("shell", "am", "start", "-n", labPkg+"/.MainActivity") // the core's app back in front
+				ok := 0
+				for i, r := range pending {
+					var sig []byte
+					for _, l := range lab3Log(fmt.Sprintf("KS sig tag=%s i=%d ", tag, i)) {
+						sig, _ = base64.StdEncoding.DecodeString(regexp.MustCompile(`b64=(\S+)`).FindStringSubmatch(l)[1])
+					}
+					h := sha256.Sum256(r.Message)
+					if sig != nil && ecdsa.VerifyASN1(pub, h[:], sig) {
+						ok++
+						m.client.CompleteSigningRequest(ctx, &localv1.CompleteSigningRequestRequest{RequestId: r.RequestId, Signature: sig})
+					} else {
+						m.client.CompleteSigningRequest(ctx, &localv1.CompleteSigningRequestRequest{RequestId: r.RequestId, Rejected: true})
+					}
+				}
+				t.Logf("RESULT keystore: batch %s of %d requests %v: %d signatures verify here; one verification, %v in all; %s", tag, len(pending), types, ok, time.Since(began).Round(time.Millisecond), done[strings.Index(done, "KS batch"):])
+			}
+			stream.Close()
+		}
+	}()
+	return spki
+}

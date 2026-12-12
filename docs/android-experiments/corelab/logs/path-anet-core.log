@@ -1,0 +1,7 @@
+time=2026-12-08T02:40:17.993Z level=INFO msg="lab: path changed called" was=10.0.2.15,10.0.2.16,fec0::5054:ff:fe12:3456,fec0::77de:52ed:b17b:1d80,fec0::dfa1:32f7:7421:1c04 now=10.0.2.15,10.0.2.16,fec0::5054:ff:fe12:3456,fec0::77de:52ed:b17b:1d80,fec0::dfa1:32f7:7421:1c04 same=true
+time=2026-12-08T02:40:47.840Z level=INFO msg="lab: path changed called" was=10.0.2.15,10.0.2.16,fec0::5054:ff:fe12:3456,fec0::77de:52ed:b17b:1d80,fec0::dfa1:32f7:7421:1c04 now=10.0.2.15,fec0::5054:ff:fe12:3456 same=false
+time=2026-12-08T02:40:50.926Z level=INFO msg="lab: path changed called" was=10.0.2.15,fec0::5054:ff:fe12:3456 now=10.0.2.15,fec0::5054:ff:fe12:3456 same=true
+time=2026-12-08T02:40:58.044Z level=INFO msg="lab: path changed called" was=10.0.2.15,fec0::5054:ff:fe12:3456 now=10.0.2.15,10.0.2.16,fec0::5054:ff:fe12:3456 same=false
+time=2026-12-08T02:41:36.196Z level=INFO msg="lab: path changed called" was=10.0.2.15,10.0.2.16,fec0::5054:ff:fe12:3456 now=10.0.2.15,fec0::5054:ff:fe12:3456 same=false
+time=2026-12-08T02:41:39.279Z level=INFO msg="lab: path changed called" was=10.0.2.15,fec0::5054:ff:fe12:3456 now=10.0.2.15,fec0::5054:ff:fe12:3456 same=true
+time=2026-12-08T02:41:46.425Z level=INFO msg="lab: path changed called" was=10.0.2.15,fec0::5054:ff:fe12:3456 now=10.0.2.15,10.0.2.16,fec0::5054:ff:fe12:3456 same=false

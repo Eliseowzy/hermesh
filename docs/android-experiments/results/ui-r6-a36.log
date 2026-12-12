@@ -1,0 +1,10 @@
+RESULT list mode=annotated first_screen_ms=246
+RESULT list mode=annotated n=500 speed=4000 frames=1201  ui_ms p50=0.3 p90=1.9 p99=6.6 max=9.5  ui>8ms=0.2% ui>16ms=0.0%  total_ms p50=42.8 p90=44.3 p99=50.2  total>16.7ms=100.0%  pss_mb=50
+RESULT list mode=blocks first_screen_ms=310
+RESULT list mode=blocks n=500 speed=4000 frames=1200  ui_ms p50=0.4 p90=0.8 p99=4.2 max=9.4  ui>8ms=0.3% ui>16ms=0.0%  total_ms p50=26.2 p90=27.9 p99=35.9  total>16.7ms=99.9%  pss_mb=46
+RESULT list mode=blockitems first_screen_ms=302
+RESULT list mode=blockitems n=500 speed=4000 frames=1196  ui_ms p50=0.5 p90=4.1 p99=8.3 max=11.9  ui>8ms=1.3% ui>16ms=0.0%  total_ms p50=42.9 p90=45.2 p99=60.9  total>16.7ms=100.0%  pss_mb=47
+RESULT list mode=textview first_screen_ms=263
+RESULT list mode=textview n=500 speed=4000 frames=1201  ui_ms p50=0.4 p90=1.2 p99=6.5 max=9.8  ui>8ms=0.3% ui>16ms=0.0%  total_ms p50=26.5 p90=43.6 p99=47.2  total>16.7ms=99.8%  pss_mb=48
+RESULT list mode=recycler first_screen_ms=241
+RESULT list mode=recycler n=500 speed=4000 frames=1196  ui_ms p50=0.1 p90=0.3 p99=2.7 max=8.3  ui>8ms=0.2% ui>16ms=0.0%  total_ms p50=42.0 p90=44.6 p99=60.8  total>16.7ms=100.0%  pss_mb=40

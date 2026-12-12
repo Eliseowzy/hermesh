@@ -16,6 +16,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/quic-go/quic-go"
+	"github.com/wlynxg/anet"
 
 	"github.com/hermeshai/hermesh/gen/go/hermesh/her/v1/herv1connect"
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
@@ -1291,7 +1292,7 @@ func filterLANAddrs(addrs []string) []string {
 }
 
 func localGlobalIPv6s() []string {
-	ifaces, err := net.Interfaces()
+	ifaces, err := anet.Interfaces()
 	if err != nil {
 		return nil
 	}
@@ -1301,7 +1302,7 @@ func localGlobalIPv6s() []string {
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
 			continue
 		}
-		addrs, err := iface.Addrs()
+		addrs, err := anet.InterfaceAddrsByInterface(&iface)
 		if err != nil {
 			continue
 		}

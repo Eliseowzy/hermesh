@@ -1,0 +1,26 @@
+=== RUN   TestAndroidLab
+    zz_androidlab_test.go:165: app:  CORE {"port":44039,"token":"…"} load_ms=86.885375 start_ms=498.508917
+    zz_androidlab_test.go:188: RESULT join: request 151ms, whole pairing 171ms
+    zz_androidlab_test.go:208: RESULT world: Mac reachable from the phone 11ms after pairing
+    zz_androidlab_test.go:219: RESULT tunnel: phase=ready path=relay rtt=6ms err=""
+    zz_androidlab_test.go:223: RESULT direct: the Mac offers tcp [192.168.x.x:58216] quic [192.168.x.x:53977]
+    zz_androidlab_test.go:237: RESULT direct try 0: core on the Mac: phase=ready path=quic_lan rtt=1ms; core on Android: phase=ready path=quic_lan rtt=1ms err=""
+    zz_androidlab_test.go:237: RESULT direct try 1: core on the Mac: phase=ready path=quic_lan rtt=1ms; core on Android: phase=ready path=quic_lan rtt=1ms err=""
+    zz_androidlab_test.go:237: RESULT direct try 2: core on the Mac: phase=ready path=quic_lan rtt=1ms; core on Android: phase=ready path=quic_lan rtt=1ms err=""
+    zz_androidlab_test.go:237: RESULT direct try 3: core on the Mac: phase=ready path=quic_lan rtt=1ms; core on Android: phase=ready path=quic_lan rtt=1ms err=""
+    zz_androidlab_test.go:296: RESULT session: reply streamed to the phone whole (60 pieces, 627 bytes)
+    zz_androidlab_test.go:305: RESULT session: a message sent from the phone was answered
+    zz_androidlab_test.go:310: RESULT session: projection on the phone has 8 items
+    zz_androidlab_test.go:331: screen run 0 core=android: connected after 297ms, first picture after 618ms, 1368 frames (2 key) 232 KiB in 11.387s, path=direct local="host 10.0.2.17:41342" remote="srflx 192.168.x.x:53028" rtt=8ms, phases [connecting/ connected/direct], err=""
+    zz_androidlab_test.go:331: screen run 0 core=mac: connected after 57ms, first picture after 349ms, 1399 frames (1 key) 237 KiB in 11.652s, path=direct local="host 127.0.0.1:55859" remote="host 127.0.0.1:59664" rtt=2ms, phases [connecting/ connected/direct], err=""
+    zz_androidlab_test.go:331: screen run 1 core=android: connected after 80ms, first picture after 390ms, 1395 frames (2 key) 237 KiB in 11.618s, path=direct local="host 10.0.2.17:46450" remote="host 192.168.x.x:61106" rtt=12ms, phases [connecting/ connected/direct], err=""
+    zz_androidlab_test.go:331: screen run 1 core=mac: connected after 61ms, first picture after 375ms, 1396 frames (1 key) 236 KiB in 11.625s, path=direct local="host 127.0.0.1:52119" remote="host 127.0.0.1:55400" rtt=2ms, phases [connecting/ connected/direct], err=""
+    zz_androidlab_test.go:349: RESULT STREAMS n=1 frames=6 threads before=28 during=29 after=28 readers_still_alive=0 close_ms=0
+    zz_androidlab_test.go:349: RESULT STREAMS n=20 frames=100 threads before=28 during=48 after=28 readers_still_alive=0 close_ms=5
+    zz_androidlab_test.go:349: RESULT STREAMS n=100 frames=300 threads before=28 during=129 after=29 readers_still_alive=0 close_ms=40
+    zz_androidlab_test.go:355: RESULT UNARY GetStatus n=200 bytes=229 p50_us=7 p95_us=14
+    zz_androidlab_test.go:355: RESULT UNARY ListMachines n=200 bytes=3670 p50_us=16 p95_us=44
+    zz_androidlab_test.go:360: RESULT STATS pss_kb=95585 native_pss_kb=12097 threads=29 uptime_ms=758939
+--- PASS: TestAndroidLab (128.10s)
+PASS
+ok  	github.com/hermeshai/hermesh/e2e	128.878s

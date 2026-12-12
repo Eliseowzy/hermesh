@@ -16,6 +16,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/hashicorp/yamux"
+	"github.com/wlynxg/anet"
 
 	relayv1 "github.com/hermeshai/hermesh/gen/go/hermesh/relay/v1"
 	"github.com/hermeshai/hermesh/pkg/identity"
@@ -131,7 +132,7 @@ func addrsHaveGlobalUnicastIPv6(addrs []net.Addr) bool {
 }
 
 func systemHasGlobalUnicastIPv6() bool {
-	ifaces, err := net.Interfaces()
+	ifaces, err := anet.Interfaces()
 	if err != nil {
 		return false
 	}
@@ -139,7 +140,7 @@ func systemHasGlobalUnicastIPv6() bool {
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
 			continue
 		}
-		addrs, err := iface.Addrs()
+		addrs, err := anet.InterfaceAddrsByInterface(&iface)
 		if err != nil {
 			continue
 		}

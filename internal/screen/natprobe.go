@@ -11,6 +11,7 @@ import (
 
 	"github.com/pion/stun/v4"
 	"github.com/pion/turn/v5"
+	"github.com/wlynxg/anet"
 
 	relayv1 "github.com/hermeshai/hermesh/gen/go/hermesh/relay/v1"
 )
@@ -193,12 +194,12 @@ func probeNAT(ctx context.Context, servers []*relayv1.IceServer) string {
 		name  string
 		local net.IP
 	}{{"system", nil}}
-	ifaces, _ := net.Interfaces()
+	ifaces, _ := anet.Interfaces()
 	for _, iface := range ifaces {
 		if iface.Flags&net.FlagUp == 0 || !UsableInterface(iface.Name) {
 			continue
 		}
-		addrs, _ := iface.Addrs()
+		addrs, _ := anet.InterfaceAddrsByInterface(&iface)
 		for _, a := range addrs {
 			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsGlobalUnicast() && UsableInterfaceIP(n.IP) && len(ways) < 7 {
 				ways = append(ways, struct {

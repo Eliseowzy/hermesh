@@ -1,0 +1,19 @@
+=== RUN   TestAndroidLab
+    zz_androidlab_test.go:165: app:  CORE {"port":45355,"token":"…"} load_ms=37.062417 start_ms=135.135208
+    zz_androidlab_test.go:188: RESULT join: request 1.02s, whole pairing 1.03s
+    zz_androidlab_test.go:208: RESULT world: Mac reachable from the phone 12ms after pairing
+    zz_androidlab_test.go:219: RESULT tunnel: phase=ready path=relay rtt=3ms err=""
+    zz_androidlab_test.go:223: RESULT direct: the Mac offers tcp [192.168.x.x:64962] quic [192.168.x.x:60810]
+    zz_androidlab_test.go:237: RESULT direct try 0: core on the Mac: phase=ready path=quic_lan rtt=1ms; core on Android: phase=ready path=quic_lan rtt=4ms err=""
+    zz_androidlab_test.go:237: RESULT direct try 1: core on the Mac: phase=ready path=quic_lan rtt=1ms; core on Android: phase=ready path=quic_lan rtt=4ms err=""
+    zz_androidlab_test.go:237: RESULT direct try 2: core on the Mac: phase=ready path=quic_lan rtt=1ms; core on Android: phase=ready path=quic_lan rtt=4ms err=""
+    zz_androidlab_test.go:237: RESULT direct try 3: core on the Mac: phase=ready path=quic_lan rtt=1ms; core on Android: phase=ready path=quic_lan rtt=4ms err=""
+    zz_androidlab_test.go:296: RESULT session: reply streamed to the phone whole (60 pieces, 627 bytes)
+    zz_androidlab_test.go:305: RESULT session: a message sent from the phone was answered
+    zz_androidlab_test.go:310: RESULT session: projection on the phone has 8 items
+    zz_androidlab_test.go:522: pathcheck run 0: relay connection dropped 0 times on PathChanged with nothing changed, 0 times by itself in the 4 s after Wi-Fi came back, 0 times on PathChanged after that; tunnel phase=ready path=quic_lan rtt=1ms err=""
+    zz_androidlab_test.go:522: pathcheck run 1: relay connection dropped 0 times on PathChanged with nothing changed, 0 times by itself in the 4 s after Wi-Fi came back, 0 times on PathChanged after that; tunnel phase=ready path=quic_lan rtt=1ms err=""
+    zz_androidlab_test.go:522: pathcheck run 2: relay connection dropped 0 times on PathChanged with nothing changed, 0 times by itself in the 4 s after Wi-Fi came back, 0 times on PathChanged after that; tunnel phase=ready path=quic_lan rtt=1ms err=""
+--- PASS: TestAndroidLab (190.83s)
+PASS
+ok  	github.com/hermeshai/hermesh/e2e	191.586s

@@ -1,0 +1,5 @@
+FFI how=thread n=20 rate=30/s frames=4800 of 4800  late_us p50=39 p95=386 p99=768 max=7321  cpu_ms_per_s=155.3  threads 47->71->51 readers_left=0 goroutines 1->1 stop_ms=50
+FFI how=callback n=20 rate=30/s frames=4800 of 4800  late_us p50=1 p95=18 p99=62 max=447  cpu_ms_per_s=66.5  threads 51->51->51 readers_left=0 goroutines 1->1 stop_ms=52
+FFI how=any n=20 rate=30/s frames=4800 of 4800  late_us p50=124 p95=318 p99=460 max=841  cpu_ms_per_s=73.1  threads 51->52->51 readers_left=0 goroutines 1->1 stop_ms=52
+FFI how=poll5 n=20 rate=30/s frames=4780 of 4800  late_us p50=2838 p95=6120 p99=6341 max=6454  cpu_ms_per_s=82.9  threads 51->52->51 readers_left=0 goroutines 1->1 stop_ms=50
+FFI how=poll16 n=20 rate=30/s frames=4780 of 4800  late_us p50=2782 p95=16215 p99=18015 max=19214  cpu_ms_per_s=75.1  threads 51->52->51 readers_left=0 goroutines 1->1 stop_ms=50

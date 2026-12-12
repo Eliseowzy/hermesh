@@ -16,6 +16,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/oklog/ulid/v2"
+	"github.com/wlynxg/anet"
 
 	localv1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
 	"github.com/hermeshai/hermesh/internal/flock"
@@ -349,13 +350,13 @@ func (d *Device) nextNetworkMove() (<-chan struct{}, bool) {
 // for those that say nothing of which network it is on (loopback,
 // link-local), in one string to compare.
 func localAddresses() string {
-	ifaces, _ := net.Interfaces()
+	ifaces, _ := anet.Interfaces()
 	var out []string
 	for _, iface := range ifaces {
 		if iface.Flags&net.FlagUp == 0 || !screen.UsableInterface(iface.Name) {
 			continue
 		}
-		addrs, _ := iface.Addrs()
+		addrs, _ := anet.InterfaceAddrsByInterface(&iface)
 		for _, a := range addrs {
 			if n, ok := a.(*net.IPNet); ok && n.IP.IsGlobalUnicast() && screen.UsableInterfaceIP(n.IP) {
 				out = append(out, n.IP.String())

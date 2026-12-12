@@ -45,6 +45,7 @@ jobs:
       windows_app: ${{ steps.route.outputs.windows_app }}
       ios: ${{ steps.route.outputs.ios }}
       hermeshkit: ${{ steps.route.outputs.hermeshkit }}
+      android: ${{ steps.route.outputs.android }}
       ios_suite: ${{ steps.route.outputs.ios_suite }}
       ios_shards: ${{ steps.ios.outputs.shards }}
       ios_multi: ${{ steps.ios.outputs.multi }}
@@ -556,6 +557,42 @@ jobs:
       # Frozen ESLint findings may only go down (eslint.config.mjs).
       - name: ESLint baseline
         run: node scripts/ci/eslint-baseline.mjs HEAD^1
+  # The Android app (apps/android): its Kotlin checks and unit tests, and a debug build to install. The build
+  # compiles the core for Android (Go and the NDK) and bundles iOS's highlighter and diagram page (pnpm).
+  android:
+    needs: changes
+    if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      # The NDK the app's build.gradle.kts names; the runner's own default may be another.
+      - name: NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+      - name: Kotlin checks
+        run: make lint-android
+      - name: unit tests
+        run: make test-android
+      - name: debug build
+        run: cd apps/android && ./gradlew --quiet :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hermesh-android-debug
+          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
   # Her integration and console E2E on Linux, off the macOS critical path.
   her-integration:
     needs: changes
@@ -830,7 +867,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, go, go-e2e, screen-linux, windows, windows-arm, app-js, her-integration, app, desktop-linux, ios-build, ios-demo, mac-native, packaging]
+    needs: [changes, go, go-e2e, screen-linux, windows, windows-arm, app-js, her-integration, app, desktop-linux, ios-build, ios-demo, android, mac-native, packaging]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -849,7 +886,7 @@ jobs:
               elif $mode != "full" and $mode != "routed" then error("Invalid CI mode: \($mode)")
               else
                 ({go: "go", "screen-linux": "screen_linux", windows: "windows",
-                  "windows-arm": "windows_arm", "app-js": "app", "ios-demo": "ios",
+                  "windows-arm": "windows_arm", "app-js": "app", "ios-demo": "ios", android: "android",
                   "mac-native": "mac_swift", packaging: "packaging"} | to_entries)
                 # Jobs whose flag holds in a full run too (and on PRs where heavy E2E/builds are skipped).
                 + ({"go-e2e": "go_e2e_job", "ios-build": "ios_multi", app: "app_macos",

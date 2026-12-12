@@ -5,7 +5,8 @@
 # them, the version, install.sh and install.ps1
 # with the key, the Mac app with feeds naming this version's zip, and the
 # Windows app with signed feeds naming this version's package, and the Linux
-# app's packages with signed feeds naming them. The release
+# app's packages with signed feeds naming them, and the Android app's APK
+# (its signature checked where it is built, android-beta.yml). The release
 # workflow runs it on the draft before publishing, and again on the
 # published files before promoting (docs/development.md, Releasing).
 #   scripts/release-check.sh <dir> <version, with or without v>
@@ -82,4 +83,5 @@ for arch in arm64 x64; do
     grep -q "\"sha256\": \"$($sum "$DIR/Hermesh-linux-$arch.$kind" | cut -d' ' -f1)\"" "$feed" || fail "Hermesh-linux-$arch.$kind is not the package RELEASES-linux-$arch.json names"
   done
 done
+need Hermesh-android-arm64.apk
 echo "✓ release v$VERSION is complete"

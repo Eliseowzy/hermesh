@@ -30,6 +30,22 @@ val syncWebAssets by tasks.registering(Sync::class) {
     into(webAssets)
 }
 
+/**
+ * The version code of a version name, so a later version always installs over an earlier one, whichever workflow or
+ * Mac built it: MAJOR.MINOR.PATCH is MAJOR·1000000 + MINOR·10000 + PATCH·100 + 99, and MAJOR.MINOR.PATCH-label.N
+ * (N from 1 to 98) is one under its release, N in place of 99: 0.7.2-beta.1 is 70201, 0.7.2 is 70299. A build
+ * without a version (0.0.0-dev) is 1.
+ */
+fun versionCodeOf(version: String): Int {
+    if (version == "0.0.0-dev") return 1
+    val m = Regex("""(\d{1,3})\.(\d{1,2})\.(\d{1,2})(?:-[A-Za-z]+\.(\d{1,2}))?""").matchEntire(version)
+        ?: throw GradleException("hermeshVersion $version: give MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-label.N")
+    val (major, minor, patch, pre) = m.destructured
+    val n = if (pre.isEmpty()) 99 else pre.toInt()
+    if (pre.isNotEmpty() && n !in 1..98) throw GradleException("hermeshVersion $version: N runs from 1 to 98")
+    return major.toInt() * 1_000_000 + minor.toInt() * 10_000 + patch.toInt() * 100 + n
+}
+
 android {
     namespace = "io.hermesh.android"
     compileSdk = 37
@@ -39,8 +55,8 @@ android {
         applicationId = "io.hermesh.android"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
         versionName = (project.findProperty("hermeshVersion") as String?) ?: "0.0.0-dev"
+        versionCode = versionCodeOf(versionName!!)
         ndk { abiFilters += "arm64-v8a" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Space-separated HTTPS console origins whose account page Delete Account opens; empty until verified ready
@@ -73,6 +89,19 @@ android {
 
     packaging { jniLibs { useLegacyPackaging = false } }
 
+    // The key release builds are signed with, from the environment (the android-beta workflow); without it they are
+    // unsigned. Every build handed out must be signed with this same key, or it cannot install over the last.
+    signingConfigs {
+        System.getenv("HERMESH_ANDROID_KEYSTORE")?.let { keystore ->
+            create("release") {
+                storeFile = file(keystore)
+                storePassword = System.getenv("HERMESH_ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("HERMESH_ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("HERMESH_ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             buildConfigField("boolean", "TEST_IDS", "true")
@@ -81,6 +110,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
             buildConfigField("boolean", "TEST_IDS", "false")
         }
         // The release build as users run it, for measuring (docs/android-performance.md): R8, no debugging, but

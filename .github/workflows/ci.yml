@@ -848,7 +848,7 @@ jobs:
           go-version-file: go.mod
       # From the Go module proxy, not Docker Hub, whose anonymous pulls a shared runner is often refused (429).
       - name: Validate release workflows
-        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes= .github/workflows/{release,relay-image,promote}.yml
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes= .github/workflows/{release,android-beta,relay-image,promote}.yml
       - name: Check packaging scripts and test their dependencies
         run: |
           for file in apps/desktop/scripts/*.mjs; do node --check "$file"; done

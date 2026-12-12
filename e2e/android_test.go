@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -244,6 +245,59 @@ func TestAndroid(t *testing.T) {
 		d.tap(t, byID("drawer-dim"))
 	})
 
+	// Remote Desktop to the Mac: the app reaches the core in its own process on a Unix socket, sure of the peer before
+	// it sends the token, and the Mac's picture comes; a tap clicks where it lands on the Mac.
+	t.Run("Remote Desktop to the Mac through the core's own socket, a tap clicking there", func(t *testing.T) {
+		d.tap(t, byID("menu"))
+		d.tap(t, byID("account"))
+		d.tap(t, byExactText("Settings"))
+		d.tap(t, byID("machine-owner-mac"))
+		d.tap(t, byID("env-screen"))
+		d.tap(t, byID("env-screen-open"))
+		lock := byID("com.android.systemui:id/lockPassword")
+		surface := func(n uiNode) bool { return n.ID == "screen-surface" || n.Desc == "screen-surface" }
+		if n := d.wait(t, 30*time.Second, "the screen lock or the page", func(n uiNode) bool { return lock(n) || surface(n) }); lock(n) {
+			d.adb("shell", "input", "text", os.Getenv("HERMESH_ANDROID_PIN"))
+			d.adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+		}
+		page := d.wait(t, 30*time.Second, "the page", surface)
+		d.wait(t, 90*time.Second, "connected to the Mac", func(n uiNode) bool { return strings.HasSuffix(n.Text, " ms") })
+		if _, ok := d.find(byText("The Hermesh core is not running")); ok {
+			t.Fatal("the app did not reach its core")
+		}
+
+		// The picture fits the page's width and sits in its middle: a tap a quarter in, half down, is there on the Mac.
+		x, y := page.Box[0]+(page.Box[2]-page.Box[0])/4, (page.Box[1]+page.Box[3])/2
+		d.adb("shell", "input", "tap", strconv.Itoa(x), strconv.Itoa(y))
+		type click struct {
+			Button string
+			X, Y   float64
+		}
+		var got *click
+		eventually(t, 15*time.Second, "the click on the Mac", func() bool {
+			var r struct{ Input string }
+			controlCall(t, control, "GET", "screen", &r)
+			for _, l := range strings.Split(r.Input, "\n") {
+				var e struct{ Button *click }
+				if json.Unmarshal([]byte(l), &e) == nil && e.Button != nil && e.Button.Button == "MOUSE_BUTTON_LEFT" {
+					got = e.Button
+					return true
+				}
+			}
+			return false
+		})
+		if math.Abs(got.X-0.25) > 0.03 || math.Abs(got.Y-0.5) > 0.05 {
+			t.Errorf("the click landed at %.3f, %.3f on the Mac, not 0.25, 0.5", got.X, got.Y)
+		}
+
+		d.tap(t, byID("screen-close"))
+		d.gone(t, 10*time.Second, "the page", surface)
+		d.tap(t, byID("back"))
+		d.tap(t, byID("back"))
+		d.tap(t, byID("close"))
+		d.tap(t, byID("drawer-dim"))
+	})
+
 	// The timed checks on the overview: its sync line is the one the app traces (HermeshSync).
 	d.tap(t, byID("menu"))
 	d.wait(t, 10*time.Second, "the menu", byID("drawer"))
@@ -295,8 +349,9 @@ func androidSetup(t *testing.T, variant string) (androidEmulator, string) {
 	}
 
 	fake := filepath.Join(binaries(t), "fakeacp")
-	w := newOwnerMac(t, []string{"HERMESH_GEMINI_BIN=" + fake, "FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp"),
-		"FAKE_ACP_MODELS=gemini-3-pro", "GEMINI_HOME=" + t.TempDir()}, &localv1.GrantSpec{Agents: []string{"gemini"}}, "--retry-delay", "0")
+	screen, _ := screenEnv(t) // the Mac's screen for Remote Desktop: the helper's test picture
+	w := newOwnerMac(t, append([]string{"HERMESH_GEMINI_BIN=" + fake, "FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp"),
+		"FAKE_ACP_MODELS=gemini-3-pro", "GEMINI_HOME=" + t.TempDir()}, screen...), &localv1.GrantSpec{Agents: []string{"gemini"}}, "--retry-delay", "0")
 	sessions := desktopSessions(t, w)
 	// The emulator reaches this computer's loopback as 10.0.2.2: the invite names the relay there.
 	relay, _, err := connaddr.Parse(w.addr)

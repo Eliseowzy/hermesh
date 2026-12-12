@@ -47,7 +47,7 @@ interface LocalFFITransport {
  * as long as a page shows, and a call may wait for the user to authenticate; on a bounded pool those would starve the
  * work they wait for.
  */
-class LocalAPI(private val ffi: LocalFFITransport, val port: Int = 0, val token: String = "") {
+class LocalAPI(private val ffi: LocalFFITransport, val screenSocket: String = "", val token: String = "") {
     private val service = "hermesh.local.v1.LocalService"
     private val sessionService = "hermesh.session.v1.SessionService"
 

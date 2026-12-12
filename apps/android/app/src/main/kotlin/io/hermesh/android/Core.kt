@@ -44,7 +44,7 @@ class CoreError(code: ByteArray, message: ByteArray) : Exception() {
 
 /**
  * The owner role (Go, libhermeshcore.so) running in this process. It serves LocalService to this app only (calls go
- * straight to it through JNI; Computer Control also reaches it on a loopback port with a token minted per launch).
+ * straight to it through JNI; Computer Control uses a Unix socket with a token minted per launch).
  */
 object Core {
     private const val TAG = "hermesh.core"
@@ -69,10 +69,10 @@ object Core {
         }
         val raw = CoreJNI.start(dir.path.toByteArray()) ?: throw APIError("unavailable", "The Hermesh core did not start")
         val started = JSONObject(String(raw))
-        val port = started.optInt("port", 0)
+        val screenSocket = started.optString("screenSocket", "")
         val token = started.optString("token", "")
-        if (port == 0 || token.isEmpty()) throw APIError("unavailable", started.optString("error").ifEmpty { "The Hermesh core did not start" })
-        return LocalAPI(CoreFFITransport, port, token)
+        if (screenSocket.isEmpty() || token.isEmpty()) throw APIError("unavailable", started.optString("error").ifEmpty { "The Hermesh core did not start" })
+        return LocalAPI(CoreFFITransport, screenSocket, token)
     }
 
     /**

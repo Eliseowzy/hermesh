@@ -1,12 +1,12 @@
 package io.hermesh.android.screen
 
+import android.net.LocalSocket
+import android.net.LocalSocketAddress
+import android.os.Process
 import hermesh.screen.v1.Screen
 import org.json.JSONObject
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.net.URLEncoder
 import java.util.concurrent.Executors
 
@@ -38,10 +38,9 @@ data class ScreenLink(
 
 /**
  * One Computer Control session with a machine (docs/computer-control.md): a connection to the core's
- * /screen/<machine> on its loopback port, which becomes messages both ways. Frames, the machine's reports and the
+ * /screen/<machine> on its Unix socket, which becomes messages both ways. Frames, the machine's reports and the
  * connection's state come in on a thread of its own and are handed to the callbacks there; input goes out from any
- * thread. Closing it ends the session. As iOS's ScreenConnection.swift; a plain socket, which Android's cleartext rule
- * does not cover (docs/android-plan.md, 15.5 K4).
+ * thread. Closing it ends the session.
  */
 class ScreenConnection {
     private object Kind {
@@ -60,16 +59,16 @@ class ScreenConnection {
     // stateLock only guards socket, closed and the callbacks; never held across I/O so close() never blocks.
     private val stateLock = Any()
     private val writeLock = Any()
-    private var socket: Socket? = null
+    private var socket: LocalSocket? = null
     private var out: OutputStream? = null
     private var closed = false
 
     /** Opens the session and reads until it ends; onLink gets "failed" last, unless close ended it. */
-    fun start(port: Int, token: String, machineID: String, name: String, pointer: Boolean) {
+    fun start(socketName: String, token: String, machineID: String, name: String, pointer: Boolean) {
         Thread({
-            val reason = runCatching { run(port, token, machineID, name, pointer) }.getOrElse { "" }
+            val reason = runCatching { run(socketName, token, machineID, name, pointer) }.getOrElse { "" }
             val linkCB: ((ScreenLink) -> Unit)?
-            val s: Socket?
+            val s: LocalSocket?
             synchronized(stateLock) {
                 val wasClosed = closed
                 linkCB = if (wasClosed) null else onLink
@@ -90,7 +89,7 @@ class ScreenConnection {
     /** Ends the session from any thread without waiting for in-flight I/O. */
     fun close() {
         writer.shutdown()
-        val s: Socket?
+        val s: LocalSocket?
         synchronized(stateLock) {
             closed = true
             s = socket
@@ -130,13 +129,10 @@ class ScreenConnection {
     }
 
     /** Returns why the session ended, as far as this side knows. */
-    private fun run(port: Int, token: String, machineID: String, name: String, pointer: Boolean): String {
-        val s = Socket()
-        try {
-            s.tcpNoDelay = true
-            s.connect(InetSocketAddress(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)), port), 5000)
+    private fun run(socketName: String, token: String, machineID: String, name: String, pointer: Boolean): String {
+        val s = try {
+            dialScreenSocket(socketName)
         } catch (e: Exception) {
-            runCatching { s.close() }
             return "The Hermesh core is not running"
         }
         synchronized(stateLock) {
@@ -237,5 +233,20 @@ class ScreenConnection {
             }
             return -1
         }
+    }
+}
+
+/** The bearer token must only be written to the core running in this process. */
+internal fun dialScreenSocket(name: String): LocalSocket {
+    val socket = LocalSocket()
+    var authenticated = false
+    try {
+        socket.connect(LocalSocketAddress(name, LocalSocketAddress.Namespace.ABSTRACT))
+        val peer = socket.peerCredentials
+        check(peer.pid == Process.myPid() && peer.uid == Process.myUid())
+        authenticated = true
+        return socket
+    } finally {
+        if (!authenticated) socket.close()
     }
 }

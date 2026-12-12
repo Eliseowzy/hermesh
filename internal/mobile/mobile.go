@@ -1,8 +1,7 @@
-// Package mobile runs the owner role inside the iPhone app, in the app's own
-// process: hermeshd's owner without a local machine (an iPhone approves,
-// it never runs agents). It serves LocalService on a loopback port; only a
-// caller with the token minted at each start may use it, since every app on
-// the phone shares the loopback interface.
+// Package mobile runs the owner role inside the iPhone and Android apps, in
+// the app's own process: hermeshd's owner without a local machine (a phone
+// approves, it never runs agents). It serves the local API on a loopback port on iOS
+// and on a Unix socket on Android, protected by a token minted at each start.
 package mobile
 
 import (
@@ -11,7 +10,6 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -26,7 +24,7 @@ import (
 type Core struct {
 	o       *owner.Device
 	handler http.Handler
-	port    int
+	addr    net.Addr
 	srv     *http.Server
 	token   string
 	log     *slog.Logger
@@ -50,12 +48,12 @@ func Start(dataDir string, log *slog.Logger) (*Core, error) {
 	}
 	b := make([]byte, 32)
 	rand.Read(b)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := listenLocal()
 	if err != nil {
 		return nil, err
 	}
 	localHandler := o.LocalHandler()
-	c := &Core{o: o, handler: localHandler, port: ln.Addr().(*net.TCPAddr).Port, token: hex.EncodeToString(b), log: log, streams: map[int64]*ffiStream{}}
+	c := &Core{o: o, handler: localHandler, addr: ln.Addr(), token: hex.EncodeToString(b), log: log, streams: map[int64]*ffiStream{}}
 	var protocols http.Protocols
 	protocols.SetHTTP1(true)
 	protocols.SetUnencryptedHTTP2(true)
@@ -70,15 +68,28 @@ func Start(dataDir string, log *slog.Logger) (*Core, error) {
 	return c, nil
 }
 
-// Port is the loopback port LocalService is served on.
-func (c *Core) Port() int { return c.port }
+// Port is the loopback port LocalService is served on, or zero on Android.
+func (c *Core) Port() int {
+	if addr, ok := c.addr.(*net.TCPAddr); ok {
+		return addr.Port
+	}
+	return 0
+}
 
-// listenLocked serves LocalService on its port again, unless it is.
+// ScreenSocket is the Android abstract socket name, without the Go "@" prefix.
+func (c *Core) ScreenSocket() string {
+	if addr, ok := c.addr.(*net.UnixAddr); ok {
+		return addr.Name[1:]
+	}
+	return ""
+}
+
+// listenLocked reopens the same local endpoint if it was paused.
 func (c *Core) listenLocked() {
 	if c.ln != nil {
 		return
 	}
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", c.port))
+	ln, err := net.Listen(c.addr.Network(), c.addr.String())
 	if err != nil {
 		c.log.Error("local API not served", "err", err)
 		return

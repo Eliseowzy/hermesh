@@ -173,7 +173,7 @@ Kotlin 侧的约束：
 | 3 | 设备密钥来源可注入 | `internal/owner/owner.go` 加载 `keys/device.key` 处 | Android 由 Kotlin 负责加密存储（第 6.2 节）。没有做实验，是设计要求 | **必须改** | M1 |
 | 4 | 导出 `OpenNotice` | `cmd/hermesh-mobile`、`pkg/identity` | 通知解密与封装端共用一份实现 | 随推送做 | M5 |
 | 5 | 推送注册支持 FCM，relay 增加 FCM 发送 | `proto/hermesh/local/v1/local.proto` 的 `RegisterPushRequest`、`pkg/relay/apns.go` 旁新增 | relay 目前只有 APNs | 随推送做 | M5 |
-| 6 | Computer Control 通道不走本地明文端口 | `internal/mobile/mobile.go` 的 `/screen/` | 应用内用普通 socket 连内核的本地端口不受明文限制，带令牌才能用（15.5 节 K4，已实测），做法与 iOS 相同 | **不用改** | — |
+| 6 | Computer Control 通道改用 Unix socket | `internal/mobile/listen_android.go`、`screen/ScreenConnection.kt` | 明文限制不挡普通 socket（15.5 节 K4，已实测），但本地端口任何应用都连得上：内核暂停后端口被别的应用占去，令牌就会发给它。Android 上内核改为监听带随机后缀的抽象 Unix socket，App 连上后先核对对端是本进程、本 UID，再发令牌 | 已做 | — |
 | 7 | socket 绑定到指定网络 | — | 开 VPN 时绑定和不绑定各有失效的情况，绑定只在 VPN 应用主动允许绕过时才有用（15.5 节 N6，已实测） | **v1 不做** | — |
 
 实验中另外确认不需要改内核的几件事：
@@ -983,6 +983,8 @@ Computer Control 的画面经内核的本地 HTTP 端口（`/screen/`）取。An
 | `HttpURLConnection` | 被拒绝：`Cleartext HTTP traffic to 127.0.0.1 not permitted` |
 
 明文限制只作用于系统的 HTTP 库，不作用于 socket。用普通 socket 加令牌即可，和 iOS 的做法一样，内核不用改。
+
+后来改为抽象 Unix socket（内核改动 6）：本地端口任何应用都连得上，内核暂停后端口可能被别的应用占去，令牌就会发给它。现在 App 连上后先核对对端的进程号和 UID 都是自己，再发令牌。`ScreenSocketTest`（仪器测试）测 401、101 和暂停后重开；`TestAndroid` 的 Remote Desktop 一项从 App 打开 Mac 的画面并点一下。
 
 **N6 开 VPN 时局域网直连是否还通**
 

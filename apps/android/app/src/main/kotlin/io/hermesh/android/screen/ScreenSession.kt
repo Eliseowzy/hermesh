@@ -119,7 +119,7 @@ class ScreenSession(val machineID: String, val machineName: String, val linux: B
     var surface: ScreenSurfaceView? = null
         private set
     private var connection: ScreenConnection? = null
-    private var endpoint: Pair<Int, String>? = null
+    private var endpoint: Pair<String, String>? = null
     private var viewer = ""
 
     /** The page's view of the picture, made for this session. */
@@ -143,8 +143,8 @@ class ScreenSession(val machineID: String, val machineName: String, val linux: B
 
     /** Opens the session (again, after it ended). viewer: this device's name, as the machine shows who is in control. */
     fun start(api: LocalAPI, viewer: String) {
-        if (api.port == 0 || api.token.isEmpty()) return
-        endpoint = api.port to api.token
+        if (api.screenSocket.isEmpty() || api.token.isEmpty()) return
+        endpoint = api.screenSocket to api.token
         this.viewer = viewer
         connect()
     }
@@ -154,7 +154,7 @@ class ScreenSession(val machineID: String, val machineName: String, val linux: B
     }
 
     private fun connect() {
-        val (port, token) = endpoint ?: return
+        val (socketName, token) = endpoint ?: return
         connection?.close()
         picture.prepare()
         link = ScreenLink()
@@ -205,7 +205,7 @@ class ScreenSession(val machineID: String, val machineName: String, val linux: B
                 }
             }
         }
-        c.start(port, token, machineID, viewer, pointer = mode == ScreenMode.DIRECT)
+        c.start(socketName, token, machineID, viewer, pointer = mode == ScreenMode.DIRECT)
     }
 
     /** Ends the session; reconnect opens it again. */

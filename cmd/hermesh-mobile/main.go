@@ -1,8 +1,7 @@
 // Command hermesh-mobile is the owner role built as a C library for the
 // iPhone app (apps/ios/scripts/build-core.sh: go build -buildmode=c-archive)
 // and the Android app (apps/android/scripts/build-core.sh: -buildmode=c-shared).
-// The app calls these functions; everything else goes through LocalService
-// on the loopback port Start returns.
+// The app calls these functions; Start also returns a local HTTP endpoint.
 package main
 
 /*
@@ -31,8 +30,8 @@ var (
 )
 
 // HermeshCoreStart starts the owner role with its data in dataDir (once per
-// process; later calls return the same port and token). It returns JSON,
-// {"port":…,"token":…} or {"error":…}, to free with HermeshCoreFree.
+// process; later calls return the same endpoint and token). It returns JSON
+// with "port" on iOS or "screenSocket" on Android, or {"error":…}, to free with HermeshCoreFree.
 //
 //export HermeshCoreStart
 func HermeshCoreStart(dataDir *C.char) *C.char {
@@ -45,6 +44,9 @@ func HermeshCoreStart(dataDir *C.char) *C.char {
 			return result(map[string]any{"error": err.Error()})
 		}
 		core = c
+	}
+	if name := core.ScreenSocket(); name != "" {
+		return result(map[string]any{"screenSocket": name, "token": core.Token()})
 	}
 	return result(map[string]any{"port": core.Port(), "token": core.Token()})
 }

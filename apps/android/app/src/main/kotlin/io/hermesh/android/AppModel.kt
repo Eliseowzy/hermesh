@@ -1215,12 +1215,9 @@ class AppModel(demo: DemoService? = null) {
         return AgentLogo.name(clientLabel(clientID))
     }
 
-    /** A session's second line in lists: who sent the work to which coding agent, and the project. */
-    fun senderLine(s: Session, child: Boolean = false): String {
-        if (s.isHerConversation) return L("You → Her")
-        if (child) return "${agentShortTitle(s.agent)} · ${s.projectId}"
-        return "${senderName(s.createdBy)} → ${agentShortTitle(s.agent)} · ${s.projectId}"
-    }
+    /** Where a session is, wherever it is listed: its project and the machine it runs on; a conversation with Her, which has no project, the machine alone. */
+    fun listLine(s: Session): String =
+        if (s.isHerConversation) machineName(s.machineId) else "${s.projectId} · ${machineName(s.machineId)}"
 
     /** The work a conversation with Her sent, nested in the list or not: archived with it (docs/her-conversations.md D14). */
     fun sentFrom(s: Session): List<Session> {

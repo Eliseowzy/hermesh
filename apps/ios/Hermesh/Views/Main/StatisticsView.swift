@@ -140,7 +140,7 @@ struct SessionRow: View {
             }
             if metadata {
                 HStack(spacing: 8) {
-                    Text(model.senderLine(session))
+                    Text(model.listLine(session))
                         .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     time.monospacedDigit()
                 }

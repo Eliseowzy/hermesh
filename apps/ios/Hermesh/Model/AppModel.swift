@@ -1306,12 +1306,9 @@ final class AppModel {
         return AgentLogo.name(clientLabel(clientID))
     }
 
-    /// A session's second line in lists: who sent the work to which coding agent, and the project.
-    /// Her conversations show "You → Her" with no project (§3.3); nested child rows omit the sender (§3.4).
-    func senderLine(_ s: Session, child: Bool = false) -> String {
-        if s.isHerConversation { return String(localized: "You → Her") }
-        if child { return "\(agentShortTitle(s.agent)) · \(s.projectID)" }
-        return "\(senderName(s.createdBy)) → \(agentShortTitle(s.agent)) · \(s.projectID)"
+    /// Where a session is, wherever it is listed: its project and the machine it runs on; a conversation with Her, which has no project, the machine alone.
+    func listLine(_ s: Session) -> String {
+        s.isHerConversation ? machineName(s.machineID) : "\(s.projectID) · \(machineName(s.machineID))"
     }
 
     /// The work a conversation with Her sent, nested in the list or not: archived with it (docs/her-conversations.md D14).

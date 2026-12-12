@@ -606,12 +606,12 @@ final class HermeshUITests: XCTestCase {
     }
 
     func answerFromOverview() throws {
-        // Work lists them (one asks, two failed). The question is a card that says who sent the work to which
-        // agent, and one tap on an answer answers it there.
+        // Work lists them (one asks, two failed). The question is a card that says its project and machine, and one
+        // tap on an answer answers it there.
         let card = app.descendants(matching: .any)["session-选颜色"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 30), "the question's card")
         for _ in 0..<6 where !card.isHittable { app.swipeUp() }
-        XCTAssertTrue(card.label.contains("→"), card.label)
+        XCTAssertTrue(card.label.contains(" · ") && !card.label.contains("→"), card.label)
         XCTAssertTrue(text("需要你处理").exists)
         tap("quick-answer-蓝")
         XCTAssertTrue(toast(containing: "已回答"))

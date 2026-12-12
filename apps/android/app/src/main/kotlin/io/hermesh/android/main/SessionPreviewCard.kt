@@ -52,11 +52,11 @@ import io.hermesh.sessions.updatedDate
 import java.time.Duration
 
 /**
- * What a long press on a session shows over its menu (the Mac sidebar's hover card): the whole title, who sent it and
+ * What a long press on a session shows over its menu (the Mac sidebar's hover card): the whole title, where it is and
  * when, and where its Git work stands (branch → target, the diff bar, the latest commit, a hint). Read only.
  */
 @Composable
-fun SessionGitPreviewCard(session: Session, senderLine: String, showExcerpt: Boolean = false) {
+fun SessionGitPreviewCard(session: Session, placeLine: String, showExcerpt: Boolean = false) {
     val model = LocalModel.current
     val p = colors
     val s = model.session(session.sessionId) ?: session
@@ -78,7 +78,7 @@ fun SessionGitPreviewCard(session: Session, senderLine: String, showExcerpt: Boo
             AgentLogo(s.agent, 20.dp, Modifier.padding(top = 1.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 T(s.displayTitle, Modifier.testTag("session-git-preview-title"), style = Type.subheadline.semibold, maxLines = 3)
-                T("$senderLine · $time", style = Type.caption.monospacedDigits, color = p.secondaryLabel, maxLines = 1)
+                T("$placeLine · $time", style = Type.caption.monospacedDigits, color = p.secondaryLabel, maxLines = 1)
             }
         }
         if (showExcerpt) s.searchExcerpt?.let { ExcerptBox(it) }

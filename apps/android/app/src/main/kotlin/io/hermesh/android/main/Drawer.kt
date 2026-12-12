@@ -683,7 +683,7 @@ fun SessionListRow(
             Modifier.weight(1f).confirmAnchor(anchor).background(if (selected || pressed) colors.secondaryFill else Color.Transparent, Capsule),
             onTap = { if (onOpen != null) onOpen() else model.open(Root.Session(session.sessionId)) },
             onPress = { pressed = it },
-            preview = { SessionGitPreviewCard(session, model.senderLine(session, isChild)) },
+            preview = { SessionGitPreviewCard(session, model.listLine(session)) },
             onDragStart = if (canDrag && host != null) ({ at -> SessionDrag.start(model, host, session, at) }) else null,
         ) {
             MenuSessionRow(session, metadata, selected, isChild, twistShut != null, collapsedMark)
@@ -725,7 +725,7 @@ fun MenuSessionRow(session: Session, metadata: Boolean, selected: Boolean, isChi
             if (metadata || showMig) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     T(
-                        subtitleLine(model, session, isChild),
+                        subtitleLine(model, session),
                         Modifier.weight(1f),
                         style = Type.footnote,
                         color = if (mig?.phase == io.hermesh.android.SessionMigrationJob.Phase.FAILED) colors.red else colors.secondaryLabel,
@@ -738,12 +738,12 @@ fun MenuSessionRow(session: Session, metadata: Boolean, selected: Boolean, isChi
     }
 }
 
-private fun subtitleLine(model: AppModel, s: Session, child: Boolean): String {
+private fun subtitleLine(model: AppModel, s: Session): String {
     model.migrations[s.sessionId]?.let { mig ->
         if (mig.phase.isActive) return L("Moving to “%@”…", mig.targetMachineName)
         if (mig.phase == io.hermesh.android.SessionMigrationJob.Phase.FAILED) return L("Move failed")
     }
-    val base = model.senderLine(s, child)
+    val base = model.listLine(s)
     if (s.isActive && !s.needsAttention && s.progress.currentTool.isNotEmpty()) return "${s.progress.currentTool} · $base"
     return base
 }

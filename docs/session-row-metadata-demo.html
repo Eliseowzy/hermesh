@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hermesh · 会话列表第二行元数据 最终版</title>
+<style>
+:root{
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;
+  --ease-out:cubic-bezier(.2,0,0,1);--r-sm:6px;
+}
+[data-theme="dark"]{
+  --page:#0d0e12;--page-fg:#ececf1;--page-fg2:#9a9ca8;--card:#17181e;--card-bd:rgba(255,255,255,.085);
+  --side:#25252a;--side-head:#25252a;
+  --l1:rgba(255,255,255,.88);--l2:rgba(255,255,255,.55);--l3:rgba(255,255,255,.32);--l4:rgba(255,255,255,.14);
+  --sep:rgba(255,255,255,.09);--fill:rgba(255,255,255,.05);--fill2:rgba(255,255,255,.085);
+  --side-sel:rgba(255,255,255,.105);--side-fg:rgba(255,255,255,.86);--side-sel-fg:#fff;--grp-fg:rgba(255,255,255,.37);
+  --accent:#5b79ff;--orange:#ffab3d;--red:#ff6670;--gh-push:#73a968;--gh-merge:#9482c4;
+  --env-metal-hi:#f8fafc;--env-metal-mid:#dbe3ee;--env-metal-lo:#9fb0c7;--env-metal-rim:rgba(255,255,255,.35);
+  --env-apple-etch:#1a202c;--env-port-well:#11151e;--env-foot-fill:#0f131b;
+  --env-unlit-hi:#4b5162;--env-unlit-lo:#363b48;--env-unlit-rim:rgba(255,255,255,.06);--env-unlit-etch:#232732;--env-unlit-well:#1d2029;
+  --env-screen-off-hi:#161922;--env-screen-off-lo:#0d0f15;
+  --win-sh:0 0 0 .5px rgba(255,255,255,.14),0 24px 70px rgba(0,0,0,.6),0 8px 22px rgba(0,0,0,.35);
+  color-scheme:dark;
+}
+[data-theme="light"]{
+  --page:#e8eaf0;--page-fg:#1b1c22;--page-fg2:#5b5f6c;--card:#fff;--card-bd:rgba(18,22,36,.085);
+  --side:#f4f4f7;--side-head:#f4f4f7;
+  --l1:rgba(0,0,0,.86);--l2:rgba(0,0,0,.54);--l3:rgba(0,0,0,.32);--l4:rgba(0,0,0,.14);
+  --sep:rgba(0,0,0,.075);--fill:rgba(0,0,0,.045);--fill2:rgba(0,0,0,.075);
+  --side-sel:rgba(0,0,0,.075);--side-fg:rgba(0,0,0,.84);--side-sel-fg:rgba(0,0,0,.96);--grp-fg:rgba(0,0,0,.38);
+  --accent:#3d5bff;--orange:#d0700a;--red:#d7333f;--gh-push:#2f7d4a;--gh-merge:#6e59a5;
+  --env-metal-hi:#f1f5f9;--env-metal-mid:#cbd5e1;--env-metal-lo:#8b96a9;--env-metal-rim:rgba(15,23,42,.26);
+  --env-apple-etch:#1e293b;--env-port-well:#1e2430;--env-foot-fill:#334155;
+  --env-unlit-hi:#b5bcc9;--env-unlit-lo:#9ba3b4;--env-unlit-rim:rgba(15,23,42,.10);--env-unlit-etch:#7d8596;--env-unlit-well:#868e9f;
+  --env-screen-off-hi:#475061;--env-screen-off-lo:#333a48;
+  --win-sh:0 0 0 .5px rgba(0,0,0,.20),0 24px 70px rgba(10,20,50,.22),0 8px 22px rgba(10,20,50,.10);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--page-fg);font-family:var(--font);font-size:13.5px;-webkit-font-smoothing:antialiased;padding:32px 24px 64px}
+.wrap{max-width:760px;margin:0 auto;display:flex;gap:36px;align-items:flex-start}
+.spec{flex:1;min-width:0}
+h1{margin:0 0 14px;font-size:20px;font-weight:600;letter-spacing:-.015em}
+.spec ul{margin:0;padding-left:18px;color:var(--page-fg2);font-size:13px;line-height:1.75}
+.spec b{color:var(--page-fg);font-weight:600}
+.spec code{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.spec .fine{margin-top:16px;color:var(--page-fg2);font-size:12px;line-height:1.6;opacity:.8}
+/* ---- sidebar, from apps/desktop styles/app.css ---- */
+.side{width:272px;height:auto;border-radius:14px;background:var(--side);box-shadow:var(--win-sh);overflow:hidden;display:flex;flex-direction:column}
+.side-list{flex:1;overflow:hidden;padding:8px 8px 8px}
+.grp-h{font-size:11.5px;font-weight:500;line-height:15px;letter-spacing:.02em;color:var(--grp-fg);padding:4px 6px 4px 10px;margin:10px 0 1px;display:flex}
+.grp-h:first-child{margin-top:2px}
+.side-none{font-size:13px;color:var(--l3);padding:5px 10px 8px}
+.grp{display:flex;flex-direction:column;gap:1px}
+.srow{display:flex;gap:6px;padding:5px 9px 5px 10px;border-radius:8px;align-items:flex-start;width:100%;font-size:14px;letter-spacing:-.008em;color:var(--side-fg);cursor:default}
+.srow:hover,.srow.hov{background:var(--fill)}
+.srow.sel{background:var(--side-sel);color:var(--side-sel-fg);font-weight:500}
+.slogo{display:flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none;margin-top:2px}
+.slogo>*{border-radius:4.1px}
+.smain{min-width:0;flex:1}
+.sl1{display:flex;align-items:center;line-height:20px}
+.stitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.smeta{display:inline-flex;align-items:center;gap:5px;font-size:12px;line-height:16px;color:var(--l2);flex:none}
+.smeta:not(:empty){margin-left:7px}
+.rowacts{display:none;align-items:center;gap:2px;flex:none;margin:-2px -5px -2px 6px}
+.rowact{display:inline-flex;width:24px;height:24px;border-radius:var(--r-sm);align-items:center;justify-content:center;color:var(--l2)}
+.rowact .ic{stroke-width:1.35}
+.srow:hover .smeta,.srow.hov .smeta{display:none}
+.srow:hover .rowacts,.srow.hov .rowacts{display:inline-flex}
+.gmark{display:inline-flex;opacity:.74}
+.gmark .ic{width:13.5px;height:13.5px;stroke-width:1.35}
+.gmark.merged{color:var(--gh-merge)}.gmark.pushed{color:var(--gh-push)}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ic.dev-ic{stroke:none;fill:none;overflow:visible}
+.sl2{display:flex;align-items:baseline;gap:8px;font-size:12px;line-height:16px;color:color-mix(in srgb,var(--l2) 78%,transparent);margin-top:2px}
+.sl2t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stime{flex:none;font-size:12px;font-variant-numeric:tabular-nums}
+
+.side-list{padding-bottom:12px}
+.renv{display:inline-flex;align-self:center;flex:none;color:var(--l3)}
+.renv .ic{width:13px;height:13px;stroke-width:1.3}
+.sl2{gap:6px}
+.row-off{display:inline-flex;color:var(--l2);opacity:.74}.row-off .ic{width:13px;height:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="side"><div class="side-list" id="list"></div></div>
+  <div class="spec">
+    <h1>会话列表 · 第二行</h1>
+    <ul>
+      <li>写法：<b>项目 · 机器</b>，右边是时间。</li>
+      <li>在<b>其他机器</b>上的会话，时间前面加一个云图标；<b>本机</b>会话不加。</li>
+      <li>和 Her 的对话没有项目，只写机器名。</li>
+      <li>宽度不够时从右往左截断，先截机器名，项目尽量完整。</li>
+      <li>去掉发起者（“你 →”“Her →”）和代理名。</li>
+      <li>第一行（标题、状态标记、悬停时的归档和 ⋯）不变。</li>
+    </ul>
+    <p class="fine">会话标题、分组、时间、Git 标记取自你的截图；机器名 macbook-pro（本机）、mac-mini、ubuntu-gpu（离线）是占位，会话分到哪台机器是演示用的。离线机器上的会话第一行显示现有的断网标记。云图标是新画的。</p>
+  </div>
+</div>
+<script>
+const ICONS = {"her": "<svg width=\"16\" height=\"16\" viewBox=\"8 16 104 104\" aria-hidden=\"true\" style=\"flex:none;display:block\"><path d=\"M30 53L26 25L50 37Z M90 53L94 25L70 37Z\" fill=\"#cbd3fb\"></path><path d=\"M60 30C84 30 100 48 103 72C106 96 92 110 60 110C28 110 14 96 17 72C20 48 36 30 60 30Z\" fill=\"#c3cbf7\"></path><path d=\"M46 47H74C86 47 92 55 92 65.5C92 80 82 88 60 88C38 88 28 80 28 65.5C28 55 34 47 46 47Z\" fill=\"#f1f3ff\"></path><path d=\"M42.3 64a5.2 5.9 0 1 0 10.4 0a5.2 5.9 0 1 0 -10.4 0Z M67.3 64a5.2 5.9 0 1 0 10.4 0a5.2 5.9 0 1 0 -10.4 0Z\" fill=\"#3c2f3a\"></path></svg>", "ic_archive": "<svg class=\"ic \" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><rect x=\"2\" y=\"2.8\" width=\"12\" height=\"3.4\" rx=\"1\"/><path d=\"M3.2 6.2v6c0 .7.5 1.2 1.2 1.2h7.2c.7 0 1.2-.5 1.2-1.2v-6M6.4 9h3.2\"/></svg>", "ic_more": "<svg class=\"ic \" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"3.6\" cy=\"8\" r=\"1.15\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"8\" cy=\"8\" r=\"1.15\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"12.4\" cy=\"8\" r=\"1.15\" fill=\"currentColor\" stroke=\"none\"/></svg>", "ic_wifiOff": "<svg class=\"ic \" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M1.8 6.2a9 9 0 0 1 3.4-1.9M9.4 4.1a9 9 0 0 1 4.8 2.1M4 8.6a5.8 5.8 0 0 1 2-1.1M6.2 11a2.6 2.6 0 0 1 3.6 0M2.5 2.5l11 11\"/><circle cx=\"8\" cy=\"13\" r=\".5\"/></svg>", "ic_gitMerged": "<svg class=\"ic \" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"4.5\" cy=\"3.8\" r=\"1.55\"/><circle cx=\"4.5\" cy=\"12.2\" r=\"1.55\"/><circle cx=\"11.8\" cy=\"8.8\" r=\"1.55\"/><path d=\"M4.5 5.4v5.2M4.5 5.4c0 2.5 2.4 3.4 5.7 3.4\"/></svg>"};
+const CLOUD = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 12.5h7.25a2.75 2.75 0 0 0 .35-5.48A4 4 0 0 0 4.4 6.6a3 3 0 0 0 .1 5.9z"/></svg>';
+const M = {
+  local: { name: "macbook-pro", local: true, online: true },
+  mini:  { name: "mac-mini", online: true },
+  gpu:   { name: "ubuntu-gpu", online: false },
+};
+const S = [
+  { g: "置顶", title: "AI Agent 评测方法论译文", her: true, m: "local", time: "周日", hov: true },
+  { g: "置顶", title: "Agent群聊与人机协作产品调研报告", her: true, m: "mini", time: "12月3日" },
+  { g: "置顶", title: "全球多节点部署及就近路由实现方案设计", proj: "hermesh-cloud", m: "gpu", time: "11月30日" },
+  { g: "进行中" },
+  { g: "已结束", title: "qodercli 逆向分析", proj: "hermesh", m: "local", time: "4 小时前" },
+  { g: "已结束", title: "ci.yml 流水线触发", proj: "hermesh", m: "mini", time: "昨天", git: "merged" },
+  { g: "已结束", title: "审核CR#32016813", proj: "hermesh", m: "mini", time: "昨天" },
+  { g: "已结束", title: "hermesh#175 CR 评审", proj: "hermesh", m: "local", time: "昨天" },
+  { g: "已结束", title: "qoder ACP 通信协议", proj: "hermesh", m: "gpu", time: "昨天" },
+];
+const esc = s => s.replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+function row(s){
+  const m = M[s.m];
+  const acts = `<span class="rowacts"><span class="rowact">${ICONS.ic_archive}</span><span class="rowact">${ICONS.ic_more}</span></span>`;
+  const mark = !m.online ? `<span class="row-off">${ICONS.ic_wifiOff}</span>` : s.git ? `<span class="gmark ${s.git}">${ICONS.ic_gitMerged}</span>` : "";
+  const text = s.her ? esc(m.name) : `${esc(s.proj)} · ${esc(m.name)}`;
+  const remote = m.local ? "" : `<span class="renv" title="${esc(m.name)}">${CLOUD}</span>`;
+  return `<div class="srow${s.hov?" hov":""}">${s.her?`<span class="slogo">${ICONS.her}</span>`:""}
+    <div class="smain"><div class="sl1"><span class="stitle">${esc(s.title)}</span><span class="smeta">${mark}</span>${acts}</div>
+    <div class="sl2"><span class="sl2t">${text}</span>${remote}<span class="stime">${s.time}</span></div></div></div>`;
+}
+let html = "", g = null;
+for (const s of S) {
+  if (s.g !== g) { if (g) html += "</div>"; g = s.g; html += `<div class="grp-h">${g}</div><div class="grp">`; }
+  html += s.title ? row(s) : '<div class="side-none">暂时没有</div>';
+}
+document.getElementById("list").innerHTML = html + "</div>";
+</script>
+</body>
+</html>

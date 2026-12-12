@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 struct SessionRowInteractionOverlay: UIViewRepresentable {
     let model: AppModel
     let session: Session
-    let senderLine: String
+    let placeLine: String
     let isChild: Bool
     let canDrag: Bool
     let dropSection: SessionSection?
@@ -240,7 +240,7 @@ struct SessionRowInteractionOverlay: UIViewRepresentable {
                 previewProvider: {
                     let card = SessionGitPreviewCard(
                         session: p.session,
-                        senderLine: p.senderLine,
+                        placeLine: p.placeLine,
                         now: p.model.now,
                         model: p.model
                     )

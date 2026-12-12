@@ -179,7 +179,7 @@ test("Her conversations: given to Her from a new session, the work she sends nes
   // Overview also keeps the Her conversation under In Progress (never prematurely in Just Finished) while its child runs.
   await navTo(page, /^概览/);
   await expect(page.getByRole("region", { name: "进行中" }).getByRole("button", { name: /对话派的活/ })).toBeVisible();
-  await expect(page.getByRole("region", { name: "进行中" }).getByRole("button").filter({ hasText: "你 → Her" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "进行中" }).getByRole("button", { name: /对话派的活/ })).not.toContainText("→");
 
   // Entering the Her conversation greets first, then settles to breathing; toggling her panel does not re-greet.
   await convRow.click();

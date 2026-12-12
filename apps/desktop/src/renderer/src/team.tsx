@@ -10,7 +10,7 @@ import { AgentLogo } from "@hermesh/ui";
 import { sessions } from "./api";
 import { Icon } from "./icons";
 import { summarizeQuestion } from "./session/question-state";
-import { senderLine } from "./Sidebar";
+import { placeLine } from "./Sidebar";
 import { useNow, useStore } from "./store";
 import "./team.css";
 
@@ -60,7 +60,7 @@ export function questionWords(q: Question | undefined, t: TFunction<"common">): 
   return text ? t("team.questionSummary", { count, text }) : t("team.questionCount", { count });
 }
 
-/** A session at work: its agent, title, who sent it to whom, what it does now, and how long. */
+/** A session at work: its agent, title, where it is, what it does now, and how long. */
 export function RunningRow({ s, onOpen }: { s: Session; onOpen?: () => void }) {
   const st = useStore();
   const now = useNow(1000);
@@ -71,7 +71,7 @@ export function RunningRow({ s, onOpen }: { s: Session; onOpen?: () => void }) {
       <AgentLogo agent={s.agent} size={22} />
       <span className="tm-main">
         <b>{displayTitle(s)}</b>
-        <span>{senderLine(st, s)}{tool && <> · <code>{tool}</code></>}</span>
+        <span>{placeLine(st, s)}{tool && <> · <code>{tool}</code></>}</span>
       </span>
       <span className="tm-when">{clockText(elapsedSeconds(since, now))}</span>
     </button>
@@ -90,7 +90,7 @@ export function FinishedRow({ s, onOpen }: { s: Session; onOpen?: () => void }) 
       <span className="tm-main">
         <b>{displayTitle(s)}</b>
         <span>
-          {senderLine(st, s)} · {d && d.filesChanged > 0 ? t("team.changed", { count: d.filesChanged, add: d.insertions, del: d.deletions }) : t("team.noChanges")}
+          {placeLine(st, s)} · {d && d.filesChanged > 0 ? t("team.changed", { count: d.filesChanged, add: d.insertions, del: d.deletions }) : t("team.noChanges")}
         </span>
       </span>
       <span className="tm-when">{listTime(updatedDate(s), now)}</span>

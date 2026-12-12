@@ -6,7 +6,7 @@ import { agentName, grantColor, Mark, type GrantLook } from "@hermesh/ui";
 import { i18n } from "../../../shared/i18n";
 import { grantFace } from "../components";
 import { DeviceIcon, Icon } from "../icons";
-import { machineName, senderLine } from "../Sidebar";
+import { machineName, placeLine } from "../Sidebar";
 import { useStore, type Store } from "../store";
 import { FinishedRow, RunningRow, useTeam } from "../team";
 import { OWNER_ID, sessionKeys } from "./Map";
@@ -54,7 +54,7 @@ function NeedRow({ s }: { s: Session }) {
       <i className={waits ? "dot-w" : "dot-f"} aria-hidden="true" />
       <span className="tm-main">
         <b>{displayTitle(s)}</b>
-        <span>{senderLine(st, s)}</span>
+        <span>{placeLine(st, s)}</span>
       </span>
       <span className="tm-when">{waits ? t("working.waiting") : s.status === SessionStatus.CRASHED ? t("working.crashed") : t("working.failed")}</span>
     </button>

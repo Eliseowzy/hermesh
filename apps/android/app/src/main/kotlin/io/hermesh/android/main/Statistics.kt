@@ -173,7 +173,7 @@ fun SessionRow(session: Session, metadata: Boolean = true, doing: Boolean = fals
         if (metadata) {
             Styled(Type.footnote, colors.secondaryLabel) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    T(model.senderLine(session), Modifier.weight(1f), maxLines = 1)
+                    T(model.listLine(session), Modifier.weight(1f), maxLines = 1)
                     T(rowTime(model, session), style = Type.footnote.copy(fontFeatureSettings = "tnum"))
                 }
             }

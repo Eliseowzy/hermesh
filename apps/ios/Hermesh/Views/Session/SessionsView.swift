@@ -50,7 +50,7 @@ struct SessionListRow: View {
 
     var body: some View {
         let selected = model.chosenSession == session.sessionID
-        let sender = model.senderLine(session, child: isChild)
+        let place = model.listLine(session)
         let showMetadata = metadataOverride ?? model.listView.metadata
         let canDrag = !isChild && session.status != .archived
         let openAction: () -> Void = {
@@ -65,7 +65,7 @@ struct SessionListRow: View {
                 SessionRowInteractionOverlay(
                     model: model,
                     session: session,
-                    senderLine: sender,
+                    placeLine: place,
                     isChild: isChild,
                     canDrag: canDrag,
                     dropSection: isChild ? nil : dropSection,
@@ -175,7 +175,7 @@ struct MenuSessionRow: View {
                 return String(localized: "Move failed")
             }
         }
-        let base = model.senderLine(session, child: isChild)
+        let base = model.listLine(session)
         if session.isActive && !session.needsAttention && !session.progress.currentTool.isEmpty {
             return "\(session.progress.currentTool) · \(base)"
         }
@@ -326,7 +326,7 @@ struct MenuSessionRow: View {
 struct SessionGitPreviewCard: View {
     @Environment(\.colorScheme) private var colorScheme
     let session: Session
-    let senderLine: String
+    let placeLine: String
     let now: Date
     var showExcerpt = false
     var model: AppModel? = nil
@@ -359,7 +359,7 @@ struct SessionGitPreviewCard: View {
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("session-git-preview-title")
-                    Text("\(senderLine) · \(timeText)")
+                    Text("\(placeLine) · \(timeText)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

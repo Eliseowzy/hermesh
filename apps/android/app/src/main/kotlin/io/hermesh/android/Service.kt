@@ -366,10 +366,23 @@ suspend fun AppAPI.testAgent(machine: String, agent: String): Machine.TestAgentR
 suspend fun AppAPI.workspaces(machine: String, cached: Boolean): Machine.ListWorkspacesResponse =
     call("ListWorkspaces", Local.ListWorkspacesRequest.newBuilder().setMachineId(machine).setCached(cached).build(), Machine.ListWorkspacesResponse.parser(), 120)
 
-/** Releases tasks' worktrees on a machine; each one kept says why. */
-suspend fun AppAPI.releaseWorkspaces(machine: String, sessions: List<String>, force: Boolean = false): Machine.ReleaseWorkspacesResponse =
+/**
+ * Releases tasks' worktrees on a machine; each one kept says why. compactData also cleans its caches and logs; async
+ * starts that as a cleanup the machine runs in the background, and cancel stops the one running.
+ */
+suspend fun AppAPI.releaseWorkspaces(
+    machine: String,
+    sessions: List<String>,
+    force: Boolean = false,
+    compactData: Boolean = false,
+    async: Boolean = false,
+    cancel: Boolean = false,
+    allowUnverified: Boolean = false,
+): Machine.ReleaseWorkspacesResponse =
     call(
-        "ReleaseWorkspaces", Local.ReleaseWorkspacesRequest.newBuilder().setMachineId(machine).addAllSessionIds(sessions).setForce(force).build(),
+        "ReleaseWorkspaces",
+        Local.ReleaseWorkspacesRequest.newBuilder().setMachineId(machine).addAllSessionIds(sessions).setForce(force).setCompactData(compactData)
+            .setAsync(async).setCancel(cancel).setAllowUnverified(allowUnverified).build(),
         Machine.ReleaseWorkspacesResponse.parser(), 120,
     )
 

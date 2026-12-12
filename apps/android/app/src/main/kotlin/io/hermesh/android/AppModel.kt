@@ -12,13 +12,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import hermesh.identity.v1.Identity
 import hermesh.local.v1.Local
+import hermesh.machine.v1.Machine
 import hermesh.machine.v1.Machine.ListWorkspacesResponse
+import hermesh.machine.v1.Machine.StorageCleanupPhase
+import hermesh.machine.v1.Machine.StorageCleanupStatus
 import hermesh.machine.v1.Machine.Workspace
 import hermesh.session.v1.SessionOuterClass.Answer
 import hermesh.session.v1.SessionOuterClass.ModelSelection
 import hermesh.session.v1.SessionOuterClass.SessionStatus
 import hermesh.session.v1.SessionOuterClass.StartSessionRequest
 import io.hermesh.android.her.HerPlace
+import io.hermesh.android.links.byteText
+import io.hermesh.android.links.storageCleanupIsActive
 import io.hermesh.android.screen.ScreenSession
 import io.hermesh.android.session.SessionFilesCache
 import io.hermesh.android.ui.AgentLogo
@@ -1907,17 +1912,93 @@ class AppModel(demo: DemoService? = null) {
         return res
     }
 
-    /** Releases worktrees, saying how it went: one by its task's name, more by their number, and those kept. */
-    suspend fun releaseWorkspaces(machine: String, ws: List<Workspace>, force: Boolean = false) {
+    /** The machine's latest background storage cleanup: from its watched status or its last scan, whichever is newer. */
+    fun activeStorageCleanup(machine: String): StorageCleanupStatus? {
+        val fromMachine = machines.firstOrNull { it.machineId == machine }?.status?.takeIf { it.hasStorageCleanup() }?.storageCleanup
+        val fromSnap = workspaceSnapshots[machine]?.takeIf { it.hasCleanup() }?.cleanup
+        return if (fromMachine != null && fromSnap != null) {
+            if (fromMachine.updatedUnixMs >= fromSnap.updatedUnixMs) fromMachine else fromSnap
+        } else {
+            fromMachine ?: fromSnap
+        }
+    }
+
+    /**
+     * Releases worktrees, or starts a cleanup the machine runs in the background (asyncCleanup, or compactData for its
+     * caches and logs), the page's last scan kept up to date at once: the rows released go, or the cleanup shows started.
+     */
+    suspend fun releaseWorkspaces(
+        machine: String,
+        ws: List<Workspace>,
+        force: Boolean = false,
+        compactData: Boolean = false,
+        allowUnverified: Boolean = false,
+        asyncCleanup: Boolean = false,
+    ) {
+        val api = api ?: return
+        val prev = workspaceSnapshots[machine]
+        if (asyncCleanup || compactData) {
+            if (prev != null) {
+                val now = System.currentTimeMillis()
+                val started = StorageCleanupStatus.newBuilder().setJobId("optimistic-$now")
+                    .setPhase(if (ws.isEmpty() && compactData) StorageCleanupPhase.STORAGE_CLEANUP_PHASE_COMPACTING_DATA else StorageCleanupPhase.STORAGE_CLEANUP_PHASE_RELEASING_WORKTREES)
+                    .setTotalWorktrees(ws.size).setTargetBytes(ws.sumOf { it.sizeBytes } + if (compactData && prev.hasData()) prev.data.reclaimableBytes else 0)
+                    .setUpdatedUnixMs(now).build()
+                workspaceSnapshots = workspaceSnapshots + (machine to prev.toBuilder().setCleanup(started).build())
+            }
+            if (!attempt {
+                    val res = api.releaseWorkspaces(machine, ws.map { it.sessionId }, force, compactData, async = true, allowUnverified = allowUnverified)
+                    if (res.hasCleanup()) {
+                        workspaceSnapshots[machine]?.let { workspaceSnapshots = workspaceSnapshots + (machine to it.toBuilder().setCleanup(res.cleanup).build()) }
+                        if (!storageCleanupIsActive(res.cleanup)) runCatching { workspaces(machine, cached = true) }
+                    } else {
+                        // An older Hermesh there released them at once, without a cleanup to follow.
+                        runCatching { workspaces(machine, cached = true) }
+                        announceRelease(res, ws)
+                    }
+                }
+            ) {
+                prev?.let { workspaceSnapshots = workspaceSnapshots + (machine to it) }
+            }
+            return
+        }
+        // A few released at once: their rows go now.
+        if (prev != null && ws.isNotEmpty()) {
+            val ids = ws.map { it.sessionId }.toSet()
+            val freed = prev.workspacesList.filter { it.sessionId in ids }.sumOf { it.sizeBytes }
+            val b = prev.toBuilder().clearWorkspaces().addAllWorkspaces(prev.workspacesList.filter { it.sessionId !in ids })
+            if (prev.diskFreeBytes > 0) b.diskFreeBytes = prev.diskFreeBytes + freed
+            workspaceSnapshots = workspaceSnapshots + (machine to b.build())
+        }
+        if (!attempt {
+                val res = api.releaseWorkspaces(machine, ws.map { it.sessionId }, force, allowUnverified = allowUnverified)
+                runCatching { workspaces(machine, cached = true) }
+                announceRelease(res, ws)
+            }
+        ) {
+            prev?.let { workspaceSnapshots = workspaceSnapshots + (machine to it) }
+        }
+    }
+
+    /** Stops the machine's background storage cleanup. */
+    suspend fun cancelStorageCleanup(machine: String) {
         val api = api ?: return
         attempt {
-            val res = api.releaseWorkspaces(machine, ws.map { it.sessionId }, force)
-            val done = res.resultsList.count { it.released }
-            val kept = res.resultsCount - done
-            if (done == 1 && ws.size == 1) show(L("Released the local worktree of “%@”.", ws[0].title))
-            else if (done > 0) show(L("Released %lld worktrees", done))
-            if (kept > 0) show(L("%lld worktrees changed and were kept", kept))
+            val res = api.releaseWorkspaces(machine, emptyList(), cancel = true)
+            if (res.hasCleanup()) workspaceSnapshots[machine]?.let { workspaceSnapshots = workspaceSnapshots + (machine to it.toBuilder().setCleanup(res.cleanup).build()) }
+            runCatching { workspaces(machine, cached = true) }
         }
+    }
+
+    /** How a release went: one by its task's name, more by their number, what was freed of caches, and those kept. */
+    private fun announceRelease(res: Machine.ReleaseWorkspacesResponse, ws: List<Workspace>) {
+        val done = res.resultsList.count { it.released }
+        val kept = res.resultsCount - done
+        if (done == 1 && ws.size == 1) show(L("Released the local worktree of “%@”.", ws[0].title))
+        else if (done > 0) show(L("Released %lld worktrees", done))
+        if (res.freedDataBytes > 0) show(L("Freed %@ from database and caches.", byteText(res.freedDataBytes)))
+        if (res.dataError.isNotEmpty()) show(res.dataError)
+        if (kept > 0) show(L("%lld worktrees changed and were kept", kept))
     }
 
     suspend fun setWorkspacePolicy(machine: String, autoRelease: Boolean) {

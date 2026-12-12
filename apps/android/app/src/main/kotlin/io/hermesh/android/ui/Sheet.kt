@@ -94,6 +94,7 @@ fun BoxScope.Sheet(
     height: SheetHeight = SheetHeight.LARGE,
     background: Color? = null,
     id: String? = null,
+    medium: Float = 0.5f,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Kept on screen until it has gone down.
@@ -133,12 +134,13 @@ fun BoxScope.Sheet(
         }
     }
     val fitted = height == SheetHeight.FITTED
+    val mediumPart = medium
     val medium = height == SheetHeight.MEDIUM
-    // A medium sheet: how much of its full height is cut from the top, 0 (large) to rest (half the screen).
+    // A medium sheet: how much of its full height is cut from the top, 0 (large) to rest (half the screen, or mediumPart of it).
     val density = LocalDensity.current
     var full by remember { mutableStateOf(0) }
     val above = WindowInsets.statusBars.getTop(density) + with(density) { 10.dp.toPx() }
-    fun restOf(f: Int) = if (f > 0) (1f - (f + above) / 2f / f).coerceIn(0f, 0.9f) else 0f
+    fun restOf(f: Int) = if (f > 0) (1f - (f + above) * mediumPart / f).coerceIn(0f, 0.9f) else 0f
     val rest = restOf(full)
     val cut = remember { Animatable(-1f) }
     // From full as it is when each runs: it is measured after the composition that launched them.
@@ -316,7 +318,14 @@ fun Unavailable(symbol: String, title: String, description: String? = null, modi
  * view: the app's own sheet, in a window of its own over the rest. It stays until it has gone down.
  */
 @Composable
-fun PresentedSheet(shown: Boolean, dismiss: () -> Unit, id: String? = null, height: SheetHeight = SheetHeight.LARGE, content: @Composable ColumnScope.() -> Unit) {
+fun PresentedSheet(
+    shown: Boolean,
+    dismiss: () -> Unit,
+    id: String? = null,
+    height: SheetHeight = SheetHeight.LARGE,
+    medium: Float = 0.5f,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     var up by remember { mutableStateOf(false) }
     LaunchedEffect(shown) {
         if (shown) up = true
@@ -337,6 +346,6 @@ fun PresentedSheet(shown: Boolean, dismiss: () -> Unit, id: String? = null, heig
         }
         // Its own window: test tags show as ids here too, as at the activity's root.
         val tags = if (io.hermesh.android.BuildConfig.TEST_IDS) Modifier.semantics { testTagsAsResourceId = true } else Modifier
-        Box(Modifier.fillMaxSize().then(tags)) { Sheet(shown, dismiss, height = height, id = id, content = content) }
+        Box(Modifier.fillMaxSize().then(tags)) { Sheet(shown, dismiss, height = height, id = id, medium = medium, content = content) }
     }
 }

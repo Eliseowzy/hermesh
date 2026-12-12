@@ -4,10 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,7 +24,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -29,6 +40,8 @@ import hermesh.local.v1.Local
 import hermesh.machine.v1.Machine.AgentProblem
 import hermesh.machine.v1.Machine.AgentStatus
 import hermesh.machine.v1.Machine.ListWorkspacesResponse
+import hermesh.machine.v1.Machine.StorageCleanupPhase
+import hermesh.machine.v1.Machine.StorageCleanupStatus
 import hermesh.machine.v1.Machine.Workspace
 import hermesh.machine.v1.Machine.WorkspaceBlock
 import io.hermesh.android.BuildConfig
@@ -59,10 +72,12 @@ import io.hermesh.android.ui.MenuItem
 import io.hermesh.android.ui.NavRow
 import io.hermesh.android.ui.Page
 import io.hermesh.android.ui.PageLoader
+import io.hermesh.android.ui.PresentedSheet
 import io.hermesh.android.ui.PullDownMenu
 import io.hermesh.android.ui.Rounded
 import io.hermesh.android.ui.Segmented
 import io.hermesh.android.ui.SettingsIcon
+import io.hermesh.android.ui.SheetHeight
 import io.hermesh.android.ui.SmallButton
 import io.hermesh.android.ui.SwipeAction
 import io.hermesh.android.ui.SwipeRow
@@ -79,7 +94,9 @@ import io.hermesh.android.ui.environmentSpokenState
 import io.hermesh.android.ui.environmentState
 import io.hermesh.android.ui.glass
 import io.hermesh.android.ui.listEnd
+import io.hermesh.android.ui.medium
 import io.hermesh.android.ui.monospaced
+import io.hermesh.android.ui.press
 import io.hermesh.android.ui.section
 import io.hermesh.android.ui.semibold
 import io.hermesh.android.ui.separatorInset
@@ -92,6 +109,7 @@ import io.hermesh.sessions.agentTitle
 import io.hermesh.sessions.agoText
 import io.hermesh.sessions.dateOf
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
@@ -361,14 +379,17 @@ fun EnvironmentView(id: String) {
                 }
                 Entry(L("Storage"), "externaldrive.fill", Tiles.brown, Route.Storage(m.machineId), "env-storage", off = !m.online) {
                     val snap = model.workspaceSnapshots[m.machineId] ?: storage
-                    T(
-                        when {
-                            !m.online -> "—"
-                            answers == false -> L("Needs Update")
-                            snap != null -> byteText(snap.workspacesList.sumOf { it.sizeBytes })
-                            else -> ""
-                        },
-                    )
+                    val total = snap?.let { r -> r.workspacesList.sumOf { it.sizeBytes } + if (r.hasData()) r.data.totalBytes else 0L }
+                    when {
+                        !m.online -> T("—")
+                        answers == false -> T(L("Needs Update"))
+                        storageCleanupIsActive(model.activeStorageCleanup(m.machineId)) -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ActivityIndicator(size = 14.dp, color = colors.accent)
+                            T(if (total != null) L("Cleaning · %@", byteText(total)) else L("Cleaning…"), color = colors.accent)
+                        }
+                        total != null -> T(byteText(total))
+                        else -> T("")
+                    }
                 }
             }
             section("system") {
@@ -812,22 +833,49 @@ fun EnvironmentScreenView(id: String) {
     }
 }
 
-/** Why a worktree stays. */
+/** Whether a background storage cleanup is running on the machine. */
+fun storageCleanupIsActive(st: StorageCleanupStatus?): Boolean = when (st?.phase) {
+    StorageCleanupPhase.STORAGE_CLEANUP_PHASE_RELEASING_WORKTREES,
+    StorageCleanupPhase.STORAGE_CLEANUP_PHASE_COMPACTING_DATA,
+    StorageCleanupPhase.STORAGE_CLEANUP_PHASE_PURGING_DISK,
+    -> true
+    else -> false
+}
+
+/** Why a worktree stays, in a line. */
 fun blockText(w: Workspace): String = when (w.block) {
     WorkspaceBlock.WORKSPACE_BLOCK_BUSY -> L("Task in progress")
     WorkspaceBlock.WORKSPACE_BLOCK_CHANGES -> if (w.blockPath.isEmpty()) L("Uncommitted changes") else L("Uncommitted changes · %@", w.blockPath)
-    WorkspaceBlock.WORKSPACE_BLOCK_LOCAL_FILES -> L("Local files · %@", w.blockPath)
-    else -> L("Can’t confirm this is the task’s worktree")
+    WorkspaceBlock.WORKSPACE_BLOCK_LOCAL_FILES -> if (w.blockPath.isEmpty()) L("Local files") else L("Local files · %@", w.blockPath)
+    else -> L("Unverified directory")
+}
+
+/** What a worktree's state means, in full (its detail sheet). */
+private fun detailBlockExplanation(w: Workspace): String = when (w.block) {
+    WorkspaceBlock.WORKSPACE_BLOCK_UNSPECIFIED -> L("No uncommitted changes or local ignored files. Releasing frees disk space while keeping the conversation and Git branch intact.")
+    WorkspaceBlock.WORKSPACE_BLOCK_BUSY -> L("This task is currently running. Wait for it to finish before releasing its worktree.")
+    WorkspaceBlock.WORKSPACE_BLOCK_CHANGES ->
+        if (w.blockPath.isEmpty()) L("Contains uncommitted changes. Open the session to commit them first, or force-release if they are no longer needed.")
+        else L("Contains uncommitted changes (%@). Open the session to commit them first, or force-release if they are no longer needed.", w.blockPath)
+    WorkspaceBlock.WORKSPACE_BLOCK_LOCAL_FILES ->
+        if (w.blockPath.isEmpty()) L("Contains untracked local configuration files skipped by automatic cleanup.")
+        else L("Contains local ignored files (%@) skipped by automatic cleanup.", w.blockPath)
+    else -> L("Residual folder inside the managed worktrees directory without a valid Git worktree link. You can delete it permanently to reclaim space.")
 }
 
 private enum class StorageFilter { ALL, SAFE, REVIEW }
 
 private val Workspace.idle get() = block == WorkspaceBlock.WORKSPACE_BLOCK_UNSPECIFIED
 private val Workspace.review get() = block == WorkspaceBlock.WORKSPACE_BLOCK_CHANGES || block == WorkspaceBlock.WORKSPACE_BLOCK_LOCAL_FILES
+private val Workspace.attention get() = review || block == WorkspaceBlock.WORKSPACE_BLOCK_UNVERIFIED
+private val Workspace.busy get() = block == WorkspaceBlock.WORKSPACE_BLOCK_BUSY
+
+private const val LOW_DISK = 5L * 1024 * 1024 * 1024
 
 /**
- * An environment's storage: a summary card, the auto-release toggle and the task worktrees to sort and filter,
- * loaded cache first and measured again on request.
+ * An environment's storage, as iOS's StorageView: what Hermesh takes on the disk (worktrees, caches and the database),
+ * cleanups the machine runs in the background with their progress, the auto-release switch, and the task worktrees to
+ * filter, open, swipe or select and release.
  */
 @Composable
 fun StorageView(id: String) {
@@ -840,9 +888,17 @@ fun StorageView(id: String) {
     var filter by remember { mutableStateOf(StorageFilter.ALL) }
     var projectFilter by remember { mutableStateOf("all") }
     var askingClean by remember { mutableStateOf(false) }
-    val cleanFrom = remember { ConfirmAnchor() }
+    var askingData by remember { mutableStateOf(false) }
+    var askingBatch by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    var detailRow by remember { mutableStateOf<Workspace?>(null) }
     var forceRow by remember { mutableStateOf<Workspace?>(null) }
-    val shown = res ?: model.workspaceSnapshots[id]
+    val cleanFrom = remember { ConfirmAnchor() }
+    val dataFrom = remember { ConfirmAnchor() }
+    val shown = model.workspaceSnapshots[id] ?: res
+    val cleanup = model.activeStorageCleanup(id)
+    val cleaning = storageCleanupIsActive(cleanup)
     val needsUpdate = m != null && (machineAnswers(m, "ListWorkspaces") == false || (failed as? APIError)?.code == "unimplemented")
 
     suspend fun load(fresh: Boolean) {
@@ -859,142 +915,468 @@ fun StorageView(id: String) {
         }
     }
     LaunchedEffect(Unit) {
-        if (shown == null) load(false)
-        val snap = res ?: model.workspaceSnapshots[id] ?: return@LaunchedEffect
+        load(false)
+        val snap = model.workspaceSnapshots[id] ?: res ?: return@LaunchedEffect
         val age = if (snap.hasScannedAt()) Duration.between(dateOf(snap.scannedAt) ?: Instant.EPOCH, Instant.now()).seconds else Long.MAX_VALUE
-        if (age > 60) load(true)
+        if (age > 60 && !storageCleanupIsActive(model.activeStorageCleanup(id))) load(true)
+    }
+    // While a cleanup runs on the machine, its progress, read again every 550 ms; once more when it ends.
+    val pollToken = if (cleaning) cleanup?.jobId ?: "active" else ""
+    LaunchedEffect(pollToken) {
+        if (pollToken.isEmpty()) return@LaunchedEffect
+        while (storageCleanupIsActive(model.activeStorageCleanup(id))) {
+            delay(550)
+            load(false)
+        }
+        load(false)
+    }
+    val phase = cleanup?.phase
+    LaunchedEffect(phase) {
+        if (phase == StorageCleanupPhase.STORAGE_CLEANUP_PHASE_COMPLETED || phase == StorageCleanupPhase.STORAGE_CLEANUP_PHASE_CANCELED ||
+            phase == StorageCleanupPhase.STORAGE_CLEANUP_PHASE_FAILED
+        ) {
+            load(false)
+        }
     }
 
     val ws = shown?.workspacesList.orEmpty()
     val safeList = ws.filter { it.idle }
     val reviewList = ws.filter { it.review }
+    val attentionList = ws.filter { it.attention }
     val idleAll = ws.filter { it.idle || it.review }
+    val selectable = ws.filter { !it.busy }
+    val picked = ws.filter { it.sessionId in selected && !it.busy }
     fun sum(l: List<Workspace>) = l.sumOf { it.sizeBytes }
-    fun release(list: List<Workspace>, force: Boolean) = scope.launch {
-        model.releaseWorkspaces(id, list, force)
-        load(false)
+    fun release(list: List<Workspace>, force: Boolean = false, compactData: Boolean = false, allowUnverified: Boolean = false, async: Boolean = false) =
+        scope.launch { model.releaseWorkspaces(id, list, force, compactData, allowUnverified, async) }
+    fun releasePicked() {
+        val targets = picked
+        if (targets.isEmpty()) return
+        selected = emptySet()
+        selecting = false
+        release(
+            targets, force = targets.any { it.attention }, allowUnverified = targets.any { it.block == WorkspaceBlock.WORKSPACE_BLOCK_UNVERIFIED },
+            async = targets.size > 3,
+        )
     }
 
-    Page(
-        L("Storage"),
-        trailing = if (m != null && m.online && machineAnswers(m, "ListWorkspaces") != false) ({
-            if (refreshing) {
-                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { ActivityIndicator(size = 18.dp) }
-            } else {
-                BarButton("arrow.clockwise", L("Measure Again"), "storage-refresh") { scope.launch { load(true) } }
-            }
-        }) else null,
-        onRefresh = { load(true) },
-    ) {
-        when {
-            needsUpdate -> item { NeedsUpdateView(m!!.machineName) }
-            shown != null -> {
-                val name = m?.machineName ?: ""
-                val projects = ws.map { it.projectId }.distinct().sortedByDescending { p -> ws.filter { it.projectId == p }.sumOf { it.sizeBytes } }
-                val activeProject = if (projectFilter != "all" && projectFilter !in projects) "all" else projectFilter
-                val rows = ws.filter { w ->
-                    (activeProject == "all" || w.projectId == activeProject) && when (filter) {
-                        StorageFilter.ALL -> true
-                        StorageFilter.SAFE -> w.idle
-                        StorageFilter.REVIEW -> w.review
-                    }
+    Box(Modifier.fillMaxSize()) {
+        Page(
+            L("Storage"),
+            trailing = if (m != null && m.online && machineAnswers(m, "ListWorkspaces") != false) ({
+                if (refreshing) {
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { ActivityIndicator(size = 18.dp) }
+                } else {
+                    BarButton("arrow.clockwise", L("Measure Again"), "storage-refresh") { scope.launch { load(true) } }
                 }
-                section("summary") {
-                    ListRow(Modifier.padding(vertical = 4.dp).testTag("storage-summary")) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            T(byteText(sum(ws)), style = Type.title2.semibold.copy(fontFeatureSettings = "tnum"))
-                            T(
-                                if (shown.diskFreeBytes > 0) L("%lld task worktrees · %@ available", ws.size, byteText(shown.diskFreeBytes)) else L("%lld worktrees", ws.size),
-                                style = Type.subheadline.copy(fontFeatureSettings = "tnum"), color = colors.secondaryLabel,
-                            )
+            }) else null,
+            contentPadding = PaddingValues(bottom = if (selecting) 72.dp else 0.dp),
+            onRefresh = { load(true) },
+        ) {
+            when {
+                needsUpdate -> item { NeedsUpdateView(m!!.machineName) }
+                shown != null -> {
+                    val name = m?.machineName ?: ""
+                    val projects = ws.map { it.projectId }.filter { it.isNotEmpty() }.distinct().sortedByDescending { p -> ws.filter { it.projectId == p }.sumOf { it.sizeBytes } }
+                    val activeProject = if (projectFilter != "all" && projectFilter !in projects) "all" else projectFilter
+                    val rows = ws.filter { w ->
+                        (activeProject == "all" || w.projectId == activeProject) && when (filter) {
+                            StorageFilter.ALL -> true
+                            StorageFilter.SAFE -> w.idle
+                            StorageFilter.REVIEW -> w.attention
                         }
-                        SmallButton(L("Clean Up…"), Modifier.confirmAnchor(cleanFrom), enabled = idleAll.isNotEmpty(), id = "storage-free") { askingClean = true }
                     }
-                    ToggleRow(
-                        L("Release Idle Worktrees Automatically"), shown.autoRelease,
-                        { on -> scope.launch { model.setWorkspacePolicy(id, on); load(false) } },
-                        id = "storage-auto", subtitle = L("Automatically clean up worktrees idle for 7 days with no local changes"),
-                    )
-                }
-                section("worktrees", footer = L("Releasing deletes the worktrees on “%@” only. Branches stay, and a task’s next message restores its worktree.", name)) {
-                    if (ws.isNotEmpty() && (reviewList.isNotEmpty() || projects.size > 1)) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            val choices = listOf(StorageFilter.ALL to L("All (%lld)", ws.size), StorageFilter.SAFE to L("Clean (%lld)", safeList.size)) +
-                                if (reviewList.isNotEmpty()) listOf(StorageFilter.REVIEW to L("Local Changes (%lld)", reviewList.size)) else emptyList()
-                            Segmented(choices, filter, Modifier.weight(1f)) { filter = it }
-                            if (projects.size > 1) {
-                                PullDownMenu({ listOf(MenuItem.Action(L("All Projects")) { projectFilter = "all" }) + projects.map { p -> MenuItem.Action(p) { projectFilter = p } } }) { open ->
-                                    Box(Modifier.size(36.dp).tap(label = L("Projects"), onClick = open), contentAlignment = Alignment.Center) { Sym("folder", 18.dp, color = colors.accent) }
+                    val wtTotal = sum(ws)
+                    val dataBytes = if (shown.hasData()) shown.data.totalBytes else 0L
+                    val reclaimData = if (shown.hasData()) shown.data.reclaimableBytes else 0L
+                    val canCompact = reclaimData >= 4L * 1024 * 1024
+
+                    section("summary") { StorageSummary(shown, wtTotal, dataBytes) }
+
+                    section(
+                        "cleanup",
+                        footerContent = when {
+                            cleaning -> ({ T(L("Continues in the background on “%@” even if you leave this page.", name)) })
+                            cleanup?.phase == StorageCleanupPhase.STORAGE_CLEANUP_PHASE_COMPLETED && cleanup.freedBytes > 0 ->
+                                ({ T(L("Last background cleanup freed %@.", byteText(cleanup.freedBytes))) })
+                            cleanup?.phase == StorageCleanupPhase.STORAGE_CLEANUP_PHASE_FAILED && cleanup.error.isNotEmpty() -> ({ T(cleanup.error, color = colors.orange) })
+                            else -> null
+                        },
+                    ) {
+                        if (cleanup != null && cleaning) CleanupProgress(cleanup) { scope.launch { model.cancelStorageCleanup(id) } }
+                        val canClean = idleAll.isNotEmpty()
+                        val cleanable = sum(safeList.ifEmpty { idleAll })
+                        ListRow(Modifier.confirmAnchor(cleanFrom), onClick = { askingClean = true }, id = "storage-free", enabled = canClean && !cleaning) {
+                            T(L("Clean Idle Worktrees"), Modifier.weight(1f), color = if (canClean && !cleaning) colors.accent else colors.secondaryLabel, maxLines = 1)
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                T(if (canClean) byteText(cleanable) else L("Clean"), style = Type.subheadline.copy(fontFeatureSettings = "tnum"), color = colors.secondaryLabel)
+                                if (canClean) Sym("chevron.right", 12.dp, color = colors.tertiaryLabel)
+                            }
+                        }
+                        if (shown.hasData() && dataBytes > 0) {
+                            val d = shown.data
+                            ListRow(Modifier.confirmAnchor(dataFrom), onClick = { askingData = true }, id = "storage-compact", enabled = canCompact && !cleaning) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    T(L("Clean Cache & Logs"), maxLines = 1)
+                                    T(
+                                        L("DB %@ · Cache %@", byteText(d.databaseBytes), byteText(d.blobsBytes + d.backupsAndLogsBytes)),
+                                        style = Type.caption.copy(fontFeatureSettings = "tnum"), color = colors.secondaryLabel, maxLines = 1,
+                                    )
+                                    if (d.separateDisk && d.diskFreeBytes > 0) {
+                                        T(
+                                            L("Data disk %@ available", byteText(d.diskFreeBytes)), style = Type.caption2,
+                                            color = if (d.diskFreeBytes < LOW_DISK) colors.orange else colors.secondaryLabel, maxLines = 1,
+                                        )
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (canCompact) {
+                                        T(byteText(reclaimData), style = Type.subheadline.medium.copy(fontFeatureSettings = "tnum"), color = if (cleaning) colors.secondaryLabel else colors.accent)
+                                        Sym("chevron.right", 12.dp, color = colors.tertiaryLabel)
+                                    } else {
+                                        Sym("checkmark.circle.fill", 12.dp, color = colors.green)
+                                        T(L("Optimized"), style = Type.subheadline, color = colors.secondaryLabel)
+                                    }
                                 }
                             }
                         }
                     }
-                    for (w in rows) {
-                        val actions = when {
-                            w.idle -> listOf(SwipeAction(L("Release"), destructive = true) { release(listOf(w), false) })
-                            w.review -> listOf(SwipeAction(L("Force Release…"), destructive = true) { forceRow = w })
-                            else -> emptyList()
-                        }
-                        SwipeRow(actions, Modifier.testTag("worktree-${w.title}")) { WorktreeRow(w, if (projects.size > 1) w.projectId else null) }
+
+                    section("auto", footer = L("Automatically clean up worktrees idle for 7 days with no local changes. Conversations and Git branches stay, and restore on the next message.")) {
+                        ToggleRow(L("Release Idle Worktrees Automatically"), shown.autoRelease, { on -> scope.launch { model.setWorkspacePolicy(id, on); load(false) } }, id = "storage-auto")
                     }
-                    if (rows.isEmpty()) {
-                        ListRow { T(if (ws.isEmpty()) L("No task worktrees take up space here.") else L("No worktrees match this filter."), color = colors.secondaryLabel) }
+
+                    section(
+                        "worktrees",
+                        header = if (ws.isNotEmpty()) L("Task Worktrees (%lld)", ws.size) else null,
+                        footer = L("Tap any worktree for details or swipe left to release it."),
+                        headerTrailing = if (ws.isNotEmpty()) ({
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (projects.size > 1) {
+                                    PullDownMenu({ listOf(MenuItem.Action(L("All Projects")) { projectFilter = "all" }) + projects.map { p -> MenuItem.Action(p) { projectFilter = p } } }) { open ->
+                                        Row(
+                                            Modifier.tap(id = "storage-project-filter", label = L("Filter by Project"), onClick = open),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            T(if (activeProject == "all") L("All Projects") else activeProject, style = Type.caption.medium, color = colors.accent, maxLines = 1)
+                                            Sym("chevron.up.chevron.down", 10.dp, color = colors.accent)
+                                        }
+                                    }
+                                }
+                                if (selectable.isNotEmpty() || selecting) {
+                                    T(
+                                        if (selecting) L("Done") else L("Select"),
+                                        Modifier.tap(id = "storage-select") {
+                                            selecting = !selecting
+                                            selected = emptySet()
+                                        },
+                                        style = Type.caption.semibold, color = colors.accent,
+                                    )
+                                }
+                            }
+                        }) else null,
+                    ) {
+                        if (ws.isNotEmpty() && (attentionList.isNotEmpty() || filter != StorageFilter.ALL)) {
+                            Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+                                Segmented(listOf(StorageFilter.ALL to L("All"), StorageFilter.SAFE to L("Clean"), StorageFilter.REVIEW to L("Review")), filter) { filter = it }
+                            }
+                        }
+                        for (w in rows) {
+                            val actions = when {
+                                selecting -> emptyList()
+                                w.idle -> listOf(SwipeAction(L("Release"), destructive = true) { release(listOf(w)) })
+                                w.attention -> listOf(
+                                    SwipeAction(if (w.block == WorkspaceBlock.WORKSPACE_BLOCK_UNVERIFIED) L("Delete…") else L("Force Release…"), destructive = true) { forceRow = w },
+                                )
+                                else -> emptyList()
+                            }
+                            SwipeRow(actions, Modifier.testTag("worktree-${w.title}")) {
+                                WorktreeRow(w, if (projects.size > 1) w.projectId else null, selecting, w.sessionId in selected) {
+                                    if (selecting) {
+                                        if (!w.busy) selected = if (w.sessionId in selected) selected - w.sessionId else selected + w.sessionId
+                                    } else {
+                                        detailRow = w
+                                    }
+                                }
+                            }
+                        }
+                        if (rows.isEmpty()) {
+                            ListRow { T(if (ws.isEmpty()) L("No task worktrees take up space here.") else L("No worktrees match this filter."), color = colors.secondaryLabel) }
+                        }
                     }
                 }
+                failed != null -> item { T((failed as? APIError)?.message ?: failed?.message ?: "", Modifier.padding(20.dp), color = colors.secondaryLabel) }
+                else -> item { PageLoader(L("Measuring…"), bare = true) }
             }
-            failed != null -> item { T((failed as? APIError)?.message ?: failed?.message ?: "", Modifier.padding(20.dp), color = colors.secondaryLabel) }
-            else -> item { PageLoader(L("Measuring…"), bare = true) }
+            listEnd()
         }
-        listEnd()
+        if (selecting) {
+            Row(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 8.dp).fillMaxWidth()
+                    .glass(Capsule).padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (picked.isEmpty()) {
+                    T(L("Select worktrees to release"), Modifier.weight(1f), style = Type.subheadline, color = colors.secondaryLabel, maxLines = 1)
+                } else {
+                    T(L("%lld selected · %@", picked.size, byteText(sum(picked))), Modifier.weight(1f), style = Type.subheadline.medium.copy(fontFeatureSettings = "tnum"), maxLines = 1)
+                }
+                SmallButton(
+                    L("Release Selected"), look = ButtonLook.PROMINENT, tint = colors.red, enabled = picked.isNotEmpty() && !cleaning, id = "storage-batch-release", small = true,
+                ) { if (picked.any { !it.idle }) askingBatch = true else releasePicked() }
+            }
+        }
+    }
+
+    val detail = detailRow
+    PresentedSheet(detail != null, { detailRow = null }, id = "worktree-detail", height = SheetHeight.MEDIUM, medium = 0.64f) {
+        if (detail != null) {
+            WorktreeDetail(
+                detail, canOpenSession = model.sessions.any { it.sessionId == detail.sessionId }, close = { detailRow = null },
+                openSession = {
+                    detailRow = null
+                    model.open(Root.Session(detail.sessionId))
+                },
+                release = {
+                    detailRow = null
+                    if (detail.idle) release(listOf(detail)) else forceRow = detail
+                },
+            )
+        }
     }
 
     if (askingClean) {
         val message = when {
             safeList.isNotEmpty() && reviewList.isNotEmpty() -> L("Unmodified worktrees restore from their branches on the next message. Force-releasing all idle worktrees also removes %lld with local files or uncommitted changes that can’t be recovered.", reviewList.size)
             reviewList.isNotEmpty() -> L("Force-releases %lld worktrees (%@). Ignored local files or uncommitted changes inside them can’t be recovered; conversations and Git branches stay.", reviewList.size, byteText(sum(reviewList)))
-            else -> L("%@ will be freed. Conversations and Git branches stay; restored on the next message.", byteText(sum(safeList)))
+            else -> L("Frees %@ in the background. Conversations and Git branches stay; restored on the next message.", byteText(sum(safeList)))
         }
         Alert(
             L("Clean Up Idle Worktrees"), message, dismiss = { askingClean = false },
             buttons = buildList {
-                if (safeList.isNotEmpty()) add(AlertButton(L("Release Unmodified (%@)", byteText(sum(safeList)))) { release(safeList, false) })
-                if (reviewList.isNotEmpty()) add(AlertButton(L("Force Release All Idle (%@)", byteText(sum(idleAll))), AlertButton.Role.DESTRUCTIVE) { release(idleAll, true) })
+                if (safeList.isNotEmpty()) add(AlertButton(L("Release Unmodified (%@)", byteText(sum(safeList)))) { release(safeList, async = true) })
+                if (reviewList.isNotEmpty()) add(AlertButton(L("Force Release All Idle (%@)", byteText(sum(idleAll))), AlertButton.Role.DESTRUCTIVE) { release(idleAll, force = true, async = true) })
                 add(AlertButton(L("Cancel"), AlertButton.Role.CANCEL))
             },
             from = cleanFrom,
         )
     }
-    forceRow?.let { w ->
+    if (askingData) {
+        val reclaim = shown?.takeIf { it.hasData() }?.data?.reclaimableBytes ?: 0L
         Alert(
-            L("Force release “%@”?", w.title.ifEmpty { w.sessionId }),
-            L("Uncommitted changes or local ignored files inside this worktree can’t be recovered. Conversation and Git branch stay."),
+            L("Clean Cache & Logs"),
+            L("Frees %@ of rotated logs, orphan attachment caches, migration backups, and free SQLite pages. All conversations, images, and Git branches stay intact.", byteText(reclaim)),
+            dismiss = { askingData = false },
+            buttons = listOf(
+                AlertButton(L("Clean in Background (%@)", byteText(reclaim)), id = "storage-compact-confirm") { release(emptyList(), compactData = true, async = true) },
+                AlertButton(L("Cancel"), AlertButton.Role.CANCEL),
+            ),
+            from = dataFrom,
+        )
+    }
+    forceRow?.let { w ->
+        val unverified = w.block == WorkspaceBlock.WORKSPACE_BLOCK_UNVERIFIED
+        val title = w.title.ifEmpty { w.sessionId }
+        Alert(
+            if (unverified) L("Delete unverified folder “%@”?", title) else L("Force release “%@”?", title),
+            if (unverified) L("This folder inside the managed worktrees directory cannot be matched to a Git worktree and will be permanently deleted.")
+            else L("Uncommitted changes or local ignored files inside this worktree can’t be recovered. Conversation and Git branch stay."),
             dismiss = { forceRow = null },
             buttons = listOf(
                 AlertButton(L("Cancel"), AlertButton.Role.CANCEL),
-                AlertButton(L("Force Release (%@)", byteText(w.sizeBytes)), AlertButton.Role.DESTRUCTIVE) { release(listOf(w), true) },
+                AlertButton(
+                    if (unverified) L("Delete Directory (%@)", byteText(w.sizeBytes)) else L("Force Release (%@)", byteText(w.sizeBytes)), AlertButton.Role.DESTRUCTIVE,
+                ) { release(listOf(w), force = true, allowUnverified = unverified) },
+            ),
+        )
+    }
+    if (askingBatch) {
+        Alert(
+            L("Release %lld selected worktrees?", picked.size),
+            L("Selected worktrees include uncommitted changes, local files, or unverified folders that cannot be recovered. Conversations and Git branches stay."),
+            dismiss = { askingBatch = false },
+            buttons = listOf(
+                AlertButton(L("Cancel"), AlertButton.Role.CANCEL),
+                AlertButton(L("Release (%@)", byteText(sum(picked))), AlertButton.Role.DESTRUCTIVE) { releasePicked() },
             ),
         )
     }
 }
 
+/** What Hermesh takes on the disk: the total, what is left, and a bar of worktrees, caches and the rest of the disk. */
 @Composable
-private fun WorktreeRow(w: Workspace, project: String?) {
-    val model = LocalModel.current
-    ListRow {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                T(w.title.ifEmpty { w.sessionId }, Modifier.weight(1f, fill = false), color = if (w.block == WorkspaceBlock.WORKSPACE_BLOCK_BUSY) colors.secondaryLabel else colors.label, maxLines = 1)
-                if (project != null) {
-                    T(project, Modifier.background(colors.quaternaryFill, Rounded(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp), style = Type.caption2.monospaced, color = colors.secondaryLabel)
+private fun StorageSummary(res: ListWorkspacesResponse, wtTotal: Long, dataBytes: Long) {
+    val p = colors
+    val total = wtTotal + dataBytes
+    val diskCap = maxOf(res.diskTotalBytes, total + res.diskFreeBytes, 1L).toDouble()
+    val otherUsed = if (res.diskTotalBytes > total + res.diskFreeBytes) res.diskTotalBytes - total - res.diskFreeBytes else 0L
+    ListRow(Modifier.padding(vertical = 4.dp).testTag("storage-summary")) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                T(byteText(total), Modifier.weight(1f), style = Type.title2.bold.copy(fontFeatureSettings = "tnum"))
+                if (res.diskFreeBytes > 0) {
+                    T(
+                        L("%@ available", byteText(res.diskFreeBytes)), style = Type.subheadline.copy(fontFeatureSettings = "tnum"),
+                        color = if (res.diskFreeBytes < LOW_DISK) p.orange else p.secondaryLabel, maxLines = 1,
+                    )
                 }
             }
-            when {
-                w.idle -> T(if (w.hasLastActive()) dateOf(w.lastActive)?.let { agoText(it, model.now) } ?: "" else "", style = Type.subheadline, color = colors.secondaryLabel)
-                w.block == WorkspaceBlock.WORKSPACE_BLOCK_BUSY -> T(blockText(w), style = Type.subheadline, color = colors.secondaryLabel)
-                else -> T(blockText(w), style = Type.subheadline, color = colors.orange)
+            val accent = p.accent
+            val indigo = p.indigo
+            val other = p.secondaryLabel.copy(alpha = p.secondaryLabel.alpha * 0.28f)
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(10.dp).clip(Rounded(5.dp)).background(p.tertiaryFill)) {
+                val w = size.width
+                val gap = 1.5.dp.toPx()
+                val min = 4.dp.toPx()
+                val wtW = maxOf(if (wtTotal > 0) min else 0f, w * (wtTotal / diskCap).toFloat()).coerceAtMost(w)
+                val dataW = maxOf(if (dataBytes > 0) min else 0f, w * (dataBytes / diskCap).toFloat()).coerceAtMost(maxOf(0f, w - wtW))
+                val otherW = (w * (otherUsed / diskCap).toFloat()).coerceIn(0f, maxOf(0f, w - wtW - dataW))
+                var x = 0f
+                if (wtW > 0) {
+                    drawRect(accent, Offset(x, 0f), Size(wtW, size.height))
+                    x += wtW + gap
+                }
+                if (dataW > 0) {
+                    drawRect(indigo, Offset(x, 0f), Size(dataW, size.height))
+                    x += dataW + gap
+                }
+                if (otherW > 2.dp.toPx()) drawRect(other, Offset(x, 0f), Size(otherW, size.height))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Legend(accent, L("Worktrees %@", byteText(wtTotal)))
+                if (dataBytes > 0) Legend(indigo, L("Cache & DB %@", byteText(dataBytes)))
             }
         }
-        T(if (w.sizeError.isEmpty()) byteText(w.sizeBytes) else "—", style = Type.body.copy(fontFeatureSettings = "tnum"), color = colors.secondaryLabel)
+    }
+}
+
+@Composable
+private fun Legend(color: Color, text: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(7.5.dp).background(color, CircleShape))
+        T(text, style = Type.caption.copy(fontFeatureSettings = "tnum"), color = colors.secondaryLabel, maxLines = 1)
+    }
+}
+
+/** A cleanup the machine is running: its phase, how far it is, what it freed so far and what it is on; Stop while releasing. */
+@Composable
+private fun CleanupProgress(st: StorageCleanupStatus, stop: () -> Unit) {
+    val p = colors
+    ListRow(Modifier.padding(vertical = 4.dp).testTag("storage-progress")) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ActivityIndicator(size = 16.dp)
+                T(cleanupPhaseTitle(st), Modifier.weight(1f), style = Type.subheadline.semibold, maxLines = 1)
+                if (st.phase == StorageCleanupPhase.STORAGE_CLEANUP_PHASE_RELEASING_WORKTREES) SmallButton(L("Stop"), id = "storage-stop", small = true, onClick = stop)
+            }
+            val fraction = when {
+                st.targetBytes > 0 -> (st.freedBytes.toDouble() / st.targetBytes).coerceIn(0.04, 1.0)
+                st.totalWorktrees > 0 -> (st.completedWorktrees.toDouble() / st.totalWorktrees).coerceIn(0.04, 1.0)
+                else -> null
+            }
+            if (fraction != null) {
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(Capsule).background(p.tertiaryFill)) {
+                    Box(Modifier.fillMaxWidth(fraction.toFloat()).height(4.dp).background(p.accent, Capsule))
+                }
+            } else {
+                ActivityIndicator(Modifier.align(Alignment.CenterHorizontally))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                T(L("Freed %@", byteText(st.freedBytes)), Modifier.weight(1f), style = Type.caption.copy(fontFeatureSettings = "tnum"), color = p.secondaryLabel)
+                if (st.currentTitle.isNotEmpty()) T(st.currentTitle, style = Type.caption, color = p.secondaryLabel, maxLines = 1)
+            }
+        }
+    }
+}
+
+private fun cleanupPhaseTitle(st: StorageCleanupStatus): String = when (st.phase) {
+    StorageCleanupPhase.STORAGE_CLEANUP_PHASE_COMPACTING_DATA -> L("Cleaning cache, logs & database…")
+    StorageCleanupPhase.STORAGE_CLEANUP_PHASE_PURGING_DISK -> L("Reclaiming disk space…")
+    else -> if (st.totalWorktrees > 0) L("Releasing worktrees (%lld/%lld)…", st.completedWorktrees, st.totalWorktrees) else L("Releasing worktrees…")
+}
+
+/** A task's worktree: its title, project, how long idle or why it stays, and its size; a circle to pick it while selecting. */
+@Composable
+private fun WorktreeRow(w: Workspace, project: String?, selecting: Boolean, picked: Boolean, onClick: () -> Unit) {
+    val model = LocalModel.current
+    val p = colors
+    ListRow(onClick = onClick) {
+        if (selecting) {
+            Sym(if (picked) "checkmark.circle.fill" else "circle", 22.dp, Modifier.alpha(if (w.busy) 0.3f else 1f), color = if (picked) p.accent else p.secondaryLabel)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            T(w.title.ifEmpty { w.sessionId }, color = if (w.busy) p.secondaryLabel else p.label, maxLines = 1)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (project != null && w.projectId.isNotEmpty()) {
+                    T(w.projectId, Modifier.background(p.quaternaryFill, Rounded(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp), style = Type.caption2.monospaced, color = p.secondaryLabel, maxLines = 1)
+                }
+                when {
+                    w.idle -> T(if (w.hasLastActive()) dateOf(w.lastActive)?.let { agoText(it, model.now) } ?: "" else "", style = Type.caption, color = p.secondaryLabel, maxLines = 1)
+                    w.busy -> T(blockText(w), style = Type.caption, color = p.secondaryLabel, maxLines = 1)
+                    else -> T(blockText(w), style = Type.caption, color = p.orange, maxLines = 1)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            T(
+                if (w.sizeError.isEmpty()) byteText(w.sizeBytes) else "—", Modifier.testTag("worktree-size-${w.sessionId}"),
+                style = Type.subheadline.copy(fontFeatureSettings = "tnum"), color = p.secondaryLabel,
+            )
+            if (!selecting) Sym("chevron.right", 12.dp, color = p.tertiaryLabel)
+        }
+    }
+}
+
+/** A worktree in full (iOS's WorktreeDetailSheet): its project, branch, size, path and state; open its session, or release it. */
+@Composable
+private fun ColumnScope.WorktreeDetail(w: Workspace, canOpenSession: Boolean, close: () -> Unit, openSession: () -> Unit, release: () -> Unit) {
+    val p = colors
+    Box(Modifier.weight(1f)) {
+        Page(w.title.ifEmpty { w.sessionId }, leading = { BarButton("xmark", L("Close"), "close", onClick = close) }) {
+            section("facts") {
+                if (w.projectId.isNotEmpty()) LabeledRow(L("Project"), w.projectId)
+                if (w.branch.isNotEmpty()) {
+                    LabeledRow(L("Branch")) { T(w.branch, style = Type.subheadline.monospaced, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
+                }
+                LabeledRow(L("Size")) { T(if (w.sizeError.isEmpty()) byteText(w.sizeBytes) else "—", style = Type.body.copy(fontFeatureSettings = "tnum"), color = p.secondaryLabel) }
+                if (w.path.isNotEmpty()) {
+                    ListRow(Modifier.padding(vertical = 2.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            T(L("Path"), style = Type.caption, color = p.secondaryLabel)
+                            SelectionContainer { T(w.path, style = Type.caption.monospaced) }
+                        }
+                    }
+                }
+            }
+            section("status", header = L("Status")) {
+                ListRow {
+                    T(detailBlockExplanation(w), Modifier.weight(1f), style = Type.subheadline, color = if (w.idle || w.busy) p.secondaryLabel else p.orange)
+                }
+            }
+            listEnd()
+        }
+    }
+    Column(Modifier.fillMaxWidth().glass(RectangleShape).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (canOpenSession) {
+            Row(
+                Modifier.fillMaxWidth().height(50.dp).background(p.tertiaryFill, Capsule).press(id = "worktree-detail-open-session", label = L("Open Session"), onClick = openSession),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Sym("bubble.left.and.bubble.right", 17.dp, color = p.accent)
+                T(L("Open Session"), style = Type.body.semibold, color = p.accent)
+            }
+        }
+        if (!w.busy) {
+            val title = when (w.block) {
+                WorkspaceBlock.WORKSPACE_BLOCK_UNSPECIFIED -> L("Release Worktree (%@)", byteText(w.sizeBytes))
+                WorkspaceBlock.WORKSPACE_BLOCK_UNVERIFIED -> L("Delete Unverified Directory (%@)", byteText(w.sizeBytes))
+                else -> L("Force Release Worktree (%@)", byteText(w.sizeBytes))
+            }
+            Box(
+                Modifier.fillMaxWidth().height(50.dp).background(p.red, Capsule).press(id = "worktree-detail-release", label = title, onClick = release),
+                contentAlignment = Alignment.Center,
+            ) { T(title, style = Type.body.semibold, color = Color.White, maxLines = 1) }
+        }
     }
 }
 
@@ -1016,7 +1398,19 @@ fun StorageProjectView(machineID: String, projectID: String) {
                     w.review -> listOf(SwipeAction(L("Force Release"), destructive = true) { scope.launch { model.releaseWorkspaces(machineID, listOf(w), force = true); load() } })
                     else -> emptyList()
                 }
-                SwipeRow(actions, Modifier.testTag("worktree-${w.title}")) { WorktreeRow(w, null) }
+                SwipeRow(actions, Modifier.testTag("worktree-${w.title}")) {
+                    ListRow {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            T(w.title.ifEmpty { w.sessionId }, color = if (w.idle) colors.label else colors.secondaryLabel, maxLines = 1)
+                            if (w.idle) {
+                                T(if (w.hasLastActive()) dateOf(w.lastActive)?.let { agoText(it, model.now) } ?: "" else "", style = Type.caption, color = colors.secondaryLabel)
+                            } else {
+                                T(blockText(w), style = Type.caption, color = colors.orange)
+                            }
+                        }
+                        T(byteText(w.sizeBytes), style = Type.subheadline.copy(fontFeatureSettings = "tnum"), color = colors.secondaryLabel)
+                    }
+                }
             }
             if (ws.isEmpty()) ListRow { T(L("All released."), color = colors.secondaryLabel) }
         }

@@ -54,6 +54,7 @@ data class Palette(
     val blue: Color,
     val yellow: Color,
     val purple: Color,
+    val indigo: Color,
     val gray: Color,
     // The session page's colours: the Mac app's tokens (app.css). See Components.swift's Palette.
     val fill: Color,
@@ -111,6 +112,7 @@ data class Palette(
             blue = rgba(0, 136, 255),
             yellow = rgba(255, 204, 0),
             purple = rgba(203, 48, 224),
+            indigo = rgba(97, 85, 245),
             gray = rgba(142, 142, 147),
             fill = Color.Black.copy(alpha = 0.045f),
             fill2 = Color.Black.copy(alpha = 0.075f),
@@ -157,6 +159,7 @@ data class Palette(
             blue = rgba(0, 145, 255),
             yellow = rgba(255, 214, 0),
             purple = rgba(219, 52, 242),
+            indigo = rgba(109, 124, 255),
             gray = rgba(142, 142, 147),
             fill = Color.White.copy(alpha = 0.045f),
             fill2 = Color.White.copy(alpha = 0.075f),

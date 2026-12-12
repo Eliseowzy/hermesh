@@ -67,6 +67,8 @@ class DemoService {
     private val wakes = ArrayList<Local.Wake>()
     private val released = HashSet<String>()
     private val autoRelease = HashMap<String, Boolean>()
+    private val demoDataCompacted = HashSet<String>()
+    private val demoCleanup = HashMap<String, Machine.StorageCleanupStatus>()
 
     init {
         seed()
@@ -410,20 +412,49 @@ class DemoService {
         id
     }
 
-    private fun demoWorkspaces(machine: String): List<Machine.Workspace> =
-        sessions.filter { it.machineId == machine && it.sessionId !in released && it.status != SessionStatus.SESSION_STATUS_ARCHIVED }
+    private fun demoWorkspaces(machine: String): List<Machine.Workspace> {
+        val items = sessions.filter { it.machineId == machine && it.sessionId !in released && it.status != SessionStatus.SESSION_STATUS_ARCHIVED }
             .mapIndexed { i, s ->
                 Machine.Workspace.newBuilder().setSessionId(s.sessionId).setProjectId(s.projectId).setTitle(s.displayTitle).setStatus(s.status)
+                    .setBranch(s.branch.ifEmpty { "hermesh/${s.sessionId}" })
                     .setPath("~/.hermesh/worktrees/${s.sessionId}")
                     .setSizeBytes((s.sessionId.sumOf { it.code } % 2_400 + 300).toLong() * 1_000_000)
                     .setLastActive(s.updatedAt)
                     .apply {
-                        if (s.isInterruptible) block = Machine.WorkspaceBlock.WORKSPACE_BLOCK_BUSY
-                        else if (i == 1) block = Machine.WorkspaceBlock.WORKSPACE_BLOCK_CHANGES
+                        if (s.isInterruptible) {
+                            block = Machine.WorkspaceBlock.WORKSPACE_BLOCK_BUSY
+                        } else if (i == 1) {
+                            block = Machine.WorkspaceBlock.WORKSPACE_BLOCK_CHANGES
+                            blockPath = "Sources/App.swift"
+                        }
                     }
                     .build()
             }
-            .sortedByDescending { it.sizeBytes }
+            .toMutableList()
+        // Two worktrees of tasks no longer listed: one clean, one with local changes.
+        fun extra(id: String, title: String, branch: String, size: Long, daysIdle: Long, path: String?) {
+            if (id in released) return
+            items += Machine.Workspace.newBuilder().setSessionId(id).setProjectId("hello-world").setTitle(title).setBranch(branch)
+                .setPath("~/.hermesh/worktrees/$id").setSizeBytes(size).setStatus(SessionStatus.SESSION_STATUS_IDLE)
+                .setLastActive(ts(Instant.now().minusSeconds(daysIdle * 86_400)))
+                .apply {
+                    if (path != null) {
+                        block = Machine.WorkspaceBlock.WORKSPACE_BLOCK_CHANGES
+                        blockPath = path
+                    }
+                }
+                .build()
+        }
+        extra("demo-wt-clean-$machine", "Refactor networking layer", "feat/refactor-networking", 1_840_000_000, 3, null)
+        extra("demo-wt-dirty-$machine", "Local benchmark experiment", "hermesh/demo-wt-dirty-$machine", 920_000_000, 1, "Benchmarks/Run.swift")
+        return items.sortedByDescending { it.sizeBytes }
+    }
+
+    /** A machine's background storage cleanup as it stands, in its status and its next scan. */
+    private fun setCleanup(machine: String, st: Machine.StorageCleanupStatus) {
+        demoCleanup[machine] = st
+        changeMachine(machine) { it.status = it.status.toBuilder().setStorageCleanup(st).build() }
+    }
 
     // The core's calls
 
@@ -685,26 +716,81 @@ class DemoService {
             }
             "ListWorkspaces" -> {
                 val mid = Local.ListWorkspacesRequest.parseFrom(data).machineId
+                val compacted = mid in demoDataCompacted
+                val db = 620_000_000L
+                val blobs = if (compacted) 0L else 3_100_000_000L
+                val logs = if (compacted) 0L else 1_100_000_000L
                 return Machine.ListWorkspacesResponse.newBuilder().addAllWorkspaces(demoWorkspaces(mid)).setScannedAt(ts(Instant.now()))
-                    .setAutoRelease(autoRelease[mid] ?: false).setDiskFreeBytes(42_300_000_000).setDiskTotalBytes(500_000_000_000).build().toByteArray()
+                    .setAutoRelease(autoRelease[mid] ?: false).setDiskFreeBytes(42_300_000_000 + if (compacted) DEMO_RECLAIMABLE else 0L).setDiskTotalBytes(500_000_000_000)
+                    .setData(
+                        Machine.MachineDataStorage.newBuilder().setDataDir("~/.hermesh/machine").setDatabaseBytes(db).setBlobsBytes(blobs).setBackupsAndLogsBytes(logs)
+                            .setTotalBytes(db + blobs + logs).setReclaimableBytes(if (compacted) 0L else DEMO_RECLAIMABLE),
+                    )
+                    .apply { demoCleanup[mid]?.let { cleanup = it } }
+                    .build().toByteArray()
             }
             "ReleaseWorkspaces" -> {
                 val r = Local.ReleaseWorkspacesRequest.parseFrom(data)
-                val rows = demoWorkspaces(r.machineId)
-                return Machine.ReleaseWorkspacesResponse.newBuilder()
+                val mid = r.machineId
+                if (r.cancel) {
+                    tasks.remove("cleanup:$mid")?.cancel()
+                    demoCleanup[mid]?.let { st -> setCleanup(mid, st.toBuilder().setPhase(Machine.StorageCleanupPhase.STORAGE_CLEANUP_PHASE_CANCELED).setUpdatedUnixMs(System.currentTimeMillis()).build()) }
+                    return Machine.ReleaseWorkspacesResponse.newBuilder().apply { demoCleanup[mid]?.let { cleanup = it } }.build().toByteArray()
+                }
+                val rows = demoWorkspaces(mid)
+                fun releasable(w: Machine.Workspace) = w.block == Machine.WorkspaceBlock.WORKSPACE_BLOCK_UNSPECIFIED ||
+                    (r.force && (w.block == Machine.WorkspaceBlock.WORKSPACE_BLOCK_CHANGES || w.block == Machine.WorkspaceBlock.WORKSPACE_BLOCK_LOCAL_FILES)) ||
+                    (r.allowUnverified && w.block == Machine.WorkspaceBlock.WORKSPACE_BLOCK_UNVERIFIED)
+                if (r.async) {
+                    // A cleanup the machine runs in the background: the worktrees after 450 ms, then the caches after as long.
+                    val reclaimData = if (r.compactData && mid !in demoDataCompacted) DEMO_RECLAIMABLE else 0L
+                    val targets = rows.filter { it.sessionId in r.sessionIdsList && releasable(it) }
+                    val wtBytes = targets.sumOf { it.sizeBytes }
+                    val started = Machine.StorageCleanupStatus.newBuilder().setJobId("demo-clean-${System.currentTimeMillis()}")
+                        .setPhase(
+                            if (r.sessionIdsCount == 0 && r.compactData) Machine.StorageCleanupPhase.STORAGE_CLEANUP_PHASE_COMPACTING_DATA
+                            else Machine.StorageCleanupPhase.STORAGE_CLEANUP_PHASE_RELEASING_WORKTREES,
+                        )
+                        .setTotalWorktrees(r.sessionIdsCount).setTargetBytes(wtBytes + reclaimData).setUpdatedUnixMs(System.currentTimeMillis()).build()
+                    setCleanup(mid, started)
+                    tasks.remove("cleanup:$mid")?.cancel()
+                    tasks["cleanup:$mid"] = scope.launch {
+                        delay(450)
+                        var st = started.toBuilder()
+                        synchronized(lock) {
+                            released += targets.map { it.sessionId }
+                            if (reclaimData > 0) {
+                                st.setPhase(Machine.StorageCleanupPhase.STORAGE_CLEANUP_PHASE_COMPACTING_DATA).setCompletedWorktrees(r.sessionIdsCount)
+                                    .setReleasedWorktrees(targets.size).setFreedBytes(wtBytes + reclaimData / 2).setUpdatedUnixMs(System.currentTimeMillis())
+                                setCleanup(mid, st.build())
+                            }
+                        }
+                        if (reclaimData > 0) {
+                            delay(450)
+                            synchronized(lock) { demoDataCompacted += mid }
+                        }
+                        synchronized(lock) {
+                            st = st.setPhase(Machine.StorageCleanupPhase.STORAGE_CLEANUP_PHASE_COMPLETED).setCompletedWorktrees(r.sessionIdsCount)
+                                .setReleasedWorktrees(targets.size).setKeptWorktrees(maxOf(0, r.sessionIdsCount - targets.size))
+                                .setFreedBytes(wtBytes + reclaimData).setUpdatedUnixMs(System.currentTimeMillis())
+                            setCleanup(mid, st.build())
+                            tasks.remove("cleanup:$mid")
+                        }
+                    }
+                    return Machine.ReleaseWorkspacesResponse.newBuilder().setCleanup(started).build().toByteArray()
+                }
+                val b = Machine.ReleaseWorkspacesResponse.newBuilder()
                     .addAllResults(
                         r.sessionIdsList.map { id ->
                             val w = rows.firstOrNull { it.sessionId == id }
-                            val ok = w != null && (
-                                w.block == Machine.WorkspaceBlock.WORKSPACE_BLOCK_UNSPECIFIED ||
-                                    (r.force && (w.block == Machine.WorkspaceBlock.WORKSPACE_BLOCK_CHANGES || w.block == Machine.WorkspaceBlock.WORKSPACE_BLOCK_LOCAL_FILES))
-                                )
+                            val ok = w != null && releasable(w)
                             if (ok) released += id
                             Machine.WorkspaceRelease.newBuilder().setSessionId(id).setReleased(ok)
                                 .setBlock(w?.block ?: Machine.WorkspaceBlock.WORKSPACE_BLOCK_UNVERIFIED).setBlockPath(w?.blockPath ?: "").build()
                         },
                     )
-                    .build().toByteArray()
+                if (r.compactData && demoDataCompacted.add(mid)) b.freedDataBytes = DEMO_RECLAIMABLE
+                return b.build().toByteArray()
             }
             "SetWorkspacePolicy" -> Local.SetWorkspacePolicyRequest.parseFrom(data).let { autoRelease[it.machineId] = it.autoRelease }
             "SetScreenPolicy" -> Local.SetScreenPolicyRequest.parseFrom(data).let { r ->
@@ -1227,6 +1313,9 @@ class DemoService {
     }
 
     companion object {
+        /** What cleaning a demo machine's caches and logs frees. */
+        private const val DEMO_RECLAIMABLE = 4_200_000_000L
+
         private fun ts(at: Instant): Timestamp = Timestamp.newBuilder().setSeconds(at.epochSecond).setNanos(at.nano).build()
 
         /** "turnitem:<session>:<item>:<in|out|diff>", the blob a compacted item points at. */

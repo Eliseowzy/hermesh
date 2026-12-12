@@ -104,6 +104,76 @@ func TestAndroid(t *testing.T) {
 		d.wait(t, 10*time.Second, "the welcome page", byID("try-demo"))
 	})
 
+	// An environment's storage as iOS 26 has it (DemoUITests.testStorageLayoutDetailSelectAndAsyncCleanup): what the
+	// worktrees and the caches take, a worktree's details, selecting, and cleanups the machine runs in the background,
+	// going on while the page is left.
+	t.Run("an environment's storage: details, selecting and background cleanups in demo mode", func(t *testing.T) {
+		reach := func(what string, match func(uiNode) bool) uiNode {
+			for i := 0; i < 6; i++ {
+				if n, ok := d.find(match); ok {
+					return n
+				}
+				d.adb("shell", "input", "swipe", "540", "1700", "540", "1000", "300")
+			}
+			return d.wait(t, 5*time.Second, what, match)
+		}
+		d.tap(t, byID("try-demo"))
+		d.tap(t, byID("menu"))
+		d.tap(t, byID("account"))
+		d.tap(t, byExactText("Settings"))
+		d.tap(t, byID("machine-Mac mini"))
+		d.tap(t, byID("env-storage"))
+		d.wait(t, 10*time.Second, "the summary", byID("storage-summary"))
+		d.wait(t, 5*time.Second, "Clean Idle Worktrees", byID("storage-free"))
+		d.wait(t, 5*time.Second, "Clean Cache & Logs", byID("storage-compact"))
+		d.wait(t, 5*time.Second, "the worktrees and the caches on the bar", byText("Cache & DB"))
+
+		// Each worktree's size at the end of its row.
+		var size int
+		fmt.Sscanf(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(d.adb("shell", "wm", "size")), "Physical size:")), "%dx", &size)
+		reach("a worktree's size", func(n uiNode) bool { return strings.HasPrefix(n.ID, "worktree-size-") })
+		for _, n := range d.screen() {
+			if strings.HasPrefix(n.ID, "worktree-size-") && n.Box[0] < size/2 {
+				t.Errorf("%s starts at %d, in the left half of a screen %d wide", n.ID, n.Box[0], size)
+			}
+		}
+
+		// A worktree's details, with its session to open.
+		reach("a worktree", byID("worktree-Choose a greeting"))
+		d.tap(t, byID("worktree-Choose a greeting"))
+		d.wait(t, 10*time.Second, "Open Session", byID("worktree-detail-open-session"))
+		d.tap(t, byID("close"))
+		d.gone(t, 10*time.Second, "the details", byID("worktree-detail-open-session"))
+
+		// Selecting shows the bar to release what is picked.
+		d.tap(t, byID("storage-select"))
+		d.wait(t, 5*time.Second, "Release Selected", byID("storage-batch-release"))
+		d.tap(t, byID("storage-select"))
+		d.gone(t, 5*time.Second, "Release Selected", byID("storage-batch-release"))
+
+		// Releasing the unmodified idle worktrees runs on the machine: the clean one goes.
+		d.adb("shell", "input", "swipe", "540", "900", "540", "1800", "300")
+		d.tap(t, byID("storage-free"))
+		d.tap(t, byText("Release Unmodified"))
+		d.gone(t, 15*time.Second, "the released worktree", byID("worktree-Refactor networking layer"))
+
+		// Cleaning the caches goes on while the page is left; back on it, they are optimized.
+		d.adb("shell", "input", "swipe", "540", "900", "540", "1800", "300")
+		d.tap(t, byID("storage-compact"))
+		d.tap(t, byID("storage-compact-confirm"))
+		d.tap(t, byID("back"))
+		d.tap(t, byID("env-storage"))
+		d.wait(t, 15*time.Second, "the caches optimized", byExactText("Optimized"))
+		d.wait(t, 5*time.Second, "what the cleanup freed", byText("Last background cleanup freed"))
+
+		d.tap(t, byID("back"))
+		d.tap(t, byID("back"))
+		d.tap(t, byID("close"))
+		d.tap(t, byID("drawer-dim"))
+		d.tap(t, byID("exit-demo"))
+		d.wait(t, 10*time.Second, "the welcome page", byID("try-demo"))
+	})
+
 	if !t.Run("joins the owner by its invite", func(t *testing.T) { d.join(t, control) }) {
 		t.FailNow()
 	}
@@ -239,6 +309,29 @@ func TestAndroid(t *testing.T) {
 		d.wait(t, 60*time.Second, "the mode picker greyed while offline", greyed)
 		controlCall(t, control, "POST", "machine?up=1", nil)
 		d.gone(t, 60*time.Second, "the greyed mode picker once back", greyed)
+		d.tap(t, byID("back"))
+		d.tap(t, byID("back"))
+		d.tap(t, byID("close"))
+		d.tap(t, byID("drawer-dim"))
+	})
+
+	// The Mac's storage from its own Hermesh: what its worktrees and its caches take, and its idle worktrees released
+	// by a cleanup the machine runs in the background, the page following it to its end.
+	t.Run("an environment's storage from the Mac, its idle worktrees released in the background", func(t *testing.T) {
+		d.tap(t, byID("menu"))
+		d.tap(t, byID("account"))
+		d.tap(t, byExactText("Settings"))
+		d.tap(t, byID("machine-owner-mac"))
+		d.tap(t, byID("env-storage"))
+		d.wait(t, 60*time.Second, "the summary", byID("storage-summary"))
+		d.wait(t, 5*time.Second, "the caches on the bar", byText("Cache & DB"))
+		d.wait(t, 5*time.Second, "Clean Cache & Logs", byID("storage-compact"))
+		d.wait(t, 5*time.Second, "an idle worktree", byID("worktree-写 hello"))
+		d.tap(t, byID("storage-free"))
+		d.tap(t, byText("Release Unmodified"))
+		d.wait(t, 60*time.Second, "the cleanup's end", byText("Last background cleanup freed"))
+		d.gone(t, 10*time.Second, "the released worktree", byID("worktree-写 hello"))
+		d.wait(t, 5*time.Second, "a running task's worktree, kept", byID("worktree-跑很久"))
 		d.tap(t, byID("back"))
 		d.tap(t, byID("back"))
 		d.tap(t, byID("close"))

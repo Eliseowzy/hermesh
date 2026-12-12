@@ -92,6 +92,7 @@ import { errorText, useStore, type RewindTurnChoice } from "./store";
 import { importAgent, importsFrom, useImportables, waiting } from "./importJobs";
 import { Background, BackgroundLine, openBackground } from "./session/Background";
 import { ChatFrame, Failed, PromptNote, QuoteShow, Row, Stale, Unread, UserBubble, rowHeights, rowsOf, type ChatRow } from "./session/Chat";
+import { SessionTurnRail } from "./session/TurnRail";
 import { MigrationBanner, PendingMigrationBanner } from "./session/MigrationBanner";
 import { addQuote, flashWords, MarkedWords, QuotesTray, SelectionPill, sendsAlone, type Quote } from "./quoting";
 import type { VirtualRows } from "./session/useVirtualRows";
@@ -2590,10 +2591,11 @@ export function SessionPage() {
                 <QuoteShow.Provider value={showQuote}>
                 <ChatFrame
                   key={activeSessionId}
-                  overlay={(root, rowInView) => {
+                  overlay={(root, rowInView, under, wheel) => {
                     reveal.current = rowInView;
                     return (
                       <>
+                        <SessionTurnRail scroller={root} rows={rows} failure={failure} running={running} reveal={rowInView} dock={under} wheel={wheel} clients={st.clients} starter={session?.createdBy ?? "owner"} />
                         {/* On a machine from before quotes, Reply and 标记 say it needs an update, rather than not being there. */}
                         {activeSessionId && !archived && (
                           <SelectionPill

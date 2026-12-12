@@ -25,6 +25,7 @@ import { useMachineTitle } from "../computer";
 import { envState, type EnvState } from "./environments";
 import { EnvPlace } from "./EnvPlace";
 import { FailureCard, PastFailure } from "./Failure";
+import { HerTurnRail } from "./HerTurnRail";
 import { messageTime, momentText, timeLine } from "./format";
 import { Question, SentFiles, useSaveFile, type FileScope } from "./Messages";
 import { FilePreview, previews } from "./preview/FilePreview";
@@ -536,6 +537,16 @@ function BotChat({ bot, conv, op, state, waiting, onWaiting }: {
         return null;
     }
   };
+  // The turn rail's: a turn brought into view leaves the end, and a wheel over the rail scrolls the conversation.
+  const revealTurn: typeof scrollToKey = (k, o) => {
+    atEnd.current = false;
+    touched.current = performance.now();
+    return scrollToKey(k, o);
+  };
+  const wheel = (dy: number) => {
+    touch();
+    scroll.current?.scrollBy({ top: dy });
+  };
   return (
     <Replying.Provider value={replying}>
       <div className="cscroll" ref={scrollRef} onScroll={onScroll} onWheel={touch} onTouchMove={touch} onKeyDown={touch} onPointerDown={hold}>
@@ -567,6 +578,7 @@ function BotChat({ bot, conv, op, state, waiting, onWaiting }: {
       <button className={`tobottom ${away ? "on" : ""}`} style={{ "--dock": `${dock}px` } as CSSProperties} aria-label={t("chat.toBottom")} title={t("chat.toBottom")} tabIndex={away ? 0 : -1} aria-hidden={!away} onClick={toEnd}>
         <Icon name="arrowDown" />
       </button>
+      {!empty && <HerTurnRail items={items} busy={!!busy} scroller={scroller} reveal={revealTurn} dock={dock} wheel={wheel} />}
       <SelectionPill root={scroller} canMark={canMark && canReply} onQuote={replying.start} />
       <Dock bot={bot} conv={conv} op={op} state={state} scroller={scroller} onWaiting={onWaiting} onHeight={setDock} onSpoken={() => setSpoken((n) => n + 1)} />
     </Replying.Provider>

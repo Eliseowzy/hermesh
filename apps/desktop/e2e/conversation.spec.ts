@@ -80,6 +80,56 @@ test("a long conversation opens at its end and draws only the rows near what is 
   expect(nodes, `${nodes} elements in the conversation`).toBeLessThan(2500);
 });
 
+test("the turn rail: a tick per turn against the sidebar, those in sight longer; hovered, a card says what the turn was; clicked, the turn comes into view", async () => {
+  const rail = page.getByTestId("turn-rail");
+  const ticks = rail.locator(".trail-tick");
+  await expect(rail).toHaveClass(/\bon\b/);
+  await expect(ticks).toHaveCount(40);
+  // Against the sidebar's line, in the conversation's left margin.
+  const side = (await page.locator(".side").boundingBox())!;
+  expect(Math.abs((await rail.boundingBox())!.x - (side.x + side.width))).toBeLessThanOrEqual(1);
+  // All the same length; the turns in sight, the last ones at the end, longer.
+  const width = (i: number) => ticks.nth(i).evaluate((el) => Math.round(el.getBoundingClientRect().width));
+  await expect(ticks.nth(39)).toHaveClass(/\bin\b/);
+  await expect(ticks.nth(9)).not.toHaveClass(/\bin\b/);
+  expect(await width(0)).toBe(8);
+  await expect.poll(() => width(39)).toBe(12);
+  // Hovered: that tick the longest, and its turn's card.
+  const t10 = (await ticks.nth(9).boundingBox())!;
+  await page.mouse.move(t10.x + 4, t10.y + 1);
+  const card = page.getByTestId("turn-card");
+  await expect(card).toHaveClass(/\bon\b/);
+  await expect(card.locator(".trail-n")).toHaveText("第 10 轮");
+  await expect(card.locator(".trail-q")).toHaveText("第 10 轮：继续把会话同步层的边界情况处理完，顺便把测试补齐。");
+  await expect.poll(() => width(9)).toBe(18);
+  // Clicked: the turn's message in view, below the bar, and the view stays there (it left the end).
+  await page.mouse.click(t10.x + 4, t10.y + 1);
+  await settle();
+  const prompt = page.locator(".tr > .vrow .um", { hasText: "第 10 轮：继续把会话同步层" });
+  const bar = (await page.locator(".ctool").boundingBox())!;
+  const view = (await page.locator(scroller).boundingBox())!;
+  const at = (await prompt.boundingBox())!;
+  expect(at.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  expect(at.y + at.height).toBeLessThanOrEqual(view.y + view.height);
+  await page.waitForTimeout(1000);
+  expect(await below()).toBeGreaterThan(240);
+  await expect(ticks.nth(9)).toHaveClass(/\bin\b/);
+  await expect(ticks.nth(39)).not.toHaveClass(/\bin\b/);
+  // Leaving the rail puts the card away; a wheel over the rail still scrolls the conversation.
+  await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2);
+  await expect(card).not.toHaveClass(/\bon\b/);
+  const top = await scrollTop();
+  await page.mouse.move(t10.x + 4, view.y + view.height / 2);
+  await page.mouse.wheel(0, 400);
+  await expect.poll(scrollTop).toBeGreaterThan(top + 200);
+  // A short conversation has none.
+  const other = (await page.locator(".srow .stitle").allTextContents()).find((t) => t !== titles.bigIdle && t !== titles.bigLive)!;
+  await open(other);
+  await expect(rail).not.toHaveClass(/\bon\b/);
+  await open(titles.bigIdle);
+  await settle();
+});
+
 test("reading up into rows not drawn before, what is read stays where it is and no frame is blank", async () => {
   test.setTimeout(150_000);
   // Halfway up first (a jump, as with the scrollbar: the next test sees to that one).

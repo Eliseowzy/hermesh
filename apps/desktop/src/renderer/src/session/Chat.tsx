@@ -53,8 +53,12 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, hea
   spoken?: number;
   onUnderTop?: (under: boolean) => void;
   onReachTop?: () => void;
-  /** Over the conversation, given its scroller and how a row is brought into view: quoting's pill and marks. */
-  overlay?: (scroller: HTMLElement | null, reveal: VirtualRows["scrollToKey"]) => ReactNode;
+  /**
+   * Over the conversation, given its scroller, how a row is brought into view, how tall the control over its bottom
+   * edge is (0 with none), and how a wheel turned over the overlay scrolls the conversation as if turned over it:
+   * quoting's pill and marks, the turn rail.
+   */
+  overlay?: (scroller: HTMLElement | null, reveal: VirtualRows["scrollToKey"], dock: number, wheel: (dy: number) => void) => ReactNode;
 }) {
   const { t } = useTranslation("session");
   const live = control !== undefined;
@@ -232,6 +236,19 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, hea
     el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
   };
 
+  // A row brought into view on the person's word (a quote, a turn on the rail) leaves the end: following it would
+  // pull the view straight back down as the rows around the row are drawn. Landing at the end follows it again.
+  const reveal: VirtualRows["scrollToKey"] = (key, o) => {
+    atEnd.current = false;
+    goingToEnd.current = false;
+    touched.current = performance.now();
+    return virtual.scrollToKey(key, o);
+  };
+  const wheel = (dy: number) => {
+    touch();
+    scroll.current?.scrollBy({ top: dy });
+  };
+
   // Leaving a conversation read far back: what it held goes back once the next page settles (memory.ts).
   const held = useRef(0);
   held.current = rows.length;
@@ -269,7 +286,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, hea
         <Icon name="arrowDown" />
       </button>
       {control?.(setCtlHeight)}
-      {overlay?.(scroller, virtual.scrollToKey)}
+      {overlay?.(scroller, reveal, live ? ctlHeight : 0, wheel)}
     </>
   );
 }

@@ -155,7 +155,10 @@ button.th-on:hover,button.th-on[aria-expanded="true"]{background:var(--fill);col
 @media (prefers-color-scheme:dark){.th-seg-plate{background:var(--win3)}}
 .th-seg.drag .th-seg-plate{transform:translateX(var(--at)) scale(1.06,1.14);box-shadow:0 0 0 .5px var(--sep),0 3px 10px rgba(0,0,0,.18);transition:transform .08s linear,box-shadow .2s}
 .th-seg.drag button[aria-checked=true]{transform:scale(1.06)}
-.th-seg button{position:relative;height:26px;border:0;background:none;padding:0 4px;font-size:12px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color .15s,transform .2s}
+.th-effort-measure{height:0;overflow:hidden;visibility:hidden}
+.th-effort-measure .th-seg{width:max-content;font-weight:var(--font-weight-semibold)}
+.th-effort-measure span,.th-seg button{padding:0 4px;font-size:12px;white-space:nowrap}
+.th-seg button{position:relative;height:26px;border:0;background:none;color:var(--l2);overflow:hidden;text-overflow:ellipsis;transition:color .15s,transform .2s}
 .th-seg button[aria-checked=true]{color:var(--l1);font-weight:var(--font-weight-semibold)}
 .th-seg button:hover:not([aria-checked=true]){color:var(--l1)}
 .th-seg button:focus-visible{outline:none}

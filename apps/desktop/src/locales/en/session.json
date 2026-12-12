@@ -270,7 +270,6 @@
     "dividerIgnored": "{{files}} not synced",
     "dividerSyncAction": "Sync over",
     "dividerSyncing": "Syncing…",
-    "dividerSynced": "Local config synced",
-    "envPillLabel": "Move to another environment"
+    "dividerSynced": "Local config synced"
   }
 }

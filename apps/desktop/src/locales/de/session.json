@@ -270,7 +270,6 @@
     "dividerIgnored": "{{files}} nicht synchronisiert",
     "dividerSyncAction": "Synchronisieren",
     "dividerSyncing": "Synchronisiere…",
-    "dividerSynced": "Lokale Konfiguration synchronisiert",
-    "envPillLabel": "In andere Umgebung verschieben"
+    "dividerSynced": "Lokale Konfiguration synchronisiert"
   }
 }

@@ -269,7 +269,6 @@
     "dividerIgnored": "未同步 {{files}}",
     "dividerSyncAction": "同步过来",
     "dividerSyncing": "正在同步…",
-    "dividerSynced": "已同步本地配置",
-    "envPillLabel": "迁移到其他环境"
+    "dividerSynced": "已同步本地配置"
   }
 }

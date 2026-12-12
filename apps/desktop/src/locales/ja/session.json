@@ -269,7 +269,6 @@
     "dividerIgnored": "{{files}} は未同期",
     "dividerSyncAction": "同期する",
     "dividerSyncing": "同期中…",
-    "dividerSynced": "ローカル設定を同期済み",
-    "envPillLabel": "別の環境へ移動"
+    "dividerSynced": "ローカル設定を同期済み"
   }
 }

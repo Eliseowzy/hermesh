@@ -36,10 +36,6 @@
 .mig-in-cancel{border:0;border-radius:6px;background:var(--fill2);color:var(--l2);font:inherit;font-size:11px;padding:2px 7px;cursor:pointer;flex:none;transition:background .12s,color .12s}
 .mig-in-cancel:hover{background:var(--fill3);color:var(--l1)}
 
-.th-env-btn{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;color:inherit;font:inherit;padding:1px 5px;margin:-1px -5px;border-radius:6px;cursor:pointer;transition:background .12s}
-.th-env-btn:hover{background:var(--fill)}
-.th-env-caret{font-size:10px;opacity:.65}
-
 .mig-banner{display:flex;flex-direction:column;gap:6px;margin:0 18px 8px;padding:9px 12px;border-radius:10px;border:.5px solid var(--sep);background:var(--win2);font-size:12.5px;color:var(--l1);transition:background .18s,border-color .18s}
 .mig-banner.done{flex-direction:row;align-items:center;gap:8px;border-color:color-mix(in srgb,var(--green) 40%,var(--sep));background:color-mix(in srgb,var(--green) 10%,var(--win2));color:var(--green);font-weight:500}
 .mig-banner.failed{flex-direction:row;align-items:center;gap:8px;border-color:color-mix(in srgb,var(--red) 45%,var(--sep));background:color-mix(in srgb,var(--red) 10%,var(--win2))}

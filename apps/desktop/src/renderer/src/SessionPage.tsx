@@ -87,7 +87,7 @@ import { keys, ownKeys } from "./platform";
 import { openRemoteDesktop } from "./screen/ScreenPanel";
 import { canShowRemoteDesktopInMenu } from "./screenModel";
 import { TitleInput, archive, archiveMenuLabel, canArchive, confirmDelete, grantLabel, togglePin, unarchive } from "./Sidebar";
-import { abandonableMigrationId, continueOnMenuEntry, isMigrationActivePhase, migrationDropBadgeText, migrationShortReasonText, preflightForDesktop } from "./migration";
+import { abandonableMigrationId, continueOnMenuEntry, isMigrationActivePhase } from "./migration";
 import { errorText, useStore, type RewindTurnChoice } from "./store";
 import { importAgent, importsFrom, useImportables, waiting } from "./importJobs";
 import { Background, BackgroundLine, openBackground } from "./session/Background";
@@ -383,7 +383,6 @@ export function SessionPage() {
   const [managingRunId, setManagingRunId] = useState<string>("");
   const [retryingTurn, setRetryingTurn] = useState<boolean>(false);
   const [moreMenu, setMoreMenu] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
-  const [envMenu, setEnvMenu] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
   const [abandoningMove, setAbandoningMove] = useState(false);
   useEffect(() => {
     setEditingRunId("");
@@ -2301,68 +2300,14 @@ export function SessionPage() {
             {activeSessionId ? "…" : starting ? (firstLine(starting.req.initialPrompt ?? "") || t("launch.title")) : t("launch.title")}
           </h2>
         )}
-        {activeSessionId && currentSession && (() => {
-          const otherMachines = st.machines.filter((m) => m.machineId !== currentSession.machineId);
-          const canSwitchEnv = !archived && otherMachines.length > 0;
-          return (
-            <span className="th-where" data-testid="session-where">
-              {canSwitchEnv ? (
-                <button
-                  type="button"
-                  className="th-env-btn no-drag"
-                  aria-haspopup="menu"
-                  aria-expanded={Boolean(envMenu)}
-                  title={ts("migration.envPillLabel")}
-                  data-testid="toolbar-env-pill"
-                  onClick={(e) => setEnvMenu(envMenu ? null : { anchor: e.currentTarget, keyboard: e.detail === 0 })}
-                >
-                  <Icon name={targetMachine?.local ? "laptop" : "server"} />
-                  <span>{targetMachine?.machineName ?? currentSession.machineId}</span>
-                  <span className="th-env-caret" aria-hidden="true">▾</span>
-                </button>
-              ) : (
-                <>
-                  <Icon name={targetMachine?.local ? "laptop" : "server"} />
-                  {targetMachine?.machineName ?? currentSession.machineId}
-                </>
-              )}
-              {" · "}
-              {currentSession.projectId === SCRATCH_PROJECT ? t("launch.scratch") : currentSession.projectId}
-            </span>
-          );
-        })()}
-        {envMenu && activeSessionId && currentSession && (() => {
-          const onlineOthers = st.machines
-            .filter((m) => m.machineId !== currentSession.machineId && (m.online || m.local))
-            .sort((a, b) => Number(b.local) - Number(a.local) || a.machineName.localeCompare(b.machineName));
-          const envItems: MenuEntry[] =
-            onlineOthers.length === 0
-              ? [{ id: "env:none", label: tc("migration.noOnlineEnv"), disabled: true }]
-              : onlineOthers.map((m) => {
-                  const pre = preflightForDesktop(currentSession, m.machineId, st.machines, st.projects);
-                  const name = m.machineName || m.machineId;
-                  const blocked = pre.level === "blocked";
-                  return {
-                    id: `env:${m.machineId}`,
-                    label: pre.level === "resolve" ? `${name}…` : name,
-                    icon: m.local ? "laptop" : "server",
-                    disabled: blocked,
-                    hint: blocked ? migrationShortReasonText(pre) : undefined,
-                    title: blocked ? migrationDropBadgeText(pre, name) : undefined,
-                    run: () => st.requestMigrateSession(currentSession, m.machineId),
-                  };
-                });
-          return (
-            <PopMenu
-              anchor={envMenu.anchor}
-              keyboard={envMenu.keyboard}
-              align="left"
-              label={tc("migration.continueOn")}
-              items={envItems}
-              onClose={() => setEnvMenu(null)}
-            />
-          );
-        })()}
+        {activeSessionId && currentSession && (
+          <span className="th-where" data-testid="session-where">
+            <Icon name={targetMachine?.local ? "laptop" : "server"} />
+            {targetMachine?.machineName ?? currentSession.machineId}
+            {" · "}
+            {currentSession.projectId === SCRATCH_PROJECT ? t("launch.scratch") : currentSession.projectId}
+          </span>
+        )}
       </div>
       {activeSessionId && allBgTasks.length > 0 && !background && (
         <button

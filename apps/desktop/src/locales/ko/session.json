@@ -269,7 +269,6 @@
     "dividerIgnored": "{{files}} 동기화되지 않음",
     "dividerSyncAction": "동기화",
     "dividerSyncing": "동기화 중…",
-    "dividerSynced": "로컬 설정 동기화 완료",
-    "envPillLabel": "다른 환경으로 이동"
+    "dividerSynced": "로컬 설정 동기화 완료"
   }
 }

@@ -1,60 +1,43 @@
-//! The spreadsheet side of the worker (spreadsheet-design §5.7): a workbook's working copy, read
-//! as cells for the grid and the agent, changed by surgical writes, with a calculation engine
-//! kept beside it for the impact of each edit.
-//!
-//! The grid shows what the working copy holds (§5.6.3): Excel's values until something changes,
-//! then the results we wrote. The engine only answers "what changes if…".
+//! The spreadsheet side of the worker (spreadsheet-design §5.7): a workbook's working copy,
+//! backed by `betteroffice_xlsx::Workbook` for `.xlsx`/`.xlsm`, plus lossless `Csv` and read-only `XlsBook`.
 
-use std::collections::BTreeSet;
-use std::collections::HashMap;
-use std::path::Path;
-use std::path::PathBuf;
+use std::cmp::Ordering;
+use std::collections::{BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
 
-use her_protocol::doc::CellChange;
-use her_protocol::doc::CellData;
-use her_protocol::doc::CellInput;
-use her_protocol::doc::CellLook;
-use her_protocol::doc::CellValue;
-use her_protocol::doc::ColumnWidth;
-use her_protocol::doc::RowHeight;
-use her_protocol::doc::Impact;
-use her_protocol::doc::SheetChart;
-use her_protocol::doc::SheetChartCorner;
-use her_protocol::doc::SheetChartGrouping;
-use her_protocol::doc::SheetChartKind;
-use her_protocol::doc::SheetChartSeries;
-use her_protocol::doc::SheetInfo;
-use her_protocol::doc::SheetOp;
-use her_protocol::doc::SheetStructure;
-use her_protocol::doc::StructureKind;
-use crate::kind::DocKind;
-use her_sheet::CellEdit;
-use her_sheet::NewValue;
-use her_sheet::Options;
-use her_sheet::book::Book;
-use her_sheet::book::Value;
-use her_sheet::calc::Engine;
+use her_protocol::doc::{
+    CellChange, CellData, CellInput, CellLook, CellValue, ColumnWidth, Impact, RowHeight,
+    SheetInfo, SheetOp, SheetStructure, StructureKind,
+};
+use her_sheet::betteroffice_xlsx::{
+    self as bo, AutofillOptions, CacheAuditOptions, CacheAuditResult, CalculationOptions,
+    CellAddress, CellRange as BoRange, CellRef as BoCellRef, CellState, CellValue as BoValue,
+    Fill, IterationPolicy, Op, RecalcOptions, SheetId, SortOptions, Workbook, XlsxSheetKind,
+    XlsxSheetVisibility, translate_formula,
+};
+use her_sheet::cellref::{CellRef, Rect, parse_col};
+use her_sheet::charts::load_sheet_charts;
+use her_sheet::coords::{from_bo_cell, from_bo_range, to_bo_cell, to_bo_range};
 use her_sheet::csv::Csv;
+use her_sheet::heuristics::{
+    build_impact, build_summary, format_cell_display, format_hex_color, infer_label,
+    strip_formula_prefixes, to_protocol_value,
+};
 use her_sheet::xls::XlsBook;
-use her_sheet::cellref::CellRef;
-use her_sheet::cellref::Rect;
-use her_sheet::deps::Node;
-use her_sheet::formula::display;
-use her_sheet::package::SheetKind;
-use serde::Deserialize;
-use serde::Serialize;
+use her_sheet::{Axis, NewValue, Shift, Value, general};
+use serde::{Deserialize, Serialize};
 
-/// A request for more cells than this is cut short.
+use crate::autofill::{Filled, Shown, Source, extend};
+use crate::kind::DocKind;
+
 pub const MAX_CELLS: u64 = 10_000;
-/// Cells named one by one in an impact; beyond this only the count.
-const MAX_AFFECTED: usize = 5_000;
-/// The prefix of a refusal (§5.3.3), so the kernel can tell it from a failure.
+const MAX_STRUCTURE: u32 = 10_000;
 pub const REFUSED: &str = "refused: ";
+const CSV_WIDTH: f32 = 96.0;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SheetOpened {
     pub sheets: Vec<SheetInfo>,
-    /// Why edits come back without their impact, when the workbook cannot be calculated here.
     pub calc_unavailable: Option<String>,
 }
 
@@ -65,12 +48,10 @@ pub struct Cells {
     pub rows: Vec<RowHeight>,
 }
 
-/// Excel's column width (characters of the default font, Calibri 11) in pixels.
 fn width_px(chars: f64) -> f32 {
     (chars * 7.0 + 5.0).round() as f32
 }
 
-/// Points to pixels.
 fn height_px(points: f64) -> f32 {
     (points * 4.0 / 3.0).round() as f32
 }
@@ -82,27 +63,26 @@ pub use her_protocol::doc::TraceDirection as Direction;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Applied {
     pub impact: Impact,
-    /// What puts the cells back as they were.
     pub undo: Vec<SheetOp>,
 }
 
 struct SheetDoc {
     path: PathBuf,
-    bytes: Vec<u8>,
-    book: Book,
-    engine: Result<Engine, String>,
+    wb: Workbook,
+    audit: CacheAuditResult,
 }
 
-/// A flat cell: where, its value, its shown text, its formula (an `.xls` keeps them as saved).
 type FlatCell = (CellRef, Value, String, Option<String>);
 
-/// A CSV or a legacy `.xls`: values only, no styles, no calculation (spreadsheet-design §10).
 enum Flat {
-    Csv { path: PathBuf, csv: Csv, name: String },
+    Csv {
+        path: PathBuf,
+        csv: Csv,
+        name: String,
+    },
     Xls(XlsBook),
 }
 
-/// An open workbook, by the kind it is.
 enum Open {
     Xlsx(Box<SheetDoc>),
     Flat(Flat),
@@ -112,8 +92,6 @@ enum Open {
 pub struct Sheets {
     docs: HashMap<u64, Open>,
 }
-
-const CSV_WIDTH: f32 = 96.0;
 
 fn flat_sheet(name: &str, rows: u32, cols: u32) -> SheetInfo {
     SheetInfo {
@@ -131,8 +109,6 @@ fn flat_sheet(name: &str, rows: u32, cols: u32) -> SheetInfo {
 }
 
 impl Flat {
-    /// A sheet's cells within `rect` (all of them without), in row order: value, shown text,
-    /// formula. Only the rows asked for are looked at: scrolling a long CSV stays cheap.
     fn cells(&self, name: &str, rect: Option<Rect>) -> Option<Vec<FlatCell>> {
         let (first, last) = rect.map_or((1, u32::MAX), |r| (r.first.row, r.last.row));
         let inside = |at: CellRef| rect.is_none_or(|r| r.contains(at));
@@ -143,7 +119,12 @@ impl Flat {
                     .enumerate()
                     .skip(first as usize - 1)
                     .take((last - first) as usize + 1)
-                    .flat_map(|(r, rec)| rec.fields.iter().enumerate().map(move |(c, f)| (CellRef::new(r as u32 + 1, c as u32 + 1), f)))
+                    .flat_map(|(r, rec)| {
+                        rec.fields
+                            .iter()
+                            .enumerate()
+                            .map(move |(c, f)| (CellRef::new(r as u32 + 1, c as u32 + 1), f))
+                    })
                     .filter(|(at, f)| !f.text.is_empty() && inside(*at))
                     .map(|(at, f)| (at, csv.value(at), f.text.clone(), None))
                     .collect(),
@@ -158,18 +139,6 @@ impl Flat {
             _ => None,
         }
     }
-
-    fn names(&self) -> Vec<String> {
-        match self {
-            Flat::Csv { name, .. } => vec![name.clone()],
-            Flat::Xls(book) => book.sheets.iter().map(|s| s.name.clone()).collect(),
-        }
-    }
-}
-
-fn engine_for(bytes: &[u8]) -> Result<Engine, String> {
-    let book = Book::open(bytes).map_err(|e| e.to_string())?;
-    Engine::new(book).map_err(|e| e.to_string())
 }
 
 fn refusal(e: her_sheet::Error) -> String {
@@ -179,41 +148,16 @@ fn refusal(e: her_sheet::Error) -> String {
     }
 }
 
-fn protocol_chart(c: &her_sheet::chart::Chart) -> SheetChart {
-    use her_sheet::chart::Grouping;
-    use her_sheet::chart::Kind;
-    let corner = |k: her_sheet::chart::Corner| SheetChartCorner { col: k.col, row: k.row, dx: k.dx, dy: k.dy };
-    SheetChart {
-        kind: match c.kind {
-            Kind::Bar => SheetChartKind::Bar,
-            Kind::Line => SheetChartKind::Line,
-            Kind::Area => SheetChartKind::Area,
-            Kind::Pie => SheetChartKind::Pie,
-            Kind::Doughnut => SheetChartKind::Doughnut,
-            Kind::Scatter => SheetChartKind::Scatter,
-            Kind::Radar => SheetChartKind::Radar,
-        },
-        horizontal: c.horizontal,
-        grouping: match c.grouping {
-            Grouping::Clustered => SheetChartGrouping::Clustered,
-            Grouping::Stacked => SheetChartGrouping::Stacked,
-            Grouping::Percent => SheetChartGrouping::Percent,
-        },
-        title: c.title.clone(),
-        legend: c.legend.clone(),
-        labels: c.labels,
-        categories: c.categories.clone(),
-        series: c.series.iter().map(|s| SheetChartSeries { name: s.name.clone(), color: s.color.clone(), values: s.values.clone(), x: s.x.clone() }).collect(),
-        min: c.min,
-        max: c.max,
-        from: corner(c.from),
-        to: c.to.map(corner),
-        width: c.width,
-        height: c.height,
+fn bo_refusal(e: bo::Error) -> String {
+    let msg = e.to_string();
+    if msg.starts_with(REFUSED) {
+        msg
+    } else {
+        format!("{REFUSED}{msg}")
     }
 }
 
-fn protocol_value(v: &Value) -> Option<CellValue> {
+fn protocol_flat_value(v: &Value) -> Option<CellValue> {
     match v {
         Value::Number(n) => Some(CellValue::Number(*n)),
         Value::Text(t) => Some(CellValue::Text(t.clone())),
@@ -223,17 +167,340 @@ fn protocol_value(v: &Value) -> Option<CellValue> {
     }
 }
 
+fn formula_text(f: &str) -> String {
+    if f.starts_with('=') {
+        f.to_owned()
+    } else {
+        format!("={f}")
+    }
+}
+
+fn clean_text(s: &str) -> String {
+    s.chars()
+        .filter(|&c| !c.is_control() || c == '\t' || c == '\n')
+        .collect()
+}
+
+fn new_value(input: &CellInput) -> NewValue {
+    match input {
+        CellInput::Number(n) => NewValue::Number { value: *n },
+        CellInput::Bool(b) => NewValue::Bool { value: *b },
+        CellInput::Text(t) => NewValue::Text {
+            value: clean_text(t),
+        },
+    }
+}
+
+fn ranges_intersect(a: BoRange, b: BoRange) -> bool {
+    a.start.row <= b.end.row
+        && a.end.row >= b.start.row
+        && a.start.col <= b.end.col
+        && a.end.col >= b.start.col
+}
+
+fn sheet_info_list(wb: &Workbook) -> Vec<SheetInfo> {
+    let entries = wb.sheet_entries();
+    let mut out = Vec::new();
+    for (idx, entry) in entries.iter().enumerate() {
+        let kind = entry.kind.unwrap_or(XlsxSheetKind::Worksheet);
+        if !matches!(kind, XlsxSheetKind::Worksheet | XlsxSheetKind::Chartsheet) {
+            continue;
+        }
+        let sid = SheetId(idx as u32);
+        let is_chart = kind == XlsxSheetKind::Chartsheet;
+        let hidden = entry.visibility != XlsxSheetVisibility::Visible;
+        let Some(s) = wb.model().sheet(sid) else {
+            continue;
+        };
+        let default_chars = s.format.default_col_width.unwrap_or(8.43);
+        let default_pts = s.format.default_row_height_pt.unwrap_or(15.0);
+        let used = (!is_chart)
+            .then(|| s.used_range().map(|r| from_bo_range(r).to_string()))
+            .flatten();
+        let frozen = s
+            .freeze_pane
+            .map(|f| (f.rows, f.cols))
+            .filter(|&(r, c)| r > 0 || c > 0);
+        let protected = wb.is_sheet_protected(sid);
+
+        let mut columns: Vec<ColumnWidth> = Vec::new();
+        for (&col, &raw_w) in &s.col_widths {
+            let col_hidden = s.col_hidden(col);
+            let chars = if col_hidden {
+                s.hidden_col_widths
+                    .get(&col)
+                    .copied()
+                    .unwrap_or(default_chars)
+            } else {
+                raw_w
+            };
+            let px = width_px(chars);
+            let col1 = col + 1;
+            if let Some(last) = columns.last_mut()
+                && last.last + 1 == col1
+                && (last.width - px).abs() < 0.01
+                && last.hidden == col_hidden
+            {
+                last.last = col1;
+            } else {
+                columns.push(ColumnWidth {
+                    first: col1,
+                    last: col1,
+                    width: px,
+                    hidden: col_hidden,
+                });
+            }
+        }
+
+        let charts = if is_chart {
+            Vec::new()
+        } else {
+            load_sheet_charts(wb, sid)
+        };
+
+        out.push(SheetInfo {
+            name: entry.name.clone(),
+            chart: is_chart,
+            used,
+            frozen,
+            hidden,
+            protected,
+            columns,
+            default_width: width_px(default_chars),
+            default_height: height_px(default_pts),
+            charts,
+        });
+    }
+    out
+}
+
+fn resolve_sheet(wb: &Workbook, name: &str) -> Result<(SheetId, XlsxSheetKind), String> {
+    for (idx, entry) in wb.sheet_entries().into_iter().enumerate() {
+        if entry.name == name {
+            return Ok((
+                SheetId(idx as u32),
+                entry.kind.unwrap_or(XlsxSheetKind::Worksheet),
+            ));
+        }
+    }
+    Err(format!("no sheet named {name}"))
+}
+
+fn cell_look(wb: &Workbook, sid: SheetId, at: BoCellRef, format_color: Option<String>) -> CellLook {
+    let model = wb.model();
+    let Some(s) = model.sheet(sid) else {
+        return CellLook::default();
+    };
+    let Some(style_idx) = s.effective_style(at) else {
+        return CellLook {
+            color: format_color,
+            ..CellLook::default()
+        };
+    };
+    let Some(xf) = model.styles.cell_xfs.get(style_idx as usize) else {
+        return CellLook {
+            color: format_color,
+            ..CellLook::default()
+        };
+    };
+
+    let (bold, italic, font_color) = xf
+        .font
+        .and_then(|fi| model.styles.fonts.get(fi as usize))
+        .map(|f| {
+            let c = f
+                .color
+                .as_ref()
+                .and_then(|col| model.styles.resolve_color(col))
+                .and_then(|hex| format_hex_color(&hex));
+            (f.bold, f.italic, c)
+        })
+        .unwrap_or((false, false, None));
+
+    let fill_color = xf
+        .fill
+        .and_then(|fi| model.styles.fills.get(fi as usize))
+        .and_then(|fl| match fl {
+            Fill::Solid(c) => model.styles.resolve_color(c),
+            Fill::Pattern { fg: Some(c), .. } => model.styles.resolve_color(c),
+            Fill::None | Fill::Pattern { fg: None, .. } => None,
+        })
+        .and_then(|hex| format_hex_color(&hex));
+
+    let align = xf
+        .alignment
+        .as_ref()
+        .and_then(|a| a.h)
+        .map(|h| h.as_sml())
+        .filter(|&a| a != "general")
+        .map(str::to_owned);
+
+    CellLook {
+        bold,
+        italic,
+        color: format_color.or(font_color),
+        fill: fill_color,
+        align,
+    }
+}
+
+fn check_editable_cell(
+    wb: &Workbook,
+    sid: SheetId,
+    kind: XlsxSheetKind,
+    sheet_name: &str,
+    cell1: CellRef,
+    at: BoCellRef,
+) -> Result<(), String> {
+    if kind == XlsxSheetKind::Chartsheet {
+        return Err(format!("{REFUSED}{sheet_name} is a chart sheet"));
+    }
+    if kind != XlsxSheetKind::Worksheet {
+        return Err(format!("{REFUSED}{sheet_name} is not a worksheet"));
+    }
+    if wb.is_sheet_protected(sid) {
+        return Err(format!("{REFUSED}sheet {sheet_name} is protected"));
+    }
+    let Some(s) = wb.model().sheet(sid) else {
+        return Err(format!("no sheet named {sheet_name}"));
+    };
+    for &m in &s.merges {
+        if m.contains(at) && m.start != at {
+            return Err(format!(
+                "{REFUSED}{cell1} is inside merged range {}",
+                from_bo_range(m)
+            ));
+        }
+    }
+    for t in &wb.model().tables {
+        if t.sheet == sid
+            && t.header_rows > 0
+            && t.range.contains(at)
+            && at.row < t.range.start.row + t.header_rows
+        {
+            return Err(format!("{REFUSED}{cell1} is a table header"));
+        }
+    }
+    for (_, spill) in s.array_formulas() {
+        if spill.contains(at) {
+            return Err(format!("{REFUSED}{cell1} is part of an array formula"));
+        }
+    }
+    Ok(())
+}
+
+fn converge_options(from_zero: bool) -> RecalcOptions {
+    RecalcOptions {
+        now_serial: None,
+        rand_seed: None,
+        iteration: IterationPolicy::Converge {
+            max_iterations: None,
+            max_change: None,
+            from_zero,
+        },
+    }
+}
+
+fn planned_to_sheet_op(sheet: &str, w: bo::PlannedCellWrite) -> SheetOp {
+    let at1 = from_bo_cell(w.cell).to_string();
+    if let Some(f) = w.formula {
+        return SheetOp::SetFormula {
+            sheet: sheet.to_owned(),
+            cell: at1,
+            formula: formula_text(&strip_formula_prefixes(&f)),
+        };
+    }
+    match w.value {
+        BoValue::Number { value } => SheetOp::SetValue {
+            sheet: sheet.to_owned(),
+            cell: at1,
+            value: CellInput::Number(value),
+        },
+        BoValue::Bool { value } => SheetOp::SetValue {
+            sheet: sheet.to_owned(),
+            cell: at1,
+            value: CellInput::Bool(value),
+        },
+        BoValue::Text { value } => SheetOp::SetValue {
+            sheet: sheet.to_owned(),
+            cell: at1,
+            value: CellInput::Text(value),
+        },
+        BoValue::Empty | BoValue::Error { .. } => SheetOp::Clear {
+            sheet: sheet.to_owned(),
+            range: at1,
+        },
+    }
+}
+
+fn flat_sort_order(a: &Value, b: &Value, descending: bool) -> Ordering {
+    let empty_a = matches!(a, Value::Empty);
+    let empty_b = matches!(b, Value::Empty);
+    if empty_a || empty_b {
+        return empty_a.cmp(&empty_b);
+    }
+    let rank = |v: &Value| match v {
+        Value::Number(_) => 0u8,
+        Value::Text(_) => 1,
+        Value::Bool(_) => 2,
+        Value::Error(_) => 3,
+        Value::Empty => 4,
+    };
+    let ord = match (a, b) {
+        (Value::Number(x), Value::Number(y)) => x.total_cmp(y),
+        (Value::Text(x), Value::Text(y)) => x.to_lowercase().cmp(&y.to_lowercase()),
+        (Value::Bool(x), Value::Bool(y)) => x.cmp(y),
+        (Value::Error(x), Value::Error(y)) => x.cmp(y),
+        _ => rank(a).cmp(&rank(b)),
+    };
+    if descending { ord.reverse() } else { ord }
+}
+
+fn flat_copy_op(sheet: &str, csv: &Csv, from: CellRef, to: CellRef) -> SheetOp {
+    match csv.text_at(from).unwrap_or("") {
+        "" => SheetOp::Clear {
+            sheet: sheet.to_owned(),
+            range: to.to_string(),
+        },
+        t => SheetOp::SetValue {
+            sheet: sheet.to_owned(),
+            cell: to.to_string(),
+            value: CellInput::Text(t.to_owned()),
+        },
+    }
+}
+
 impl Sheets {
-    /// Opens a working copy, its kind by its extension; `name`: a CSV's sheet, else its file's stem.
-    pub fn open(&mut self, handle: u64, path: &Path, name: Option<&str>) -> Result<SheetOpened, String> {
+    pub fn open(
+        &mut self,
+        handle: u64,
+        path: &Path,
+        name: Option<&str>,
+    ) -> Result<SheetOpened, String> {
         let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-        let kind = path.extension().and_then(|e| e.to_str()).and_then(DocKind::from_ext);
+        let kind = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .and_then(DocKind::from_ext);
         if let Some(kind @ (DocKind::Csv | DocKind::Tsv)) = kind {
             let csv = Csv::parse(&bytes, kind == DocKind::Tsv).map_err(|e| e.to_string())?;
-            let name = name.map(str::to_string).or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned())).unwrap_or_else(|| "CSV".into());
+            let name = name
+                .map(str::to_string)
+                .or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()))
+                .unwrap_or_else(|| "CSV".into());
             let sheets = vec![flat_sheet(&name, csv.rows(), csv.cols())];
-            self.docs.insert(handle, Open::Flat(Flat::Csv { path: path.to_path_buf(), csv, name }));
-            return Ok(SheetOpened { sheets, calc_unavailable: Some("a CSV holds values only".into()) });
+            self.docs.insert(
+                handle,
+                Open::Flat(Flat::Csv {
+                    path: path.to_path_buf(),
+                    csv,
+                    name,
+                }),
+            );
+            return Ok(SheetOpened {
+                sheets,
+                calc_unavailable: Some("a CSV holds values only".into()),
+            });
         }
         if kind == Some(DocKind::Xls) {
             let book = XlsBook::open(&bytes).map_err(|e| e.to_string())?;
@@ -241,45 +508,35 @@ impl Sheets {
                 .sheets
                 .iter()
                 .map(|s| {
-                    let last = s.cells.keys().fold(CellRef::new(0, 0), |m, c| CellRef::new(m.row.max(c.row), m.col.max(c.col)));
+                    let last = s.cells.keys().fold(CellRef::new(0, 0), |m, c| {
+                        CellRef::new(m.row.max(c.row), m.col.max(c.col))
+                    });
                     flat_sheet(&s.name, last.row, last.col)
                 })
                 .collect();
             self.docs.insert(handle, Open::Flat(Flat::Xls(book)));
-            return Ok(SheetOpened { sheets, calc_unavailable: Some("a legacy .xls is read only".into()) });
+            return Ok(SheetOpened {
+                sheets,
+                calc_unavailable: Some("a legacy .xls is read only".into()),
+            });
         }
-        let book = Book::open(&bytes).map_err(|e| match e {
-            her_sheet::Error::Unsupported(m) => m,
-            e => format!("cannot open the workbook: {e}"),
-        })?;
-        let sheets = book
-            .sheets
-            .iter()
-            .zip(&book.info.sheets)
-            .filter(|(s, _)| s.kind != SheetKind::Other)
-            .map(|(s, entry)| {
-                let ix = s.index.as_ref();
-                let used = ix.and_then(used_range).map(|r| r.to_string());
-                SheetInfo {
-                    name: s.name.clone(),
-                    chart: s.kind == SheetKind::Chartsheet,
-                    used,
-                    frozen: ix.and_then(|ix| ix.frozen),
-                    hidden: entry.hidden,
-                    protected: ix.is_some_and(|ix| ix.protected),
-                    columns: ix
-                        .map(|ix| ix.cols.iter().filter(|c| c.width.is_some() || c.hidden).map(|c| ColumnWidth { first: c.min, last: c.max, width: width_px(c.width.unwrap_or(8.43)), hidden: c.hidden }).collect())
-                        .unwrap_or_default(),
-                    default_width: width_px(ix.and_then(|ix| ix.default_width).unwrap_or(8.43)),
-                    default_height: height_px(ix.and_then(|ix| ix.default_height).unwrap_or(15.0)),
-                    charts: s.charts.iter().map(protocol_chart).collect(),
-                }
-            })
-            .collect();
-        let engine = engine_for(&bytes);
-        let calc_unavailable = engine.as_ref().err().cloned();
-        self.docs.insert(handle, Open::Xlsx(Box::new(SheetDoc { path: path.to_path_buf(), bytes, book, engine })));
-        Ok(SheetOpened { sheets, calc_unavailable })
+
+        let mut wb =
+            Workbook::open(&bytes).map_err(|e| format!("cannot open the workbook: {e}"))?;
+        let audit = wb.audit_cache(CacheAuditOptions::default());
+        let sheets = sheet_info_list(&wb);
+        self.docs.insert(
+            handle,
+            Open::Xlsx(Box::new(SheetDoc {
+                path: path.to_path_buf(),
+                wb,
+                audit,
+            })),
+        );
+        Ok(SheetOpened {
+            sheets,
+            calc_unavailable: None,
+        })
     }
 
     pub fn close(&mut self, handle: u64) -> bool {
@@ -288,32 +545,60 @@ impl Sheets {
 
     fn flat_cells(flat: &Flat, sheet: &str, range: &str) -> Result<Cells, String> {
         let rect = Rect::parse(range).ok_or_else(|| format!("not a range: {range}"))?;
-        let all = flat.cells(sheet, Some(rect)).ok_or_else(|| format!("no sheet named {sheet}"))?;
+        let all = flat
+            .cells(sheet, Some(rect))
+            .ok_or_else(|| format!("no sheet named {sheet}"))?;
         let cells = all
             .into_iter()
-            .map(|(at, value, text, formula)| CellData { cell: at.to_string(), value: protocol_value(&value), text, formula: formula.map(|f| formula_text(&f)), look: CellLook::default() })
+            .map(|(at, value, text, formula)| CellData {
+                cell: at.to_string(),
+                value: protocol_flat_value(&value),
+                text,
+                formula: formula.map(|f| formula_text(&f)),
+                look: CellLook::default(),
+            })
             .collect();
-        Ok(Cells { cells, merges: Vec::new(), rows: Vec::new() })
+        Ok(Cells {
+            cells,
+            merges: Vec::new(),
+            rows: Vec::new(),
+        })
     }
 
-    /// A CSV edit: written at once, every other row as it was; `.xls` is refused.
     fn flat_apply(flat: &mut Flat, ops: &[SheetOp], preview: bool) -> Result<Applied, String> {
         let Flat::Csv { path, csv, name } = flat else {
-            return Err(format!("{REFUSED}a legacy .xls is read only here: open it in your spreadsheet app and save it as .xlsx to edit it"));
+            return Err(format!(
+                "{REFUSED}a legacy .xls is read only here: open it in your spreadsheet app and save it as .xlsx to edit it"
+            ));
         };
         let mut edits: Vec<(CellRef, NewValue)> = Vec::new();
         for op in ops {
-            let target = match op { SheetOp::SetValue { sheet, .. } | SheetOp::SetFormula { sheet, .. } | SheetOp::Clear { sheet, .. } => sheet };
-            if target != name { return Err(format!("no sheet named {target}")); }
+            let target = match op {
+                SheetOp::SetValue { sheet, .. }
+                | SheetOp::SetFormula { sheet, .. }
+                | SheetOp::Clear { sheet, .. } => sheet,
+            };
+            if target != name {
+                return Err(format!("no sheet named {target}"));
+            }
             match op {
                 SheetOp::SetValue { cell, value, .. } => {
                     let at = CellRef::parse(cell).ok_or_else(|| format!("not a cell: {cell}"))?;
                     edits.push((at, new_value(value)));
                 }
-                SheetOp::SetFormula { .. } => return Err(format!("{REFUSED}a CSV keeps values only, not formulas: type the value, or save the file as .xlsx")),
+                SheetOp::SetFormula { .. } => {
+                    return Err(format!(
+                        "{REFUSED}a CSV keeps values only, not formulas: type the value, or save the file as .xlsx"
+                    ));
+                }
                 SheetOp::Clear { range, .. } => {
                     let r = Rect::parse(range).ok_or_else(|| format!("not a range: {range}"))?;
-                    let rows = csv.records.iter().enumerate().skip(r.first.row as usize - 1).take((r.last.row - r.first.row) as usize + 1);
+                    let rows = csv
+                        .records
+                        .iter()
+                        .enumerate()
+                        .skip(r.first.row as usize - 1)
+                        .take((r.last.row - r.first.row) as usize + 1);
                     for (i, rec) in rows {
                         for (j, f) in rec.fields.iter().enumerate() {
                             let at = CellRef::new(i as u32 + 1, j as u32 + 1);
@@ -326,10 +611,12 @@ impl Sheets {
             }
         }
         if edits.is_empty() || edits.len() as u64 > MAX_CELLS {
-            return Err(format!("{REFUSED}edit between 1 and {MAX_CELLS} cells at a time"));
+            return Err(format!(
+                "{REFUSED}edit between 1 and {MAX_CELLS} cells at a time"
+            ));
         }
         let shown = |v: &Value| match v {
-            Value::Number(n) => her_sheet::styles::general(*n),
+            Value::Number(n) => general(*n),
             Value::Text(t) => t.clone(),
             Value::Bool(b) => (if *b { "TRUE" } else { "FALSE" }).into(),
             _ => String::new(),
@@ -337,8 +624,15 @@ impl Sheets {
         let undo = edits
             .iter()
             .map(|(at, _)| match csv.text_at(*at).unwrap_or("") {
-                "" => SheetOp::Clear { sheet: name.clone(), range: at.to_string() },
-                t => SheetOp::SetValue { sheet: name.clone(), cell: at.to_string(), value: CellInput::Text(t.to_string()) },
+                "" => SheetOp::Clear {
+                    sheet: name.clone(),
+                    range: at.to_string(),
+                },
+                t => SheetOp::SetValue {
+                    sheet: name.clone(),
+                    cell: at.to_string(),
+                    value: CellInput::Text(t.to_string()),
+                },
             })
             .collect();
         let edited = edits
@@ -351,7 +645,15 @@ impl Sheets {
                     _ => Value::Empty,
                 };
                 let before = csv.value(*at);
-                CellChange { sheet: name.clone(), cell: at.to_string(), before_text: shown(&before), after_text: shown(&after), before: protocol_value(&before), after: protocol_value(&after), label: None }
+                CellChange {
+                    sheet: name.clone(),
+                    cell: at.to_string(),
+                    before_text: shown(&before),
+                    after_text: shown(&after),
+                    before: protocol_flat_value(&before),
+                    after: protocol_flat_value(&after),
+                    label: None,
+                }
             })
             .collect();
         if !preview {
@@ -359,7 +661,14 @@ impl Sheets {
             crate::atomic::write(path, &bytes).map_err(|e| e.to_string())?;
             *csv = Csv::parse(&bytes, csv.delimiter == '\t').map_err(|e| e.to_string())?;
         }
-        Ok(Applied { impact: Impact { edited, converged: true, ..Default::default() }, undo })
+        Ok(Applied {
+            impact: Impact {
+                edited,
+                converged: true,
+                ..Default::default()
+            },
+            undo,
+        })
     }
 
     fn doc(&mut self, handle: u64) -> Result<&mut SheetDoc, String> {
@@ -381,130 +690,345 @@ impl Sheets {
             return Self::flat_cells(flat, sheet, range);
         }
         let doc = self.doc(handle)?;
-        let book = &doc.book;
-        let s = book.sheet_index(sheet).ok_or_else(|| format!("no sheet named {sheet}"))?;
+        let (sid, kind) = resolve_sheet(&doc.wb, sheet)?;
         let rect = Rect::parse(range).ok_or_else(|| format!("not a range: {range}"))?;
-        let size = (rect.last.row - rect.first.row + 1) as u64 * (rect.last.col - rect.first.col + 1) as u64;
+        let size = (rect.last.row - rect.first.row + 1) as u64
+            * (rect.last.col - rect.first.col + 1) as u64;
         if size > MAX_CELLS {
-            return Err(format!("{range} has {size} cells; ask for at most {MAX_CELLS} at a time"));
+            return Err(format!(
+                "{range} has {size} cells; ask for at most {MAX_CELLS} at a time"
+            ));
         }
-        let Some(ix) = &book.sheets[s].index else { return Ok(Cells { cells: vec![], merges: vec![], rows: vec![] }) };
+        if kind != XlsxSheetKind::Worksheet {
+            return Ok(Cells {
+                cells: Vec::new(),
+                merges: Vec::new(),
+                rows: Vec::new(),
+            });
+        }
+        let bo_rect = to_bo_range(rect);
+        let Some(s) = doc.wb.model().sheet(sid) else {
+            return Ok(Cells {
+                cells: Vec::new(),
+                merges: Vec::new(),
+                rows: Vec::new(),
+            });
+        };
+
         let mut cells = Vec::new();
-        for row in ix.rows.iter().filter(|r| r.r >= rect.first.row && r.r <= rect.last.row) {
-            for c in row.cells.iter().filter(|c| rect.contains(c.at)) {
-                let value = book.value(s, c.at);
-                let style = book.style(s, c.at);
-                let (text, format_color) = book.display(&value, &style);
-                let look = CellLook {
-                    bold: style.bold,
-                    italic: style.italic,
-                    color: format_color.map(str::to_string).or(style.color.clone()),
-                    fill: style.fill.clone(),
-                    align: style.align.clone(),
-                };
-                let formula = book.formula(s, c.at).map(|f| formula_text(&display(f)));
-                if value == Value::Empty && formula.is_none() && look == CellLook::default() {
-                    continue;
-                }
-                cells.push(CellData { cell: c.at.to_string(), value: protocol_value(&value), text, formula, look });
+        for (at, c) in s.cells_in_range(bo_rect) {
+            let (text, format_color) = format_cell_display(&doc.wb, sid, at);
+            let look = cell_look(&doc.wb, sid, at, format_color);
+            let formula = c
+                .formula
+                .as_deref()
+                .map(|f| formula_text(&strip_formula_prefixes(f)));
+            if matches!(c.value, BoValue::Empty) && formula.is_none() && look == CellLook::default()
+            {
+                continue;
             }
+            cells.push(CellData {
+                cell: from_bo_cell(at).to_string(),
+                value: to_protocol_value(&c.value),
+                text,
+                formula,
+                look,
+            });
         }
-        let merges = ix
+
+        let merges = s
             .merges
             .iter()
-            .filter(|m| m.intersects(&rect))
-            .map(ToString::to_string)
+            .filter(|&&m| ranges_intersect(m, bo_rect))
+            .map(|&m| from_bo_range(m).to_string())
             .collect();
-        let rows = ix
-            .rows
-            .iter()
-            .filter(|r| r.r >= rect.first.row && r.r <= rect.last.row && (r.height.is_some() || r.hidden))
-            .map(|r| RowHeight { row: r.r, height: r.height.map(height_px).unwrap_or(0.0), hidden: r.hidden })
+
+        let rows = s
+            .row_heights
+            .range(bo_rect.start.row..=bo_rect.end.row)
+            .map(|(&r, &pt)| {
+                let hidden = s.row_hidden(r);
+                let height = if hidden {
+                    s.hidden_row_heights
+                        .get(&r)
+                        .copied()
+                        .map(height_px)
+                        .unwrap_or(0.0)
+                } else {
+                    height_px(pt)
+                };
+                RowHeight {
+                    row: r + 1,
+                    height,
+                    hidden,
+                }
+            })
             .collect();
-        Ok(Cells { cells, merges, rows })
+
+        Ok(Cells {
+            cells,
+            merges,
+            rows,
+        })
     }
 
     pub fn recalc(&mut self, handle: u64, circular_only: bool) -> Result<Impact, String> {
-        if self.flat(handle).is_some() { return Err(format!("{REFUSED}this format has no calculation engine")); }
+        if self.flat(handle).is_some() {
+            return Err(format!("{REFUSED}this format has no calculation engine"));
+        }
         let doc = self.doc(handle)?;
-        let engine = doc.engine.as_mut().map_err(|e| format!("{REFUSED}{e}"))?;
-        // The engine retains original input/cache metadata; compare against what the grid
-        // currently displays, including caches written by intervening edits.
-        engine.book = Book::open(&doc.bytes).map_err(|e| e.to_string())?;
-        let impact = engine.check_recalculation(circular_only).map_err(refusal)?;
-        Ok(protocol_impact(&doc.book, &doc.book, &[], Vec::new(), Some(&impact), &doc.engine))
+        let mut sim = doc.wb.simulate_recalc(converge_options(circular_only));
+        if circular_only {
+            let mut scope: BTreeSet<(SheetId, u32, u32)> = BTreeSet::new();
+            let cycles = doc.wb.formula_cycles();
+            for cycle in cycles {
+                for addr in cycle {
+                    scope.insert((addr.sheet, addr.cell.row, addr.cell.col));
+                    for step in doc.wb.trace_dependents(addr, 128, 50_000) {
+                        scope.insert((
+                            step.address.sheet,
+                            step.address.cell.row,
+                            step.address.cell.col,
+                        ));
+                    }
+                }
+            }
+            sim.changed.retain(|d| {
+                scope.contains(&(d.address.sheet, d.address.cell.row, d.address.cell.col))
+            });
+        }
+        Ok(build_impact(&mut doc.wb, &sim, &doc.audit, None))
     }
 
-    pub fn apply(&mut self, handle: u64, ops: &[SheetOp], preview: bool) -> Result<Applied, String> {
+    pub fn apply(
+        &mut self,
+        handle: u64,
+        ops: &[SheetOp],
+        preview: bool,
+    ) -> Result<Applied, String> {
         if let Some(flat) = self.flat(handle) {
             return Self::flat_apply(flat, ops, preview);
         }
         let doc = self.doc(handle)?;
-        let edits = edits_of(&doc.book, ops)?;
-        let undo = undo_of(&doc.book, &edits);
-        let before = |doc: &SheetDoc, n: Node| doc.book.value(n.0, n.1);
-        let impact = match &mut doc.engine {
-            Ok(engine) => {
-                let result = if preview { engine.preview(&edits) } else { engine.apply(&edits) };
-                match result {
-                    Ok(i) => Some(i),
-                    Err(e) => {
-                        // The engine may hold part of the edit: start it again from the file.
-                        doc.engine = engine_for(&doc.bytes);
-                        return Err(refusal(e));
+        let mut bo_ops: Vec<Op> = Vec::new();
+        let mut undo_seen: BTreeSet<(SheetId, u32, u32)> = BTreeSet::new();
+        let mut undo: Vec<SheetOp> = Vec::new();
+
+        let mut record_undo = |wb: &Workbook, sid: SheetId, sheet_name: &str, at: BoCellRef| {
+            if !undo_seen.insert((sid, at.row, at.col)) {
+                return;
+            }
+            let cell_str = from_bo_cell(at).to_string();
+            let Some(c) = wb.model().sheet(sid).and_then(|s| s.cell(at)) else {
+                undo.push(SheetOp::Clear {
+                    sheet: sheet_name.to_owned(),
+                    range: cell_str,
+                });
+                return;
+            };
+            if let Some(f) = c.formula.as_deref() {
+                undo.push(SheetOp::SetFormula {
+                    sheet: sheet_name.to_owned(),
+                    cell: cell_str,
+                    formula: formula_text(&strip_formula_prefixes(f)),
+                });
+                return;
+            }
+            match &c.value {
+                BoValue::Number { value } => undo.push(SheetOp::SetValue {
+                    sheet: sheet_name.to_owned(),
+                    cell: cell_str,
+                    value: CellInput::Number(*value),
+                }),
+                BoValue::Bool { value } => undo.push(SheetOp::SetValue {
+                    sheet: sheet_name.to_owned(),
+                    cell: cell_str,
+                    value: CellInput::Bool(*value),
+                }),
+                BoValue::Text { value } => undo.push(SheetOp::SetValue {
+                    sheet: sheet_name.to_owned(),
+                    cell: cell_str,
+                    value: CellInput::Text(value.clone()),
+                }),
+                BoValue::Empty | BoValue::Error { .. } => undo.push(SheetOp::Clear {
+                    sheet: sheet_name.to_owned(),
+                    range: cell_str,
+                }),
+            }
+        };
+
+        for op in ops {
+            match op {
+                SheetOp::SetValue { sheet, cell, value } => {
+                    let (sid, kind) = resolve_sheet(&doc.wb, sheet)?;
+                    let cell1 =
+                        CellRef::parse(cell).ok_or_else(|| format!("not a cell: {cell}"))?;
+                    let at = to_bo_cell(cell1);
+                    check_editable_cell(&doc.wb, sid, kind, sheet, cell1, at)?;
+                    if let CellInput::Number(n) = value
+                        && !n.is_finite()
+                    {
+                        return Err(format!("{REFUSED}number must be finite"));
+                    }
+                    let style = doc
+                        .wb
+                        .model()
+                        .sheet(sid)
+                        .and_then(|s| s.cell(at))
+                        .and_then(|c| c.style);
+                    let val = match value {
+                        CellInput::Number(n) => BoValue::Number { value: *n },
+                        CellInput::Bool(b) => BoValue::Bool { value: *b },
+                        CellInput::Text(t) => BoValue::Text {
+                            value: clean_text(t),
+                        },
+                    };
+                    record_undo(&doc.wb, sid, sheet, at);
+                    bo_ops.push(Op::SetCell {
+                        sheet: sid,
+                        at,
+                        cell: CellState {
+                            value: val,
+                            formula: None,
+                            style,
+                        },
+                    });
+                }
+                SheetOp::SetFormula {
+                    sheet,
+                    cell,
+                    formula,
+                } => {
+                    let (sid, kind) = resolve_sheet(&doc.wb, sheet)?;
+                    let cell1 =
+                        CellRef::parse(cell).ok_or_else(|| format!("not a cell: {cell}"))?;
+                    let at = to_bo_cell(cell1);
+                    check_editable_cell(&doc.wb, sid, kind, sheet, cell1, at)?;
+                    let raw = formula.trim();
+                    let body = raw.strip_prefix('=').unwrap_or(raw).trim();
+                    if body.is_empty() {
+                        return Err(format!("{REFUSED}empty formula"));
+                    }
+                    let style = doc
+                        .wb
+                        .model()
+                        .sheet(sid)
+                        .and_then(|s| s.cell(at))
+                        .and_then(|c| c.style);
+                    record_undo(&doc.wb, sid, sheet, at);
+                    bo_ops.push(Op::SetCell {
+                        sheet: sid,
+                        at,
+                        cell: CellState {
+                            value: BoValue::Empty,
+                            formula: Some(body.to_owned()),
+                            style,
+                        },
+                    });
+                }
+                SheetOp::Clear { sheet, range } => {
+                    let (sid, kind) = resolve_sheet(&doc.wb, sheet)?;
+                    let rect =
+                        Rect::parse(range).ok_or_else(|| format!("not a range: {range}"))?;
+                    let bo_rect = to_bo_range(rect);
+                    let targets: Vec<(BoCellRef, Option<u32>)> = doc
+                        .wb
+                        .model()
+                        .sheet(sid)
+                        .map(|s| {
+                            s.cells_in_range(bo_rect)
+                                .filter(|(_, c)| {
+                                    c.formula.is_some() || !matches!(c.value, BoValue::Empty)
+                                })
+                                .map(|(at, c)| (at, c.style))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    if targets.is_empty() {
+                        check_editable_cell(
+                            &doc.wb,
+                            sid,
+                            kind,
+                            sheet,
+                            rect.first,
+                            bo_rect.start,
+                        )?;
+                    }
+                    for (at, style) in targets {
+                        check_editable_cell(&doc.wb, sid, kind, sheet, from_bo_cell(at), at)?;
+                        record_undo(&doc.wb, sid, sheet, at);
+                        bo_ops.push(Op::SetCell {
+                            sheet: sid,
+                            at,
+                            cell: CellState {
+                                value: BoValue::Empty,
+                                formula: None,
+                                style,
+                            },
+                        });
                     }
                 }
             }
-            Err(_) => None,
+        }
+
+        if bo_ops.is_empty() {
+            return Err("nothing to change".to_owned());
+        }
+        if bo_ops.len() as u64 > MAX_CELLS {
+            return Err(format!(
+                "{REFUSED}edit between 1 and {MAX_CELLS} cells at a time"
+            ));
+        }
+
+        let sim = if preview {
+            doc.wb
+                .simulate_ops(&bo_ops, converge_options(false))
+                .map_err(bo_refusal)?
+        } else {
+            let s = doc
+                .wb
+                .apply_ops_with_report(bo_ops, converge_options(false))
+                .map_err(bo_refusal)?;
+            let saved = doc.wb.save().map_err(bo_refusal)?;
+            crate::atomic::write(&doc.path, &saved).map_err(|e| e.to_string())?;
+            s
         };
-        if !preview {
-            let writes: Vec<CellEdit> = match (&doc.engine, &impact) {
-                (Ok(engine), Some(impact)) => engine.writes(&edits, impact),
-                _ => edits.iter().map(|(n, v)| CellEdit { sheet: doc.book.sheets[n.0].name.clone(), cell: n.1.to_string(), value: v.clone() }).collect(),
-            };
-            let out = match her_sheet::write(&doc.bytes, &writes, &Options::default()) {
-                Ok(out) => out,
-                Err(e) => {
-                    doc.engine = engine_for(&doc.bytes);
-                    return Err(refusal(e));
-                }
-            };
-            // The working copy is never half written.
-            crate::atomic::write(&doc.path, &out.bytes).map_err(|e| e.to_string())?;
-            let book = Book::open(&out.bytes).map_err(|e| e.to_string())?;
-            let edited_before: Vec<Value> = edits.iter().map(|(n, _)| before(doc, *n)).collect();
-            let old_book = std::mem::replace(&mut doc.book, book);
-            doc.bytes = out.bytes;
-            return Ok(Applied { impact: protocol_impact(&old_book, &doc.book, &edits, edited_before, impact.as_ref(), &doc.engine), undo });
-        }
-        let edited_before: Vec<Value> = edits.iter().map(|(n, _)| before(doc, *n)).collect();
-        Ok(Applied { impact: protocol_impact(&doc.book, &doc.book, &edits, edited_before, impact.as_ref(), &doc.engine), undo })
-    }
-}
 
-impl Sheets {
-    fn found(book: &Book, n: Node, depth: u32, via: Option<Node>) -> Found {
-        let style = book.style(n.0, n.1);
-        Found {
-            sheet: book.sheets[n.0].name.clone(),
-            cell: n.1.to_string(),
-            text: book.display(&book.value(n.0, n.1), &style).0,
-            formula: book.formula(n.0, n.1).map(|f| formula_text(&display(f))),
-            label: book.label(n.0, n.1),
-            depth,
-            via: via.map(|v| format!("{}!{}", book.sheets[v.0].name, v.1)),
-        }
+        let impact = build_impact(&mut doc.wb, &sim, &doc.audit, None);
+        Ok(Applied { impact, undo })
     }
 
-    /// Cells whose shown text, or formula, contains `query` (case folded), in sheet order.
     pub fn find(&mut self, handle: u64, query: &str, limit: usize) -> Result<Vec<Found>, String> {
+        let needle = query.to_lowercase();
+        if needle.is_empty() || limit == 0 {
+            return Ok(Vec::new());
+        }
         if let Some(flat) = self.flat(handle) {
-            let q = query.to_lowercase();
             let mut out = Vec::new();
-            for name in flat.names() {
-                for (at, _, text, formula) in flat.cells(&name, None).unwrap_or_default() {
-                    if text.to_lowercase().contains(&q) || formula.as_deref().is_some_and(|f| f.to_lowercase().contains(&q)) {
-                        out.push(Found { sheet: name.clone(), cell: at.to_string(), text, formula: formula.map(|f| formula_text(&f)), label: None, depth: 0, via: None });
+            let names: Vec<String> = match flat {
+                Flat::Csv { name, .. } => vec![name.clone()],
+                Flat::Xls(book) => book.sheets.iter().map(|s| s.name.clone()).collect(),
+            };
+            for s_name in names {
+                let Some(cells) = flat.cells(&s_name, None) else {
+                    continue;
+                };
+                for (at, _, text, formula) in cells {
+                    let f_shown = formula.as_deref().map(strip_formula_prefixes);
+                    let matches = text.to_lowercase().contains(&needle)
+                        || f_shown
+                            .as_ref()
+                            .is_some_and(|f| f.to_lowercase().contains(&needle));
+                    if matches {
+                        out.push(Found {
+                            sheet: s_name.clone(),
+                            cell: at.to_string(),
+                            label: None,
+                            text,
+                            formula: f_shown.map(|f| formula_text(&f)),
+                            depth: 0,
+                            via: None,
+                        });
                         if out.len() >= limit {
                             return Ok(out);
                         }
@@ -513,17 +1037,35 @@ impl Sheets {
             }
             return Ok(out);
         }
-        let book = &self.doc(handle)?.book;
-        let q = query.to_lowercase();
+
+        let doc = self.doc(handle)?;
+        let entries = doc.wb.sheet_entries();
         let mut out = Vec::new();
-        for (s, sheet) in book.sheets.iter().enumerate() {
-            let Some(ix) = &sheet.index else { continue };
-            for c in ix.cells() {
-                let style = book.style(s, c.at);
-                let text = book.display(&book.value(s, c.at), &style).0;
-                let formula = book.formula(s, c.at).unwrap_or("");
-                if text.to_lowercase().contains(&q) || display(formula).to_lowercase().contains(&q) {
-                    out.push(Self::found(book, (s, c.at), 0, None));
+        for (idx, entry) in entries.iter().enumerate() {
+            if entry.kind.unwrap_or(XlsxSheetKind::Worksheet) != XlsxSheetKind::Worksheet {
+                continue;
+            }
+            let sid = SheetId(idx as u32);
+            let Some(s) = doc.wb.model().sheet(sid) else {
+                continue;
+            };
+            for (at, c) in s.iter_cells() {
+                let (text, _) = format_cell_display(&doc.wb, sid, at);
+                let f_shown = c.formula.as_deref().map(strip_formula_prefixes);
+                let matches = text.to_lowercase().contains(&needle)
+                    || f_shown
+                        .as_ref()
+                        .is_some_and(|f| f.to_lowercase().contains(&needle));
+                if matches {
+                    out.push(Found {
+                        sheet: entry.name.clone(),
+                        cell: from_bo_cell(at).to_string(),
+                        label: infer_label(&doc.wb, sid, at),
+                        text,
+                        formula: f_shown.map(|f| formula_text(&f)),
+                        depth: 0,
+                        via: None,
+                    });
                     if out.len() >= limit {
                         return Ok(out);
                     }
@@ -533,545 +1075,603 @@ impl Sheets {
         Ok(out)
     }
 
-    /// The cells a cell reads (up) or the formulas that read it (down), `depth` steps out.
-    pub fn trace(&mut self, handle: u64, sheet: &str, cell: &str, direction: Direction, depth: u32) -> Result<Vec<Found>, String> {
+    pub fn trace(
+        &mut self,
+        handle: u64,
+        sheet: &str,
+        cell: &str,
+        direction: Direction,
+        depth: u32,
+    ) -> Result<Vec<Found>, String> {
         if self.flat(handle).is_some() {
-            return Err("tracing formulas needs an .xlsx: this file has values only, or is a legacy .xls".into());
+            return Err(format!("{REFUSED}this format has no formulas to trace"));
         }
         let doc = self.doc(handle)?;
-        let engine = doc.engine.as_ref().map_err(Clone::clone)?;
-        let book = &doc.book;
-        let s = book.sheet_index(sheet).ok_or_else(|| format!("no sheet named {sheet}"))?;
-        let start = (s, CellRef::parse(cell).ok_or_else(|| format!("not a cell: {cell}"))?);
-        let mut seen = BTreeSet::from([start]);
-        let mut frontier = vec![start];
-        let mut out = Vec::new();
-        for d in 1..=depth.clamp(1, 10) {
-            let mut next = Vec::new();
-            for n in frontier {
-                let step: Vec<Node> = match direction {
-                    Direction::Down => engine.graph.readers(n),
-                    // Every cell a formula reads, inputs included, one area at a time.
-                    Direction::Up => engine
-                        .graph
-                        .areas
-                        .get(&n)
-                        .into_iter()
-                        .flatten()
-                        .flat_map(|a| {
-                            let ix = book.sheets.get(a.sheet).and_then(|s| s.index.as_ref());
-                            ix.into_iter().flat_map(move |ix| {
-                                ix.cells().filter(move |c| a.contains(c.at)).map(move |c| (a.sheet, c.at))
-                            })
-                        })
-                        .collect(),
-                };
-                for m in step {
-                    if seen.insert(m) {
-                        out.push(Self::found(book, m, d, Some(n)));
-                        next.push(m);
-                        if out.len() >= 500 {
-                            return Ok(out);
-                        }
-                    }
-                }
-            }
-            frontier = next;
+        let (sid, kind) = resolve_sheet(&doc.wb, sheet)?;
+        if kind != XlsxSheetKind::Worksheet {
+            return Err(format!("{REFUSED}{sheet} is not a worksheet"));
+        }
+        let cell1 = CellRef::parse(cell).ok_or_else(|| format!("not a cell: {cell}"))?;
+        let start = CellAddress {
+            sheet: sid,
+            cell: to_bo_cell(cell1),
+        };
+        let depth = depth.clamp(1, 10);
+        let steps = match direction {
+            Direction::Up => doc.wb.trace_precedents(start, depth, 500),
+            Direction::Down => doc.wb.trace_dependents(start, depth, 500),
+        };
+
+        let mut out = Vec::with_capacity(steps.len());
+        for step in steps {
+            let s_name = doc
+                .wb
+                .model()
+                .sheet(step.address.sheet)
+                .map(|s| s.name.clone())
+                .unwrap_or_default();
+            let via_name = doc
+                .wb
+                .model()
+                .sheet(step.via.sheet)
+                .map(|s| s.name.as_str())
+                .unwrap_or("?");
+            let (text, _) = format_cell_display(&doc.wb, step.address.sheet, step.address.cell);
+            let formula = doc
+                .wb
+                .model()
+                .sheet(step.address.sheet)
+                .and_then(|s| s.cell(step.address.cell))
+                .and_then(|c| c.formula.as_deref())
+                .map(|f| formula_text(&strip_formula_prefixes(f)));
+            out.push(Found {
+                sheet: s_name,
+                cell: from_bo_cell(step.address.cell).to_string(),
+                label: infer_label(&doc.wb, step.address.sheet, step.address.cell),
+                text,
+                formula,
+                depth: step.depth,
+                via: Some(format!("{via_name}!{}", from_bo_cell(step.via.cell))),
+            });
         }
         Ok(out)
     }
 
-    /// Excel's fill down (⌘D) or right (⌘R) as plain edits: the range's first row (or column)
-    /// copied across it, formulas moved by `formula::translate` as Excel moves them. A source
-    /// cell that is empty empties its targets; an error value is refused, as Excel would keep
-    /// it but a typed value would turn it into text.
-    pub fn fill(&mut self, handle: u64, sheet: &str, range: &str, direction: FillDirection) -> Result<Vec<SheetOp>, String> {
+    pub fn fill(
+        &mut self,
+        handle: u64,
+        sheet: &str,
+        range: &str,
+        direction: FillDirection,
+    ) -> Result<Vec<SheetOp>, String> {
         let rect = Rect::parse(range).ok_or_else(|| format!("not a range: {range}"))?;
-        let (first, last) = (rect.first, rect.last);
         let targets = match direction {
-            FillDirection::Down => (last.row - first.row) as u64 * (last.col - first.col + 1) as u64,
-            FillDirection::Right => (last.col - first.col) as u64 * (last.row - first.row + 1) as u64,
+            FillDirection::Down => {
+                (rect.last.row - rect.first.row) as u64
+                    * (rect.last.col - rect.first.col + 1) as u64
+            }
+            FillDirection::Right => {
+                (rect.last.row - rect.first.row + 1) as u64
+                    * (rect.last.col - rect.first.col) as u64
+            }
         };
         if targets == 0 {
-            return Err(format!("{REFUSED}select the cells to fill as well as the ones to copy"));
+            return Err(format!(
+                "{REFUSED}select at least two rows or columns to fill"
+            ));
         }
         if targets > MAX_CELLS {
-            return Err(format!("{range} fills {targets} cells; fill at most {MAX_CELLS} at a time"));
+            return Err(format!(
+                "{REFUSED}fill at most {MAX_CELLS} cells at a time"
+            ));
         }
-        // Each source cell, as (value, stored formula).
-        let source: Box<dyn Fn(CellRef) -> (Value, Option<String>)> = if let Some(flat) = self.flat(handle) {
-            let cells: HashMap<CellRef, (Value, Option<String>)> = flat.cells(sheet, Some(rect)).ok_or_else(|| format!("no sheet named {sheet}"))?.into_iter().map(|(at, v, _, f)| (at, (v, f))).collect();
-            Box::new(move |at| cells.get(&at).cloned().unwrap_or((Value::Empty, None)))
-        } else {
-            let doc = self.doc(handle)?;
-            let book = &doc.book;
-            let s = book.sheet_index(sheet).ok_or_else(|| format!("no sheet named {sheet}"))?;
-            let cells: HashMap<CellRef, (Value, Option<String>)> = match direction {
-                FillDirection::Down => (first.col..=last.col).map(|c| CellRef::new(first.row, c)).collect::<Vec<_>>(),
-                FillDirection::Right => (first.row..=last.row).map(|r| CellRef::new(r, first.col)).collect(),
+
+        if let Some(flat) = self.flat(handle) {
+            let Flat::Csv { csv, name, .. } = flat else {
+                return Err(format!("{REFUSED}a legacy .xls is read only"));
+            };
+            if sheet != name {
+                return Err(format!("no sheet named {sheet}"));
             }
-            .into_iter()
-            .map(|at| (at, (book.value(s, at), book.formula(s, at).map(str::to_string))))
-            .collect();
-            Box::new(move |at| cells.get(&at).cloned().unwrap_or((Value::Empty, None)))
+            let mut ops = Vec::new();
+            match direction {
+                FillDirection::Down => {
+                    for r in (rect.first.row + 1)..=rect.last.row {
+                        for c in rect.first.col..=rect.last.col {
+                            ops.push(flat_copy_op(
+                                sheet,
+                                csv,
+                                CellRef::new(rect.first.row, c),
+                                CellRef::new(r, c),
+                            ));
+                        }
+                    }
+                }
+                FillDirection::Right => {
+                    for r in rect.first.row..=rect.last.row {
+                        for c in (rect.first.col + 1)..=rect.last.col {
+                            ops.push(flat_copy_op(
+                                sheet,
+                                csv,
+                                CellRef::new(r, rect.first.col),
+                                CellRef::new(r, c),
+                            ));
+                        }
+                    }
+                }
+            }
+            return Ok(ops);
+        }
+
+        let doc = self.doc(handle)?;
+        let (sid, kind) = resolve_sheet(&doc.wb, sheet)?;
+        if kind != XlsxSheetKind::Worksheet {
+            return Err(format!("{REFUSED}{sheet} is not a worksheet"));
+        }
+        let Some(s) = doc.wb.model().sheet(sid) else {
+            return Err(format!("no sheet named {sheet}"));
         };
+
+        let copy_cell = |from1: CellRef, to1: CellRef| -> Result<SheetOp, String> {
+            let from = to_bo_cell(from1);
+            let to = to_bo_cell(to1);
+            let Some(c) = s.cell(from) else {
+                return Ok(SheetOp::Clear {
+                    sheet: sheet.to_owned(),
+                    range: to1.to_string(),
+                });
+            };
+            if let Some(f) = c.formula.as_deref() {
+                let moved = translate_formula(f, from, to).map_err(|e| format!("{REFUSED}{e}"))?;
+                return Ok(SheetOp::SetFormula {
+                    sheet: sheet.to_owned(),
+                    cell: to1.to_string(),
+                    formula: formula_text(&strip_formula_prefixes(&moved)),
+                });
+            }
+            match &c.value {
+                BoValue::Number { value } => Ok(SheetOp::SetValue {
+                    sheet: sheet.to_owned(),
+                    cell: to1.to_string(),
+                    value: CellInput::Number(*value),
+                }),
+                BoValue::Bool { value } => Ok(SheetOp::SetValue {
+                    sheet: sheet.to_owned(),
+                    cell: to1.to_string(),
+                    value: CellInput::Bool(*value),
+                }),
+                BoValue::Text { value } => Ok(SheetOp::SetValue {
+                    sheet: sheet.to_owned(),
+                    cell: to1.to_string(),
+                    value: CellInput::Text(value.clone()),
+                }),
+                BoValue::Empty => Ok(SheetOp::Clear {
+                    sheet: sheet.to_owned(),
+                    range: to1.to_string(),
+                }),
+                BoValue::Error { value } => Err(format!(
+                    "{REFUSED}{from1} holds the error {}; fill it in Excel",
+                    value.as_str()
+                )),
+            }
+        };
+
         let mut ops = Vec::new();
-        let pairs: Vec<(CellRef, CellRef)> = match direction {
-            FillDirection::Down => (first.col..=last.col).flat_map(|c| (first.row + 1..=last.row).map(move |r| (CellRef::new(first.row, c), CellRef::new(r, c)))).collect(),
-            FillDirection::Right => (first.row..=last.row).flat_map(|r| (first.col + 1..=last.col).map(move |c| (CellRef::new(r, first.col), CellRef::new(r, c)))).collect(),
-        };
-        for (from, to) in pairs {
-            let (value, formula) = source(from);
-            ops.push(copy_op(sheet, from, to, value, formula, "fill")?);
+        match direction {
+            FillDirection::Down => {
+                for r in (rect.first.row + 1)..=rect.last.row {
+                    for c in rect.first.col..=rect.last.col {
+                        ops.push(copy_cell(
+                            CellRef::new(rect.first.row, c),
+                            CellRef::new(r, c),
+                        )?);
+                    }
+                }
+            }
+            FillDirection::Right => {
+                for r in rect.first.row..=rect.last.row {
+                    for c in (rect.first.col + 1)..=rect.last.col {
+                        ops.push(copy_cell(
+                            CellRef::new(r, rect.first.col),
+                            CellRef::new(r, c),
+                        )?);
+                    }
+                }
+            }
         }
         Ok(ops)
     }
 
-    /// Inserts or deletes rows or columns (Excel's 插入 / 删除): the working copy written, and
-    /// the sheets as they are now (their extents and column widths moved).
-    pub fn structure(&mut self, handle: u64, change: &SheetStructure) -> Result<SheetOpened, String> {
+    pub fn structure(
+        &mut self,
+        handle: u64,
+        change: &SheetStructure,
+    ) -> Result<SheetOpened, String> {
         if change.count == 0 || change.count > MAX_STRUCTURE {
-            return Err(format!("{REFUSED}insert or delete between 1 and {MAX_STRUCTURE} rows or columns at a time"));
+            return Err(format!(
+                "{REFUSED}insert or delete between 1 and {MAX_STRUCTURE} rows or columns at a time"
+            ));
         }
-        let shift = shift_of(change);
-        match self.docs.get(&handle) {
-            Some(Open::Xlsx(doc)) => {
-                let out = her_sheet::structure::shift(&doc.bytes, &change.sheet, shift).map_err(refusal)?;
-                crate::atomic::write(&doc.path, &out).map_err(|e| e.to_string())?;
-            }
-            Some(Open::Flat(Flat::Csv { path, csv, name })) => {
-                if *name != change.sheet {
-                    return Err(format!("no sheet named {}", change.sheet));
-                }
-                let out = csv.reshape(shift).map_err(refusal)?;
-                crate::atomic::write(path, &out).map_err(|e| e.to_string())?;
-            }
-            Some(Open::Flat(Flat::Xls(_))) => return Err(format!("{REFUSED}a legacy .xls is read only here: open it in your spreadsheet app and save it as .xlsx to edit it")),
-            None => return Err("the document is not open".into()),
+        if change.at == 0 {
+            return Err(format!("{REFUSED}row or column index is 1-based"));
         }
+
+        if let Some(flat) = self.flat(handle) {
+            let Flat::Csv { path, csv, name } = flat else {
+                return Err(format!("{REFUSED}a legacy .xls is read only"));
+            };
+            if change.sheet != *name {
+                return Err(format!("no sheet named {}", change.sheet));
+            }
+            let shift = match change.kind {
+                StructureKind::InsertRows => Shift {
+                    axis: Axis::Rows,
+                    at: change.at,
+                    count: change.count,
+                    delete: false,
+                },
+                StructureKind::DeleteRows => Shift {
+                    axis: Axis::Rows,
+                    at: change.at,
+                    count: change.count,
+                    delete: true,
+                },
+                StructureKind::InsertColumns => Shift {
+                    axis: Axis::Cols,
+                    at: change.at,
+                    count: change.count,
+                    delete: false,
+                },
+                StructureKind::DeleteColumns => Shift {
+                    axis: Axis::Cols,
+                    at: change.at,
+                    count: change.count,
+                    delete: true,
+                },
+            };
+            let bytes = csv.reshape(shift).map_err(refusal)?;
+            crate::atomic::write(path, &bytes).map_err(|e| e.to_string())?;
+            return self.reload(handle);
+        }
+
+        let (path, saved) = {
+            let doc = self.doc(handle)?;
+            let (sid, kind) = resolve_sheet(&doc.wb, &change.sheet)?;
+            if kind != XlsxSheetKind::Worksheet {
+                return Err(format!("{REFUSED}{} is not a worksheet", change.sheet));
+            }
+            if doc.wb.is_sheet_protected(sid) {
+                return Err(format!("{REFUSED}sheet {} is protected", change.sheet));
+            }
+            let at0 = change.at - 1;
+            let op = match change.kind {
+                StructureKind::InsertRows => Op::InsertRows {
+                    sheet: sid,
+                    at: at0,
+                    count: change.count,
+                },
+                StructureKind::DeleteRows => Op::DeleteRows {
+                    sheet: sid,
+                    at: at0,
+                    count: change.count,
+                },
+                StructureKind::InsertColumns => Op::InsertCols {
+                    sheet: sid,
+                    at: at0,
+                    count: change.count,
+                },
+                StructureKind::DeleteColumns => Op::DeleteCols {
+                    sheet: sid,
+                    at: at0,
+                    count: change.count,
+                },
+            };
+            doc.wb
+                .apply_ops(vec![op], CalculationOptions::default())
+                .map_err(bo_refusal)?;
+            let bytes = doc.wb.save().map_err(bo_refusal)?;
+            (doc.path.clone(), bytes)
+        };
+        crate::atomic::write(&path, &saved).map_err(|e| e.to_string())?;
         self.reload(handle)
     }
 
-    /// The working copy read again, as it is on disk now.
     pub fn reload(&mut self, handle: u64) -> Result<SheetOpened, String> {
         let (path, name) = match self.docs.get(&handle) {
             Some(Open::Xlsx(doc)) => (doc.path.clone(), None),
-            Some(Open::Flat(Flat::Csv { path, name, .. })) => (path.clone(), Some(name.clone())),
-            Some(Open::Flat(Flat::Xls(_))) => return Err(format!("{REFUSED}a legacy .xls is read only here")),
-            None => return Err("the document is not open".into()),
+            Some(Open::Flat(Flat::Csv { path, name, .. })) => {
+                (path.clone(), Some(name.clone()))
+            }
+            Some(Open::Flat(Flat::Xls(_))) => {
+                return Err(format!("{REFUSED}a legacy .xls is read only"));
+            }
+            None => return Err("the document is not open".to_owned()),
         };
         self.open(handle, &path, name.as_deref())
     }
 
-    /// Excel's 排序 as plain edits: the rows of `range` (its first left in place with
-    /// `header`) put in order of the values in column `by`. As Excel orders them: numbers,
-    /// then text (case folded), then TRUE/FALSE, then errors; blanks last either way; ties
-    /// keep their order. A formula moves with its row, its relative references shifted.
-    pub fn sort(&mut self, handle: u64, sheet: &str, range: &str, by: &str, descending: bool, header: bool) -> Result<Vec<SheetOp>, String> {
+    pub fn sort(
+        &mut self,
+        handle: u64,
+        sheet: &str,
+        range: &str,
+        by: &str,
+        descending: bool,
+        header: bool,
+    ) -> Result<Vec<SheetOp>, String> {
         let rect = Rect::parse(range).ok_or_else(|| format!("not a range: {range}"))?;
-        let col = her_sheet::cellref::parse_col(by.trim()).ok_or_else(|| format!("not a column: {by}"))?;
-        if col < rect.first.col || col > rect.last.col {
-            return Err(format!("{REFUSED}column {by} is not in {range}"));
+        let col1 = parse_col(by).ok_or_else(|| format!("not a column: {by}"))?;
+        if col1 < rect.first.col || col1 > rect.last.col {
+            return Err(format!("{REFUSED}column {by} is outside {range}"));
         }
-        let size = (rect.last.row - rect.first.row + 1) as u64 * (rect.last.col - rect.first.col + 1) as u64;
+        let size = (rect.last.row - rect.first.row + 1) as u64
+            * (rect.last.col - rect.first.col + 1) as u64;
         if size > MAX_CELLS {
-            return Err(format!("{range} has {size} cells; sort at most {MAX_CELLS} at a time"));
+            return Err(format!(
+                "{REFUSED}{range} has {size} cells; sort at most {MAX_CELLS} at a time"
+            ));
         }
-        let first = rect.first.row + u32::from(header);
-        if first >= rect.last.row {
-            return Err(format!("{REFUSED}select at least two rows to sort"));
-        }
-        let cells: HashMap<CellRef, (Value, Option<String>)> = if let Some(flat) = self.flat(handle) {
-            flat.cells(sheet, Some(rect)).ok_or_else(|| format!("no sheet named {sheet}"))?.into_iter().map(|(at, v, _, f)| (at, (v, f))).collect()
-        } else {
-            let doc = self.doc(handle)?;
-            let book = &doc.book;
-            let s = book.sheet_index(sheet).ok_or_else(|| format!("no sheet named {sheet}"))?;
-            let Some(ix) = &book.sheets[s].index else { return Err(format!("{REFUSED}{sheet} is empty")) };
-            if let Some(m) = ix.merges.iter().find(|m| m.intersects(&rect)) {
-                return Err(format!("{REFUSED}{range} holds merged cells ({m}); Excel cannot sort them either"));
+
+        if let Some(flat) = self.flat(handle) {
+            let Flat::Csv { csv, name, .. } = flat else {
+                return Err(format!("{REFUSED}a legacy .xls is read only"));
+            };
+            if sheet != name {
+                return Err(format!("no sheet named {sheet}"));
             }
-            ix.cells().filter(|c| rect.contains(c.at)).map(|c| (c.at, (book.value(s, c.at), book.formula(s, c.at).map(str::to_string)))).collect()
-        };
-        let at = |r: u32, c: u32| cells.get(&CellRef::new(r, c)).cloned().unwrap_or((Value::Empty, None));
-        let mut rows: Vec<u32> = (first..=rect.last.row).collect();
-        rows.sort_by(|a, b| sort_order(&at(*a, col).0, &at(*b, col).0, descending));
-        let mut ops = Vec::new();
-        for (i, from) in rows.iter().enumerate() {
-            let to = first + i as u32;
-            if *from == to {
-                continue;
+            let first_row = rect.first.row + u32::from(header);
+            if first_row >= rect.last.row {
+                return Err(format!("{REFUSED}need at least two rows to sort"));
             }
-            for c in rect.first.col..=rect.last.col {
-                let (value, formula) = at(*from, c);
-                if formula.is_none() && at(to, c) == (value.clone(), None) {
+            let rows: Vec<u32> = (first_row..=rect.last.row).collect();
+            let keys: Vec<Value> = rows
+                .iter()
+                .map(|&r| csv.value(CellRef::new(r, col1)))
+                .collect();
+            let mut order: Vec<usize> = (0..rows.len()).collect();
+            order.sort_by(|&i, &j| flat_sort_order(&keys[i], &keys[j], descending));
+            let mut ops = Vec::new();
+            for (dst_i, &src_i) in order.iter().enumerate() {
+                if dst_i == src_i {
                     continue;
                 }
-                ops.push(copy_op(sheet, CellRef::new(*from, c), CellRef::new(to, c), value, formula, "sort")?);
-            }
-        }
-        if ops.is_empty() {
-            return Err(format!("{REFUSED}the rows are already in that order"));
-        }
-        Ok(ops)
-    }
-
-    /// Excel's fill handle dragged from `source` to `target` (the source and the rows or columns
-    /// the drag added on one side), as plain edits: each column (or row) of the source carried on
-    /// by `autofill::extend`, the cells it repeats copied as `fill` copies them.
-    pub fn autofill(&mut self, handle: u64, sheet: &str, source: &str, target: &str, switch: bool) -> Result<Vec<SheetOp>, String> {
-        use crate::autofill::{Filled, Shown, Source};
-        let src = Rect::parse(source).ok_or_else(|| format!("not a range: {source}"))?;
-        let to = Rect::parse(target).ok_or_else(|| format!("not a range: {target}"))?;
-        let same_cols = src.first.col == to.first.col && src.last.col == to.last.col;
-        let same_rows = src.first.row == to.first.row && src.last.row == to.last.row;
-        // Along the drag: (rows?, away from the source's first cell?)
-        let (vertical, forward) = match () {
-            _ if same_cols && to.first.row == src.first.row && to.last.row > src.last.row => (true, true),
-            _ if same_cols && to.last.row == src.last.row && to.first.row < src.first.row => (true, false),
-            _ if same_rows && to.first.col == src.first.col && to.last.col > src.last.col => (false, true),
-            _ if same_rows && to.last.col == src.last.col && to.first.col < src.first.col => (false, false),
-            _ => return Err(format!("{REFUSED}{target} does not carry {source} on along one side")),
-        };
-        let (lines, along) = if vertical { (src.first.col..=src.last.col, (src.first.row, src.last.row)) } else { (src.first.row..=src.last.row, (src.first.col, src.last.col)) };
-        let added = if vertical { (to.last.row - to.first.row) - (src.last.row - src.first.row) } else { (to.last.col - to.first.col) - (src.last.col - src.first.col) } as usize;
-        let targets = added as u64 * (lines.end() - lines.start() + 1) as u64;
-        if targets > MAX_CELLS {
-            return Err(format!("{target} fills {targets} cells; fill at most {MAX_CELLS} at a time"));
-        }
-        // Each source cell, as (value, stored formula, shown as a date or time).
-        type Read = (Value, Option<String>, Shown);
-        let read: HashMap<CellRef, Read>;
-        let date1904;
-        if let Some(flat) = self.flat(handle) {
-            date1904 = false;
-            read = flat.cells(sheet, Some(src)).ok_or_else(|| format!("no sheet named {sheet}"))?.into_iter().map(|(at, v, _, f)| (at, (v, f, Shown::Plain))).collect();
-        } else {
-            let doc = self.doc(handle)?;
-            let book = &doc.book;
-            date1904 = book.info.date1904;
-            let s = book.sheet_index(sheet).ok_or_else(|| format!("no sheet named {sheet}"))?;
-            let mut cells = HashMap::new();
-            for r in src.first.row..=src.last.row {
-                for c in src.first.col..=src.last.col {
-                    let at = CellRef::new(r, c);
-                    let fmt = book.style(s, at).num_fmt;
-                    let shown = if !her_sheet::styles::is_date_format(&fmt) {
-                        Shown::Plain
-                    } else if fmt.to_ascii_lowercase().replace("[h]", "").contains(['y', 'd']) {
-                        Shown::Date
-                    } else {
-                        Shown::Time
-                    };
-                    cells.insert(at, (book.value(s, at), book.formula(s, at).map(str::to_string), shown));
+                let src_r = rows[src_i];
+                let dst_r = rows[dst_i];
+                for c in rect.first.col..=rect.last.col {
+                    let from = CellRef::new(src_r, c);
+                    let to = CellRef::new(dst_r, c);
+                    if csv.text_at(from) == csv.text_at(to) {
+                        continue;
+                    }
+                    ops.push(flat_copy_op(sheet, csv, from, to));
                 }
             }
-            read = cells;
-        }
-        let cell = |line: u32, pos: u32| if vertical { CellRef::new(pos, line) } else { CellRef::new(line, pos) };
-        let mut ops = Vec::new();
-        for line in lines {
-            // The source in the order the drag leaves it.
-            let order: Vec<u32> = if forward { (along.0..=along.1).collect() } else { (along.0..=along.1).rev().collect() };
-            let cells: Vec<(CellRef, Read)> = order.iter().map(|&p| (cell(line, p), read.get(&cell(line, p)).cloned().unwrap_or((Value::Empty, None, Shown::Plain)))).collect();
-            let sources: Vec<Source> = cells
-                .iter()
-                .map(|(_, (value, formula, shown))| match (formula, value) {
-                    (Some(_), _) => Source::Other,
-                    (None, Value::Number(n)) => Source::Number { value: *n, shown: *shown },
-                    (None, Value::Text(t)) => Source::Text(t.clone()),
-                    (None, Value::Empty) => Source::Empty,
-                    (None, _) => Source::Other,
-                })
-                .collect();
-            for (k, filled) in crate::autofill::extend(&sources, added, switch, date1904).into_iter().enumerate() {
-                let pos = if forward { along.1 + 1 + k as u32 } else { along.0 - 1 - k as u32 };
-                let at = cell(line, pos);
-                let (sheet, cell_name) = (sheet.to_string(), at.to_string());
-                ops.push(match filled {
-                    Filled::Number(n) => SheetOp::SetValue { sheet, cell: cell_name, value: CellInput::Number(n) },
-                    Filled::Text(t) => SheetOp::SetValue { sheet, cell: cell_name, value: CellInput::Text(t) },
-                    Filled::Copy(i) => {
-                        let (from, (value, formula, _)) = &cells[i];
-                        match (formula, value) {
-                            (Some(f), _) => {
-                                let moved = her_sheet::formula::translate(f, at.row as i64 - from.row as i64, at.col as i64 - from.col as i64)
-                                    .map_err(|e| format!("{REFUSED}the formula in {from} cannot move to {at}: {e}"))?;
-                                SheetOp::SetFormula { sheet, cell: cell_name, formula: formula_text(&display(&moved)) }
-                            }
-                            (None, Value::Number(n)) => SheetOp::SetValue { sheet, cell: cell_name, value: CellInput::Number(*n) },
-                            (None, Value::Bool(b)) => SheetOp::SetValue { sheet, cell: cell_name, value: CellInput::Bool(*b) },
-                            (None, Value::Text(t)) => SheetOp::SetValue { sheet, cell: cell_name, value: CellInput::Text(t.clone()) },
-                            (None, Value::Error(e)) => return Err(format!("{REFUSED}{from} holds the error {e}; fill it in Excel")),
-                            (None, Value::Empty) => SheetOp::Clear { sheet, range: cell_name },
-                        }
-                    }
-                });
+            if ops.is_empty() {
+                return Err(format!("{REFUSED}the rows are already in that order"));
             }
+            return Ok(ops);
         }
-        Ok(ops)
+
+        let doc = self.doc(handle)?;
+        let (sid, kind) = resolve_sheet(&doc.wb, sheet)?;
+        if kind != XlsxSheetKind::Worksheet {
+            return Err(format!("{REFUSED}{sheet} is not a worksheet"));
+        }
+        let writes = doc
+            .wb
+            .plan_sort_range(
+                sid,
+                SortOptions {
+                    range: to_bo_range(rect),
+                    by_col: col1 - 1,
+                    descending,
+                    has_header: header,
+                },
+            )
+            .map_err(bo_refusal)?;
+        Ok(writes
+            .into_iter()
+            .map(|w| planned_to_sheet_op(sheet, w))
+            .collect())
     }
 
-    /// What the agent reads first (spreadsheet-design §9.1): each sheet's extent and inputs, the
-    /// model's outputs, values held as saved (add-ins, links), and the cycles.
+    pub fn autofill(
+        &mut self,
+        handle: u64,
+        sheet: &str,
+        source: &str,
+        target: &str,
+        switch: bool,
+    ) -> Result<Vec<SheetOp>, String> {
+        let src_rect = Rect::parse(source).ok_or_else(|| format!("not a range: {source}"))?;
+        let dst_rect = Rect::parse(target).ok_or_else(|| format!("not a range: {target}"))?;
+
+        let src_size = (src_rect.last.row - src_rect.first.row + 1) as u64
+            * (src_rect.last.col - src_rect.first.col + 1) as u64;
+        let dst_size = (dst_rect.last.row - dst_rect.first.row + 1) as u64
+            * (dst_rect.last.col - dst_rect.first.col + 1) as u64;
+        if dst_size <= src_size || (dst_size - src_size) > MAX_CELLS {
+            return Err(format!(
+                "{REFUSED}autofill target must extend source by 1 to {MAX_CELLS} cells"
+            ));
+        }
+
+        if let Some(flat) = self.flat(handle) {
+            let Flat::Csv { csv, name, .. } = flat else {
+                return Err(format!("{REFUSED}a legacy .xls is read only"));
+            };
+            if sheet != name {
+                return Err(format!("no sheet named {sheet}"));
+            }
+            let same_cols =
+                src_rect.first.col == dst_rect.first.col && src_rect.last.col == dst_rect.last.col;
+            let same_rows =
+                src_rect.first.row == dst_rect.first.row && src_rect.last.row == dst_rect.last.row;
+            let lines: Vec<(Vec<CellRef>, Vec<CellRef>)> = if same_cols
+                && dst_rect.first.row == src_rect.first.row
+                && dst_rect.last.row > src_rect.last.row
+            {
+                (src_rect.first.col..=src_rect.last.col)
+                    .map(|c| {
+                        (
+                            (src_rect.first.row..=src_rect.last.row)
+                                .map(|r| CellRef::new(r, c))
+                                .collect(),
+                            ((src_rect.last.row + 1)..=dst_rect.last.row)
+                                .map(|r| CellRef::new(r, c))
+                                .collect(),
+                        )
+                    })
+                    .collect()
+            } else if same_cols
+                && dst_rect.last.row == src_rect.last.row
+                && dst_rect.first.row < src_rect.first.row
+            {
+                (src_rect.first.col..=src_rect.last.col)
+                    .map(|c| {
+                        (
+                            (src_rect.first.row..=src_rect.last.row)
+                                .rev()
+                                .map(|r| CellRef::new(r, c))
+                                .collect(),
+                            (dst_rect.first.row..src_rect.first.row)
+                                .rev()
+                                .map(|r| CellRef::new(r, c))
+                                .collect(),
+                        )
+                    })
+                    .collect()
+            } else if same_rows
+                && dst_rect.first.col == src_rect.first.col
+                && dst_rect.last.col > src_rect.last.col
+            {
+                (src_rect.first.row..=src_rect.last.row)
+                    .map(|r| {
+                        (
+                            (src_rect.first.col..=src_rect.last.col)
+                                .map(|c| CellRef::new(r, c))
+                                .collect(),
+                            ((src_rect.last.col + 1)..=dst_rect.last.col)
+                                .map(|c| CellRef::new(r, c))
+                                .collect(),
+                        )
+                    })
+                    .collect()
+            } else if same_rows
+                && dst_rect.last.col == src_rect.last.col
+                && dst_rect.first.col < src_rect.first.col
+            {
+                (src_rect.first.row..=src_rect.last.row)
+                    .map(|r| {
+                        (
+                            (src_rect.first.col..=src_rect.last.col)
+                                .rev()
+                                .map(|c| CellRef::new(r, c))
+                                .collect(),
+                            (dst_rect.first.col..src_rect.first.col)
+                                .rev()
+                                .map(|c| CellRef::new(r, c))
+                                .collect(),
+                        )
+                    })
+                    .collect()
+            } else {
+                return Err(format!(
+                    "{REFUSED}autofill target must extend source along one side"
+                ));
+            };
+
+            let mut ops = Vec::new();
+            for (src_cells, dst_cells) in lines {
+                let sources: Vec<Source> = src_cells
+                    .iter()
+                    .map(|&at| match csv.value(at) {
+                        Value::Empty => Source::Empty,
+                        Value::Number(v) => Source::Number {
+                            value: v,
+                            shown: Shown::Plain,
+                        },
+                        Value::Text(t) => Source::Text(t),
+                        Value::Bool(_) | Value::Error(_) => Source::Other,
+                    })
+                    .collect();
+                let filled = extend(&sources, dst_cells.len(), switch, false);
+                for (to, f) in dst_cells.into_iter().zip(filled) {
+                    match f {
+                        Filled::Number(v) => ops.push(SheetOp::SetValue {
+                            sheet: sheet.to_owned(),
+                            cell: to.to_string(),
+                            value: CellInput::Number(v),
+                        }),
+                        Filled::Text(t) => ops.push(SheetOp::SetValue {
+                            sheet: sheet.to_owned(),
+                            cell: to.to_string(),
+                            value: CellInput::Text(t),
+                        }),
+                        Filled::Copy(i) => ops.push(flat_copy_op(sheet, csv, src_cells[i], to)),
+                    }
+                }
+            }
+            return Ok(ops);
+        }
+
+        let doc = self.doc(handle)?;
+        let (sid, kind) = resolve_sheet(&doc.wb, sheet)?;
+        if kind != XlsxSheetKind::Worksheet {
+            return Err(format!("{REFUSED}{sheet} is not a worksheet"));
+        }
+        let writes = doc
+            .wb
+            .plan_autofill(
+                sid,
+                &AutofillOptions {
+                    source: to_bo_range(src_rect),
+                    target: to_bo_range(dst_rect),
+                    switch_mode: switch,
+                    custom_lists: Vec::new(),
+                },
+            )
+            .map_err(bo_refusal)?;
+        Ok(writes
+            .into_iter()
+            .map(|w| planned_to_sheet_op(sheet, w))
+            .collect())
+    }
+
     pub fn summary(&mut self, handle: u64) -> Result<String, String> {
         if let Some(flat) = self.flat(handle) {
             return Ok(match flat {
                 Flat::Csv { csv, name, .. } => format!(
                     "A CSV ({}, separated by {}): sheet \"{name}\", {} rows × {} columns. Every field is text as written (leading zeros and long numbers kept); no formulas. Edits are written back in the same encoding.\n",
                     csv.encoding_name(),
-                    match csv.delimiter { '\t' => "tabs".to_string(), d => format!("'{d}'") },
+                    match csv.delimiter {
+                        '\t' => "tabs".to_string(),
+                        d => format!("'{d}'"),
+                    },
                     csv.rows(),
                     csv.cols()
                 ),
                 Flat::Xls(book) => {
-                    let sheets: Vec<String> = book.sheets.iter().map(|s| format!("{} ({} cells, {} formulas)", s.name, s.cells.len(), s.cells.values().filter(|c| c.formula.is_some()).count())).collect();
-                    format!("A legacy .xls, read only here (to edit it, the user saves it as .xlsx): {}.\n", sheets.join("; "))
+                    let sheets: Vec<String> = book
+                        .sheets
+                        .iter()
+                        .map(|s| {
+                            format!(
+                                "{} ({} cells, {} formulas)",
+                                s.name,
+                                s.cells.len(),
+                                s.cells.values().filter(|c| c.formula.is_some()).count()
+                            )
+                        })
+                        .collect();
+                    format!(
+                        "A legacy .xls, read only here (to edit it, the user saves it as .xlsx): {}.\n",
+                        sheets.join("; ")
+                    )
                 }
             });
         }
         let doc = self.doc(handle)?;
-        let book = &doc.book;
-        let mut out = String::new();
-        let calc = book.info.calc;
-        out.push_str(&format!(
-            "Iterative calculation: {}.\n",
-            if calc.iterate { format!("on ({} rounds, {})", calc.iterate_count, calc.iterate_delta) } else { "off".into() }
-        ));
-        let names: Vec<String> = book.info.names.iter().filter(|n| !n.hidden && !n.name.starts_with("_xlnm.")).take(30).map(|n| format!("{} = {}", n.name, n.formula)).collect();
-        if !names.is_empty() {
-            out.push_str(&format!("Names: {}\n", names.join("; ")));
-        }
-        let engine = doc.engine.as_ref().ok();
-        // Inputs: cells holding a number that a formula reads.
-        let mut inputs: HashMap<usize, BTreeSet<CellRef>> = HashMap::new();
-        if let Some(e) = engine {
-            for areas in e.graph.areas.values() {
-                for a in areas {
-                    let Some(ix) = book.sheets.get(a.sheet).and_then(|s| s.index.as_ref()) else { continue };
-                    for c in ix.cells().filter(|c| c.formula.is_none() && a.contains(c.at)) {
-                        if matches!(book.value(a.sheet, c.at), Value::Number(_)) {
-                            inputs.entry(a.sheet).or_default().insert(c.at);
-                        }
-                    }
-                }
-            }
-        }
-        for (s, sheet) in book.sheets.iter().enumerate() {
-            match sheet.kind {
-                SheetKind::Chartsheet => {
-                    out.push_str(&format!("\n## {} (chart sheet)\n", sheet.name));
-                    continue;
-                }
-                SheetKind::Other => continue,
-                SheetKind::Worksheet => {}
-            }
-            let Some(ix) = &sheet.index else { continue };
-            let used = used_range(ix).map_or_else(|| "empty".into(), |r| r.to_string());
-            out.push_str(&format!("\n## {} {used}: {} formulas", sheet.name, sheet.formulas.len()));
-            if ix.protected {
-                out.push_str(", protected");
-            }
-            out.push('\n');
-            if let Some(cells) = inputs.get(&s) {
-                let shown: Vec<String> = cells.iter().take(12).map(|c| {
-                    let f = Self::found(book, (s, *c), 0, None);
-                    format!("{}{} = {}", f.label.map(|l| format!("{l} ")).unwrap_or_default(), f.cell, f.text)
-                }).collect();
-                out.push_str(&format!("Inputs ({}): {}{}\n", cells.len(), shown.join("; "), if cells.len() > 12 { "; …" } else { "" }));
-            }
-        }
-        if let Some(e) = engine {
-            let outputs: Vec<Node> = e.graph.reads.keys().copied().filter(|n| e.graph.read_by.get(n).is_none_or(|r| r.is_empty())).collect::<BTreeSet<_>>().into_iter().collect();
-            let labelled: Vec<String> = outputs.iter().map(|n| Self::found(book, *n, 0, None)).filter(|f| f.label.is_some()).take(15).map(|f| format!("{}!{} {} = {}", f.sheet, f.cell, f.label.unwrap(), f.text)).collect();
-            if !labelled.is_empty() {
-                out.push_str(&format!("\nOutputs (formulas nothing else reads, {} in all): {}\n", outputs.len(), labelled.join("; ")));
-            }
-            let held: Vec<String> = e.constants().iter().take(10).map(|n| Self::found(book, *n, 0, None)).map(|f| format!("{}!{} {}", f.sheet, f.cell, f.formula.unwrap_or_default())).collect();
-            if !held.is_empty() {
-                out.push_str(&format!("Held at their saved value (add-in functions or links to other files; Excel recomputes them): {}\n", held.join("; ")));
-            }
-            let cycles = e.graph.cycles(None);
-            if !cycles.is_empty() {
-                let cells: usize = cycles.iter().map(Vec::len).sum();
-                let first: Vec<String> = cycles[0].iter().take(6).map(|n| format!("{}!{}", book.sheets[n.0].name, n.1)).collect();
-                out.push_str(&format!("Circular references: {} cycles, {cells} cells, e.g. {}{}\n", cycles.len(), first.join(" → "), if calc.iterate { "" } else { " (iteration is off: Excel reports them as errors)" }));
-            }
-        } else if let Err(e) = &doc.engine {
-            out.push_str(&format!("\nNo calculation here: {e}. Edits are written without their impact.\n"));
-        }
-        Ok(out)
-    }
-}
-
-/// Rows or columns inserted or deleted at a time.
-const MAX_STRUCTURE: u32 = 10_000;
-
-fn shift_of(c: &SheetStructure) -> her_sheet::structure::Shift {
-    use her_sheet::structure::Axis;
-    let (axis, delete) = match c.kind {
-        StructureKind::InsertRows => (Axis::Rows, false),
-        StructureKind::DeleteRows => (Axis::Rows, true),
-        StructureKind::InsertColumns => (Axis::Cols, false),
-        StructureKind::DeleteColumns => (Axis::Cols, true),
-    };
-    her_sheet::structure::Shift { axis, at: c.at, count: c.count, delete }
-}
-
-/// Excel's sort order of values; blanks after everything, whichever way.
-fn sort_order(a: &Value, b: &Value, descending: bool) -> std::cmp::Ordering {
-    use std::cmp::Ordering;
-    let rank = |v: &Value| match v {
-        Value::Number(_) => 0,
-        Value::Text(_) => 1,
-        Value::Bool(_) => 2,
-        Value::Error(_) => 3,
-        Value::Empty => 4,
-    };
-    let (ra, rb) = (rank(a), rank(b));
-    if ra == 4 || rb == 4 {
-        return ra.cmp(&rb);
-    }
-    let o = match (a, b) {
-        (Value::Number(x), Value::Number(y)) => x.partial_cmp(y).unwrap_or(Ordering::Equal),
-        (Value::Text(x), Value::Text(y)) => x.to_lowercase().cmp(&y.to_lowercase()),
-        (Value::Bool(x), Value::Bool(y)) => x.cmp(y),
-        _ => ra.cmp(&rb),
-    };
-    if descending { o.reverse() } else { o }
-}
-
-/// The edit that puts what `from` holds into `to`: a formula moved as Excel moves it, a value
-/// as it is, an empty cell emptied. An error value is refused, as a typed one would be text.
-fn copy_op(sheet: &str, from: CellRef, to: CellRef, value: Value, formula: Option<String>, what: &str) -> Result<SheetOp, String> {
-    let (sheet, cell) = (sheet.to_string(), to.to_string());
-    Ok(match (formula, value) {
-        (Some(f), _) => {
-            let moved = her_sheet::formula::translate(&f, to.row as i64 - from.row as i64, to.col as i64 - from.col as i64)
-                .map_err(|e| format!("{REFUSED}the formula in {from} cannot move to {to}: {e}"))?;
-            SheetOp::SetFormula { sheet, cell, formula: formula_text(&display(&moved)) }
-        }
-        (None, Value::Number(n)) => SheetOp::SetValue { sheet, cell, value: CellInput::Number(n) },
-        (None, Value::Bool(b)) => SheetOp::SetValue { sheet, cell, value: CellInput::Bool(b) },
-        (None, Value::Text(t)) => SheetOp::SetValue { sheet, cell, value: CellInput::Text(t) },
-        (None, Value::Error(e)) => return Err(format!("{REFUSED}{from} holds the error {e}; {what} it in Excel")),
-        (None, Value::Empty) => SheetOp::Clear { sheet, range: cell },
-    })
-}
-
-/// How a formula is shown and sent: with its `=`.
-fn formula_text(f: &str) -> String {
-    format!("={f}")
-}
-
-/// The cells holding something, as one rectangle; None when the sheet is empty.
-fn used_range(ix: &her_sheet::scan::SheetIndex) -> Option<Rect> {
-    let mut cells = ix.cells().filter(|c| c.v.is_some() || c.formula.is_some() || c.inline.is_some()).map(|c| c.at);
-    let first = cells.next()?;
-    Some(cells.fold(Rect::single(first), |r, c| r.union(c)))
-}
-
-/// A value typed or sent, as written to a cell, in a workbook or a CSV alike. Control
-/// characters other than tab and line feed are dropped (§5.3.2).
-fn new_value(value: &CellInput) -> NewValue {
-    match value {
-        CellInput::Number(n) => NewValue::Number { value: *n },
-        CellInput::Bool(b) => NewValue::Bool { value: *b },
-        CellInput::Text(t) => NewValue::Text { value: t.chars().filter(|c| !c.is_control() || *c == '\t' || *c == '\n').collect() },
-    }
-}
-
-/// The ops as cell edits, checked against the workbook.
-fn edits_of(book: &Book, ops: &[SheetOp]) -> Result<Vec<(Node, NewValue)>, String> {
-    let sheet = |name: &str| -> Result<usize, String> {
-        let s = book.sheet_index(name).ok_or_else(|| format!("no sheet named {name}"))?;
-        if book.sheets[s].kind != SheetKind::Worksheet {
-            return Err(format!("{REFUSED}{name} is a chart sheet"));
-        }
-        Ok(s)
-    };
-    let cell = |c: &str| CellRef::parse(c).ok_or_else(|| format!("not a cell: {c}"));
-    let mut out = Vec::new();
-    for op in ops {
-        match op {
-            SheetOp::SetValue { sheet: s, cell: c, value } => {
-                out.push(((sheet(s)?, cell(c)?), new_value(value)));
-            }
-            SheetOp::SetFormula { sheet: s, cell: c, formula } => out.push(((sheet(s)?, cell(c)?), NewValue::Formula { text: formula.clone(), cached: None })),
-            SheetOp::Clear { sheet: s, range } => {
-                let s = sheet(s)?;
-                let r = Rect::parse(range).ok_or_else(|| format!("not a range: {range}"))?;
-                let Some(ix) = &book.sheets[s].index else { continue };
-                let cells: Vec<CellRef> = ix.cells().map(|c| c.at).filter(|c| r.contains(*c)).filter(|c| book.value(s, *c) != Value::Empty || book.formula(s, *c).is_some()).collect();
-                if cells.len() as u64 > MAX_CELLS {
-                    return Err(format!("{range} holds {} cells; clear at most {MAX_CELLS} at a time", cells.len()));
-                }
-                out.extend(cells.into_iter().map(|c| ((s, c), NewValue::Empty)));
-            }
-        }
-    }
-    if out.is_empty() {
-        return Err("nothing to change".into());
-    }
-    Ok(out)
-}
-
-/// Ops that put the edited cells back.
-fn undo_of(book: &Book, edits: &[(Node, NewValue)]) -> Vec<SheetOp> {
-    let mut seen = BTreeSet::new();
-    let mut out = Vec::new();
-    for ((s, at), _) in edits {
-        if !seen.insert((*s, *at)) {
-            continue;
-        }
-        let (sheet, cell) = (book.sheets[*s].name.clone(), at.to_string());
-        out.push(match (book.formula(*s, *at), book.value(*s, *at)) {
-            (Some(f), _) => SheetOp::SetFormula { sheet, cell, formula: formula_text(&display(f)) },
-            (None, Value::Number(n)) => SheetOp::SetValue { sheet, cell, value: CellInput::Number(n) },
-            (None, Value::Bool(b)) => SheetOp::SetValue { sheet, cell, value: CellInput::Bool(b) },
-            (None, Value::Text(t)) => SheetOp::SetValue { sheet, cell, value: CellInput::Text(t) },
-            (None, _) => SheetOp::Clear { sheet, range: cell },
-        });
-    }
-    out
-}
-
-fn change(old: &Book, new: &Book, n: Node, before: &Value, after: &Value, label: bool) -> CellChange {
-    let style = new.style(n.0, n.1);
-    CellChange {
-        sheet: new.sheets[n.0].name.clone(),
-        cell: n.1.to_string(),
-        before: protocol_value(before),
-        after: protocol_value(after),
-        before_text: old.display(before, &old.style(n.0, n.1)).0,
-        after_text: new.display(after, &style).0,
-        label: if label { new.label(n.0, n.1) } else { None },
-    }
-}
-
-fn protocol_impact(
-    old: &Book,
-    new: &Book,
-    edits: &[(Node, NewValue)],
-    edited_before: Vec<Value>,
-    impact: Option<&her_sheet::calc::Impact>,
-    engine: &Result<Engine, String>,
-) -> Impact {
-    let name = |n: &Node| format!("{}!{}", new.sheets[n.0].name, n.1);
-    let Some(impact) = impact else {
-        // No engine: the edited cells only, as written.
-        let edited = edits.iter().zip(edited_before).map(|((n, _), b)| change(old, new, *n, &b, &new.value(n.0, n.1), false)).collect();
-        return Impact { edited, converged: true, calc_unavailable: engine.as_ref().err().cloned(), ..Default::default() };
-    };
-    let changed: HashMap<Node, &her_sheet::calc::Change> = impact.changed.iter().map(|c| (c.node, c)).collect();
-    Impact {
-        edited: impact.edited.iter().map(|c| change(old, new, c.node, &c.before, &c.after, false)).collect(),
-        key_outputs: impact.key_outputs.iter().filter_map(|n| changed.get(n)).map(|c| change(old, new, c.node, &c.before, &c.after, true)).collect(),
-        affected: impact.changed.iter().take(MAX_AFFECTED).map(|c| name(&c.node)).collect(),
-        affected_count: impact.changed.len(),
-        needs_excel: impact.needs_excel.iter().take(MAX_AFFECTED).map(name).collect(),
-        iterations: impact.iterations,
-        converged: impact.converged,
-        calc_unavailable: None,
+        Ok(build_summary(&mut doc.wb, &doc.audit, None))
     }
 }

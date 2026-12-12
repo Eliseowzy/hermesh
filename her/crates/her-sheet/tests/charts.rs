@@ -1,23 +1,22 @@
 //! Charts drawn on a worksheet are read with the numbers behind them.
 
-use her_sheet::book::Book;
-use her_sheet::chart::Grouping;
-use her_sheet::chart::Kind;
+use her_protocol::doc::{SheetChartGrouping, SheetChartKind};
+use her_sheet::betteroffice_xlsx::{SheetId, Workbook};
+use her_sheet::charts::load_sheet_charts;
 
 #[test]
 fn a_bar_chart_on_a_worksheet_is_read_with_its_numbers() {
-    let book = Book::open(include_bytes!("fixtures/embedded_bar_chart.xlsx")).unwrap();
-    let ix = book.sheet_index("对比图").unwrap();
-    let charts = &book.sheets[ix].charts;
+    let wb = Workbook::open(include_bytes!("fixtures/embedded_bar_chart.xlsx")).unwrap();
+    let (sid, _) = wb.model().sheet_by_name("对比图").unwrap();
+    let charts = load_sheet_charts(&wb, sid);
     assert_eq!(charts.len(), 1);
     let c = &charts[0];
-    assert_eq!(c.kind, Kind::Bar);
+    assert_eq!(c.kind, SheetChartKind::Bar);
     assert!(c.horizontal);
-    assert_eq!(c.grouping, Grouping::Clustered);
+    assert_eq!(c.grouping, SheetChartGrouping::Clustered);
     assert_eq!(c.title.as_deref(), Some("Hy4 正式版 vs 预览版（百分制）"));
     assert_eq!(c.legend.as_deref(), Some("b"));
     assert!(c.labels);
-    // Anchored at B17, 8640000 × 3960000 EMU.
     assert_eq!((c.from.col, c.from.row), (2, 17));
     assert!((c.width - 907.09).abs() < 0.1 && (c.height - 415.75).abs() < 0.1);
     assert_eq!(c.categories.len(), 10);
@@ -31,6 +30,9 @@ fn a_bar_chart_on_a_worksheet_is_read_with_its_numbers() {
 
 #[test]
 fn other_sheets_have_no_charts() {
-    let book = Book::open(include_bytes!("fixtures/embedded_bar_chart.xlsx")).unwrap();
-    assert_eq!(book.sheets.iter().map(|s| s.charts.len()).sum::<usize>(), 1);
+    let wb = Workbook::open(include_bytes!("fixtures/embedded_bar_chart.xlsx")).unwrap();
+    let total: usize = (0..wb.model().sheets.len())
+        .map(|i| load_sheet_charts(&wb, SheetId(i as u32)).len())
+        .sum();
+    assert_eq!(total, 1);
 }

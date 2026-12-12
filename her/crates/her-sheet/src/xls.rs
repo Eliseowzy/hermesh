@@ -11,10 +11,10 @@ use calamine::Xls;
 use calamine::open_workbook_from_rs;
 
 use crate::Error;
-use crate::book::Value;
+use crate::Value;
 use crate::cellref::CellRef;
-use crate::styles::format_number;
-use crate::styles::general;
+use crate::format_number;
+use crate::general;
 
 #[derive(Clone, Debug)]
 pub struct XlsCell {

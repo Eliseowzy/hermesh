@@ -73,7 +73,6 @@ export function checkTextHygiene(rel, content) {
         errors.push(`${rel}:${i + 1}: line contains machine-specific home directory "/${m[0].slice(1)}".`);
       }
     }
-    // IronCalc patch URL in her/Cargo.toml legitimately points to branch finx/0.9.1, not "finxwork".
     if (!rel.startsWith("docs/governance/") && RETIRED_REF_RE.test(line)) {
       errors.push(`${rel}:${i + 1}: line references retired internal/external project name (1d286b61).`);
     }

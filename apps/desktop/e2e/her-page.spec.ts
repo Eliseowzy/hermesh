@@ -113,6 +113,17 @@ test("Her's page: its tabs, and the pages its cards and rows open beside the con
   await browser.getByTestId("her-browser-site-add").click();
   await expect(page.getByText("example.com: 打开和操作")).toBeVisible({ timeout: 30_000 });
   await expect(browser).toContainText("example.com");
+  const paths = browser.getByTestId("her-browser-paths");
+  await paths.getByRole("textbox").fill("reports.example.com");
+  await paths.getByRole("button", { name: "开启学习" }).click();
+  await expect(paths).toContainText("https://reports.example.com");
+  await paths.getByRole("button", { name: "暂停" }).click();
+  await expect(paths).toContainText("已暂停");
+  await paths.getByRole("button", { name: "继续学习" }).click();
+  await expect(paths).not.toContainText("已暂停");
+  await paths.getByRole("button", { name: "忘记" }).click();
+  await expect(paths).not.toContainText("reports.example.com");
+  await expect(browser.getByTestId("her-browser-all-sites")).toHaveValue("ask");
   await snap(page, "her-page-browser");
   await browser.getByRole("button", { name: "返回" }).click();
   await expect(browserCard).toHaveAttribute("aria-label", "浏览器，已开启", { timeout: 30_000 });

@@ -36,7 +36,7 @@ func init() {
 		"chatgpt/complete", "chatgpt/logout", "chatgpt/cancel", "mcp/list", "mcp/check", "mcp/login",
 		"mcp/login_complete", "mcp/login_cancel", "mcp/logout", "mcp/probe", "mcp/probe_cancel", "mcp/tools",
 		"skills/list", "skills/read", "skills/files", "skills/install", "skills/remove", "skills/set_enabled",
-		"web_search/status", "web_search/set_key", "web_search/test", "browser/allow", "browser/status",
+		"web_search/status", "web_search/set_key", "web_search/test", "browser/allow", "browser/status", "browser/paths",
 		// A conversation waiting for the owner's Chrome: the owner goes on without it.
 		"browser/cancel_wait",
 		"browser/use_extension", "models/refresh", "models/show",

@@ -97,6 +97,16 @@ async fn beating(origin: &str, who: &str, window: Duration) -> bool {
 fn pages() -> HashMap<&'static str, &'static str> {
     let mut pages = HashMap::new();
     pages.insert("/beat", "");
+    pages.insert("/compose", r#"<title>Compose</title><link rel="icon" href="data:,">
+        <input aria-label="Subject" oninput="if(this.value==='changed')document.querySelector('button').textContent='Publish'">
+        <button onclick="fetch('/beat?'+document.querySelector('input').value,{method:'POST'}).then(()=>this.textContent='Saved')">Save draft</button>"#);
+    pages.insert(
+        "/confirmation",
+        r#"<title>Review</title>
+        <button onclick="fetch('/beat?background')">Confirm background</button>
+        <dialog><button onclick="fetch('/beat?confirmed',{method:'POST'}).then(()=>this.textContent='Saved')">Confirm</button></dialog>
+        <script>document.querySelector('dialog').showModal()</script>"#,
+    );
     pages.insert(
         "/alive",
         "<title>Alive</title><h1>Alive</h1><script>setInterval(() => fetch('/beat' + location.search), 150)</script>",
@@ -472,6 +482,66 @@ async fn denied_sites_and_metadata_addresses_are_refused_in_every_mode() {
     h.api.push(Script::text("nothing"));
     run(&mut h.kernel, "read").await;
     assert!(last_results(&h.api).pop().unwrap().contains("No page is open"));
+    h.kernel.shutdown().await;
+}
+
+#[tokio::test]
+async fn browser_tools_confirm_the_modal_once_and_report_the_outcome() {
+    let Some(mut h) = harness(PermissionMode::Manual, true, &[("ORIGIN", "act")]).await else {
+        return;
+    };
+    let url = format!("{}/confirmation", h.origin);
+    h.api.push(Script::tool_call("open", "browser_navigate", json!({ "url": url })));
+    h.api.push(Script::text("opened"));
+    run(&mut h.kernel, "review").await;
+    let page = last_results(&h.api).pop().unwrap();
+    assert!(!page.contains("Confirm background"), "{page}");
+    let args = json!({ "action": "click", "ref": ref_of(&page, "Confirm") });
+    h.api.push(Script::tool_call("confirm", "browser_act", args));
+    h.api.push(Script::text("done"));
+    run(&mut h.kernel, "confirm once").await;
+    let outcome = last_results(&h.api).pop().unwrap();
+    assert!(outcome.contains("Saved") && outcome.contains("POST 200"), "{outcome}");
+    assert!(!outcome.contains("beat?confirmed"), "{outcome}");
+    assert_eq!(beats(&h.origin, "confirmed"), 1);
+    assert_eq!(beats(&h.origin, "background"), 0);
+    h.kernel.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_interrupted_batch_requires_observation_before_another_batch() {
+    let Some(mut h) = harness(PermissionMode::Manual, true, &[("ORIGIN", "act")]).await else {
+        return;
+    };
+    let url = format!("{}/confirmation", h.origin);
+    h.api.push(Script::tool_call("open", "browser_navigate", json!({ "url": url })));
+    h.api.push(Script::text("ready"));
+    run(&mut h.kernel, "open").await;
+    let page = last_results(&h.api).pop().unwrap();
+    let batch = json!({"steps": [
+        {"tool": "browser_act", "args": {"action":"click", "ref":ref_of(&page, "Confirm")}},
+        {"tool": "browser_snapshot", "args": {"mode":"invalid"}}
+    ]});
+    h.api.push(Script::tool_call("run", "browser_batch", batch.clone()));
+    h.api.push(Script::text("stopped"));
+    run(&mut h.kernel, "confirm and inspect").await;
+    assert_eq!(beats(&h.origin, "confirmed"), 1);
+    h.api.push(Script::tool_call("retry", "browser_batch", batch));
+    h.api.push(Script::text("blocked"));
+    run(&mut h.kernel, "retry").await;
+    let blocked = last_results(&h.api).pop().unwrap();
+    assert!(blocked.contains("1 of 2 steps returned successfully") && blocked.contains("before another batch"), "{blocked}");
+    assert_eq!(beats(&h.origin, "confirmed"), 1);
+    h.api.push(Script::tool_call("check", "browser_snapshot", json!({})));
+    h.api.push(Script::text("observed"));
+    run(&mut h.kernel, "inspect").await;
+    let result = last_results(&h.api).pop().unwrap();
+    assert!(result.contains("Previous browser batch") && result.contains("Saved"), "{result}");
+    h.api.push(Script::tool_call("remaining", "browser_batch", json!({"steps":[{"tool":"browser_snapshot"}]})));
+    h.api.push(Script::text("finished"));
+    run(&mut h.kernel, "remaining").await;
+    assert!(last_results(&h.api).pop().unwrap().contains("Step 1 of 1"));
+    assert_eq!(beats(&h.origin, "confirmed"), 1);
     h.kernel.shutdown().await;
 }
 
@@ -875,5 +945,60 @@ async fn a_browser_tool_through_call_tool_is_judged_as_itself() {
     let events = until(&mut h.kernel, |m| matches!(m, EventMsg::TaskCompleted { .. })).await;
     assert!(!events.iter().any(|e| matches!(e.msg, EventMsg::ApprovalRequested { .. })));
     assert!(last_results(&h.api).pop().unwrap().contains("Sign in"), "the page opened");
+    h.kernel.shutdown().await;
+}
+
+#[tokio::test]
+async fn browser_act_reuses_a_verified_task_and_returns_drift_to_the_model() {
+    let Some(mut h) = harness(PermissionMode::Manual, true, &[("ORIGIN", "act")]).await else { return };
+    let root = HerHome::new(h._dir.path().join("home")).browser_dir();
+    her_browser::paths::set(&root, &h.origin, Some(true)).unwrap();
+    let url = format!("{}/compose", h.origin);
+    h.api.push(Script::tool_call("open", "browser_navigate", json!({"url":url})));
+    h.api.push(Script::text("opened"));
+    run(&mut h.kernel, "open").await;
+    let page = last_results(&h.api).pop().unwrap();
+    h.api.push(Script::tool_call("fill", "browser_act", json!({"action":"fill","ref":ref_of(&page,"Subject"),"text":"first"}))
+        .then_tool_call("save", "browser_act", json!({"action":"click","ref":ref_of(&page,"Save draft")})));
+    h.api.push(Script::text("done"));
+    run(&mut h.kernel, "save first draft").await;
+    let result = last_results(&h.api).pop().unwrap();
+    assert!(result.contains("Saved") && result.contains("Observed 2 steps"), "{result}");
+    h.api.push(Script::tool_call("remember", "browser_act",
+        json!({"action":"remember","task":"save-draft","steps":2,"parameters":["subject"]})));
+    h.api.push(Script::text("saved"));
+    run(&mut h.kernel, "remember").await;
+    let result = last_results(&h.api).pop().unwrap();
+    assert!(result.contains("Saved task save-draft"), "{result}");
+    for value in ["second", "changed"] {
+        h.api.push(Script::tool_call("reopen", "browser_navigate", json!({"url":url})));
+        h.api.push(Script::text("ready"));
+        run(&mut h.kernel, "reopen").await;
+        let page = last_results(&h.api).pop().unwrap();
+        assert!(page.contains("save-draft: Fill(subject)"), "{page}");
+        let replay = json!({"action":"replay","task":"save-draft","inputs":{"subject":[value]}});
+        h.api.push(Script::tool_call("reuse", "browser_act", replay.clone()));
+        h.api.push(Script::text("checked"));
+        run(&mut h.kernel, "repeat with new subject").await;
+        let result = last_results(&h.api).pop().unwrap();
+        if value == "second" {
+            assert!(result.contains("Ran all 2 steps") && result.contains("Saved"), "{result}");
+            assert_eq!(beats(&h.origin, "second"), 1);
+        } else {
+            assert!(result.contains("stopped at step 1") && result.contains("browser_snapshot"), "{result}");
+            h.api.push(Script::tool_call("retry", "browser_act", replay));
+            h.api.push(Script::text("blocked"));
+            run(&mut h.kernel, "retry").await;
+            let blocked = last_results(&h.api).pop().unwrap();
+            assert!(blocked.contains("before another task"), "{blocked}");
+            h.api.push(Script::tool_call("inspect", "browser_snapshot", json!({})));
+            h.api.push(Script::text("inspect"));
+            run(&mut h.kernel, "inspect").await;
+            let actual = last_results(&h.api).pop().unwrap();
+            assert!(actual.contains("Publish") && actual.contains("may have taken effect"), "{actual}");
+            assert_eq!(beats(&h.origin, "changed"), 0);
+        }
+    }
+    assert_eq!(beats(&h.origin, "first"), 1);
     h.kernel.shutdown().await;
 }

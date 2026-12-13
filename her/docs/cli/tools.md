@@ -20,6 +20,8 @@ her tools --json
 
 Only `read`, `write`, `edit`, `bash` and the agent tools sit in the model's tool list; the rest are found through `tool_search` and run through `call_tool`, so that they cost nothing until used.
 
+See [Browser actions and verification](browser.md) for selecting controls, checking results and handing control back.
+
 ## Components
 
 What most people do not need stays out of the program:

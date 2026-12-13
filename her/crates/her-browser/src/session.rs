@@ -113,6 +113,7 @@ pub struct AxFilter {
 #[derive(Clone, Debug)]
 pub struct LocatedElement {
     pub reference: String,
+    pub visible: bool,
     pub page: PageTarget,
     pub backend: i64,
     pub role: String,
@@ -210,7 +211,7 @@ pub struct Report {
 }
 
 /// The document a snapshot was of, and its lines.
-type LastSnapshot = (String, Vec<String>);
+type LastSnapshot = (String, Arc<Vec<String>>);
 
 struct RefEntry {
     tab: String,
@@ -345,6 +346,19 @@ pub enum LiveInput {
     InsertText { text: String },
 }
 
+/// Authority for one stream only. A reconnect to the same tab gets a different channel.
+#[derive(Clone)]
+pub struct LiveLease {
+    tab: String,
+    stream: tokio::sync::mpsc::WeakSender<crate::router::ScreencastFrame>,
+}
+
+impl LiveLease {
+    pub fn tab(&self) -> &str {
+        &self.tab
+    }
+}
+
 pub struct BrowserSession {
     browser: Arc<Browser>,
     owner: OwnerId,
@@ -363,8 +377,6 @@ pub struct BrowserSession {
     /// Filled tabs adopted on reconnect before their `main_frame` was seeded (`tab.id -> origin`);
     /// fail-closed until `main_frame` arrives and promotes to `sensitive` or proves a new origin.
     filled_unseeded: Mutex<HashMap<String, String>>,
-    /// Tabs currently streamed to a remote Live View client (isolated from model observation).
-    live_tabs: Mutex<HashSet<String>>,
     /// Keeps a sub-agent's browser tabs alive across `settle()` when a `site_login` fill succeeded
     /// and cleared `sensitive` *before* the sub-agent finished its turn after messaging `main`.
     keep_after_fill: std::sync::atomic::AtomicBool,
@@ -396,7 +408,6 @@ impl BrowserSession {
             pending_note,
             sensitive: Mutex::new(HashMap::new()),
             filled_unseeded: Mutex::new(HashMap::new()),
-            live_tabs: Mutex::new(HashSet::new()),
             keep_after_fill: std::sync::atomic::AtomicBool::new(false),
         }
     }
@@ -640,8 +651,17 @@ impl BrowserSession {
         Ok(tab)
     }
 
+    fn require_agent_control(&self, tab: &Tab) -> Result<(), BrowserError> {
+        if self.browser.router.is_live(&tab.session) {
+            return Err(BrowserError::failed("The user controls this tab in Live View. Wait for them to finish."));
+        }
+        Ok(())
+    }
+
     pub async fn close_tab(&self, id: &str) -> Result<(), BrowserError> {
         let tab = self.tab(id)?;
+        let _busy = tab.busy.lock().await;
+        self.require_agent_control(&tab)?;
         self.conn()
             .send(None, "Target.closeTarget", json!({ "targetId": tab.target_id }))
             .await?;
@@ -707,7 +727,7 @@ impl BrowserSession {
         };
         let resolved = self
             .conn()
-            .send(Some(&frame.session), "DOM.resolveNode", json!({ "backendNodeId": backend }))
+            .send(Some(&frame.session), "DOM.describeNode", json!({ "backendNodeId": backend, "depth": 0 }))
             .await;
         if resolved.is_err() {
             return Err(BrowserError::StaleRef(format!(
@@ -721,17 +741,26 @@ impl BrowserSession {
         })
     }
 
+    /// Mouse input and element quads use viewport CSS pixels. Hit testing uses the
+    /// document origin of the CDP target, including its current scroll offset.
+    async fn hit_test(&self, session: &str, x: f64, y: f64) -> Result<Value, BrowserError> {
+        let metrics = self.conn().send(Some(session), "Page.getLayoutMetrics", json!({})).await?;
+        self.hit_with_metrics(session, x, y, &metrics).await
+    }
+
+    async fn hit_with_metrics(&self, session: &str, x: f64, y: f64, metrics: &Value) -> Result<Value, BrowserError> {
+        let viewport = metrics.get("cssVisualViewport").unwrap_or(&metrics["visualViewport"]);
+        let x = x + viewport["pageX"].as_f64().unwrap_or_default();
+        let y = y + viewport["pageY"].as_f64().unwrap_or_default();
+        Ok(self.conn().send(Some(session), "DOM.getNodeForLocation", json!({
+            "x": x.round() as i64, "y": y.round() as i64, "includeUserAgentShadowDOM": true
+        })).await?)
+    }
+
     /// The innermost frame at a point of a tab's viewport (D-182).
     pub async fn frame_at(&self, tab: Option<&str>, x: f64, y: f64) -> Result<PageTarget, BrowserError> {
         let tab = self.resolve_tab(tab)?;
-        let hit = self
-            .conn()
-            .send(
-                Some(&tab.session),
-                "DOM.getNodeForLocation",
-                json!({ "x": x.round() as i64, "y": y.round() as i64, "includeUserAgentShadowDOM": true }),
-            )
-            .await
+        let hit = self.hit_test(&tab.session, x, y).await
             .map_err(|_| BrowserError::failed(format!("Nothing is at ({x}, {y}) on the page.")))?;
         let mut frame_id = str_of(&hit, "frameId").to_string();
         // An out-of-process iframe shows up as its owner element in the parent document.
@@ -911,7 +940,7 @@ impl BrowserSession {
     }
 
     fn sensitive_active(&self, tab: &Tab) -> Option<HashSet<i64>> {
-        if self.live_tabs.lock().contains(&tab.id) {
+        if self.browser.router.is_live(&tab.session) {
             return Some(HashSet::new());
         }
         let mut sensitive = self.sensitive.lock();
@@ -1652,13 +1681,18 @@ impl BrowserSession {
         };
         *self.current.lock() = Some(tab.id.clone());
         let _busy = tab.busy.lock().await;
+        self.require_agent_control(&tab)?;
+        tab.state.lock().controls = Default::default();
         let origin = origin_of(url);
         self.guard.approved.lock().insert(origin.clone(), private_ok);
         let result = self.navigate_locked(&tab, url).await;
         self.guard.approved.lock().remove(&origin);
-        drop(_busy);
         result?;
-        self.report(&tab, None, "Opened the page.").await
+        let mut report = self.report(&tab, None, "Opened the page.").await?;
+        if !is_brief() {
+            self.path_hint(&tab, &mut report);
+        }
+        Ok(report)
     }
 
     async fn navigate_locked(&self, tab: &Arc<Tab>, url: &Url) -> Result<(), BrowserError> {
@@ -1695,6 +1729,7 @@ impl BrowserSession {
     pub async fn history(&self, tab: Option<&str>, step: i64) -> Result<Report, BrowserError> {
         let tab = self.resolve_tab(tab)?;
         let _busy = tab.busy.lock().await;
+        self.require_agent_control(&tab)?;
         let history = self.conn().send(Some(&tab.session), "Page.getNavigationHistory", json!({})).await?;
         let index = history["currentIndex"].as_i64().unwrap_or(0) + step;
         let entry = history["entries"]
@@ -1713,18 +1748,17 @@ impl BrowserSession {
             )
             .await?;
         self.settle(&tab, before, since).await;
-        drop(_busy);
         self.report(&tab, None, if step < 0 { "Went back." } else { "Went forward." }).await
     }
 
     pub async fn reload(&self, tab: Option<&str>) -> Result<Report, BrowserError> {
         let tab = self.resolve_tab(tab)?;
         let _busy = tab.busy.lock().await;
+        self.require_agent_control(&tab)?;
         let before = self.main_loader(&tab);
         let since = Instant::now();
         self.conn().send(Some(&tab.session), "Page.reload", json!({})).await?;
         self.settle(&tab, before, since).await;
-        drop(_busy);
         self.report(&tab, None, "Reloaded the page.").await
     }
 
@@ -1735,10 +1769,10 @@ impl BrowserSession {
     /// Waits for what an action set off: a navigation to load, requests to finish.
     /// `since`: when the action began; requests the page had open before do not count.
     async fn settle(&self, tab: &Arc<Tab>, loader_before: Option<String>, since: Instant) {
-        self.settle_with_mode(tab, loader_before, since, SettleMode::Full).await;
+        self.settle_with_mode(tab, loader_before, since, SettleMode::Full, false).await;
     }
 
-    async fn settle_with_mode(&self, tab: &Arc<Tab>, loader_before: Option<String>, since: Instant, mode: SettleMode) {
+    async fn settle_with_mode(&self, tab: &Arc<Tab>, loader_before: Option<String>, since: Instant, mode: SettleMode, confirmed: bool) {
         match mode {
             SettleMode::None => return,
             SettleMode::Fast => {
@@ -1754,7 +1788,13 @@ impl BrowserSession {
             }
             SettleMode::Full => {}
         }
-        tokio::time::sleep(Duration::from_millis(150)).await;
+        // Keep the grace period for deferred handlers without a visible result. A
+        // verified edit or synchronous DOM change still goes through both load gates.
+        if !confirmed {
+            self.wait_for(tab, Duration::from_millis(150), |state| {
+                state.loading || state.main().map(|f| &f.loader) != loader_before.as_ref()
+            }).await;
+        }
         let navigating = {
             let state = tab.state.lock();
             state.loading || state.main().map(|f| f.loader.clone()) != loader_before
@@ -1763,8 +1803,21 @@ impl BrowserSession {
             self.wait_for(tab, self.options.navigation_timeout, |state| !state.loading)
                 .await;
         }
-        self.wait_for(tab, Duration::from_millis(1500), |state| state.requests_done_since(since))
-            .await;
+        let settled = self.wait_for(tab, Duration::from_millis(1500), |state| state.requests_done_since(since)).await;
+        if !settled && !tab.is_closed() && self.sensitive_active(tab).is_none() {
+            let origin = {
+                let state = tab.state.lock();
+                state.main().filter(|frame| Some(&frame.loader) == loader_before.as_ref()).map(|frame| url_origin(&frame.url))
+            };
+            if let Some(origin) = origin
+                && let Some(extend) = crate::experience::extra_wait(&self.browser.root, &origin)
+            {
+                let recovered = extend && self.wait_for(tab, Duration::from_millis(1500), |state| state.requests_done_since(since)).await;
+                if crate::experience::record(&self.browser.root, &origin, recovered).is_err() {
+                    tracing::debug!("Could not update browser timing");
+                }
+            }
+        }
         // A request can start a navigation after the first loading check. Its document
         // must finish even when it outlasts the shorter request-settling window.
         self.wait_for(tab, self.options.navigation_timeout, |state| !state.loading)
@@ -1812,6 +1865,7 @@ impl BrowserSession {
             None => (requested_tab.clone(), None),
         };
         let _busy = tab.busy.lock().await;
+        self.require_agent_control(&tab)?;
         if self.sensitive_active(&tab).is_some() || self.sensitive_active(&requested_tab).is_some() {
             return Err(BrowserError::failed(
                 "Page observation is blocked during a sensitive sign-in step until the page navigates away or the step is cancelled.",
@@ -1838,34 +1892,36 @@ impl BrowserSession {
                     }
                     None => None,
                 };
-                let lines = self.tree(&tab, &frame_id, &frame, root, 0).await?;
-                if root.is_none() {
-                    self.last
-                        .lock()
-                        .insert((tab.id.clone(), frame_id.clone()), (frame.loader.clone(), lines.clone()));
-                }
-                let lines = match &request.query {
+                let (lines, ()) = futures::join!(self.tree(&tab, &frame_id, &frame, root, 0), self.refresh(&tab));
+                let lines = lines?;
+                let text = match &request.query {
                     Some(query) => {
                         let found = snapshot::filter(&lines, query);
                         if found.is_empty() {
-                            vec![format!("(nothing matches \"{query}\")")]
+                            format!("(nothing matches \"{query}\")")
                         } else {
-                            found
+                            found.join("\n")
                         }
                     }
-                    None => lines,
+                    None => lines.join("\n"),
                 };
-                cut(&lines.join("\n"), SNAPSHOT_CHARS, "Use query, ref or mode \"text\" to read less at a time.")
+                if root.is_none() {
+                    self.last.lock().insert((tab.id.clone(), frame_id.clone()), (frame.loader.clone(), Arc::new(lines)));
+                }
+                cut(&text, SNAPSHOT_CHARS, "Use query, ref or mode \"text\" to read less at a time.")
             }
         };
-        self.refresh(&tab).await;
-        drop(_busy);
+        if matches!(request.mode, SnapshotMode::Text) { self.refresh(&tab).await; }
         let mut header = self.header(&tab);
         if request.frame.is_some() {
             header.push_str(&format!("\nFrame: {} (from {origin})", frame.url));
         }
         let text = format!("{header}\n{}", snapshot::wrap_page_content(&origin, &body));
-        Ok(self.finish(&tab, text))
+        let mut report = self.finish(&tab, text);
+        if request.query.is_none() && request.root.is_none() && request.frame.is_none() && matches!(request.mode, SnapshotMode::Tree) {
+            self.path_hint(&tab, &mut report);
+        }
+        Ok(report)
     }
 
     fn main_frame(&self, tab: &Tab) -> Result<(String, Frame), BrowserError> {
@@ -1912,6 +1968,27 @@ impl BrowserSession {
         }
     }
 
+    // Scope automatic observations only. Explicit subtree and locator requests keep their scope.
+    async fn visible_modal(&self, frame_id: &str, frame: &Frame, nodes: &[Value], attrs: &HashMap<i64, snapshot::Attrs>) -> Option<i64> {
+        let mut dialogs = Vec::new();
+        for node in nodes {
+            if matches!(node["role"]["value"].as_str(), Some("dialog" | "alertdialog"))
+                && node["ignored"] != true
+                && let Some(id) = node["backendDOMNodeId"].as_i64()
+                && let Some(order) = attrs.get(&id).and_then(|a| a.modal_paint)
+            {
+                dialogs.push((order, id));
+            }
+        }
+        dialogs.sort_by_key(|d| d.0);
+        for (_, id) in dialogs.into_iter().rev().take(8) {
+            if self.call_on(frame_id, frame, id, VISIBLE_MODAL, vec![]).await.is_ok_and(|v| v == true) {
+                return Some(id);
+            }
+        }
+        None
+    }
+
     /// The lines of a frame's accessibility tree, refs given out.
     async fn tree(
         &self,
@@ -1926,7 +2003,7 @@ impl BrowserSession {
         // iframes expanded below use it too.
         let (tree, dom) = futures::join!(
             self.conn().send(s, "Accessibility.getFullAXTree", json!({ "frameId": frame_id })),
-            self.conn().send(s, "DOMSnapshot.captureSnapshot", json!({ "computedStyles": snapshot::COMPUTED_STYLES })),
+            self.conn().send(s, "DOMSnapshot.captureSnapshot", json!({ "computedStyles": snapshot::COMPUTED_STYLES, "includePaintOrder": true })),
         );
         let tree = tree?;
         let attrs = dom.map(|d| snapshot::attrs_from_dom_snapshot(&d)).unwrap_or_default();
@@ -1947,7 +2024,21 @@ impl BrowserSession {
         self.prune(&tab.id, frame_id, &frame.loader);
         let nodes = tree["nodes"].as_array().map(Vec::as_slice).unwrap_or_default();
         let redacted = self.sensitive_active(tab).unwrap_or_default();
-        let items = snapshot::build_with_redacted(nodes, attrs, root, &redacted);
+        let main = root.is_none() && frame.parent.is_none() && nesting == 0;
+        let root = match root {
+            Some(id) => Some(id),
+            None => self.visible_modal(frame_id, frame, nodes, attrs).await,
+        };
+        let mut items = snapshot::build_with_redacted(nodes, attrs, root, &redacted);
+        let mut controls = if main && redacted.is_empty()
+            && !items.iter().any(|item| item.value.as_deref() == Some(snapshot::HIDDEN))
+        {
+            crate::paths::Controls::new(&self.browser.root, url_origin(&frame.url), frame.loader.clone())
+        } else { None };
+        snapshot::label_repeated_actions(&mut items);
+        if let Some(controls) = &mut controls {
+            controls.bind(&frame.url, &items);
+        }
         // The frames behind the iframes, looked up all at once.
         let iframes: Vec<i64> = items.iter().filter(|i| i.iframe).filter_map(|i| i.backend).collect();
         let found = futures::future::join_all(iframes.iter().map(|b| self.child_frame(tab, &frame.session, *b))).await;
@@ -1962,6 +2053,9 @@ impl BrowserSession {
                 .backend
                 .filter(|_| item.interactive)
                 .map(|backend| self.give_ref(&tab.id, frame_id, &frame.loader, backend, &item));
+            if let (Some(controls), Some(reference)) = (&mut controls, &reference) {
+                controls.add(&item, reference);
+            }
             if !item.iframe {
                 lines.push(item.render(reference.as_deref()));
                 continue;
@@ -1993,6 +2087,9 @@ impl BrowserSession {
                 None => lines.push(item.render(reference.as_deref())),
             }
         }
+        if main {
+            tab.state.lock().controls.replace(controls.unwrap_or_default());
+        }
         Ok(lines)
     }
 
@@ -2010,8 +2107,8 @@ impl BrowserSession {
 
     /// A frame's tree now, kept as its last snapshot: brief results leave it for the next
     /// full one to diff against.
-    async fn fresh_tree(&self, tab: &Tab, frame_id: &str, frame: &Frame) -> Vec<String> {
-        let lines = self.tree(tab, frame_id, frame, None, 0).await.unwrap_or_default();
+    async fn fresh_tree(&self, tab: &Tab, frame_id: &str, frame: &Frame) -> Arc<Vec<String>> {
+        let lines = Arc::new(self.tree(tab, frame_id, frame, None, 0).await.unwrap_or_default());
         self.last
             .lock()
             .insert((tab.id.clone(), frame_id.to_string()), (frame.loader.clone(), lines.clone()));
@@ -2174,7 +2271,7 @@ impl BrowserSession {
                 }),
             )
             .await;
-        let _ = self.conn().send(s, "Runtime.releaseObject", json!({ "objectId": object })).await;
+        self.browser.conn.post(s, "Runtime.releaseObject", json!({ "objectId": object }));
         let result = result?;
         if let Some(details) = result.get("exceptionDetails") {
             return Err(BrowserError::failed(format!(
@@ -2202,17 +2299,76 @@ impl BrowserSession {
     ) -> Result<Report, BrowserError> {
         let (tab, _) = self.verify(place.page())?;
         let _busy = tab.busy.lock().await;
+        self.act_locked(action, place, cancel, settle, false).await
+    }
+
+    pub fn plan_task(
+        &self, page: &PageTarget, name: &str, inputs: std::collections::BTreeMap<String, Vec<String>>,
+    ) -> Result<crate::paths::Replay, BrowserError> {
+        let (tab, _) = self.verify(page)?;
+        self.require_agent_control(&tab)?;
+        tab.state.lock().controls.plan(name, inputs)
+    }
+
+    pub async fn remember_task(
+        &self, page: &PageTarget, name: &str, count: usize, parameters: Vec<String>,
+    ) -> Result<(), BrowserError> {
+        let (tab, _) = self.verify(page)?;
+        let _busy = tab.busy.lock().await;
+        self.require_agent_control(&tab)?;
+        let (_, frame) = self.verify(page)?;
+        if frame.parent.is_some() || self.sensitive_active(&tab).is_some() {
+            return Err(BrowserError::failed("Cannot save a task here."));
+        }
+        self.tree(&tab, &page.frame, &frame, None, 0).await?;
+        self.verify(page)?;
+        tab.state.lock().controls.remember(&self.browser.root, name, count, parameters)
+    }
+
+    /// Re-resolve the task under the input lock, after the kernel's permission check.
+    pub async fn replay_step(
+        &self, page: &PageTarget, plan: &crate::paths::Replay, index: usize, cancel: &CancellationToken,
+    ) -> Result<Report, BrowserError> {
+        let (tab, _) = self.verify(page)?;
+        let _busy = tab.busy.lock().await;
+        self.require_agent_control(&tab)?;
+        let (_, frame) = self.verify(page)?;
+        if is_brief() || frame.parent.is_some() || self.sensitive_active(&tab).is_some() {
+            return Err(BrowserError::failed("Cannot replay on this page."));
+        }
+        self.tree(&tab, &page.frame, &frame, None, 0).await?;
+        let reference = {
+            let state = tab.state.lock();
+            if state.loading || !state.notes.is_empty() || state.inflight.values().any(|r| !r.stream) {
+                return Err(BrowserError::failed("Page is not settled. Inspect the page before continuing."));
+            }
+            plan.target(&state.controls, index)?
+        };
+        let element = self.element(&reference).await?;
+        if element.page != *page || cancel.is_cancelled() {
+            return Err(BrowserError::failed("Replay interrupted before dispatch."));
+        }
+        let report = self.act_locked(&plan.actions()[index], &Place::Element(element), cancel, SettleMode::Full, true).await?;
+        if !plan.observed(&tab.state.lock().controls, index) {
+            return Err(BrowserError::failed("Action sent but the expected result was not observed. Inspect before continuing."));
+        }
+        Ok(report)
+    }
+
+    async fn act_locked(
+        &self, action: &Action, place: &Place, cancel: &CancellationToken, settle: SettleMode, replay: bool,
+    ) -> Result<Report, BrowserError> {
         let (tab, frame) = self.verify(place.page())?;
+        self.require_agent_control(&tab)?;
         if self.sensitive_active(&tab).is_some() {
             return Err(BrowserError::failed(
                 "Cannot act on this page during sensitive sign-in. Use browser_wait with user so the owner can continue.",
             ));
         }
-        self.activate(&tab).await;
         let frame_id = place.page().frame.clone();
         // Skip pre-action snapshot fetch when brief() is active: brief reports omit diffs.
         let before = if is_brief() {
-            Vec::new()
+            Arc::default()
         } else {
             let cached = match self.last.lock().get(&(tab.id.clone(), frame_id.clone())) {
                 Some((loader, lines)) if *loader == frame.loader => Some(lines.clone()),
@@ -2223,17 +2379,32 @@ impl BrowserSession {
                 None => self.fresh_tree(&tab, &frame_id, &frame).await,
             }
         };
+        // Scrolling between fields need not interrupt the path. The next
+        // observation still checks the loader and the visible controls.
+        let controls = if matches!(action, Action::Scroll { .. }) && !is_brief() {
+            Default::default()
+        } else {
+            std::mem::take(&mut tab.state.lock().controls)
+        };
+        let transition = match (action, place) {
+            (_, Place::Element(el)) if !is_brief() && frame.parent.is_none() => {
+                controls.begin(&frame.loader, el.backend, action)
+            }
+            _ => None,
+        };
         let main_before = self.main_loader(&tab);
         let since = Instant::now();
         let guarded = may_open_file_chooser(action);
         if guarded {
-            self.hold_file_chooser(&tab, true).await;
+            futures::join!(self.activate(&tab), self.hold_file_chooser(&tab, true));
+        } else {
+            self.activate(&tab).await;
         }
         let done = tokio::time::timeout(self.options.action_timeout, self.perform(action, place, &tab, cancel)).await;
         if guarded && !matches!(done, Ok(Ok(_))) {
             self.hold_file_chooser(&tab, false).await;
         }
-        let summary = match done {
+        let mut summary = match done {
             Ok(Ok(summary)) => summary,
             Ok(Err(err)) => return Err(err),
             Err(_) => {
@@ -2245,22 +2416,75 @@ impl BrowserSession {
                 }));
             }
         };
-        self.settle_with_mode(&tab, main_before.clone(), since, settle).await;
+        let dispatched = Instant::now();
+        let confirmed = match (action, place) {
+            (Action::Fill(_) | Action::Check(_) | Action::Select(_), Place::Element(_)) => true,
+            (Action::Click | Action::DoubleClick | Action::Type(_) | Action::Hover | Action::Press(_), Place::Element(_))
+                if settle == SettleMode::Full => {
+                let world = self.worlds.lock().get(&(frame_id.clone(), frame.loader.clone())).copied();
+                if let Some(world) = world {
+                    self.conn().send(Some(&frame.session), "Runtime.evaluate", json!({
+                        "contextId": world, "expression": "globalThis.__herActionChange?.()", "returnByValue": true
+                    })).await.is_ok_and(|reply| reply["result"]["value"] == true)
+                } else {
+                    false
+                }
+            }
+            _ => false,
+        };
+        self.settle_with_mode(&tab, main_before.clone(), since, settle, confirmed).await;
+        let settled_at = Instant::now();
         if guarded {
             self.hold_file_chooser(&tab, false).await;
         }
-        drop(_busy);
+        if !is_brief() && self.sensitive_active(&tab).is_none() {
+            let state = tab.state.lock();
+            if let Some(network) = state.network_summary(since) {
+                summary.push('\n');
+                summary.push_str(&network);
+            }
+            if state.loading {
+                summary.push_str("\nStill loading. Verify the result before repeating this action.");
+            }
+        }
         let navigated = self.main_loader(&tab) != main_before;
         let changes = if navigated || is_brief() {
             None
         } else {
             Some((frame_id, frame, before))
         };
-        self.report(&tab, changes, &summary).await
+        let mut result = self.report(&tab, changes, &summary).await;
+        if let (Some(transition), Ok(report)) = (transition, &mut result)
+            && self.sensitive_active(&tab).is_none()
+        {
+            let update = {
+                let mut state = tab.state.lock();
+                if state.loading || !state.requests_done_since(since) || state.last_action_error.is_some_and(|at| at >= since) {
+                    state.controls = Default::default();
+                    None
+                } else {
+                    transition.finish(&mut state.controls, confirmed, replay)
+                }
+            };
+            if let Some(update) = update
+                && update.save(&self.browser.root).is_err()
+            {
+                tracing::debug!("Could not save browser path");
+            }
+            if !replay { self.path_hint(&tab, report); }
+        }
+        tracing::trace!(action = action.verb(), dispatch_us = (dispatched - since).as_micros() as u64,
+            settle_us = (settled_at - dispatched).as_micros() as u64,
+            report_us = settled_at.elapsed().as_micros() as u64, "browser action");
+        result
     }
 
     pub async fn tab_summary(&self, tab: Option<&str>) -> Result<TabSummary, BrowserError> {
         let tab = self.resolve_tab(tab)?;
+        let _busy = tab.busy.lock().await;
+        if self.sensitive_active(&tab).is_some() {
+            return Err(BrowserError::failed("Page details are unavailable during private input or Live View."));
+        }
         let mut state = tab.state.lock();
         let new_errors = state.take_new_errors();
         let notes = std::mem::take(&mut state.notes);
@@ -2344,6 +2568,7 @@ impl BrowserSession {
                 };
                 out.push(LocatedElement {
                     reference,
+                    visible: true,
                     page: page.clone(),
                     backend,
                     role: item.role.clone(),
@@ -2499,6 +2724,7 @@ impl BrowserSession {
             let reference = self.give_ref_raw(&tab.id, &frame_id, &frame.loader, backend, label.clone());
             out.push(LocatedElement {
                 reference,
+                visible: info["visible"] == true,
                 page: page.clone(),
                 backend,
                 role,
@@ -2618,7 +2844,6 @@ impl BrowserSession {
             snapshot::wrap_page_content(&origin, &cut(&shown, 20_000, "The value was cut."))
         );
         self.settle(&tab, main_before.clone(), since).await;
-        drop(_busy);
         let changes = if self.main_loader(&tab) != main_before {
             None
         } else {
@@ -2670,7 +2895,7 @@ impl BrowserSession {
             ))),
             (Action::Click | Action::DoubleClick | Action::Hover, Place::Point { page, x, y }) => {
                 self.verify(page)?;
-                self.mouse(tab, action, *x, *y).await?;
+                self.mouse(tab, action, *x, *y, None).await?;
                 Ok(format!("{} at ({x}, {y}).", capitalized(action.verb())))
             }
             (Action::Scroll { dx, dy }, Place::Point { page, x, y }) => {
@@ -2686,6 +2911,15 @@ impl BrowserSession {
         }
     }
 
+    async fn focus_element(&self, element: &ElementTarget, frame: &Frame, event: &str) -> Result<(), BrowserError> {
+        self.conn().send(Some(&frame.session), "DOM.focus", json!({ "backendNodeId": element.backend })).await?;
+        let focused = self.call_on(&element.page.frame, frame, element.backend, READY_SCRIPT, vec![json!(event)]).await?;
+        if focused != true {
+            return Err(BrowserError::failed("Focus moved to another element. No keys were sent."));
+        }
+        Ok(())
+    }
+
     async fn on_element(&self, action: &Action, element: &ElementTarget, tab: &Arc<Tab>, cancel: &CancellationToken) -> Result<String, BrowserError> {
         let (_, frame) = self.verify(&element.page)?;
         let frame_id = element.page.frame.as_str();
@@ -2693,35 +2927,55 @@ impl BrowserSession {
         let s = Some(frame.session.as_str());
         match action {
             Action::Click | Action::DoubleClick | Action::Hover => {
-                if !matches!(action, Action::Hover) {
-                    self.refuse_native_popup(frame_id, &frame, element).await?;
-                }
-                let (x, y) = self.clickable_point(tab, element).await?;
+                let (x, y) = if matches!(action, Action::Hover) {
+                    let (watch, point) = futures::join!(
+                        self.call_on(frame_id, &frame, element.backend, READY_SCRIPT, vec![json!("mouseover")]),
+                        self.clickable_point(tab, element),
+                    );
+                    if watch? != true { return Err(BrowserError::failed("The hover target is detached.")); }
+                    point?
+                } else {
+                    // Both checks must succeed before any pointer input is sent.
+                    let (popup, point) = futures::join!(
+                        self.refuse_native_popup(frame_id, &frame, element),
+                        self.clickable_point(tab, element),
+                    );
+                    popup?;
+                    point?
+                };
                 self.verify(&element.page)?;
-                self.mouse(tab, action, x, y).await?;
+                self.mouse(tab, action, x, y, Some(element)).await?;
                 Ok(format!("{} {label}.", past(action)))
             }
             Action::Check(want) => {
                 let state = self
                     .call_on(frame_id, &frame, element.backend, CHECKED_SCRIPT, vec![])
                     .await?;
+                if !state.is_boolean() {
+                    return Err(BrowserError::failed("This element has no checked state. Nothing was clicked."));
+                }
                 if state.as_bool() == Some(*want) {
                     return Ok(format!("{label} was already {}.", if *want { "checked" } else { "unchecked" }));
                 }
                 let (x, y) = self.clickable_point(tab, element).await?;
                 self.verify(&element.page)?;
-                self.mouse(tab, &Action::Click, x, y).await?;
+                self.mouse(tab, &Action::Click, x, y, Some(element)).await?;
+                let uncertain = || BrowserError::failed("Click sent, but the result could not be verified. Inspect the page before retrying.");
+                self.verify(&element.page).map_err(|_| uncertain())?;
+                let checked = self.call_on(frame_id, &frame, element.backend, CHECKED_SCRIPT, vec![])
+                    .await.map_err(|_| uncertain())?;
+                if checked.as_bool() != Some(*want) {
+                    return Err(BrowserError::failed("Click sent, but the requested checked state was not observed. Inspect before retrying."));
+                }
                 Ok(format!("{} {label}.", if *want { "Checked" } else { "Unchecked" }))
             }
             Action::Fill(text) => {
-                self.conn()
-                    .send(s, "DOM.scrollIntoViewIfNeeded", json!({ "backendNodeId": element.backend }))
-                    .await
-                    .ok();
-                let _ = self.conn().send(s, "DOM.focus", json!({ "backendNodeId": element.backend })).await;
-                let prepared = self
-                    .call_on(frame_id, &frame, element.backend, SELECT_ALL_SCRIPT, vec![])
-                    .await?;
+                // Submit scroll before resolving the field. SELECT_ALL_SCRIPT verifies focus.
+                let (_, prepared) = futures::join!(
+                    self.conn().send(s, "DOM.scrollIntoViewIfNeeded", json!({ "backendNodeId": element.backend })),
+                    self.call_on(frame_id, &frame, element.backend, SELECT_ALL_SCRIPT, vec![]),
+                );
+                let prepared = prepared?;
                 if let Some(problem) = prepared.as_str().filter(|p| *p != "ok") {
                     return Err(BrowserError::failed(format!("cannot fill {label}: {problem}")));
                 }
@@ -2733,16 +2987,23 @@ impl BrowserSession {
                         .send(Some(&tab.session), "Input.insertText", json!({ "text": text }))
                         .await?;
                 }
+                let uncertain = || BrowserError::failed("Input sent, but the result could not be verified. Inspect the page before retrying.");
+                self.verify(&element.page).map_err(|_| uncertain())?;
+                let matched = self.call_on(frame_id, &frame, element.backend, FILL_MATCHES, vec![json!(text)])
+                    .await.map_err(|_| uncertain())?;
+                if matched != true {
+                    return Err(BrowserError::failed("Input sent, but the field value differs. Check for formatting or validation before retrying."));
+                }
                 Ok(format!("Filled {label}."))
             }
             Action::Type(text) => {
-                let _ = self.conn().send(s, "DOM.focus", json!({ "backendNodeId": element.backend })).await;
+                self.focus_element(element, &frame, "input").await?;
                 self.verify(&element.page)?;
                 self.type_text(tab, text, cancel).await?;
                 Ok(format!("Typed {} characters into {label}.", text.chars().count()))
             }
             Action::Press(keys) => {
-                let _ = self.conn().send(s, "DOM.focus", json!({ "backendNodeId": element.backend })).await;
+                self.focus_element(element, &frame, if keys == "Enter" { "keydown" } else { "focus" }).await?;
                 self.verify(&element.page)?;
                 self.press(tab, keys, cancel).await?;
                 Ok(format!("Pressed {keys} on {label}."))
@@ -2814,7 +3075,7 @@ impl BrowserSession {
         let result = async {
             let (x, y) = self.clickable_point(tab, element).await?;
             self.verify(&element.page)?;
-            self.mouse(tab, &Action::Click, x, y).await?;
+            self.mouse(tab, &Action::Click, x, y, Some(element)).await?;
             let opened = self
                 .wait_for(tab, Duration::from_secs(3), |state| state.file_chooser.is_some())
                 .await;
@@ -2850,13 +3111,19 @@ impl BrowserSession {
             .conn()
             .send(s, "DOM.scrollIntoViewIfNeeded", json!({ "backendNodeId": backend }))
             .await;
-        // Scrolling is asynchronous and may set off a navigation.
         self.verify(&element.page)?;
-        let quads = self
-            .conn()
-            .send(s, "DOM.getContentQuads", json!({ "backendNodeId": backend }))
-            .await
-            .map_err(|_| BrowserError::failed(format!("{} is not visible on the page", element.label)))?;
+        self.verified_point(tab, element, &frame).await
+    }
+
+    // Recheck after hover without scrolling a second time, which could move the target.
+    async fn verified_point(&self, tab: &Tab, element: &ElementTarget, frame: &Frame) -> Result<(f64, f64), BrowserError> {
+        let s = Some(frame.session.as_str());
+        let backend = element.backend;
+        let (quads, metrics) = futures::join!(
+            self.conn().send(s, "DOM.getContentQuads", json!({ "backendNodeId": backend })),
+            self.conn().send(s, "Page.getLayoutMetrics", json!({})),
+        );
+        let quads = quads.map_err(|_| BrowserError::failed(format!("{} is not visible on the page", element.label)))?;
         let (x, y) = quads["quads"]
             .as_array()
             .into_iter()
@@ -2865,21 +3132,13 @@ impl BrowserSession {
             .next()
             .ok_or_else(|| BrowserError::failed(format!("{} is not visible on the page", element.label)))?;
         // What is on top at that point, in the element's own frame.
-        let hit = self
-            .conn()
-            .send(
-                s,
-                "DOM.getNodeForLocation",
-                json!({ "x": x.round() as i64, "y": y.round() as i64, "includeUserAgentShadowDOM": true, "ignorePointerEventsNone": true }),
-            )
-            .await;
-        if let Ok(hit) = hit
-            && let Some(top) = hit.get("backendNodeId").and_then(Value::as_i64)
-            && top != backend
-        {
-            let inside = self.contains(&element.page.frame, &frame, backend, top).await?;
+        let hit = self.hit_with_metrics(&frame.session, x, y, &metrics?).await?;
+        let top = hit.get("backendNodeId").and_then(Value::as_i64)
+            .ok_or_else(|| BrowserError::failed("Could not verify the click target. Take a new snapshot."))?;
+        if top != backend {
+            let inside = self.contains(&element.page.frame, frame, backend, top).await?;
             if !inside {
-                let what = self.describe(&frame, top).await;
+                let what = self.describe(frame, top).await;
                 return Err(BrowserError::failed(format!(
                     "{} is covered by {what} at ({}, {}); nothing was clicked. Close or scroll past what covers it, then take a snapshot.",
                     element.label,
@@ -2948,7 +3207,13 @@ impl BrowserSession {
                 "Runtime.callFunctionOn",
                 json!({
                     "objectId": outer_object,
-                    "functionDeclaration": "function(n){for(let x=n;x;x=x.parentNode||x.host){if(x===this)return true}return false}",
+                    "functionDeclaration": r#"function(n){
+                        for(let x=n;x;x=x.parentNode||x.host){
+                            if(x===this || (x instanceof HTMLLabelElement && x.control===this)) return true;
+                            if(x.matches?.('a[href],button,input,select,textarea,[role=button]')) return false;
+                        }
+                        return false
+                    }"#,
                     "arguments": [{ "objectId": inner_object }],
                     "returnByValue": true,
                 }),
@@ -2988,7 +3253,7 @@ impl BrowserSession {
         if out.is_empty() { "another element".into() } else { out }
     }
 
-    async fn mouse(&self, tab: &Tab, action: &Action, x: f64, y: f64) -> Result<(), BrowserError> {
+    async fn mouse(&self, tab: &Tab, action: &Action, x: f64, y: f64, target: Option<&ElementTarget>) -> Result<(), BrowserError> {
         let s = Some(tab.session.as_str());
         let event = |kind: &str, count: i64| {
             json!({ "type": kind, "x": x, "y": y, "button": if kind == "mouseMoved" { "none" } else { "left" }, "clickCount": count })
@@ -2999,9 +3264,23 @@ impl BrowserSession {
         }
         let clicks = if matches!(action, Action::DoubleClick) { 2 } else { 1 };
         for count in 1..=clicks {
-            self.conn().send(s, "Input.dispatchMouseEvent", event("mousePressed", count)).await?;
-            // Released even if the press reported an error: a button must not stay down.
-            self.conn().send(s, "Input.dispatchMouseEvent", event("mouseReleased", count)).await?;
+            // Hover handlers can move or replace a control before the press.
+            if let Some(element) = target {
+                let (_, frame) = self.verify(&element.page)?;
+                let ready = self.call_on(&element.page.frame, &frame, element.backend, READY_SCRIPT, vec![]).await?;
+                if ready != true {
+                    return Err(BrowserError::failed("Target disabled, detached or moving. Check the page before continuing."));
+                }
+                let (cx, cy) = self.verified_point(tab, element, &frame).await?;
+                if (cx.round(), cy.round()) != (x.round(), y.round()) {
+                    return Err(BrowserError::failed("Target moved after hover. Check the page before continuing."));
+                }
+                self.verify(&element.page)?;
+            }
+            let pressed = self.conn().send(s, "Input.dispatchMouseEvent", event("mousePressed", count)).await;
+            let released = self.conn().send(s, "Input.dispatchMouseEvent", event("mouseReleased", count)).await;
+            pressed?;
+            released?;
         }
         Ok(())
     }
@@ -3027,12 +3306,10 @@ impl BrowserSession {
 
     async fn key(&self, tab: &Tab, key: &input::Key, modifiers: i64) -> Result<(), BrowserError> {
         let s = Some(tab.session.as_str());
-        self.conn()
-            .send(s, "Input.dispatchKeyEvent", input::key_event("keyDown", key, modifiers))
-            .await?;
-        self.conn()
-            .send(s, "Input.dispatchKeyEvent", input::key_event("keyUp", key, modifiers))
-            .await?;
+        let down = self.conn().send(s, "Input.dispatchKeyEvent", input::key_event("keyDown", key, modifiers)).await;
+        let up = self.conn().send(s, "Input.dispatchKeyEvent", input::key_event("keyUp", key, modifiers)).await;
+        down?;
+        up?;
         Ok(())
     }
 
@@ -3088,10 +3365,10 @@ impl BrowserSession {
                     .send(s, "Input.dispatchKeyEvent", input::key_event("keyDown", modifier, held))
                     .await
                     .map(|_| ());
+                pressed.push(modifier.clone());
                 if result.is_err() {
                     break;
                 }
-                pressed.push(modifier.clone());
             }
             if result.is_ok() {
                 result = self.key(tab, &chord.key, held).await.map_err(|_| CdpError::Closed);
@@ -3111,68 +3388,91 @@ impl BrowserSession {
     // ---- Remote Live View (Screencast + Input) ----
 
     /// Starts streaming JPEG frames from `tab` (or the current tab) for remote interactive takeover.
-    /// Returns `(tab_id, initial_url, initial_title, frame_receiver)`.
+    /// Returns `(lease, initial_url, initial_title, frame_receiver)`.
     pub async fn start_live_view(
         &self,
         tab: Option<&str>,
         max_width: u32,
         max_height: u32,
         quality: u8,
-    ) -> Result<(String, String, String, tokio::sync::mpsc::Receiver<crate::router::ScreencastFrame>), BrowserError> {
+    ) -> Result<(LiveLease, String, String, tokio::sync::mpsc::Receiver<crate::router::ScreencastFrame>), BrowserError> {
         let tab = self.resolve_tab(tab)?;
-        if self.sensitive_active(&tab).is_some() && !self.live_tabs.lock().contains(&tab.id) {
+        let _busy = tab.busy.lock().await;
+        self.require_agent_control(&tab)?;
+        if self.sensitive_active(&tab).is_some() {
             return Err(BrowserError::failed(
                 "Live View cannot start while a sensitive sign-in card is active on this tab.",
             ));
         }
         self.activate(&tab).await;
         let (tx, rx) = tokio::sync::mpsc::channel(2);
-        self.browser.router.set_screencast(tab.session.clone(), tx);
-        let inserted = self.live_tabs.lock().insert(tab.id.clone());
-        if inserted {
-            self.browser.router.pin();
+        // Register before starting so even the first static frame is delivered. A cancelled
+        // RPC must release isolation and stop Chrome even if its response never arrived.
+        struct Starting<'a>(&'a BrowserSession, &'a str);
+        impl Drop for Starting<'_> {
+            fn drop(&mut self) {
+                self.0.browser.router.clear_screencast(self.1);
+                self.0.browser.conn.post(Some(self.1), "Page.stopScreencast", json!({}));
+            }
         }
+        let lease = LiveLease { tab: tab.id.clone(), stream: tx.downgrade() };
+        self.browser.router.set_screencast(tab.session.clone(), tx);
+        let starting = Starting(self, &tab.session);
         let params = json!({
             "format": "jpeg",
             "quality": quality.clamp(30, 95),
             "maxWidth": max_width.clamp(320, 1920),
             "maxHeight": max_height.clamp(240, 1440),
-            "everyNthFrame": 2,
+            "everyNthFrame": 1,
         });
-        if let Err(err) = self.conn().send(Some(&tab.session), "Page.startScreencast", params).await {
-            self.browser.router.clear_screencast(&tab.session);
-            if inserted {
-                self.live_tabs.lock().remove(&tab.id);
-                self.browser.router.unpin();
-            }
-            return Err(err.into());
-        }
+        self.conn().send(Some(&tab.session), "Page.startScreencast", params).await?;
+        std::mem::forget(starting);
         let (url, title) = {
             let s = tab.state.lock();
             (s.url.clone(), s.title.clone())
         };
-        Ok((tab.id.clone(), url, title, rx))
+        Ok((lease, url, title, rx))
     }
 
     /// Stops an active Live View stream on `tab` and releases the observation isolation lock.
-    pub async fn stop_live_view(&self, tab: Option<&str>) {
-        let Ok(tab) = self.resolve_tab(tab) else {
+    pub async fn stop_live_view(&self, lease: &LiveLease) {
+        let Ok(tab) = self.tab(lease.tab()) else {
             return;
         };
-        self.browser.router.clear_screencast(&tab.session);
+        let _busy = tab.busy.lock().await;
+        if !self.browser.router.owns_screencast(&tab.session, &lease.stream) {
+            return;
+        }
+        // The CDP reader delivers command responses separately from queued events. Keep
+        // isolation until stop responds and discard late delivery of pre-handoff logs.
+        struct Handoff<'a>(&'a BrowserSession, &'a Tab);
+        impl Drop for Handoff<'_> {
+            fn drop(&mut self) {
+                let tab = self.1;
+                self.0.last.lock().retain(|(id, _), _| id != &tab.id);
+                {
+                    let mut state = tab.state.lock();
+                    state.console_since = Some(Instant::now());
+                    state.console.clear();
+                    state.notes.clear();
+                    state.unchanged_loader = None;
+                    state.controls = Default::default();
+                }
+                self.0.browser.router.clear_screencast(&tab.session);
+            }
+        }
+        let _handoff = Handoff(self, &tab);
         let _ = self
             .conn()
             .send_with_timeout(Some(&tab.session), "Page.stopScreencast", json!({}), Duration::from_secs(2))
             .await;
-        if self.live_tabs.lock().remove(&tab.id) {
-            self.browser.router.unpin();
-        }
     }
 
     /// Dispatches one remote user mouse, wheel, or keyboard event into an active Live View tab.
-    pub async fn dispatch_live_input(&self, tab: Option<&str>, event: LiveInput) -> Result<(), BrowserError> {
-        let tab = self.resolve_tab(tab)?;
-        if !self.live_tabs.lock().contains(&tab.id) {
+    pub async fn dispatch_live_input(&self, lease: &LiveLease, event: LiveInput) -> Result<(), BrowserError> {
+        let tab = self.tab(lease.tab())?;
+        let _busy = tab.busy.lock().await;
+        if !self.browser.router.owns_screencast(&tab.session, &lease.stream) {
             return Err(BrowserError::failed("Live View is not active on this tab."));
         }
         let s = Some(tab.session.as_str());
@@ -3306,6 +3606,23 @@ impl BrowserSession {
         Ok((bytes, mime_type, self.finish(&tab, header)))
     }
 
+    /// A low-resolution RGB grid for visual changes invisible in the accessibility tree.
+    /// Only the worker retains its last sample, and only on explicit request.
+    pub async fn visual_sample(&self, page: &PageTarget) -> Result<Value, BrowserError> {
+        self.verify(page)?;
+        let (jpeg, _, report) = self.screenshot(Some(&page.tab), false, None).await?;
+        self.verify(page)?;
+        let mut decoder = jpeg_decoder::Decoder::new(jpeg.as_slice());
+        decoder.set_max_decoding_buffer_size(16 << 20);
+        let invalid = |_| BrowserError::failed("Could not read the viewport image.");
+        let (width, height) = decoder.scale(1, 1).map_err(invalid)?;
+        let pixels = decoder.decode().map_err(invalid)?;
+        if pixels.len() != width as usize * height as usize * 3 {
+            return Err(BrowserError::failed("Expected an RGB viewport image."));
+        }
+        Ok(json!({ "tab": report.tab, "url": report.url, "width": width, "height": height, "pixels": pixels }))
+    }
+
     async fn element_box(&self, tab: &Tab, element: &ElementTarget) -> Result<(f64, f64, f64, f64), BrowserError> {
         let (_, frame) = self.verify(&element.page)?;
         let s = Some(frame.session.as_str());
@@ -3343,6 +3660,9 @@ impl BrowserSession {
         let tab = self.resolve_tab(tab)?;
         let deadline = Instant::now() + timeout;
         let met = loop {
+            let changed = tab.changed.notified();
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            let mut delay = remaining.min(Duration::from_millis(200));
             if matches!(condition, WaitFor::Text(_) | WaitFor::TextGone(_) | WaitFor::Url(_))
                 && self.sensitive_active(&tab).is_some()
             {
@@ -3353,11 +3673,22 @@ impl BrowserSession {
                 WaitFor::Url(part) => tab.state.lock().url.contains(part.as_str()),
                 WaitFor::NetworkIdle => {
                     let state = tab.state.lock();
+                    if let Some(at) = state.network_at {
+                        let quiet_in = NETWORK_QUIET.saturating_sub(at.elapsed());
+                        if !quiet_in.is_zero() { delay = delay.min(quiet_in); }
+                    }
                     !state.loading && state.network_idle(NETWORK_QUIET)
                 }
                 WaitFor::Text(text) | WaitFor::TextGone(text) => {
-                    let found = self.page_has_text(&tab, text).await.unwrap_or(false);
-                    found == matches!(condition, WaitFor::Text(_))
+                    let want = matches!(condition, WaitFor::Text(_));
+                    let result = self.wait_for_text(&tab, text, want, delay).await;
+                    if self.sensitive_active(&tab).is_some() {
+                        return Err(BrowserError::failed("Reading the page is blocked during sensitive sign-in."));
+                    }
+                    // A successful probe already waited in the document. A lost
+                    // context is not evidence that the text disappeared.
+                    if result.is_ok() { delay = Duration::ZERO; }
+                    result.unwrap_or(false)
                 }
             };
             if met {
@@ -3373,7 +3704,9 @@ impl BrowserSession {
             if left.is_zero() {
                 break false;
             }
-            tokio::time::sleep(left.min(Duration::from_millis(200))).await;
+            if !delay.is_zero() {
+                let _ = tokio::time::timeout(left.min(delay), changed).await;
+            }
         };
         self.refresh(&tab).await;
         let header = self.header(&tab);
@@ -3385,23 +3718,26 @@ impl BrowserSession {
         Ok(self.finish(&tab, format!("{what}\n{header}")))
     }
 
-    async fn page_has_text(&self, tab: &Tab, text: &str) -> Result<bool, BrowserError> {
+    async fn wait_for_text(&self, tab: &Tab, text: &str, want: bool, delay: Duration) -> Result<bool, BrowserError> {
         let (frame_id, frame) = self.main_frame(tab)?;
         let world = self.world(&frame_id, &frame).await?;
         let result = self
             .conn()
-            .send(
+            .send_with_timeout(
                 Some(&frame.session),
                 "Runtime.callFunctionOn",
                 json!({
                     "executionContextId": world,
-                    "functionDeclaration": "function(t){return !!document.body && document.body.innerText.includes(t)}",
-                    "arguments": [{ "value": text }],
+                    "functionDeclaration": WAIT_TEXT_SCRIPT,
+                    "arguments": [{ "value": text }, { "value": want }, { "value": delay.as_millis() as u64 }],
                     "returnByValue": true,
+                    "awaitPromise": true,
                 }),
+                delay + Duration::from_millis(100),
             )
             .await?;
-        Ok(result["result"]["value"].as_bool().unwrap_or(false))
+        let same_document = tab.state.lock().main().is_some_and(|f| f.loader == frame.loader);
+        Ok(same_document && result["result"]["value"] == true)
     }
 
     /// Console entries since the last read, optionally only `level` and worse.
@@ -3486,7 +3822,7 @@ impl BrowserSession {
 
     /// The result of a call that may have changed the page: what was done, where things
     /// stand, what happened on the side, and the snapshot's changes.
-    async fn report(&self, tab: &Arc<Tab>, same_document: Option<(String, Frame, Vec<String>)>, done: &str) -> Result<Report, BrowserError> {
+    async fn report(&self, tab: &Arc<Tab>, same_document: Option<(String, Frame, Arc<Vec<String>>)>, done: &str) -> Result<Report, BrowserError> {
         if tab.connection_dropped() {
             return Err(CdpError::Closed.into());
         }
@@ -3499,8 +3835,9 @@ impl BrowserSession {
                 tab: tab.id.clone(),
             });
         }
-        let _busy = tab.busy.lock().await;
+        // The caller holds tab.busy through the action and its resulting snapshot.
         // Brief results leave the previous snapshot for the next full result to diff against.
+        let mut refreshed = false;
         let body = if is_brief() {
             String::new()
         } else if same_document.is_some() {
@@ -3508,7 +3845,10 @@ impl BrowserSession {
             let body = self.report_page(tab, same_document).await;
             // The renderer can commit during the snapshot, before its navigation events have
             // reached the router. Check the current loader before returning a same-document diff.
-            let document = self.conn().send(Some(&tab.session), "Page.getFrameTree", json!({})).await;
+            let (document, ()) = futures::join!(
+                self.conn().send(Some(&tab.session), "Page.getFrameTree", json!({})),
+                self.refresh(tab),
+            );
             let committed = document.as_ref().ok().and_then(|tree| tree["frameTree"]["frame"]["loaderId"].as_str());
             if committed.is_some_and(|current| Some(current) != before.as_deref()) {
                 self.wait_for(tab, self.options.navigation_timeout, |state| {
@@ -3517,31 +3857,50 @@ impl BrowserSession {
                 .await;
                 self.report_page(tab, None).await
             } else {
+                refreshed = true;
                 body
             }
         } else {
-            self.report_page(tab, None).await
+            let (body, ()) = futures::join!(self.report_page(tab, None), self.refresh(tab));
+            refreshed = true;
+            body
         };
-        self.refresh(tab).await;
+        if !refreshed { self.refresh(tab).await; }
         let text = format!("{done}\n{}{body}", self.header(tab));
         Ok(self.finish(tab, text))
     }
 
-    async fn report_page(&self, tab: &Tab, same_document: Option<(String, Frame, Vec<String>)>) -> String {
+    fn path_hint(&self, tab: &Tab, report: &mut Report) {
+        if self.sensitive_active(tab).is_some() { return; }
+        let origin = url_origin(&report.url);
+        if let Some(hint) = tab.state.lock().controls.hint(&origin)
+        {
+            report.text.push('\n');
+            report.text.push_str(&hint);
+        }
+    }
+
+    async fn report_page(&self, tab: &Tab, same_document: Option<(String, Frame, Arc<Vec<String>>)>) -> String {
         if self.sensitive_active(tab).is_some() {
             return "\nPage observation remains blocked while sensitive sign-in fields stay on this document.".into();
         }
         if let Some((frame_id, frame, before)) = same_document {
             let still = tab.state.lock().frames.get(&frame_id).is_some_and(|f| f.loader == frame.loader);
             if still {
-                let after = self.tree(tab, &frame_id, &frame, None, 0).await.unwrap_or_default();
+                let Ok(after) = self.tree(tab, &frame_id, &frame, None, 0).await else {
+                    return "\nCould not observe the result. Verify the page before repeating the action.".into();
+                };
                 let changes = snapshot::diff(&before, &after, DIFF_LINES);
                 self.last
                     .lock()
-                    .insert((tab.id.clone(), frame_id), (frame.loader.clone(), after));
+                    .insert((tab.id.clone(), frame_id), (frame.loader.clone(), Arc::new(after)));
+                let mut state = tab.state.lock();
+                let repeated = state.unchanged_loader.as_ref() == Some(&frame.loader);
+                state.unchanged_loader = changes.is_none().then(|| frame.loader.clone());
                 return match changes {
+                    None if repeated => "\nNo visible change again. Check pending requests, errors or another tab before retrying. Avoid duplicate submissions.".into(),
                     Some(changes) => format!("\nChanges:\n{}", snapshot::wrap_page_content(&url_origin(&frame.url), &changes)),
-                    None => "\nNo visible change.".into(),
+                    None => "\nNo visible change. Verify the result before repeating a submission.".into(),
                 };
             }
             if frame.parent.is_some() {
@@ -3550,15 +3909,15 @@ impl BrowserSession {
         }
         // A new document: the start of its snapshot.
         let Ok((frame_id, frame)) = self.main_frame(tab) else { return String::new() };
-        let lines = self.tree(tab, &frame_id, &frame, None, 0).await.unwrap_or_default();
-        self.last
-            .lock()
-            .insert((tab.id.clone(), frame_id), (frame.loader.clone(), lines.clone()));
+        let Ok(lines) = self.tree(tab, &frame_id, &frame, None, 0).await else {
+            return "\nCould not observe the new page. Take a fresh snapshot.".into();
+        };
         let body = cut(
             &lines.join("\n"),
             NEW_PAGE_CHARS,
             "Use browser_snapshot with query or mode \"text\" to read further.",
         );
+        self.last.lock().insert((tab.id.clone(), frame_id), (frame.loader.clone(), Arc::new(lines)));
         format!("\nSnapshot:\n{}", snapshot::wrap_page_content(&url_origin(&frame.url), &body))
     }
 
@@ -3569,6 +3928,11 @@ impl BrowserSession {
             (Vec::new(), 0)
         } else {
             let mut state = tab.state.lock();
+            // A new tab, dialog or download is an extra outcome outside the
+            // observed main document. Hand it back before another saved step.
+            if !state.notes.is_empty() {
+                state.controls = Default::default();
+            }
             (std::mem::take(&mut state.notes), state.take_new_errors())
         };
         let mut side = Vec::new();
@@ -3784,11 +4148,90 @@ fn may_open_file_chooser(action: &Action) -> bool {
     matches!(action, Action::Click | Action::DoubleClick | Action::Check(_) | Action::Press(_))
 }
 
+const VISIBLE_MODAL: &str = r#"function() {
+  if (!this.matches(':modal, [aria-modal="true" i]') ||
+      !this.checkVisibility({opacityProperty:true, visibilityProperty:true})) return false;
+  const r = this.getBoundingClientRect();
+  const l = Math.max(0,r.left), t = Math.max(0,r.top);
+  const w = Math.min(innerWidth,r.right)-l, h = Math.min(innerHeight,r.bottom)-t;
+  if (w <= 0 || h <= 0) return false;
+  return [[.5,.5],[.1,.1],[.9,.9]].some(([x,y]) =>
+    this.contains(this.getRootNode().elementFromPoint(l+w*x,t+h*y)));
+}"#;
+
+// Observe only in the isolated world. Bounded probes also recheck CSS-only
+// visibility changes and let Rust follow navigation into another document.
+const WAIT_TEXT_SCRIPT: &str = r#"function(text, want, delay) {
+  const matches = () => !!document.body && document.body.innerText.includes(text) === want;
+  if (matches()) return true;
+  if (!delay) return false;
+  return new Promise(resolve => {
+    const finish = found => {
+      observer.disconnect();
+      clearTimeout(timer);
+      resolve(found);
+    };
+    const observer = new MutationObserver(() => { if (matches()) finish(true); });
+    const timer = setTimeout(() => finish(matches()), delay);
+    observer.observe(document, {childList:true, subtree:true, characterData:true, attributes:true});
+  });
+}"#;
+
+const READY_SCRIPT: &str = r#"async function(event = 'click') {
+  if (!this.isConnected) return false;
+  globalThis.__herActionChange?.();
+  if (event === 'focus') return this.matches(':focus');
+  if ((event === 'input' || event === 'keydown') && !this.matches(':focus')) return false;
+  if (event === 'click') {
+    let previous = this.getBoundingClientRect();
+    let stable = false;
+    for (let i=0; i<12; i++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      if (!this.isConnected || this.matches(':disabled') || this.closest('[aria-disabled="true" i], [inert]')) return false;
+      const rect = this.getBoundingClientRect();
+      if (this.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+          ['x','y','width','height'].every(k => Math.abs(previous[k]-rect[k]) < 0.5)) {
+        stable = true;
+        break;
+      }
+      previous = rect;
+    }
+    if (!stable) return false;
+  }
+  // Start on the requested input, never on unrelated mutations before dispatch.
+  let changed = false;
+  const observer = new MutationObserver(() => { changed = true; observer.disconnect(); });
+  const start = e => {
+    if (!e.isTrusted || !e.composedPath().includes(this)) return;
+    window.removeEventListener(event, start, true);
+    if (event === 'input') { changed = true; return; }
+    observer.observe(document, {childList:true, characterData:true, subtree:true, attributes:true,
+      attributeFilter:['open','hidden','aria-expanded','aria-selected','aria-checked']});
+  };
+  window.addEventListener(event, start, true);
+  const finish = () => {
+    clearTimeout(timer);
+    window.removeEventListener(event, start, true);
+    observer.disconnect();
+    delete globalThis.__herActionChange;
+    return changed;
+  };
+  const timer = setTimeout(finish, 1000);
+  globalThis.__herActionChange = finish;
+  return true;
+}"#;
+
 const CHECKED_SCRIPT: &str = "function(){ if ('checked' in this) return this.checked; const a = this.getAttribute('aria-checked'); return a === null ? null : a === 'true'; }";
+
+const FILL_MATCHES: &str = r#"function(expected) {
+  const actual = this.isContentEditable ? this.innerText : this.value;
+  return this.isConnected && actual === expected.replace(/\r\n?/g, '\n');
+}"#;
 
 const SELECT_ALL_SCRIPT: &str = r#"function(){
   if (this.isContentEditable) {
     this.focus();
+    if (!this.matches(':focus')) return 'focus moved to another element';
     const range = document.createRange(); range.selectNodeContents(this);
     const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
     return 'ok';
@@ -3797,8 +4240,10 @@ const SELECT_ALL_SCRIPT: &str = r#"function(){
   if (this.disabled) return 'it is disabled';
   if (this.readOnly) return 'it is read-only';
   this.focus();
-  try { this.select(); } catch (e) { this.value = ''; }
-  return 'ok';
+  if (!this.matches(':focus')) return 'focus moved to another element';
+  if (typeof this.select !== 'function') return 'it is not a selectable text field';
+  this.select();
+  return this.matches(':focus') ? 'ok' : 'focus moved to another element';
 }"#;
 
 /// True when two URLs refer to the same SPA route (same origin, path, and hash fragment).
@@ -4156,7 +4601,9 @@ const CSS_META_FN: &str = r#"function() {
   if ('value' in el && typeof el.value === 'string') {
     value = sensitive ? '<hidden>' : el.value.slice(0, 200);
   }
-  return { role, name, text, value, sensitive };
+  const rect = el.getBoundingClientRect();
+  const visible = rect.width > 0 && rect.height > 0 && el.checkVisibility({opacityProperty:true,visibilityProperty:true});
+  return { role, name, text, value, sensitive, visible };
 }"#;
 
 const CSS_TEXT_FN: &str = r#"function() {

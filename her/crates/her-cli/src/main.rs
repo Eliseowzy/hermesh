@@ -395,6 +395,16 @@ enum BrowserCommand {
     /// Download Chrome for Testing into ~/.her/browser/chromium, for machines without Chrome,
     /// Edge or Chromium (used only when none is installed)
     Install,
+    /// Manage opt-in adaptive request waits by site
+    Experience {
+        #[command(subcommand)]
+        command: ExperienceCommand,
+    },
+    /// Manage opt-in navigation hints and reusable tasks by site
+    Paths {
+        #[command(subcommand)]
+        command: ExperienceCommand,
+    },
     /// Let the agent use your own Chrome through the Hermesh extension
     Extension {
         #[command(subcommand)]
@@ -413,6 +423,16 @@ enum BrowserCommand {
     /// The QuickJS browser REPL worker process
     #[command(hide = true)]
     ReplWorker,
+}
+
+#[derive(Subcommand)]
+#[command(defer = true)]
+enum ExperienceCommand {
+    List,
+    Enable { origin: String },
+    Disable { origin: String },
+    Forget { origin: String },
+    Clear,
 }
 
 #[derive(Subcommand)]
@@ -942,6 +962,35 @@ async fn run(overrides: &[String], command: Command) -> anyhow::Result<u8> {
         Command::Browser {
             command: BrowserCommand::Install,
         } => cmd_info::browser_install().await,
+        Command::Browser { command: BrowserCommand::Paths { command } } => {
+            use her_browser::paths;
+            let root = setup::home()?.browser_dir();
+            match command {
+                ExperienceCommand::List => {
+                    let sites: std::collections::BTreeMap<_, _> = paths::list(&root)?.into_iter()
+                        .map(|(origin, site)| (origin, serde_json::json!({"enabled": site.enabled, "paths": site.descriptions()})))
+                        .collect();
+                    println!("{}", serde_json::to_string_pretty(&sites)?);
+                }
+                ExperienceCommand::Enable { origin } => paths::set(&root, &origin, Some(true))?,
+                ExperienceCommand::Disable { origin } => paths::set(&root, &origin, Some(false))?,
+                ExperienceCommand::Forget { origin } => paths::set(&root, &origin, None)?,
+                ExperienceCommand::Clear => paths::clear(&root)?,
+            }
+            Ok(0)
+        }
+        Command::Browser { command: BrowserCommand::Experience { command } } => {
+            use her_browser::experience;
+            let root = setup::home()?.browser_dir();
+            match command {
+                ExperienceCommand::List => println!("{}", serde_json::to_string_pretty(&experience::list(&root)?)?),
+                ExperienceCommand::Enable { origin } => experience::set(&root, &origin, Some(true))?,
+                ExperienceCommand::Disable { origin } => experience::set(&root, &origin, Some(false))?,
+                ExperienceCommand::Forget { origin } => experience::set(&root, &origin, None)?,
+                ExperienceCommand::Clear => experience::clear(&root)?,
+            }
+            Ok(0)
+        }
         Command::Browser {
             command: BrowserCommand::NativeHost { socket, .. },
         } => cmd_browser::native_host(socket).await,

@@ -1,4 +1,16 @@
 {
+  "paths": {
+    "title": "Site workflows",
+    "desc": "Enable per site to save task steps and parameter names. Hermesh can repeat matching tasks with fresh inputs and stops on changes or required approval. Learning saves no input values and grants no site access.",
+    "enable": "Enable learning",
+    "pause": "Pause",
+    "paused": "Paused",
+    "resume": "Resume",
+    "forget": "Forget",
+    "clear": "Clear all",
+    "confirm": "Confirm clear",
+    "cancel": "Cancel"
+  },
   "page": {
     "more": "More",
     "manage": "Manage Configuration",
@@ -541,6 +553,22 @@
     "max": "Max"
   },
   "steps": {
+    "browser": {
+      "doing": "Browser · In progress",
+      "done": "Browser · Step finished",
+      "failed": "Browser · Step failed",
+      "navigation": "Page navigation",
+      "read": "Page contents",
+      "capture": "Screenshot",
+      "tabs": "Browser tabs",
+      "takeover": "Your input",
+      "wait": "Page response",
+      "fill": "Form entry",
+      "click": "Click",
+      "upload": "File upload",
+      "action": "Page interaction",
+      "workflow": "Browser workflow"
+    },
     "read": {
       "done": "Read",
       "doing": "Reading",

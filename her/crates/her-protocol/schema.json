@@ -116,6 +116,12 @@
       "$ref": "#/definitions/BrowserOpenSetupParams"
     },
     {
+      "$ref": "#/definitions/BrowserPathsParams"
+    },
+    {
+      "$ref": "#/definitions/BrowserPathsResult"
+    },
+    {
       "$ref": "#/definitions/BrowserRequest"
     },
     {
@@ -3006,6 +3012,107 @@
       ],
       "type": "object"
     },
+    "BrowserPathsParams": {
+      "description": "List or manage learned browser navigation paths for exact origins.",
+      "oneOf": [
+        {
+          "properties": {
+            "action": {
+              "enum": [
+                "list"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "action"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "enum": [
+                "enable"
+              ],
+              "type": "string"
+            },
+            "origin": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "action",
+            "origin"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "enum": [
+                "pause"
+              ],
+              "type": "string"
+            },
+            "origin": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "action",
+            "origin"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "enum": [
+                "forget"
+              ],
+              "type": "string"
+            },
+            "origin": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "action",
+            "origin"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "enum": [
+                "clear"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "action"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "BrowserPathsResult": {
+      "properties": {
+        "sites": {
+          "items": {
+            "$ref": "#/definitions/BrowserSitePaths"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "sites"
+      ],
+      "type": "object"
+    },
     "BrowserRequest": {
       "description": "What the extension asks of the app (`browser/request`).",
       "oneOf": [
@@ -3133,6 +3240,28 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "BrowserSitePaths": {
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "paths": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "enabled",
+        "origin",
+        "paths"
+      ],
       "type": "object"
     },
     "BrowserStatus": {
@@ -22818,6 +22947,10 @@
       "params": "BrowserOpenSetupParams",
       "result": "Empty"
     },
+    "browser/paths": {
+      "params": "BrowserPathsParams",
+      "result": "BrowserPathsResult"
+    },
     "browser/reveal": {
       "params": "BrowserRevealParams",
       "result": "Empty"
@@ -23392,6 +23525,7 @@
       "browser/live_start": "experimental",
       "browser/live_stop": "experimental",
       "browser/open_setup": "experimental",
+      "browser/paths": "experimental",
       "browser/reveal": "experimental",
       "browser/site_icon": "experimental",
       "browser/status": "experimental",

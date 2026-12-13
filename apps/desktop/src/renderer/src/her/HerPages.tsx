@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import type { BrowserStatus, ChatGptStatus, ModelsListResult, ProviderSummary, SkillsFilesResult, SkillsListResult, StorageUsage, WebSearchSource, WebSearchStatus } from "@hermesh/her-protocol";
+import type { BrowserPathsParams, BrowserStatus, ChatGptStatus, ModelsListResult, ProviderSummary, SkillsFilesResult, SkillsListResult, StorageUsage, WebSearchSource, WebSearchStatus } from "@hermesh/her-protocol";
 import type { SessionView } from "@hermesh/her-client";
 import { agoText } from "@hermesh/core";
 import { ComputerUse } from "../her-computer/ComputerUse";
@@ -853,6 +853,78 @@ function BrowserBrandIcon({ brand, detected }: { brand: BrowserBrand; detected: 
   );
 }
 
+function BrowserPaths() {
+  const { t } = useTranslation("her");
+  const her = useHer();
+  const st = useStore();
+  const { call } = her;
+  const read = useCallback(() => call("browser/paths", { action: "list" }), [call]);
+  const { value, error, again } = useRead(read, []);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const write = async (params: BrowserPathsParams) => {
+    if (busy) return;
+    setBusy(true);
+    setConfirm(false);
+    try {
+      await her.call("browser/paths", params);
+      if (params.action === "enable") setInput("");
+      await again();
+    } catch (e) {
+      st.show(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const add = () => {
+    const origin = siteOrigin(input);
+    if (!origin) return st.show(t("hp.badSite"));
+    void write({ action: "enable", origin });
+  };
+  if (!value) return error ? <Waiting error={error} method="browser/paths" /> : null;
+  return (
+    <section data-testid="her-browser-paths">
+      <h3 className="fhead">{t("paths.title")}</h3>
+      <div className="fgroup hp-sites-group">
+        <div className="frow">
+          <span className="ft"><span className="fdesc">{t("paths.desc")}</span></span>
+          {value.sites.length > 0 && (
+            <span className="fv">
+              {confirm && <button className="btn" onClick={() => setConfirm(false)}>{t("paths.cancel")}</button>}
+              <button className="btn" disabled={busy} onClick={() => confirm ? void write({ action: "clear" }) : setConfirm(true)}>
+                {t(confirm ? "paths.confirm" : "paths.clear")}
+              </button>
+            </span>
+          )}
+        </div>
+        {value.sites.map(({ origin, enabled, paths }) => (
+          <div className="frow" key={origin}>
+            <span className="ft">
+              <span className="fn">{origin}</span>
+              {!enabled && <span className="fdesc">{t("paths.paused")}</span>}
+              {paths.map((path) => <span key={path} className="fdesc">{path}</span>)}
+            </span>
+            <span className="fv">
+              <button className="btn" disabled={busy} onClick={() => void write({ action: enabled ? "pause" : "enable", origin })}>
+                {t(enabled ? "paths.pause" : "paths.resume")}
+              </button>
+              <button className="btn" disabled={busy} onClick={() => void write({ action: "forget", origin })}>{t("paths.forget")}</button>
+            </span>
+          </div>
+        ))}
+        <div className="hp-exc-add">
+          <input className="field" aria-label={t("paths.title")} placeholder={t("hp.sitePlaceholder")} value={input} spellCheck={false}
+            disabled={busy} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+          <div className="hp-exc-add-bar">
+            <button className="btn" disabled={busy || !input.trim()} onClick={add}>{t("paths.enable")}</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /**
  * Whether Her controls browsers and where new pages open; the owner's browser on her machine and the built-in browser;
  * and the sites she may open and act on without asking.
@@ -1193,6 +1265,7 @@ export function BrowserPage({ onBack, onClose }: { onBack: () => void; onClose: 
               </div>
             </div>
           </section>
+          {herAnswers(her.machine, "browser/paths") !== false && <BrowserPaths />}
           </div>
         )}
       </div>

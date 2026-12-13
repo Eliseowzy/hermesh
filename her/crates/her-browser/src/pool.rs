@@ -548,6 +548,7 @@ impl BrowserPool {
         router.init().await?;
         let (done_tx, _) = watch::channel(false);
         Ok(Arc::new(Browser {
+            root: self.root.clone(),
             conn,
             router,
             note: extension.then(|| EXTENSION_NOTE.to_string()),
@@ -668,6 +669,7 @@ impl BrowserPool {
         router.set_max_tabs(config.max_tabs);
         let (done_tx, _) = watch::channel(false);
         let browser = Arc::new(Browser {
+            root: self.root.clone(),
             conn,
             router,
             note,
@@ -832,6 +834,7 @@ pub enum BrowserKind {
 
 /// A running browser shared by the sessions that use its profile.
 pub struct Browser {
+    pub(crate) root: PathBuf,
     pub(crate) conn: Arc<Conn>,
     pub(crate) router: Arc<Router>,
     /// Said in the first result of every session: the profile was taken.

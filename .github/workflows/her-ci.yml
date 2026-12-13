@@ -78,12 +78,22 @@ jobs:
         run: |
           cargo test --workspace --lib --no-fail-fast
           cargo test -p her-core --tests --no-fail-fast
+      - name: Browser actions and snapshot measurements in Chrome
+        if: github.event_name == 'pull_request'
+        run: |
+          cargo test --locked -p her-browser --test chrome -- --test-threads=3
+          cargo test --locked -p her-browser --test chrome snapshot_baseline -- --ignored --nocapture
       - name: Rust tests, every crate
         if: github.event_name != 'pull_request'
         shell: bash
         run: |
           cargo test --workspace --no-fail-fast --message-format=json-render-diagnostics |
             tee "$RUNNER_TEMP/cargo-test.log" | sed '/^{"reason":/d'
+      - name: Browser workflow matrix and short endurance check
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'Linux'
+        run: |
+          cargo test --locked -p her-browser --test chrome workflow_matrix -- --ignored --nocapture
+          cargo test --locked -p her-browser --test chrome browser_soak -- --ignored --nocapture
       - name: Word saved through the desktop app's serializer
         if: github.event_name != 'pull_request'
         shell: bash

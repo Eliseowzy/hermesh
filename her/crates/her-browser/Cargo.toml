@@ -11,11 +11,15 @@ async-trait.workspace = true
 base64.workspace = true
 dunce.workspace = true
 futures.workspace = true
+jpeg-decoder.workspace = true
 libc.workspace = true
+memchr.workspace = true
 parking_lot.workspace = true
+ring.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 similar.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["net"] }
 tokio-util.workspace = true
@@ -24,9 +28,6 @@ url.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO"] }
-
-[dev-dependencies]
-tempfile.workspace = true
 
 [lints]
 workspace = true

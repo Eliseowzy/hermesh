@@ -333,11 +333,6 @@
       "count": 9
     }
   },
-  "apps/desktop/src/renderer/src/her/LiveBrowserModal.tsx": {
-    "hermesh/no-silent-promise-catch": {
-      "count": 3
-    }
-  },
   "apps/desktop/src/renderer/src/her/Memory.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1

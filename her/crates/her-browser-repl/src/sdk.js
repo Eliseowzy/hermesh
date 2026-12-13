@@ -202,12 +202,12 @@
       return current || [];
     }
 
-    async _resolveSingle(timeoutMs) {
+    async _resolveSingle(timeoutMs, requireVisible = false) {
       const timeout = timeoutMs !== undefined ? Number(timeoutMs) : DEFAULT_ACTION_TIMEOUT;
       const deadline = Date.now() + Math.max(0, timeout);
       while (true) {
         const matches = await this._resolveAll();
-        if (matches.length === 1) {
+        if (matches.length === 1 && (!requireVisible || matches[0].visible !== false)) {
           return matches[0];
         }
         if (matches.length > 1) {
@@ -220,6 +220,7 @@
           );
         }
         if (Date.now() >= deadline) {
+          if (matches.length) throw new Error(`Locator timed out after ${timeout}ms: element is still hidden.`);
           throw new Error(`Locator timed out after ${timeout}ms: no matching element found.`);
         }
         await sleep(POLL_INTERVAL_MS);
@@ -233,11 +234,9 @@
       const deadline = Date.now() + Math.max(0, timeout);
       while (true) {
         const matches = await this._resolveAll();
-        if (state === "hidden" || state === "detached") {
-          if (matches.length === 0) return;
-        } else if (matches.length > 0) {
-          return;
-        }
+        const visible = matches.some(m => m.visible !== false);
+        if (state === "hidden" && !visible || state === "visible" && visible ||
+            state === "detached" && !matches.length || state === "attached" && matches.length) return;
         if (Date.now() >= deadline) {
           throw new Error(`Locator waitFor(${state}) timed out after ${timeout}ms.`);
         }
@@ -252,7 +251,7 @@
 
     async isVisible() {
       const matches = await this._resolveAll();
-      return matches.length > 0;
+      return matches.some(m => m.visible !== false);
     }
 
     async allTextContents() {
@@ -272,13 +271,14 @@
 
     async _act(action, extra, opts) {
       const o = opts || {};
-      const el = await this._resolveSingle(o.timeout);
+      const el = await this._resolveSingle(o.timeout, action !== "upload");
       const params = Object.assign(
         {
           tab: this._tabId,
           ref: el.ref,
           action,
           settle: o.settle || "full",
+          observe: Boolean(o.observe),
         },
         extra || {}
       );
@@ -324,6 +324,9 @@
   }
 
   class Page {
+    #snapshot;
+    #visual;
+
     constructor(tabId, frameRef) {
       this.id = tabId || null;
       this._frameRef = frameRef || null;
@@ -376,13 +379,48 @@
 
     async snapshot(opts) {
       const o = opts || {};
-      return await hostCall("snapshot", {
+      const params = {
         tab: this.id,
         mode: o.mode || "tree",
         query: o.query || null,
         root: o.root || null,
         frame: o.frame || this._frameRef || null,
-      });
+      };
+      const result = await hostCall("snapshot", params);
+      if (!o.delta) return result;
+      const key = JSON.stringify([result.tab, result.url, params]);
+      const prev = this.#snapshot;
+      const revision = (prev?.revision || 0) + 1;
+      const lines = result.text.split("\n");
+      this.#snapshot = { key, revision, lines };
+      const full = () => ({ ...result, kind: "full", revision });
+      if (o.full || !prev || prev.key !== key) return full();
+      const before = prev.lines;
+      let start = 0, end = 0;
+      while (start < lines.length && lines[start] === before[start]) start++;
+      const base = { tab: result.tab, revision, baseRevision: prev.revision };
+      if (start === lines.length && start === before.length) return { ...base, kind: "unchanged" };
+      while (end < Math.min(before.length, lines.length) - start &&
+             lines[lines.length-1-end] === before[before.length-1-end]) end++;
+      const patch = { startLine: start, deleteCount: before.length - start - end, lines: lines.slice(start, lines.length - end) };
+      if (JSON.stringify(patch).length >= result.text.length) return full();
+      return { ...base, kind: "delta", ...patch };
+    }
+
+    async visualDiff() {
+      const sample = await hostCall("screenshot", { tab: this.id, visual_sample: true });
+      const prev = this.#visual;
+      this.#visual = sample;
+      const { tab, url, width, height, pixels } = sample;
+      if (!prev || tab !== prev.tab || url !== prev.url || width !== prev.width || height !== prev.height) {
+        return { tab, kind: "baseline" };
+      }
+      let changed = 0;
+      for (let i = 0; i < pixels.length; i += 3) {
+        if (Math.abs(pixels[i]-prev.pixels[i]) > 16 || Math.abs(pixels[i+1]-prev.pixels[i+1]) > 16 ||
+            Math.abs(pixels[i+2]-prev.pixels[i+2]) > 16) changed++;
+      }
+      return { tab, kind: changed ? "changed" : "unchanged", fraction: changed / (width * height) };
     }
 
     async screenshot(opts) {
@@ -430,6 +468,7 @@
         ref: String(ref),
         action: "click",
         settle: o.settle || "full",
+        observe: Boolean(o.observe),
       });
     }
 
@@ -441,6 +480,7 @@
         action: "fill",
         text: String(value),
         settle: o.settle || "full",
+        observe: Boolean(o.observe),
       });
     }
 

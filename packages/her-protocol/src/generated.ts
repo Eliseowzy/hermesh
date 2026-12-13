@@ -577,6 +577,26 @@ export type BrowserOpenSetupParams = {
   what: BrowserSetupPlace;
 };
 
+/** List or manage learned browser navigation paths for exact origins. */
+export type BrowserPathsParams = {
+  action: "list";
+} | {
+  action: "enable";
+  origin: string;
+} | {
+  action: "pause";
+  origin: string;
+} | {
+  action: "forget";
+  origin: string;
+} | {
+  action: "clear";
+};
+
+export type BrowserPathsResult = {
+  sites: BrowserSitePaths[];
+};
+
 /** What the extension asks of the app (`browser/request`). */
 export type BrowserRequest = {
   kind: "open_session";
@@ -615,6 +635,12 @@ export type BrowserSiteIconParams = {
 export type BrowserSiteIconResult = {
   /** A `data:` URI; not set when the site has none to give, or is not an https site. */
   icon?: string | null;
+};
+
+export type BrowserSitePaths = {
+  enabled: boolean;
+  origin: string;
+  paths: string[];
 };
 
 /** The result of `browser/status`, and the parameters of `browser/changed`. */
@@ -5326,6 +5352,7 @@ export interface Methods {
   "browser/live_start": [BrowserLiveStartParams, BrowserLiveStartResult];
   "browser/live_stop": [BrowserLiveStopParams, Empty];
   "browser/open_setup": [BrowserOpenSetupParams, Empty];
+  "browser/paths": [BrowserPathsParams, BrowserPathsResult];
   "browser/reveal": [BrowserRevealParams, Empty];
   "browser/site_icon": [BrowserSiteIconParams, BrowserSiteIconResult];
   "browser/status": [Record<string, never>, BrowserStatus];

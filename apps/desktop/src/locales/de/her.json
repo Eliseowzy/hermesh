@@ -1,4 +1,16 @@
 {
+  "paths": {
+    "title": "Website-Abläufe",
+    "desc": "Pro Website lassen sich Schritte und Parameternamen speichern. Hermesh kann passende Aufgaben mit neuen Eingaben wiederholen und hält bei Änderungen oder nötiger Freigabe an. Eingabewerte werden nicht gespeichert und Zugriffsrechte nicht erteilt.",
+    "enable": "Lernen aktivieren",
+    "pause": "Pausieren",
+    "paused": "Pausiert",
+    "resume": "Fortsetzen",
+    "forget": "Vergessen",
+    "clear": "Alle löschen",
+    "confirm": "Löschen bestätigen",
+    "cancel": "Abbrechen"
+  },
   "page": {
     "more": "Mehr",
     "manage": "Konfiguration verwalten",
@@ -541,6 +553,22 @@
     "max": "Max."
   },
   "steps": {
+    "browser": {
+      "doing": "Browser · In Arbeit",
+      "done": "Browser · Schritt beendet",
+      "failed": "Browser · Schritt fehlgeschlagen",
+      "navigation": "Seitennavigation",
+      "read": "Seiteninhalt",
+      "capture": "Bildschirmaufnahme",
+      "tabs": "Tabs verwalten",
+      "takeover": "Deine Eingabe",
+      "wait": "Antwort der Seite",
+      "fill": "Formulareingabe",
+      "click": "Klick",
+      "upload": "Datei hochladen",
+      "action": "Seitenaktion",
+      "workflow": "Aktionsfolge"
+    },
     "read": {
       "done": "Gelesen",
       "doing": "Lesen",

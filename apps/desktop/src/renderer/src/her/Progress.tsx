@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import {
   agentBrief, agentCalls, agentElapsed, agentHistoryCursor, agentPost, agentState, agentTaskOf, agentTitles, agentTokens, messageBody, pendingApproval, progressGroups, stepsOf,
-  toolInput, toolObject, toolOutput, type AgentLaunch, type AgentPost, type AgentState, type AgentView, type ProgressGroup, type ProgressTask, type SessionView, type Step, type WorkItem,
+  toolInput, toolOutput, type AgentLaunch, type AgentPost, type AgentState, type AgentView, type ProgressGroup, type ProgressTask, type SessionView, type Step, type WorkItem,
 } from "@hermesh/her-client";
 import type { BotSummary } from "@hermesh/her-protocol";
 import { clockText, elapsedSeconds, listTime, tokensText, turnTimeLine } from "@hermesh/core";
@@ -20,7 +20,7 @@ import type { Conversation as Conv } from "./connection";
 import { useHer } from "./context";
 import { OfflineLine } from "./Conversation";
 import { envState } from "./environments";
-import { durationText, messageTime, toolVerb, workText } from "./format";
+import { durationText, messageTime, stepObject, toolVerb, workText } from "./format";
 import "./progress.css";
 
 // Progress (docs/her-team.md §15): the work Her sent out to her sub-agents as a feed, one post a piece of work, with
@@ -226,7 +226,7 @@ function Piece({ post: p, open }: { post: Post; open: () => void }) {
           <Beat count={post.calls} />
           {post.now ? (
             <span className="pf-step">
-              <span>{toolVerb(post.now)}</span> {post.now.category === "execute" ? <code>{toolObject(post.now)}</code> : <b>{toolObject(post.now)}</b>}
+              <span>{toolVerb(post.now)}</span> {post.now.category === "execute" ? <code>{stepObject(post.now)}</code> : <b>{stepObject(post.now)}</b>}
             </span>
           ) : (
             <span className="pf-step">{t("progress.thinking")}</span>
@@ -647,7 +647,7 @@ function WorkLine({ item }: { item: WorkItem }) {
   return (
     <ToolLine
       verb={toolVerb(tool)}
-      object={toolObject(tool)}
+      object={stepObject(tool)}
       title={tool.title}
       shell={tool.category === "execute"}
       running={atWorkNow(item)}

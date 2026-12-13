@@ -1,4 +1,16 @@
 {
+  "paths": {
+    "title": "网站路径学习",
+    "desc": "按网站开启后，Hermesh 可保存任务步骤和参数名，在你提出相同任务时使用本次输入自动执行。页面变化或需要授权时会暂停。不会保存输入值或授予网站权限。",
+    "enable": "开启学习",
+    "pause": "暂停",
+    "paused": "已暂停",
+    "resume": "继续学习",
+    "forget": "忘记",
+    "clear": "清空全部",
+    "confirm": "确认清空",
+    "cancel": "取消"
+  },
   "page": {
     "more": "更多",
     "manage": "管理当前配置",
@@ -532,6 +544,22 @@
     "max": "最高"
   },
   "steps": {
+    "browser": {
+      "doing": "浏览器 · 进行中",
+      "done": "浏览器 · 步骤已结束",
+      "failed": "浏览器 · 步骤失败",
+      "navigation": "页面导航",
+      "read": "读取页面",
+      "capture": "截取画面",
+      "tabs": "管理标签页",
+      "takeover": "等待你接管",
+      "wait": "等待页面响应",
+      "fill": "填写表单",
+      "click": "点击控件",
+      "upload": "上传文件",
+      "action": "操作页面",
+      "workflow": "批量操作"
+    },
     "read": {
       "done": "已读取",
       "doing": "正在读取",

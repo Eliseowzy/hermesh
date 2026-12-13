@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "model": "bailian-token-plan/qwen3.8-max",
-  "surface_sha256": "c82dd21f1600534158871ef47b33b414d5ec1b2dc94912e52b445740c7eb8f6d",
+  "surface_sha256": "4484671dead32b0bc7b387e457e76e44b0650f2f70538b0a01eb24e2d0e0f0bc",
   "cases_sha256": "19bc4c5633242b17fd2040433679f5cd820a1cca5d8c13274a62b985bfb57bc8",
   "total_cases": 32,
   "passed_cases": 32,
@@ -34,7 +34,7 @@
     "her/crates/her-core/src/prompts/handoff.md": "39e710a18f44496c437f0d0cb6a8fdb2d973010e323f698da6748ffdb0ce0389",
     "her/crates/her-core/src/prompts/shared/acting_with_care.md": "7c4db3e42ae6927acf9f9fed8ccdbafbe279c855a2a6ce2281dd65b8d81eb059",
     "her/crates/her-core/src/prompts/shared/who_you_are.md": "1bd4239d4528c101167c8a826ca6590820bb3cbd13d976c4520c24acd98a0c9c",
-    "her/crates/her-core/tests/snapshots/tools.json": "95cc138d5ba5a61b4aa8ad94bab1907924e84e278ecce7ffe2e850670fdb410a",
+    "her/crates/her-core/tests/snapshots/tools.json": "0ef765f5bafee2629f87b52e15325803993c6c91ca385a9d00dad61dfb6eec78",
     "internal/cli/sessiontools.go": "7b6ff3fcb96c49b406c13034ff639da568b20f91456c604404cffcb81845d99b",
     "internal/herlink/tools.go": "2b73c1751d0bdf1f88b71122fbf0a4bec750aaa73f2bb0046f4badb54c500dd0",
     "internal/machine/sessiontools.go": "9aea3183b566f0aac1ba2afaa9589aafc5eee832fe291e80497428078006dd7d",

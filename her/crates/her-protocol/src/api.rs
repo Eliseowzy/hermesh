@@ -198,6 +198,8 @@ pub mod method {
     pub const BROWSER_CHANGED: &str = "browser/changed";
     /// A site's icon, for the lists of sites the browsers may open (browser-design §10.1).
     pub const BROWSER_SITE_ICON: &str = "browser/site_icon";
+    /// Manage opt-in site navigation hints.
+    pub const BROWSER_PATHS: &str = "browser/paths";
     /// Whether computer use can work where her runs: its switch, agent-desktop, and the system's
     /// permissions as agent-desktop finds them.
     pub const DESKTOP_STATUS: &str = "desktop/status";
@@ -1040,6 +1042,29 @@ pub enum BrowserControl {
 pub enum BrowserRequest {
     OpenSession { session_id: String },
     TabOffered { target_id: String, url: String, title: String },
+}
+
+/// List or manage learned browser navigation paths for exact origins.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum BrowserPathsParams {
+    List,
+    Enable { origin: String },
+    Pause { origin: String },
+    Forget { origin: String },
+    Clear,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct BrowserSitePaths {
+    pub origin: String,
+    pub enabled: bool,
+    pub paths: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct BrowserPathsResult {
+    pub sites: Vec<BrowserSitePaths>,
 }
 
 /// Parameters of `browser/site_icon`.

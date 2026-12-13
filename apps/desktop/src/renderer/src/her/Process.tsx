@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { toolInput, toolObject, toolOutput, type Step, type ToolView, type WorkItem } from "@hermesh/her-client";
+import { toolInput, toolOutput, type Step, type ToolView, type WorkItem } from "@hermesh/her-client";
 import { ToolLine } from "../session/Chat";
 import { Markdown } from "../session/Markdown";
 import { Icon } from "../icons";
-import { toolVerb } from "./format";
+import { stepObject, toolVerb } from "./format";
 
 /** A routine's run on its way to its end: its words and steps, each step on its line, opened to its output. */
 export function Process({ steps }: { steps: Step[] }) {
@@ -56,7 +56,7 @@ function ToolStep({ tool }: { tool: ToolView }) {
   return (
     <ToolLine
       verb={toolVerb(tool)}
-      object={toolObject(tool)}
+      object={stepObject(tool)}
       title={tool.title}
       shell={tool.category === "execute"}
       running={spinning}

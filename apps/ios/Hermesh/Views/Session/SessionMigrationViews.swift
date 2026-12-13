@@ -1096,7 +1096,7 @@ struct EnvironmentMigrationDivider: View {
                     Text("Moved from “\(fromName)” to “\(toName)”")
                         .foregroundStyle(.secondary)
                     if switchedAgent {
-                        Text("· \(agentTitle(row.info.toAgent))")
+                        Text(verbatim: "· \(agentTitle(row.info.toAgent))")
                             .foregroundStyle(.secondary)
                     }
                 }

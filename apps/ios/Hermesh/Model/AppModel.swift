@@ -107,6 +107,8 @@ enum SheetKind: Identifiable, Hashable {
     case scan
     case addDevice
     case addProject(String, forSession: Bool = false) // machine id; from a new session, which takes it
+    /// A new project group on a machine: of the repositories in root, or of its Git projects when root is empty.
+    case addGroup(String, root: String = "", forSession: Bool = false, keeping: String = "")
     case search
     /// Cross-environment session move confirmation & resolver (session id, target machine id).
     case migrateSession(String, String)
@@ -2121,6 +2123,11 @@ final class AppModel {
     func createFolder(machine: String, parent: String, name: String, gitInit: Bool) async throws {
         signer.expect(.types([SigningPreview.adminCommand]))
         try await api?.createFolder(machine: machine, parent: parent, name: name, gitInit: gitInit)
+    }
+
+    func setProjectGroup(machine: String, group: Hermesh_Identity_V1_SetProjectGroup) async throws {
+        signer.expect(.types([SigningPreview.adminCommand]))
+        try await api?.setProjectGroup(machine: machine, group: group)
     }
 
     func removeProject(machine: String, project: String) async throws {

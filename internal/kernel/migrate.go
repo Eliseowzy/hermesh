@@ -492,6 +492,9 @@ func (e *Engine) PrepareMigrationSnapshot(ctx context.Context, p *Principal, req
 	if sess.ProjectId == ScratchProjectID {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("only sessions in a git repository can be moved; sessions without a project cannot be moved yet"))
 	}
+	if IsGroupSession(sess) {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("a project group's session cannot be moved to another machine yet"))
+	}
 	repoPath, workdir, isGit, err := e.sessionRepoAndWorkdir(ctx, sess)
 	if err != nil {
 		return nil, err

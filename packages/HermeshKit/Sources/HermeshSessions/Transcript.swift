@@ -163,6 +163,20 @@ public struct WorkspaceRow: Equatable, Sendable {
     /// Its words, then the part in code: "New branch from main" `hermesh/s_…`, "Switching to branch" `feature/login`.
     public var title: (text: String, code: String) {
         let base = step.baseRef, branch = step.branch
+        // A project group's: a worktree in each repository on one branch, or each in place (docs/project-groups.md §3.5).
+        let n = step.members.count
+        if n > 0 && state != .failed {
+            let one = n == 1
+            if step.action == .keep {
+                return (one ? String(localized: "Working in place in 1 repository", bundle: .module) : String(localized: "Working in place in \(n) repositories", bundle: .module), "")
+            }
+            if step.action == .create {
+                if state == .running {
+                    return (one ? String(localized: "Making a worktree in 1 repository", bundle: .module) : String(localized: "Making worktrees in \(n) repositories", bundle: .module), "")
+                }
+                return (one ? String(localized: "New branch in 1 repository", bundle: .module) : String(localized: "New branch in \(n) repositories", bundle: .module), branch)
+            }
+        }
         switch (step.action, state) {
         case (.fetch, .running): return (String(localized: "Fetching from the remote", bundle: .module), base)
         case (.fetch, _): return (String(localized: "Couldn’t fetch from the remote", bundle: .module), base)
@@ -189,7 +203,18 @@ public struct WorkspaceRow: Equatable, Sendable {
             let was = step.action == .switch && !step.previousBranch.isEmpty ? String(localized: "\(step.branch) (was \(step.previousBranch))", bundle: .module) : step.branch
             out.append((String(localized: "Branch", bundle: .module), was))
         }
-        if worktree && !step.baseRef.isEmpty { out.append((String(localized: "From", bundle: .module), step.baseRef)) }
+        if !step.members.isEmpty {
+            // Each repository: its folder, where its worktree starts (or the branch it is on), and when it had no such branch.
+            for m in step.members {
+                let value = worktree
+                    ? String(localized: "\(m.mount) · from \(m.baseRef)", bundle: .module)
+                    : String(localized: "\(m.mount) · on \(m.baseRef)", bundle: .module)
+                let fell = m.baseFellBack && !step.baseRef.isEmpty
+                out.append((m.projectID, fell ? value + " · " + String(localized: "\(step.baseRef) isn’t in it: its own default base branch", bundle: .module) : value))
+            }
+        } else if worktree && !step.baseRef.isEmpty {
+            out.append((String(localized: "From", bundle: .module), step.baseRef))
+        }
         if !step.path.isEmpty { out.append((String(localized: "Folder", bundle: .module), step.path)) }
         return out
     }

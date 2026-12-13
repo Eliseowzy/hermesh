@@ -204,6 +204,12 @@
     "was": "{{branch}}（変更前: {{previous}}）",
     "from": "派生元",
     "folder": "フォルダ",
-    "stopped": "完了前に停止しました"
+    "stopped": "完了前に停止しました",
+    "groupCreating_other": "{{count}} 個のリポジトリで worktree を作成中",
+    "groupCreated_other": "{{count}} 個のリポジトリに新しいブランチ",
+    "groupKept_other": "{{count}} 個のリポジトリでその場で作業",
+    "memberFrom": "{{folder}} · {{base}} から",
+    "memberOn": "{{folder}} · ブランチ {{branch}}",
+    "memberFellBack": "{{asked}} がないため既定のベースブランチを使用"
   }
 }

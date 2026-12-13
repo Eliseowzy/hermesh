@@ -15,6 +15,7 @@ import {
   selectModel,
   selectionTitle,
   withReasoning,
+  type GroupBranch,
   type Reasoning,
 } from "@hermesh/core";
 import { AgentLogo } from "@hermesh/ui";
@@ -522,7 +523,14 @@ export function LaunchAsk({ machines, projects, projectsStale, choice, onMachine
             {projectsStale && ` · ${t("launch.lastKnown")}`}
           </div>
           {here.map((p) => (
-            <Item key={p.projectId} checked={p.projectId === choice.projectId} label={p.projectId} desc={p.path} testId={`project-item-${p.projectId}`} onClick={() => (close(), onProject(p.projectId))} />
+            <Item
+              key={p.projectId}
+              checked={p.projectId === choice.projectId}
+              label={p.projectId}
+              desc={p.members.length > 0 ? t("launch.groupOf", { count: p.members.length }) : p.path}
+              testId={`project-item-${p.projectId}`}
+              onClick={() => (close(), onProject(p.projectId))}
+            />
           ))}
           <Item checked={choice.projectId === SCRATCH_PROJECT} label={t("launch.scratch")} testId="project-item-scratch" onClick={() => (close(), onProject(SCRATCH_PROJECT))} />
           <div className="msep" role="separator" />
@@ -728,6 +736,161 @@ export function ComposerPlace({
           </span>
         </span>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Over a new project group session's box (docs/project-groups.md §3.4): how it works (worktrees, or in the group's
+ * root folder where it has one), the repositories it takes ("Repositories 2/3", this session only), and the branch the
+ * worktrees start from: any branch a member has, those without it starting from their own default.
+ */
+export function GroupPlace({
+  members,
+  repos,
+  onRepos,
+  canInPlace,
+  place,
+  branches,
+  onPlace,
+  onOpenBranches,
+}: {
+  members: string[];
+  repos?: string[];
+  onRepos?: (ids: string[]) => void;
+  canInPlace: boolean;
+  place: Place;
+  branches?: GroupBranch[];
+  onPlace: (p: Place) => void;
+  onOpenBranches?: () => void;
+}) {
+  const { t } = useTranslation("thread");
+  const [find, setFind] = useState("");
+  const [turns, setTurns] = useState(0);
+  const modeLabel = t(place.worktree ? "launch.worktree" : "launch.checkout");
+  const list = branches?.filter((b) => !find.trim() || b.name.toLowerCase().includes(find.trim().toLowerCase())) ?? [];
+  const sep = t("group.sep");
+  return (
+    <div className="th-place" data-testid="group-place">
+      {canInPlace ? (
+        <div className="th-wt-wrap">
+          <button
+            type="button"
+            className="mb th-wtbtn"
+            aria-label={`${t("launch.workingCopy")}: ${modeLabel}`}
+            aria-pressed={place.worktree}
+            onClick={() => {
+              setTurns((n) => n + 1);
+              onPlace({ ...place, worktree: !place.worktree });
+            }}
+          >
+            <span key={String(place.worktree)} className="th-wt-slot">
+              <Icon name={place.worktree ? "branch" : "folder"} />
+              <span className="lbl" data-testid="launch-worktree">{modeLabel}</span>
+            </span>
+            <span className="th-swap" style={{ transform: `rotate(${turns * 180}deg)` }} aria-hidden="true">
+              <Icon name="swap" />
+            </span>
+          </button>
+          <div className="th-wttip" role="tooltip" aria-hidden="true">
+            <b>{t(place.worktree ? "group.worktreeHint" : "group.inPlaceHint")}</b>
+            <span>· {t(place.worktree ? "launch.switchToCheckout" : "launch.switchToWorktree")}</span>
+          </div>
+        </div>
+      ) : (
+        <span className="mb" aria-disabled="true">
+          <Icon name="branch" />
+          <span className="lbl" data-testid="launch-worktree">{modeLabel}</span>
+        </span>
+      )}
+      {repos && onRepos && (
+        <MenuButton
+          className="mb"
+          title={t("group.repos")}
+          testid="group-repos"
+          label={
+            <>
+              <Icon name="layers" />
+              <span className="lbl">{t("group.reposOf", { n: repos.length, total: members.length })}</span>
+              <Icon name="chevD" />
+            </>
+          }
+        >
+          {() => (
+            <>
+              <div className="mgh">{t("group.reposHead")}</div>
+              {members.map((id) => {
+                const on = repos.includes(id);
+                return (
+                  <Item
+                    key={id}
+                    checked={on}
+                    label={<span className="th-mono">{id}</span>}
+                    disabled={on && repos.length <= 1}
+                    testId={`group-repo-${id}`}
+                    onClick={() => onRepos(on ? repos.filter((x) => x !== id) : members.filter((x) => x === id || repos.includes(x)))}
+                  />
+                );
+              })}
+            </>
+          )}
+        </MenuButton>
+      )}
+      {place.worktree && branches && (
+        <MenuButton
+          className="mb"
+          title={t("branch.base")}
+          onOpen={onOpenBranches}
+          label={
+            <>
+              <Icon name="branch" />
+              <span className="lbl th-br" data-testid="branch-trigger">
+                {place.base ? (
+                  <Trans t={t} i18nKey="branch.from" values={{ branch: (place.fromRemote ? "origin/" : "") + place.base }} components={{ b: <b /> }} />
+                ) : (
+                  <Trans t={t} i18nKey="branch.from" values={{ branch: (place.fromRemote ? "origin/" : "") + t("group.ownDefault") }} components={{ b: <b /> }} />
+                )}
+              </span>
+              <Icon name="chevD" />
+            </>
+          }
+        >
+          {(close) => (
+            <div className="th-branches" data-testid="branch-panel">
+              <label className="th-mfind">
+                <Icon name="search" className="sm" />
+                <input autoFocus value={find} placeholder={t("branch.find")} spellCheck={false} data-testid="branch-find" onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => e.key === "Escape" && find && (e.stopPropagation(), setFind(""))} />
+              </label>
+              <div className="mgh">{t("branch.base")}</div>
+              <button className="mi" role="menuitemcheckbox" aria-checked={place.fromRemote} tabIndex={-1} data-testid="branch-remote" onClick={() => onPlace({ ...place, fromRemote: !place.fromRemote })}>
+                <span className="ck" />
+                <span className="two">
+                  {t("branch.remote")}
+                  <span>{t("branch.remoteHint")}</span>
+                </span>
+                <span className={`sw th-sw ${place.fromRemote ? "on" : ""}`} />
+              </button>
+              <p className="th-brnote" data-testid="branch-group-note">{t("group.fallbackNote")}</p>
+              <div className="msep" role="separator" />
+              <div className="th-brlist">
+                <Item checked={!place.base} label={t("group.ownDefault")} desc={t("group.ownDefaultHint")} testId="branch-item-default" onClick={() => (close(), setFind(""), onPlace({ ...place, base: "" }))} />
+                {list.map((b) => (
+                  <Item
+                    key={b.name}
+                    checked={b.name === place.base}
+                    icon={<Icon name="branch" />}
+                    label={<span className="th-mono">{b.name}</span>}
+                    value={b.has.length < (repos?.length ?? members.length) ? t("group.onlyIn", { repos: b.has.join(sep) }) : undefined}
+                    title={b.name}
+                    testId={`branch-item-${b.name}`}
+                    onClick={() => (close(), setFind(""), onPlace({ ...place, base: b.name }))}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+        </MenuButton>
+      )}
     </div>
   );
 }

@@ -463,6 +463,14 @@ public enum SigningPreview {
             if !p.description_p.isEmpty { lines.append(String(localized: "Description: \(p.description_p)", bundle: .hermeshKit)) }
             return Card(type: type, title: String(localized: "Add project “\(p.projectID)” to \(target)", bundle: .hermeshKit), who: who, lines: lines,
                         why: String(localized: "Once approved, the machine registers the directory as a project, where personal agents with access can start tasks and read and write files.", bundle: .hermeshKit))
+        case .setProjectGroup(let g):
+            var lines = [String(localized: "Repositories: \(list(g.members.map(\.projectID)))", bundle: .hermeshKit)]
+            if !g.rootPath.isEmpty { lines.append(String(localized: "Root folder: \(g.rootPath)", bundle: .hermeshKit)) }
+            let off = g.members.filter(\.offByDefault).map(\.projectID)
+            if !off.isEmpty { lines.append(String(localized: "Left out of new sessions: \(list(off))", bundle: .hermeshKit)) }
+            if !g.description_p.isEmpty { lines.append(String(localized: "Description: \(g.description_p)", bundle: .hermeshKit)) }
+            return Card(type: type, title: String(localized: "Set up project group “\(g.projectID)” on \(target)", bundle: .hermeshKit), who: who, lines: lines,
+                        why: String(localized: "Once approved, new sessions in this project group work in these repositories together; the repositories themselves are not changed.", bundle: .hermeshKit))
         case .removeProject(let p):
             return Card(type: type, title: String(localized: "Remove project “\(p.projectID)” from \(target)", bundle: .hermeshKit), who: who,
                         lines: [String(localized: "Project: \(p.projectID)", bundle: .hermeshKit)],

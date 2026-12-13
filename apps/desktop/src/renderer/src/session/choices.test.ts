@@ -106,6 +106,12 @@ test("clicking machine, project, branch, model, effort and permission mode persi
   assert.equal(rememberedProjectMachine("scratch", s), undefined);
   assert.equal(rememberedProjectMachine("hermesh", s), "devbox");
 
+  // A machine picked without choosing a project: only the machine, its project left as it was.
+  rememberTarget("devbox", "", s);
+  assert.equal(remembered(s).machineId, "devbox");
+  assert.equal(remembered(s).byMachine["devbox"]?.projectId, "hermesh");
+  rememberTarget("mac-1", "scratch", s);
+
   // Worktree base branch & fromRemote are stored per (machine, project); clearing stale base keeps fromRemote.
   rememberBranch("devbox", "hermesh", { base: "develop", fromRemote: true }, s);
   rememberBranch("devbox", "website", { base: "release", fromRemote: false }, s);

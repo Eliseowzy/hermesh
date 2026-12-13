@@ -134,6 +134,10 @@ struct SessionPage: View {
     @State private var worktreeTurns: Double = 0
     @State private var branches: SessionBranches?
     @State private var pickingBranch = false
+    /// A project group's new session: the repositories it works in (docs/project-groups.md §3.3), and the branches
+    /// they have to start from (§3.4).
+    @State private var groupRepos: [String] = []
+    @State private var groupBranchList: [GroupBranch]?
     @State private var selection = Hermesh_Session_V1_ModelSelection()
     @State private var mode: Hermesh_Identity_V1_RuntimeMode = .auto
     @State private var plan = false
@@ -610,6 +614,10 @@ struct SessionPage: View {
         // A new session's project's branches, read from its folder (only the owner's devices can): again as the page
         // opens or the project changes, since a branch switched on the machine isn't sent here.
         .task(id: "\(machineID)/\(projectID)/\(isNew)") { await loadBranches() }
+        .task(id: groupKey) {
+            groupRepos = groupProject?.defaultMembers ?? []
+            await loadGroupBranches()
+        }
         .onChange(of: inPlaceSwitchLocked) { _, locked in
             guard isNew, locked, !place.on.isEmpty, place.on != branches?.current else { return }
             place.on = ""
@@ -885,13 +893,14 @@ struct SessionPage: View {
                 Section(stale ? String(localized: "Projects on \(targetMachine?.machineName ?? "") · last known") : String(localized: "Projects on \(targetMachine?.machineName ?? "")")) {
                     ForEach(here, id: \.projectID) { p in
                         Button { selectProject(p.projectID) } label: {
-                            Label { Text(p.projectID); Text(p.path) } icon: { if p.projectID == targetProjectID { Image(systemName: "checkmark") } }
+                            Label { Text(p.projectID); Text(p.isGroup ? String(localized: "Project group of \(p.members.count) repositories") : p.path) } icon: { if p.projectID == targetProjectID { Image(systemName: "checkmark") } }
                         }
                         .accessibilityIdentifier("project-\(p.projectID)")
                     }
                     Button { selectProject(scratchProject) } label: {
                         Label { Text("Temporary Workspace") } icon: { if targetProjectID == scratchProject { Image(systemName: "checkmark") } }
                     }
+                    .accessibilityIdentifier(isActive ? "project-scratch" : "")
                 }
                 Button("Add Project…", systemImage: "plus") { model.sheet = .addProject(targetMachineID, forSession: true) }
                     .disabled(!targetOnline)
@@ -903,7 +912,6 @@ struct SessionPage: View {
             .accessibilityIdentifier(isActive ? "thread-project" : "")
             Text("What should we build in · end")
         }
-        .accessibilityIdentifier(isActive ? "project-scratch" : "")
         return VStack(spacing: 18) {
             VStack(spacing: 2) {
                 if projectFirst {
@@ -2126,7 +2134,9 @@ struct SessionPage: View {
 
     @ViewBuilder private var placeRow: some View {
         let project = projects(on: machineID).list.first { $0.projectID == projectID }
-        if project?.repo == true || project?.workspace == .worktree {
+        if let g = groupProject {
+            groupPlaceRow(g)
+        } else if project?.repo == true || project?.workspace == .worktree {
             HStack(spacing: 6) {
                 Button {
                     setWorktree(!place.worktree)
@@ -2194,6 +2204,132 @@ struct SessionPage: View {
             }
             .padding(.horizontal, 18)
         }
+    }
+
+    // MARK: Project groups
+
+    /// The project group a new session is for, if it is one.
+    private var groupProject: Project? {
+        isNew ? projects(on: machineID).list.first { $0.projectID == projectID && $0.isGroup } : nil
+    }
+    private var groupCanPick: Bool { groupProject != nil && machine?.can(.subset) == true }
+    /// In place, in its root folder as it is (§4.7): only a group with one, on a machine that can.
+    private var groupCanInPlace: Bool { groupProject?.path.isEmpty == false && machine?.can(.inPlace) == true }
+    private var groupInPlace: Bool { groupCanInPlace && !place.worktree }
+    /// The repositories a new session takes: those chosen, or the group's defaults where they can't be chosen.
+    private var groupTaken: [String] { groupCanPick ? groupRepos : groupProject?.defaultMembers ?? [] }
+    private var groupKey: String {
+        guard let g = groupProject else { return "" }
+        return "\(machineID)/\(g.projectID)/" + g.members.map { $0.projectID + ($0.offByDefault ? "-" : "") }.joined(separator: ",")
+    }
+
+    /// The branches of the repositories taken, read from each one's folder.
+    private func loadGroupBranches() async {
+        groupBranchList = nil
+        guard let g = groupProject, online, let api = model.api else { return }
+        let mid = machineID, list = projects(on: mid).list
+        var got: [(projectID: String, branches: [String])] = []
+        for id in groupTaken {
+            guard let path = list.first(where: { $0.projectID == id })?.path,
+                  let r = try? await api.folders(machine: mid, path: path), r.repo else {
+                got.append((id, []))
+                continue
+            }
+            got.append((id, ([r.branch, r.defaultBranch] + r.branches).filter { !$0.isEmpty }))
+        }
+        if groupProject?.projectID == g.projectID, machineID == mid { groupBranchList = groupBranches(got) }
+    }
+
+    /// A group's: how (worktrees, or in place where it can), which repositories, and the one base they start from.
+    private func groupPlaceRow(_ g: Project) -> some View {
+        let total = g.members.count
+        let taken = groupTaken
+        return HStack(spacing: 6) {
+            Button {
+                if groupCanInPlace { setWorktree(!place.worktree) }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: place.worktree || !groupCanInPlace ? "arrow.triangle.branch" : "folder")
+                    Text(verbatim: place.worktree || !groupCanInPlace ? String(localized: "Separate worktree") : String(localized: "Current checkout")).lineLimit(1)
+                    if groupCanInPlace {
+                        Image(systemName: "arrow.left.arrow.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                            .rotationEffect(.degrees(worktreeTurns * 180))
+                    }
+                }
+                .font(.footnote).foregroundStyle(.primary)
+                .padding(.horizontal, 10).frame(height: 32)
+                .background(Palette.fill2, in: Capsule())
+            }
+            .tint(.primary)
+            .disabled(!groupCanInPlace)
+            .accessibilityIdentifier("thread-worktree")
+            if groupCanPick {
+                Menu {
+                    Section("Repositories in This Session") {
+                        ForEach(g.members, id: \.projectID) { m in
+                            let on = groupRepos.contains(m.projectID)
+                            Button {
+                                groupRepos = on ? groupRepos.filter { $0 != m.projectID } : g.members.map(\.projectID).filter { $0 == m.projectID || groupRepos.contains($0) }
+                                Task { await loadGroupBranches() }
+                            } label: {
+                                Label { Text(verbatim: m.projectID) } icon: { if on { Image(systemName: "checkmark") } }
+                            }
+                            // At least one stays.
+                            .disabled(on && groupRepos.count <= 1)
+                            .accessibilityIdentifier("group-repo-\(m.projectID)")
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "square.stack.3d.up")
+                        Text("Repositories \(groupRepos.count)/\(total)").lineLimit(1)
+                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .padding(.horizontal, 10).frame(height: 30)
+                    .background(Palette.fill, in: Capsule())
+                }
+                .tint(.primary)
+                .accessibilityIdentifier("group-repos")
+            }
+            if place.worktree || !groupCanInPlace {
+                Menu {
+                    Toggle("Start from Remote", isOn: Binding(get: { place.fromRemote }, set: { place.fromRemote = $0 }))
+                    Section {
+                        Button { place.base = "" } label: {
+                            Label { Text("Default Branch"); Text("Each repository from its own default base branch") } icon: { if place.base.isEmpty { Image(systemName: "checkmark") } }
+                        }
+                        ForEach(groupBranchList ?? [], id: \.name) { b in
+                            Button { place.base = b.name } label: {
+                                Label {
+                                    Text(verbatim: b.name)
+                                    if b.has.count < taken.count { Text("Only in \(SigningPreview.list(b.has))") }
+                                } icon: { if place.base == b.name { Image(systemName: "checkmark") } }
+                            }
+                        }
+                    } header: {
+                        Text("A repository without the branch starts from its own default base branch.")
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                        if place.base.isEmpty {
+                            Text("From default branch").lineLimit(1)
+                        } else {
+                            Text("From \(Text(verbatim: (place.fromRemote ? "origin/" : "") + place.base).font(.footnote.monospaced()).foregroundStyle(.primary))").lineLimit(1)
+                        }
+                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .padding(.horizontal, 10).frame(height: 30)
+                    .background(Palette.fill, in: Capsule())
+                }
+                .tint(.primary)
+                .accessibilityIdentifier("thread-branch")
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 18)
     }
 
     private var clamped: Hermesh_Identity_V1_RuntimeMode { clampRuntimeMode(mode, ceiling: ceiling) }
@@ -2807,7 +2943,12 @@ struct SessionPage: View {
                 if !selection.instanceID.isEmpty { r.modelSelection = selection }
                 r.runtimeMode = clamped
                 r.interactionMode = plan ? .plan : .code
-                r.workspace = projectID == scratchProject ? .with { $0.mode = .inPlace } : place.workspace(branches, switchLocked: inPlaceSwitchLocked)
+                if groupProject != nil {
+                    r.workspace = groupInPlace ? .with { $0.mode = .inPlace } : .with { $0.mode = .worktree; $0.baseRef = place.base; $0.fromRemote = place.fromRemote }
+                    if groupCanPick { r.memberProjectIds = groupRepos }
+                } else {
+                    r.workspace = projectID == scratchProject ? .with { $0.mode = .inPlace } : place.workspace(branches, switchLocked: inPlaceSwitchLocked)
+                }
                 let st = Starting(request: r, files: files)
                 model.drafts.clear(ComposerDraftStore.newSessionKey)
                 loadedDraftKey = "starting:\(st.request.commandID)"

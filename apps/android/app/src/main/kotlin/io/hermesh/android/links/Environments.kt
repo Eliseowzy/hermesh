@@ -45,13 +45,18 @@ import hermesh.machine.v1.Machine.StorageCleanupStatus
 import hermesh.machine.v1.Machine.Workspace
 import hermesh.machine.v1.Machine.WorkspaceBlock
 import io.hermesh.android.BuildConfig
+import io.hermesh.android.GroupAbility
 import io.hermesh.android.LocalModel
 import io.hermesh.android.Root
 import io.hermesh.android.Route
 import io.hermesh.android.SheetKind
+import io.hermesh.android.can
+import io.hermesh.android.groupsWith
+import io.hermesh.android.isGroup
 import io.hermesh.android.isNewerVersion
 import io.hermesh.android.platformText
 import io.hermesh.android.sheets.HostedSheet
+import io.hermesh.android.sheets.ProjectGroupView
 import io.hermesh.android.sheets.codingAgentIDs
 import io.hermesh.android.ui.ActivityIndicator
 import io.hermesh.android.ui.Alert
@@ -108,6 +113,7 @@ import io.hermesh.kit.L
 import io.hermesh.sessions.agentTitle
 import io.hermesh.sessions.agoText
 import io.hermesh.sessions.dateOf
+import io.hermesh.sessions.listText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -191,6 +197,7 @@ private object Tiles {
     val purple = Color(0xFFAF52DE)
     val blue = Color(0xFF0088FF)
     val brown = Color(0xFFAC7F5E)
+    val indigo = Color(0xFF6155F5)
 }
 
 /** The green shield of a trusted device. */
@@ -633,15 +640,26 @@ fun ProjectsView(id: String) {
     Page(L("Projects")) {
         section("projects", footer = L("Every signed-in agent provider here can work in these projects; to limit an agent, change its scope in Access.")) {
             for (p in projects) {
-                SwipeRow(listOf(SwipeAction(L("Remove"), destructive = true) { removing = p }), Modifier.separatorInset(61.dp)) {
+                val remove = SwipeAction(L("Remove"), destructive = true) {
+                    // A project still in a group is taken out of the group first (§3.6).
+                    val g = groupsWith(model.projects, id, p.projectId).firstOrNull()
+                    if (g != null) model.show(L("“%@” is in project group “%@”: take it out of the group first.", p.projectId, g.projectId)) else removing = p
+                }
+                SwipeRow(listOf(remove), Modifier.separatorInset(61.dp)) {
                     NavRow(
                         p.projectId, id = "project-${p.projectId}", subtitle = null,
-                        leading = { SettingsIcon("folder.fill", Tiles.teal) },
-                        valueContent = { T(workspaceText(p.workspace), style = Type.subheadline, color = colors.secondaryLabel) },
+                        leading = { if (p.isGroup) SettingsIcon("square.stack.3d.up.fill", Tiles.indigo) else SettingsIcon("folder.fill", Tiles.teal) },
+                        valueContent = {
+                            T(if (p.isGroup) L("%lld repositories", p.membersCount.toLong()) else workspaceText(p.workspace), style = Type.subheadline, color = colors.secondaryLabel)
+                        },
                         titleContent = {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 T(p.projectId)
-                                T(p.path, style = Type.caption.monospaced, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                                // A group: its root folder, else its members.
+                                T(
+                                    if (p.isGroup && p.path.isEmpty()) listText(p.membersList.map { it.projectId }) else p.path,
+                                    style = Type.caption.monospaced, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
+                                )
                             }
                         },
                     ) { model.push(Route.Project(id, p.projectId)) }
@@ -651,12 +669,21 @@ fun ProjectsView(id: String) {
         }
         section("add") {
             ButtonRow(L("Add Project…"), id = "add-project", enabled = m?.online == true) { model.sheet = SheetKind.AddProject(id) }
+            if (m?.can(GroupAbility.Groups) == true) {
+                ButtonRow(L("New Project Group…"), id = "add-group", enabled = m.online) { model.sheet = SheetKind.AddGroup(id) }
+            }
         }
         listEnd()
     }
     removing?.let { p ->
         Alert(
-            L("Remove project “%@”?", p.projectId), L("The directory itself isn’t deleted; agents can no longer start sessions there."), dismiss = { removing = null },
+            if (p.isGroup) L("Remove project group “%@”?", p.projectId) else L("Remove project “%@”?", p.projectId),
+            if (p.isGroup) {
+                L("Its repositories stay projects of this environment, and the sessions it already has are kept.")
+            } else {
+                L("The directory itself isn’t deleted; agents can no longer start sessions there.")
+            },
+            dismiss = { removing = null },
             buttons = listOf(
                 AlertButton(L("Cancel"), AlertButton.Role.CANCEL),
                 AlertButton(L("Remove"), AlertButton.Role.DESTRUCTIVE) { scope.launch { runCatching { model.removeProject(id, p.projectId) }.onFailure { model.report(it) } } },
@@ -674,6 +701,7 @@ fun ProjectView(machineID: String, projectID: String) {
     val anchor = remember { ConfirmAnchor() }
     val p = model.projects.firstOrNull { it.machineId == machineID && it.projectId == projectID }
     val online = model.machines.firstOrNull { it.machineId == machineID }?.online == true
+    if (p != null && p.isGroup) return ProjectGroupView(p)
     Page(projectID) {
         if (p == null) {
             item { Unavailable("folder", L("This project is gone"), modifier = Modifier.padding(top = 120.dp)) }
@@ -690,6 +718,13 @@ fun ProjectView(machineID: String, projectID: String) {
                 val on = (p.workspace == Identity.Workspace.WORKSPACE_IN_PLACE) == (w == Identity.Workspace.WORKSPACE_IN_PLACE)
                 io.hermesh.android.ui.CheckRow(title, on, id = if (w == Identity.Workspace.WORKSPACE_IN_PLACE) "workspace-in-place" else "workspace-worktree", enabled = online) {
                     if (!on) scope.launch { runCatching { model.saveProject(p, w) }.onFailure { model.report(it) } }
+                }
+            }
+            // An in-place project of a plain folder can become a project group of the repositories in it (§4.7).
+            val machine = model.machines.firstOrNull { it.machineId == machineID }
+            if (p.workspace == Identity.Workspace.WORKSPACE_IN_PLACE && !p.repo && machine?.can(GroupAbility.InPlace) == true) {
+                ButtonRow(L("Make It a Project Group…"), id = "project-make-group", enabled = online) {
+                    model.sheet = SheetKind.AddGroup(machineID, p.path, keeping = p.projectId)
                 }
             }
         }

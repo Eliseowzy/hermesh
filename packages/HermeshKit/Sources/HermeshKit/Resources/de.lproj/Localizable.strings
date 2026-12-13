@@ -115,6 +115,11 @@
 "Reissue the grant of “%@”" = "Berechtigung für „%@“ neu ausstellen";
 "Remove Her’s connector “%@” from %@" = "Konnektor „%1$@“ von Her aus %2$@ entfernen";
 "Remove project “%@” from %@" = "Projekt „%1$@“ aus %2$@ entfernen";
+"Repositories: %@" = "Repositorys: %@";
+"Root folder: %@" = "Stammordner: %@";
+"Left out of new sessions: %@" = "Neue Sitzungen ohne: %@";
+"Set up project group “%@” on %@" = "Projektgruppe „%1$@“ auf %2$@ einrichten";
+"Once approved, new sessions in this project group work in these repositories together; the repositories themselves are not changed." = "Nach der Freigabe arbeiten neue Sitzungen dieser Projektgruppe in all diesen Repositorys zusammen; die Repositorys selbst bleiben unverändert.";
 "Remove trusted device “%@”" = "Vertrauenswürdiges Gerät „%@“ entfernen";
 "Rename %@ to “%@”" = "%1$@ in „%2$@“ umbenennen";
 "Requested by %@" = "Angefordert von %@";

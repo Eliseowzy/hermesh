@@ -120,7 +120,10 @@
     "deleteButton": "삭제",
     "deleted": "\"{{title}}\" 작업을 삭제했습니다",
     "stillRunning": "아직 실행 중인 작업이 있습니다",
-    "deleteKeepsChildren": "이 작업이 보낸 하위 작업은 유지됩니다."
+    "deleteKeepsChildren": "이 작업이 보낸 하위 작업은 유지됩니다.",
+    "addRepo": "저장소 추가",
+    "addRepoIdle": "저장소는 세션이 유휴 상태일 때 추가할 수 있습니다",
+    "addedRepo": "{{name}}을(를) 추가했습니다. 에이전트는 다음 턴에 안내를 받습니다"
   },
   "filter": {
     "grant": "에이전트",
@@ -340,7 +343,8 @@
     "openCommitOnGitHub": "GitHub에서 커밋 열기",
     "createPr": "PR 만들기",
     "createPrOnGitHub": "GitHub에서 비교 및 PR 만들기",
-    "diffFiles_other": "파일 {{count}}개 변경됨"
+    "diffFiles_other": "파일 {{count}}개 변경됨",
+    "noChanges": "코드 변경 없음"
   },
   "quoting": {
     "reply": "답장",

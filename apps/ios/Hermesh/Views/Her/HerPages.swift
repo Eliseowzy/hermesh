@@ -601,7 +601,7 @@ struct HerEnvironmentRow: View {
                     .lineLimit(1)
                 Spacer()
                 if environment.her.unread > 0 {
-                    Text("\(environment.her.unread)")
+                    Text(verbatim: "\(environment.her.unread)")
                         .font(.caption2.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(.white)

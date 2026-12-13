@@ -247,7 +247,9 @@
     "changesEmpty": "No file changes",
     "changesNoMatch": "No matching files",
     "changesRoot": "Root",
-    "changesFailed": "Couldn’t read changes right now"
+    "changesFailed": "Couldn’t read changes right now",
+    "copy": "Session copy",
+    "copyHint": "This session's own copy of a file in the project group's root folder: changes to it stay in this session"
   },
   "panel": {
     "title": "Side Panel",

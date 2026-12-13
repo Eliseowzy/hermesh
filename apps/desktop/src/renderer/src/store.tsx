@@ -71,7 +71,8 @@ export type Sheet =
   // Turning MCP connections on (docs/connect-methods.md); then: the sheet it was asked from.
   | { kind: "mcpOn"; then?: "newGrant" }
   | { kind: "addMachine" }
-  | { kind: "addProject"; machineId?: string; agent?: string; then?: (projectId: string, worktree: boolean) => void }
+  | { kind: "addProject"; machineId?: string; agent?: string; then?: (projectId: string, worktree: boolean) => void; group?: { root?: string; id?: string } }
+  | { kind: "projectGroup"; machineId: string; projectId: string }
   | { kind: "addDevice" }
   | { kind: "enterCode" }
   | { kind: "pairing"; code: string; details?: PairingDetails }

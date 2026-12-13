@@ -3,6 +3,7 @@ package machine
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -44,7 +45,8 @@ func TestProjectsAreForEveryProvider(t *testing.T) {
 // Updating clears the coding agents projects were limited to.
 func TestProjectAgentsMigrationClearsLimits(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "machine.db")
-	db, err := sqlitedb.Open(path, migrations[:len(migrations)-1])
+	before := slices.IndexFunc(migrations, func(m sqlitedb.Migration) bool { return m.Description == "clear_project_agents" })
+	db, err := sqlitedb.Open(path, migrations[:before])
 	if err != nil {
 		t.Fatal(err)
 	}

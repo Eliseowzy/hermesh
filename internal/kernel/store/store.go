@@ -207,6 +207,31 @@ CREATE TABLE session_migrations (
 );
 CREATE INDEX idx_session_migrations_session ON session_migrations(session_id, role);
 `,
+}, {
+	Version:     4,
+	Description: "workspace_members",
+	// A project group's members, comma-separated (docs/project-groups.md §4.1.2).
+	SQL: `
+ALTER TABLE workspaces ADD COLUMN members TEXT NOT NULL DEFAULT '';
+`,
+}, {
+	Version:     5,
+	Description: "workspace_members_off",
+	// The members new sessions of a group leave out unless asked for (§3.3).
+	SQL: `
+ALTER TABLE workspaces ADD COLUMN members_off TEXT NOT NULL DEFAULT '';
+`,
+}, {
+	Version:     6,
+	Description: "workspace_copies",
+	// What a group session's workspace has copied from the group's root folder, so a change
+	// to a copy keeps the workspace (docs/project-groups.md §4.3.2, §4.3.6).
+	SQL: `
+CREATE TABLE workspace_copies (
+  session_id TEXT PRIMARY KEY,
+  manifest BLOB NOT NULL
+);
+`,
 }}
 
 // MigrationRole is which side of a migration a MigrationRecord is.
@@ -416,6 +441,10 @@ type WorkspaceRow struct {
 	WorkspaceMode  int32
 	Description    string
 	Agents         []string
+	// A project group's members (docs/project-groups.md); empty for a project. A group's Path
+	// is its root folder, empty without one. MembersOff: those new sessions leave out unless
+	// asked for.
+	Members, MembersOff []string
 }
 
 type SessionFilter struct {
@@ -704,14 +733,32 @@ func (s *Store) Mutate(fn func(tx *Tx) error) ([]*sessionv1.SessionEvent, error)
 
 func (tx *Tx) PutWorkspace(w WorkspaceRow) error {
 	_, err := tx.tx.Exec(
-		`INSERT INTO workspaces(project_id, path, default_base_ref, workspace_mode, description, agents, updated_at)
-		 VALUES(?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO workspaces(project_id, path, default_base_ref, workspace_mode, description, agents, members, members_off, updated_at)
+		 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(project_id) DO UPDATE SET
 		   path=excluded.path, default_base_ref=excluded.default_base_ref,
-		   workspace_mode=excluded.workspace_mode, description=excluded.description, agents=excluded.agents, updated_at=excluded.updated_at`,
-		w.ProjectID, w.Path, w.DefaultBaseRef, w.WorkspaceMode, w.Description, strings.Join(w.Agents, ","), time.Now().UnixMilli(),
+		   workspace_mode=excluded.workspace_mode, description=excluded.description, agents=excluded.agents,
+		   members=excluded.members, members_off=excluded.members_off, updated_at=excluded.updated_at`,
+		w.ProjectID, w.Path, w.DefaultBaseRef, w.WorkspaceMode, w.Description, strings.Join(w.Agents, ","), strings.Join(w.Members, ","), strings.Join(w.MembersOff, ","), time.Now().UnixMilli(),
 	)
 	return err
+}
+
+// PutWorkspaceCopies writes down what a group session's workspace copied from the root folder.
+func (tx *Tx) PutWorkspaceCopies(sessionID string, manifest []byte) error {
+	_, err := tx.tx.Exec(`INSERT INTO workspace_copies(session_id, manifest) VALUES(?, ?)
+		ON CONFLICT(session_id) DO UPDATE SET manifest=excluded.manifest`, sessionID, manifest)
+	return err
+}
+
+// WorkspaceCopies is what PutWorkspaceCopies wrote down, nil when nothing.
+func (s *Store) WorkspaceCopies(sessionID string) ([]byte, error) {
+	var b []byte
+	err := s.reader.QueryRow(`SELECT manifest FROM workspace_copies WHERE session_id = ?`, sessionID).Scan(&b)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return b, err
 }
 
 func (tx *Tx) RemoveWorkspace(projectID string) error {
@@ -728,20 +775,20 @@ func splitAgents(s string) []string {
 
 func (s *Store) Workspace(projectID string) (WorkspaceRow, error) {
 	var w WorkspaceRow
-	var agents string
+	var agents, members, off string
 	err := s.reader.QueryRow(
-		`SELECT project_id, path, default_base_ref, workspace_mode, description, agents FROM workspaces WHERE project_id = ?`,
+		`SELECT project_id, path, default_base_ref, workspace_mode, description, agents, members, members_off FROM workspaces WHERE project_id = ?`,
 		projectID,
-	).Scan(&w.ProjectID, &w.Path, &w.DefaultBaseRef, &w.WorkspaceMode, &w.Description, &agents)
+	).Scan(&w.ProjectID, &w.Path, &w.DefaultBaseRef, &w.WorkspaceMode, &w.Description, &agents, &members, &off)
 	if errors.Is(err, sql.ErrNoRows) {
 		return WorkspaceRow{}, ErrNotFound
 	}
-	w.Agents = splitAgents(agents)
+	w.Agents, w.Members, w.MembersOff = splitAgents(agents), splitAgents(members), splitAgents(off)
 	return w, err
 }
 
 func (s *Store) Workspaces() ([]WorkspaceRow, error) {
-	rows, err := s.reader.Query(`SELECT project_id, path, default_base_ref, workspace_mode, description, agents FROM workspaces ORDER BY project_id ASC`)
+	rows, err := s.reader.Query(`SELECT project_id, path, default_base_ref, workspace_mode, description, agents, members, members_off FROM workspaces ORDER BY project_id ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -749,11 +796,11 @@ func (s *Store) Workspaces() ([]WorkspaceRow, error) {
 	var out []WorkspaceRow
 	for rows.Next() {
 		var w WorkspaceRow
-		var agents string
-		if err := rows.Scan(&w.ProjectID, &w.Path, &w.DefaultBaseRef, &w.WorkspaceMode, &w.Description, &agents); err != nil {
+		var agents, members, off string
+		if err := rows.Scan(&w.ProjectID, &w.Path, &w.DefaultBaseRef, &w.WorkspaceMode, &w.Description, &agents, &members, &off); err != nil {
 			return nil, err
 		}
-		w.Agents = splitAgents(agents)
+		w.Agents, w.Members, w.MembersOff = splitAgents(agents), splitAgents(members), splitAgents(off)
 		out = append(out, w)
 	}
 	return out, rows.Err()
@@ -938,7 +985,7 @@ func (tx *Tx) DeleteSession(sessionID string) error {
 			}
 		}
 	}
-	for _, tbl := range []string{"session_events", "session_allow_rules", "checkpoints", "turn_image_blobs", "background_tasks", "runtime_requests", "turn_items", "runs", "provider_sessions", "sessions"} {
+	for _, tbl := range []string{"session_events", "session_allow_rules", "checkpoints", "turn_image_blobs", "background_tasks", "runtime_requests", "turn_items", "runs", "provider_sessions", "workspace_copies", "sessions"} {
 		if _, err := tx.tx.Exec(`DELETE FROM `+tbl+` WHERE session_id = ?`, sessionID); err != nil {
 			return err
 		}

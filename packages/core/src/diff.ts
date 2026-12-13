@@ -82,6 +82,34 @@ export interface ChangedFileEntry {
   status: string;
   additions: number;
   deletions: number;
+  /** A project group session's: the member the file is in (its path starts with the member's folder). */
+  projectId?: string;
+}
+
+/** A project group session's changes in one of its repositories (docs/project-groups.md §3.5). */
+export interface ChangedRepoGroup {
+  projectId: string;
+  files: ChangedFileEntry[];
+  additions: number;
+  deletions: number;
+}
+
+/**
+ * A project group session's changes by repository, in the order the session lists them; a repository without
+ * changes is left out. Undefined for a session whose files name no repository (a single project's).
+ */
+export function groupChangesByRepo(files: readonly ChangedFileEntry[]): ChangedRepoGroup[] | undefined {
+  if (!files.some((f) => f.projectId)) return undefined;
+  const by = new Map<string, ChangedRepoGroup>();
+  for (const f of files) {
+    const id = f.projectId ?? "";
+    const g = by.get(id) ?? { projectId: id, files: [], additions: 0, deletions: 0 };
+    g.files.push(f);
+    g.additions += f.additions;
+    g.deletions += f.deletions;
+    by.set(id, g);
+  }
+  return [...by.values()];
 }
 
 export interface ChangedDirGroup {

@@ -467,6 +467,18 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .shover-git.merged{--git-c:var(--gh-merge);background:var(--gh-merge-bg);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-merge) 16%,transparent)}
 .shover-git.unpushed{--git-c:var(--gh-ahead);background:var(--gh-ahead-bg);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-ahead) 16%,transparent)}
 .shover-git.dirty{--git-c:var(--gh-dirty);background:var(--gh-dirty-bg);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-dirty) 16%,transparent)}
+/* A project group session's: its repositories on a plain ground, only each state line coloured (GitDeliveryBox.tsx). */
+.shover-git.shover-group{background:var(--fill);box-shadow:inset 0 0 0 .5px var(--sep)}
+.shover-repos{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:6px}
+.shover-repo{--git-c:var(--l3);display:flex;flex-direction:column;gap:1px;min-width:0}
+.shover-repo.pushed{--git-c:var(--gh-push)}
+.shover-repo.merged{--git-c:var(--gh-merge)}
+.shover-repo.unpushed{--git-c:var(--gh-ahead)}
+.shover-repo.dirty{--git-c:var(--gh-dirty)}
+.shover-repo-name{font-size:12px;font-weight:var(--font-weight-medium);color:var(--l1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shover-repo-state{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--git-c);min-width:0}
+.shover-repo-state a{color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:3px}
+.shover-repo-state a:hover{text-decoration:underline}
 .shover-git-top{display:flex;align-items:center;gap:6px;min-width:0}
 .shover-git-top>.ic{width:14px;height:14px;stroke-width:1.4;color:var(--git-c);flex:none}
 .shover-state{font-size:12px;font-weight:var(--font-weight-semibold);color:var(--git-c);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1279,12 +1291,21 @@ html[data-platform=win] .pal{border-radius:10px}
 .pj-row{display:flex;align-items:center;gap:9px;width:100%;min-height:36px;padding:0 12px;border:0;background:none;text-align:left;font:inherit;font-size:13px;color:var(--l1)}
 .pj-row+.pj-row{box-shadow:inset 0 .5px 0 var(--sep)}
 .pj-row:hover{background:var(--fill)}
+button.pj-row:focus-visible{background:var(--fill2);outline:none}
 .pj-row>.ic{color:var(--l2);flex:none}
 .pj-row.ask{background:var(--fill)}
 .pj-path{font-family:var(--mono);font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pj-val{margin-left:auto;padding-left:10px;display:inline-flex;align-items:center;gap:5px;color:var(--l2);font-size:12px;white-space:nowrap}
 .pj-val .ic{color:var(--l3)}
 .pj-empty{padding:12px;color:var(--l3);font-size:12.5px}
+/* Add a Project as a project group: its repositories, ticked (sheets/AddGroup.tsx). */
+.pj-split{display:flex;justify-content:space-between}
+.pg-list{max-height:248px;overflow-y:auto}
+.pg-row{min-height:44px;cursor:default}
+.pg-row>input{flex:none;margin:0}
+.pg-name{display:flex;flex-direction:column;min-width:0;gap:1px}
+.pg-name>.pj-path{color:var(--l3);font-size:11.5px}
+.pg-new{font-size:11px;color:var(--l2);background:var(--fill2);border-radius:999px;padding:1px 7px}
 .pj-list{height:260px;overflow-y:auto}
 .pj-crumbs{display:flex;align-items:center;gap:2px;min-height:30px;margin:12px 0 8px;font-size:13px;flex-wrap:wrap}
 .pj-crumbs .field{flex:1}
@@ -1300,6 +1321,69 @@ html[data-platform=win] .pal{border-radius:10px}
 .pj-make>.ic{color:var(--l2);flex:none}
 .pj-make .field{flex:1;min-width:0}
 .pj-git{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:var(--l2);white-space:nowrap}
+/* Add a Project in two steps: the folder, then what it becomes (sheets/AddProject.tsx). */
+.pj-head{display:flex;align-items:flex-start;gap:8px;margin-bottom:14px}
+.pj-head>.tt{flex:1;min-width:0}
+.pj-head .sub{margin:0}
+.pj-head.one{align-items:center;min-height:26px}
+.pj-head.one h3{margin:0}
+.pj-back{width:24px;height:24px;margin-left:-6px;padding:0;border:0;border-radius:var(--r-sm);background:none;color:var(--l2);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.pj-back:hover{background:var(--fill2);color:var(--l1)}
+.pj-env{height:26px;max-width:210px;padding:0 9px 0 8px;border:0;border-radius:999px;background:var(--btn);box-shadow:var(--btn-sh);display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12.5px;color:var(--l1);flex:none;white-space:nowrap}
+.pj-env>span{overflow:hidden;text-overflow:ellipsis}
+.pj-env>.ic.sm{color:var(--l3)}
+.pj-env.ro{background:var(--fill);box-shadow:none;color:var(--l2)}
+.pj-find{display:flex;align-items:center;gap:8px;height:34px;padding:0 5px 0 11px;border-radius:var(--r-box);background:var(--field);box-shadow:inset 0 0 0 1px var(--field-bd);transition:box-shadow .14s}
+.pj-find:focus-within{box-shadow:inset 0 0 0 1px var(--accent),0 0 0 3px var(--accent-bg)}
+.pj-find>.ic{color:var(--l3);flex:none}
+.pj-find input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:none;background:none;font:inherit;font-size:var(--fs-text);color:var(--l1)}
+.pj-find input::placeholder{color:var(--l3)}
+.pj-gap{margin-top:10px}
+.pj-repo{min-height:44px}
+.pj-what{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;line-height:1.35}
+.pj-what>.pj-path{font-size:11px;color:var(--l2)}
+.pj-key{font:11px/16px var(--font);color:var(--l3);border-radius:4px;box-shadow:inset 0 0 0 1px var(--l4);padding:0 5px}
+.pj-place{display:flex;align-items:center;gap:11px;padding:10px 14px;min-height:56px}
+.pj-tile{--pj-sage:#7b9384;--pj-blue:#6f7f9e;width:30px;height:30px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;flex:none;color:#fff;background:var(--l3);transition:background .2s}
+@media (prefers-color-scheme:dark){.pj-tile{--pj-sage:#5a6e62;--pj-blue:#56627c}}
+.pj-tile.repo{background:var(--pj-sage)}
+.pj-tile.several,.pj-tile.group{background:var(--pj-blue)}
+.pj-tile .ic{width:16px;height:16px}
+.pj-place .pj-what{gap:2px}
+.pj-name{display:flex;align-items:center;gap:8px;min-width:0;font-weight:var(--font-weight-semibold);font-size:var(--fs-text-l)}
+.pj-tag{display:inline-flex;align-items:center;gap:4px;font-weight:var(--font-weight-normal);font-size:11.5px;color:var(--l2);white-space:nowrap}
+.pj-tag .ic{color:var(--l3)}
+.pj-place .pj-path.none{font-family:inherit;font-size:12px;color:var(--l3)}
+.pj-change{font-size:12.5px;flex:none}
+/* A name that stays as it is (an upgrade, a project already there): read, not typed. */
+.pj-step .field:disabled{background:transparent;box-shadow:none;padding:0;text-align:right;color:var(--l2);cursor:default}
+.pj-note{margin:10px 2px 0;font-size:12px;line-height:1.55;color:var(--l2)}
+.pj-note.err{color:var(--red)}
+.pj-opts{display:flex;flex-direction:column;gap:8px}
+.pj-opt{border-radius:var(--r-card);background:var(--win2);box-shadow:inset 0 0 0 1px transparent;transition:box-shadow .14s}
+.pj-opt:not(.on):not(.only):hover{box-shadow:inset 0 0 0 1px var(--l4)}
+.pj-opt.on{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.pj-opt-h{display:flex;align-items:flex-start;gap:10px;width:100%;padding:10px 12px;border:0;border-radius:inherit;background:none;font:inherit;color:var(--l1);text-align:left}
+button.pj-opt-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.pj-opt.on>button.pj-opt-h{cursor:default}
+.pj-radio{width:15px;height:15px;margin-top:1.5px;border-radius:50%;border:1.4px solid var(--l3);background:var(--field);flex:none;position:relative;transition:border-color .14s,background .14s}
+.pj-opt.on .pj-radio{border-color:var(--accent);background:var(--accent)}
+.pj-opt.on .pj-radio::after{content:"";position:absolute;inset:3.5px;border-radius:50%;background:#fff}
+.pj-opt-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pj-opt-t>b{font-weight:var(--font-weight-medium);font-size:var(--fs-text)}
+.pj-opt-t>span{font-size:12px;line-height:1.5;color:var(--l2)}
+.pj-opt-x{padding:0 12px 12px 37px;animation:pj-in .2s cubic-bezier(.2,0,0,1)}
+@keyframes pj-in{from{opacity:0;transform:translateY(-3px)}}
+.pj-opt-x .pj-box{background:var(--win);box-shadow:0 0 0 .5px var(--sep)}
+.pj-opt-x .pj-sec{padding-top:2px}
+.pj-opt-x .pj-note{margin-top:7px}
+.pj-base{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--l1)}
+.pj-base .psel{width:auto;min-width:180px;max-width:260px;background-color:var(--win)}
+.pj-reach{display:flex;gap:6px;margin:12px 2px 0;font-size:12px;line-height:1.55;color:var(--l2)}
+.pj-reach>.ic{color:var(--l3);margin-top:2.5px;flex:none}
+.pg-one{min-height:36px}
+.pg-id{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pg-where{color:var(--l3);font-size:11.5px}
 
 /* Unified Official Environment Badge & Status Dot */
 .ic.dev-ic{stroke:none;fill:none;overflow:visible}
@@ -1329,3 +1413,8 @@ html[data-platform=win] .pal{border-radius:10px}
 .mi:has(.env-badge.is-unlit)>span:not(.ck):not(.env-badge):not(.bbadge):not(.val){color:var(--l2)}
 .row-off{display:inline-flex;align-items:center;color:var(--l3)}
 .row-off .ic{width:13px;height:13px}
+/* A project group's settings (sheets/ProjectGroup.tsx). */
+.pg-root{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--l2)}
+.pg-base{display:inline-flex;align-items:center;gap:3px;margin-left:8px;color:var(--l3);font-size:11.5px}
+.pg-pick{padding-left:36px}
+.pg-row .pj-val{gap:10px}

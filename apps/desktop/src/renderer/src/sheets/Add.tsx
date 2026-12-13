@@ -1,23 +1,12 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { PairingKind, Workspace } from "@hermesh/proto/identity";
-import {
-  folderCrumbs,
-  folderName,
-  grantsReaching,
-  isAbsolutePath,
-  isUnchoosableFolderRoot,
-  joinFolderPath,
-  normalizeBrowserPath,
-  projectIdFromFolder,
-} from "@hermesh/core";
-import type { ListFoldersResponse, Repo } from "@hermesh/proto/machine";
+import { PairingKind } from "@hermesh/proto/identity";
+import { folderCrumbs, folderName, isUnchoosableFolderRoot, joinFolderPath, normalizeBrowserPath } from "@hermesh/core";
+import type { ListFoldersResponse } from "@hermesh/proto/machine";
 import { Mark } from "@hermesh/ui";
 import { encode } from "uqr";
 import { local } from "../api";
-import { EnvironmentBadge, Icon } from "../icons";
-import { i18n } from "../../../shared/i18n";
-import { forgetWorktree } from "../session/choices";
+import { Icon } from "../icons";
 import { needsUpdate } from "../skew";
 import { errorText, useStore } from "../store";
 import { ErrorLine, useAction, useWaitForPairings } from "./common";
@@ -300,224 +289,17 @@ function QR({ text }: { text: string }) {
 }
 
 /**
- * A project: a directory on an online machine where agents may work (for
- * agent only, when added under it in settings). On this Mac it can be picked;
- * on any machine its recent repositories are listed and its folders browsed
- * (ListRepos, ListFolders: read when asked, never kept). Before adding, it
- * says which agents' access would reach the new project at once
- * (docs/thread-composer.md §3.2). then: told the project once added.
- */
-export function AddProjectSheet({ machineId, agent, then }: { machineId?: string; agent?: string; then?: (projectId: string, worktree: boolean) => void }) {
-  const { t } = useTranslation("sheets");
-  const st = useStore();
-  // This Mac adds to itself in process, online or not.
-  const online = st.machines.filter((m) => m.online || m.local);
-  const [chosen, setMid] = useState(machineId);
-  // The one asked for or chosen, else this Mac, else any (also once the list arrives).
-  const mid = (online.find((m) => m.machineId === chosen) ?? online.find((m) => m.local) ?? online[0])?.machineId ?? "";
-  const [path, setPath] = useState("");
-  const [id, setId] = useState("");
-  const [worktree, setWorktree] = useState(true);
-  const [base, setBase] = useState("");
-  const [browsing, setBrowsing] = useState<string | null>(null);
-  const act = useAction();
-  const machine = online.find((m) => m.machineId === mid);
-  const here = machine?.local ?? false;
-  // The machine's recent repositories, read when the sheet opens on it (not those already projects).
-  const [repos, setRepos] = useState<Repo[] | null>(null);
-  useEffect(() => {
-    if (!mid) return;
-    let gone = false;
-    setRepos(null);
-    local.listMachineRepos({ machineId: mid }).then((r) => !gone && setRepos(r.repos), () => !gone && setRepos([]));
-    return () => {
-      gone = true;
-    };
-  }, [mid]);
-  const added = new Set(st.projects.filter((p) => p.machineId === mid).map((p) => p.path));
-  // The machine refuses a folder inside a repository, naming the repository's top (ValidateRepo).
-  const insideRepo = /is inside repository (.+); register the repository root/.exec(act.error)?.[1] ?? "";
-  const reaching = grantsReaching(st.clients, mid, id.trim());
-  const platform = machine?.status?.platform ?? "";
-  const taken = new Set(st.projects.filter((p) => p.machineId === mid).map((p) => p.projectId));
-
-  const choosePath = (p: string) => {
-    setPath(p);
-    const folder = folderName(p);
-    setId(folder ? projectIdFromFolder(folder, taken) : "");
-  };
-  const pick = async () => {
-    const p = await window.hermesh?.pickDirectory();
-    if (p) choosePath(p);
-  };
-  // A repository chosen from the list or the folder browser: worktrees when it is one.
-  const chooseFolder = (p: string, repo: boolean) => {
-    choosePath(p);
-    setWorktree(repo);
-    setBrowsing(null);
-  };
-  const add = async (e: FormEvent) => {
-    e.preventDefault();
-    const projectId = id.trim();
-    const ok = await act.go(() =>
-      local.addProject({
-        machineId: mid,
-        projectId,
-        path: path.trim(),
-        workspace: worktree ? Workspace.WORKTREE : Workspace.IN_PLACE,
-        defaultBaseRef: worktree ? base.trim() : "",
-        agents: agent ? [agent] : [],
-      }),
-    );
-    if (ok) {
-      forgetWorktree(mid, projectId);
-      st.set({ sheet: null });
-      st.show(t("addProject.added", { name: projectId }));
-      st.refresh();
-      then?.(projectId, worktree);
-    }
-  };
-
-  if (browsing !== null && machine)
-    return <FolderBrowser machine={machine.machineId} machineName={machine.machineName} start={browsing} onBack={() => setBrowsing(null)} onChoose={chooseFolder} />;
-
-  return (
-    <form onSubmit={add}>
-      <h3 id="sheet-title">{t("addProject.title")}</h3>
-      <p className="sub">{t("addProject.sub")}</p>
-      <div className="fgroup">
-        <div className="frow">
-          <span className="fl">{t("addProject.machine")}</span>
-          <span className="fv">
-            {online.length ? (
-              <div className="seg" role="group" aria-label={t("addProject.machine")}>
-                {online.map((m) => (
-                  <button type="button" key={m.machineId} className={m.machineId === mid ? "on" : ""} aria-pressed={m.machineId === mid} onClick={() => setMid(m.machineId)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                    <EnvironmentBadge machine={m} size="sm" />
-                    <span>{m.machineName}</span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              t("addProject.noMachines")
-            )}
-          </span>
-        </div>
-        <div className="frow">
-          <label className="fl" htmlFor="pj-path">{t("addProject.folder")}</label>
-          <span className="fv">
-            <input id="pj-path" className="field mono" style={{ width: 260 }} autoFocus placeholder={here ? t("addProject.folderPlaceholder") : platform.startsWith("windows/") ? "C:\\code\\my-app" : "/home/me/code/my-app"} value={path} onChange={(e) => choosePath(e.target.value)} />
-          </span>
-          {here ? (
-            <button type="button" className="btn sm" onClick={pick}>{t("addProject.choose")}</button>
-          ) : (
-            <button type="button" className="btn sm" onClick={() => setBrowsing("~")}>{t("addProject.browse")}</button>
-          )}
-        </div>
-        <div className="frow">
-          <label className="fl" htmlFor="pj-id">{t("addProject.name")}</label>
-          <span className="fv">
-            <input id="pj-id" className="field mono" style={{ width: 260 }} value={id} onChange={(e) => setId(e.target.value)} />
-          </span>
-        </div>
-        <div className="frow">
-          <span className="fl">{t("addProject.workspace")}</span>
-          <span className="fv">
-            <div className="seg" role="group" aria-label={t("addProject.workspace")}>
-              <button type="button" className={worktree ? "on" : ""} aria-pressed={worktree} onClick={() => setWorktree(true)}>{t("addProject.worktree")}</button>
-              <button type="button" className={worktree ? "" : "on"} aria-pressed={!worktree} onClick={() => setWorktree(false)}>{t("addProject.inPlace")}</button>
-            </div>
-          </span>
-        </div>
-        {worktree && (
-          <div className="frow">
-            <label className="fl" htmlFor="pj-base">{t("addProject.baseRef")}</label>
-            <span className="fv">
-              <input id="pj-base" className="field mono" style={{ width: 260 }} placeholder={t("addProject.baseRefPlaceholder")} value={base} onChange={(e) => setBase(e.target.value)} />
-            </span>
-          </div>
-        )}
-      </div>
-      <p className="sub" style={{ margin: "10px 0 0" }}>
-        {worktree ? t("addProject.worktreeHint") : t("addProject.inPlaceHint")}
-      </p>
-      {!path.trim() && mid && (
-        <>
-          <div className="pj-sec">{t("addProject.recent")}</div>
-          <div className="pj-box" data-testid="add-project-recent">
-            {repos === null ? (
-              <div className="pj-empty">{t("addProject.finding")}</div>
-            ) : (
-              repos
-                .filter((r) => !added.has(r.path))
-                .slice(0, 5)
-                .map((r) => (
-                  <button key={r.path} type="button" className="pj-row" onClick={() => chooseFolder(r.path, true)}>
-                    <Icon name="folder" />
-                    <span className="pj-path">{r.path}</span>
-                    {r.branch && (
-                      <span className="pj-val">
-                        <Icon name="branch" className="sm" />
-                        {r.branch}
-                      </span>
-                    )}
-                  </button>
-                ))
-            )}
-            <button type="button" className="pj-row" onClick={() => setBrowsing("~")}>
-              <Icon name="search" />
-              <span>{t("addProject.browseOther")}</span>
-              <span className="pj-val"><Icon name="chevR" className="sm" /></span>
-            </button>
-          </div>
-        </>
-      )}
-      {id.trim() !== "" && reaching.length > 0 && (
-        <p className="sheet-note" data-testid="add-project-reach">
-          {[
-            reaching.some((g) => g.all) && t("addProject.reachAll", { names: names(reaching.filter((g) => g.all).map((g) => g.client)) }),
-            reaching.some((g) => !g.all) && t("addProject.reachNamed", { names: names(reaching.filter((g) => !g.all).map((g) => g.client)), project: id.trim() }),
-          ]
-            .filter(Boolean)
-            .join(" ")}
-        </p>
-      )}
-      {insideRepo && path.trim() !== "" ? (
-        <p className="sheet-note" data-testid="add-project-inside-repo">
-          {t("addProject.insideRepo", { root: insideRepo })}{" "}
-          <button type="button" className="link" onClick={() => (choosePath(insideRepo), setWorktree(true))}>{t("addProject.useRoot")}</button>
-        </p>
-      ) : (
-        <ErrorLine text={act.error} />
-      )}
-      <div className="sheet-foot">
-        <button type="button" className="btn" onClick={() => st.set({ sheet: null })}>{t("cancel")}</button>
-        <button type="submit" className="btn primary" disabled={act.busy || !mid || !id.trim() || !isAbsolutePath(path.trim(), platform)}>
-          {act.busy ? t("addProject.adding") : t("addProject.add")}
-        </button>
-      </div>
-    </form>
-  );
-}
-
-/** Agents by name, as the lists name them (Her by hers). */
-function names(clients: { label: string; herMachineId: string }[]): string {
-  const sep = i18n.language.startsWith("zh") || i18n.language.startsWith("ja") ? "、" : ", ";
-  return [...new Set(clients.map((c) => (c.herMachineId ? "Her" : c.label)))].join(sep);
-}
-
-/**
  * A machine's folders, one level at a time (ListFolders, as the iPhone's
  * Add a Project browses): the way back up, its folders (a repository's
  * branch beside it), hidden ones on request, a path typed in. A folder
  * macOS protects asks before it is opened; the home folder can't be chosen.
  */
-function FolderBrowser({ machine, machineName, start, onBack, onChoose }: {
+export function FolderBrowser({ machine, machineName, start, onBack, onChoose }: {
   machine: string;
   machineName: string;
   start: string;
   onBack: () => void;
-  onChoose: (path: string, repo: boolean) => void;
+  onChoose: (path: string, repo: boolean, listing: ListFoldersResponse) => void;
 }) {
   const { t } = useTranslation("sheets");
   const [path, setPath] = useState(start);
@@ -660,7 +442,7 @@ function FolderBrowser({ machine, machineName, start, onBack, onChoose }: {
         </label>
         <button type="button" className="btn" disabled={!shown || !!error || !!making} onClick={() => setMaking({ name: "", git: true })}>{t("addProject.newFolder")}</button>
         <button type="button" className="btn" onClick={onBack}>{t("addProject.back")}</button>
-        <button type="button" className="btn primary" disabled={unchoosable || !shown || !!error} onClick={() => shown && onChoose(shown.path, shown.repo)}>
+        <button type="button" className="btn primary" disabled={unchoosable || !shown || !!error} onClick={() => shown && onChoose(shown.path, shown.repo, shown)}>
           {unchoosable ? t("addProject.openOne") : t("addProject.chooseThis", { name: leaf })}
         </button>
       </div>

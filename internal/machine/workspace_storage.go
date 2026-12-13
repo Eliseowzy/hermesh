@@ -13,6 +13,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -1612,6 +1613,11 @@ func (n *Machine) inspectWorkspaceIncremental(
 	switch {
 	case busy:
 		w.Block = machinev1.WorkspaceBlock_WORKSPACE_BLOCK_BUSY
+	case kernel.IsGroupSession(sess):
+		var chkErr error
+		if fp, chkErr = n.checkGroupCheckout(ctx, sess, path, false, batch); chkErr != nil {
+			w.Block, w.BlockPath = blockOf(chkErr)
+		}
 	case repo == "":
 		w.Block = machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED
 	default:
@@ -2075,6 +2081,20 @@ func (n *Machine) releaseOnArchive(ctx context.Context, sess *sessionv1.Session)
 		n.log.Info("archive kept workspace", "session", id, "reason", "unverified worktree path")
 		return true
 	}
+	if kernel.IsGroupSession(sess) {
+		cctx := context.WithoutCancel(ctx)
+		if _, err := n.checkGroupCheckout(cctx, sess, path, false, nil); err != nil {
+			n.log.Info("archive kept workspace", "session", id, "err", err)
+			return true
+		}
+		if err := n.removeGroupCheckout(cctx, sess, path); err != nil {
+			n.log.Warn("archive failed to remove worktree; keeping it", "session", id, "err", err)
+			return true
+		}
+		n.forgetWorkspace(id)
+		n.log.Info("workspace released", "session", id)
+		return false
+	}
 	repo := n.repoPathForProject(sess.ProjectId)
 	if repo == "" {
 		n.log.Info("archive kept workspace", "session", id, "reason", "missing project repo")
@@ -2458,7 +2478,17 @@ func (n *Machine) releaseWorkspaceFull(ctx context.Context, id string, force, al
 
 		var repo string
 		var actualBranch string
+		group := kernel.IsGroupSession(sess)
 		checkCheckout := func() error {
+			if group {
+				_, err := n.checkGroupCheckout(ctx, sess, path, force, nil)
+				if err != nil && allowUnverified {
+					if blk, _ := blockOf(err); blk == machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED {
+						return nil
+					}
+				}
+				return err
+			}
 			repo = n.repoPathForProject(sess.ProjectId)
 			if repo == "" {
 				if allowUnverified {
@@ -2518,7 +2548,11 @@ func (n *Machine) releaseWorkspaceFull(ctx context.Context, id string, force, al
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := n.removeVerifiedWorktreeFast(context.WithoutCancel(ctx), repo, path); err != nil {
+		if group {
+			if err := n.removeGroupCheckout(context.WithoutCancel(ctx), sess, path); err != nil {
+				return err
+			}
+		} else if err := n.removeVerifiedWorktreeFast(context.WithoutCancel(ctx), repo, path); err != nil {
 			return err
 		}
 		n.sessions.SyncReleasedWorktreeLocked(id, actualBranch)
@@ -2838,6 +2872,12 @@ func checkSessionCheckout(ctx context.Context, eng *kernel.Engine, sess *session
 }
 
 func checkSessionCheckoutWithBranch(ctx context.Context, eng *kernel.Engine, sess *sessionv1.Session, repo, path string, batch *repoScanBatch) (string, error, string) {
+	return checkCheckout(ctx, eng, sess, "", repo, path, batch)
+}
+
+// checkCheckout is checkSessionCheckoutWithBranch for the session's own checkout (member
+// "") or for the worktree of one member of a group session's.
+func checkCheckout(ctx context.Context, eng *kernel.Engine, sess *sessionv1.Session, member, repo, path string, batch *repoScanBatch) (string, error, string) {
 	unverified := func(format string, a ...any) error {
 		return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED, "", format, a...)
 	}
@@ -2877,6 +2917,9 @@ func checkSessionCheckoutWithBranch(ctx context.Context, eng *kernel.Engine, ses
 	var expectedTree string
 	if ckpts, cErr := eng.Store().Checkpoints(sess.SessionId); cErr == nil && len(ckpts) > 0 {
 		expectedTree = ckpts[len(ckpts)-1].GitTreeOid
+		if member != "" {
+			expectedTree = kernel.MemberCheckpointOf(ckpts[len(ckpts)-1], member).GetGitTreeOid()
+		}
 	}
 	if expectedTree == "" {
 		expectedTree = headTree
@@ -3066,4 +3109,67 @@ func (l *Local) ReleaseWorkspacesOpts(ctx context.Context, ids []string, force, 
 
 func (l *Local) ReleaseWorkspacesReq(ctx context.Context, req *machinev1.ReleaseWorkspacesRequest) *machinev1.ReleaseWorkspacesResponse {
 	return l.n.ReleaseWorkspacesReq(ctx, req)
+}
+
+// checkGroupCheckout checks a group session's workspace at root as one: each member's
+// worktree as a session's checkout is checked, a block naming the member's folder; anything
+// else, in no repository, keeps it unless it is a copy of the root folder's as it was made
+// (docs/project-groups.md §4.3.6). force checks only that each worktree is the session's own.
+func (n *Machine) checkGroupCheckout(ctx context.Context, sess *sessionv1.Session, root string, force bool, batch *repoScanBatch) (string, error) {
+	members, err := n.sessions.GroupMembers(sess)
+	if err != nil {
+		return "", kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_UNVERIFIED, "", "%v", err)
+	}
+	inMember := func(err error, mount string) error {
+		var k *keptError
+		if errors.As(err, &k) {
+			return kept(connect.CodeAborted, k.block, path.Join(mount, k.path), "%s: %s", mount, k.msg)
+		}
+		return fmt.Errorf("%s: %w", mount, err)
+	}
+	var mounts []string
+	var fps []string
+	for _, m := range members {
+		mounts = append(mounts, m.Mount)
+		dir := filepath.Join(root, filepath.FromSlash(m.Mount))
+		if _, err := os.Lstat(dir); os.IsNotExist(err) {
+			continue
+		}
+		if force {
+			if _, _, _, _, _, err := verifyWorktreeOwnership(ctx, m.Repo, dir, batch); err != nil {
+				return "", inMember(err, m.Mount)
+			}
+			continue
+		}
+		_, err, fp := checkCheckout(ctx, n.sessions, sess, m.ProjectID, m.Repo, dir, batch)
+		if err != nil {
+			return "", inMember(err, m.Mount)
+		}
+		fps = append(fps, fp)
+	}
+	if !force {
+		stray, changed, err := n.sessions.GroupStray(sess.SessionId, root, mounts)
+		switch {
+		case err != nil:
+			return "", err
+		case changed:
+			return "", kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_LOCAL_FILES, stray, "%q, this session's copy of the root folder's file, was changed; the change is in no repository", stray)
+		case stray != "":
+			return "", kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_LOCAL_FILES, stray, "%q in the workspace is in no repository; move it before releasing it", stray)
+		}
+	}
+	return strings.Join(fps, ","), nil
+}
+
+// removeGroupCheckout removes a group session's workspace whole, then has each member's
+// repository forget its worktree; the branches stay.
+func (n *Machine) removeGroupCheckout(ctx context.Context, sess *sessionv1.Session, root string) error {
+	if err := n.removeVerifiedWorktreeFast(ctx, "", root); err != nil {
+		return err
+	}
+	members, _ := n.sessions.GroupMembers(sess)
+	for _, m := range members {
+		_, _ = gitUnlimited(ctx, m.Repo, "worktree", "prune")
+	}
+	return nil
 }

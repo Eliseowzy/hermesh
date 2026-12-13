@@ -265,6 +265,10 @@ func (n *Machine) openSessions() error {
 	}
 	if projects, pErr := n.st.Projects(); pErr == nil {
 		for _, pr := range projects {
+			if pr.Group() {
+				_ = eng.SyncGroup(pr.ID, pr.Path, pr.Description, pr.Members, pr.Off)
+				continue
+			}
 			_ = eng.SyncWorkspace(pr.ID, pr.Path, pr.DefaultBaseRef, pr.Workspace, pr.Description, nil)
 		}
 	}
@@ -633,7 +637,11 @@ func (n *Machine) ActiveByProject() map[string]uint32 {
 	if n.sessions == nil {
 		return map[string]uint32{}
 	}
-	return n.sessions.SessionSummary().ActiveByProject
+	active := n.sessions.SessionSummary().ActiveByProject
+	for id, c := range n.sessions.ActiveInPlaceMembers(active) {
+		active[id] += c
+	}
+	return active
 }
 
 func (n *Machine) canReadDeleted(p *Principal, projectID, createdBy string) bool {

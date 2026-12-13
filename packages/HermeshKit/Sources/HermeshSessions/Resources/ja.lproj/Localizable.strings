@@ -187,4 +187,13 @@
 "Branch" = "ブランチ";
 "From" = "派生元";
 "Folder" = "フォルダ";
+"Working in place in 1 repository" = "1 個のリポジトリでその場で作業";
+"Working in place in %lld repositories" = "%lld 個のリポジトリでその場で作業";
+"Making a worktree in 1 repository" = "1 個のリポジトリで worktree を作成中";
+"Making worktrees in %lld repositories" = "%lld 個のリポジトリで worktree を作成中";
+"New branch in 1 repository" = "1 個のリポジトリに新しいブランチ";
+"New branch in %lld repositories" = "%lld 個のリポジトリに新しいブランチ";
+"%@ · from %@" = "%1$@ · %2$@ から";
+"%@ · on %@" = "%1$@ · ブランチ %2$@";
+"%@ isn’t in it: its own default base branch" = "%@ がないため既定のベースブランチを使用";
 "Stopped before it was done" = "完了前に停止しました";

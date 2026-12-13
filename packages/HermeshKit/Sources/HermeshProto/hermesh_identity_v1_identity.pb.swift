@@ -992,6 +992,14 @@ public nonisolated struct Hermesh_Identity_V1_AdminCommand: Sendable {
     set {command = .updateMachine(newValue)}
   }
 
+  public var setProjectGroup: Hermesh_Identity_V1_SetProjectGroup {
+    get {
+      if case .setProjectGroup(let v)? = command {return v}
+      return Hermesh_Identity_V1_SetProjectGroup()
+    }
+    set {command = .setProjectGroup(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Command: Equatable, Sendable {
@@ -1012,6 +1020,7 @@ public nonisolated struct Hermesh_Identity_V1_AdminCommand: Sendable {
     case setAgentEnabled(Hermesh_Identity_V1_SetAgentEnabled)
     case setNetworkProxy(Hermesh_Identity_V1_SetNetworkProxy)
     case updateMachine(Hermesh_Identity_V1_UpdateMachine)
+    case setProjectGroup(Hermesh_Identity_V1_SetProjectGroup)
 
   }
 
@@ -1092,6 +1101,54 @@ public nonisolated struct Hermesh_Identity_V1_RemoveProject: Sendable {
   // methods supported on all messages.
 
   public var projectID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// SetProjectGroup adds or changes a project group (docs/project-groups.md
+/// §4.1): a project whose sessions take a worktree of each member, all on one
+/// branch, side by side in one folder. It shares the project namespace;
+/// RemoveProject removes it. A machine that does not know it answers
+/// "unknown admin command" instead of making a plain project.
+public nonisolated struct Hermesh_Identity_V1_SetProjectGroup: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// As AddProject.project_id; not the name of a project that is not a group.
+  public var projectID: String = String()
+
+  /// At least two different projects of this machine, each a Git
+  /// repository's top level and none a group.
+  public var members: [Hermesh_Identity_V1_ProjectGroupMember] = []
+
+  /// As AddProject.description.
+  public var description_p: String = String()
+
+  /// A plain folder (no Git repository, nor in one) that every member is in:
+  /// sessions keep the members where they are in it and copy its other files
+  /// (docs/project-groups.md §4.3.2). Empty: none, the members side by side.
+  /// The project_id of an in-place project with this folder makes that
+  /// project this group (§4.7). Machines with "project_group_root".
+  public var rootPath: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Identity_V1_ProjectGroupMember: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var projectID: String = String()
+
+  /// New sessions leave it out unless asked for it (§3.3); at least one member
+  /// is not. Machines with "project_group_subset".
+  public var offByDefault: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -2401,7 +2458,7 @@ nonisolated extension Hermesh_Identity_V1_EraseAck: SwiftProtobuf.Message, Swift
 
 nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AdminCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}owner_id\0\u{3}command_id\0\u{3}target_machine_id\0\u{3}expires_at\0\u{4}\u{6}add_project\0\u{3}remove_project\0\u{4}\u{2}set_paused\0\u{3}set_name\0\u{3}set_agent_defaults\0\u{3}set_her\0\u{3}set_her_assistant_mode\0\u{3}set_her_command_connector\0\u{3}create_folder\0\u{3}set_max_runtime_mode\0\u{3}set_workspace_policy\0\u{3}maintain_provider\0\u{3}set_screen_policy\0\u{3}open_screen\0\u{3}set_agent_enabled\0\u{3}set_network_proxy\0\u{3}update_machine\0\u{b}rename_machine\0\u{c}\u{c}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}owner_id\0\u{3}command_id\0\u{3}target_machine_id\0\u{3}expires_at\0\u{4}\u{6}add_project\0\u{3}remove_project\0\u{4}\u{2}set_paused\0\u{3}set_name\0\u{3}set_agent_defaults\0\u{3}set_her\0\u{3}set_her_assistant_mode\0\u{3}set_her_command_connector\0\u{3}create_folder\0\u{3}set_max_runtime_mode\0\u{3}set_workspace_policy\0\u{3}maintain_provider\0\u{3}set_screen_policy\0\u{3}open_screen\0\u{3}set_agent_enabled\0\u{3}set_network_proxy\0\u{3}update_machine\0\u{3}set_project_group\0\u{b}rename_machine\0\u{c}\u{c}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2634,6 +2691,19 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
           self.command = .updateMachine(v)
         }
       }()
+      case 28: try {
+        var v: Hermesh_Identity_V1_SetProjectGroup?
+        var hadOneofValue = false
+        if let current = self.command {
+          hadOneofValue = true
+          if case .setProjectGroup(let m) = current {v = m; self.command = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.command = .setProjectGroup(v)
+        }
+      }()
       default: break
       }
     }
@@ -2724,6 +2794,10 @@ nonisolated extension Hermesh_Identity_V1_AdminCommand: SwiftProtobuf.Message, S
     case .updateMachine?: try {
       guard case .updateMachine(let v)? = self.command else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 27)
+    }()
+    case .setProjectGroup?: try {
+      guard case .setProjectGroup(let v)? = self.command else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 28)
     }()
     case nil: break
     }
@@ -2901,6 +2975,86 @@ nonisolated extension Hermesh_Identity_V1_RemoveProject: SwiftProtobuf.Message, 
 
   public static func ==(lhs: Hermesh_Identity_V1_RemoveProject, rhs: Hermesh_Identity_V1_RemoveProject) -> Bool {
     if lhs.projectID != rhs.projectID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Identity_V1_SetProjectGroup: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetProjectGroup"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}project_id\0\u{1}members\0\u{1}description\0\u{3}root_path\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.projectID) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.members) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.description_p) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.rootPath) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.projectID.isEmpty {
+      try visitor.visitSingularStringField(value: self.projectID, fieldNumber: 1)
+    }
+    if !self.members.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.members, fieldNumber: 2)
+    }
+    if !self.description_p.isEmpty {
+      try visitor.visitSingularStringField(value: self.description_p, fieldNumber: 3)
+    }
+    if !self.rootPath.isEmpty {
+      try visitor.visitSingularStringField(value: self.rootPath, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Identity_V1_SetProjectGroup, rhs: Hermesh_Identity_V1_SetProjectGroup) -> Bool {
+    if lhs.projectID != rhs.projectID {return false}
+    if lhs.members != rhs.members {return false}
+    if lhs.description_p != rhs.description_p {return false}
+    if lhs.rootPath != rhs.rootPath {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Identity_V1_ProjectGroupMember: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ProjectGroupMember"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}project_id\0\u{3}off_by_default\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.projectID) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.offByDefault) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.projectID.isEmpty {
+      try visitor.visitSingularStringField(value: self.projectID, fieldNumber: 1)
+    }
+    if self.offByDefault != false {
+      try visitor.visitSingularBoolField(value: self.offByDefault, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Identity_V1_ProjectGroupMember, rhs: Hermesh_Identity_V1_ProjectGroupMember) -> Bool {
+    if lhs.projectID != rhs.projectID {return false}
+    if lhs.offByDefault != rhs.offByDefault {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

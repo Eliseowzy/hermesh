@@ -440,6 +440,25 @@ class TranscriptTest {
         assertEquals(listOf("In place", "feat (was main)", "/wt/s"), row2.details.map { it.second })
     }
 
+    @Test fun projectGroupWorkspaceRowNamesEachRepository() {
+        fun member(id: String, mount: String, base: String, fell: Boolean = false) =
+            SessionOuterClass.MemberWorktree.newBuilder().setProjectId(id).setMount(mount).setBaseRef(base).setBaseFellBack(fell).build()
+        val ws = SessionOuterClass.WorkspaceStep.newBuilder().setMode(Identity.Workspace.WORKSPACE_WORKTREE)
+            .setAction(WorkspaceAction.WORKSPACE_ACTION_CREATE).setBranch("hermesh/s").setBaseRef("release").setPath("/wt/s")
+            .addMembers(member("shop-api", "api", "release")).addMembers(member("shop-web", "web", "main", fell = true)).build()
+        assertEquals("Making worktrees in 2 repositories" to "", WorkspaceRow(1, WorkspaceRow.State.Running, ws).title)
+        val row = WorkspaceRow(1, WorkspaceRow.State.Done, ws)
+        assertEquals("New branch in 2 repositories" to "hermesh/s", row.title)
+        assertEquals(listOf("Where", "Branch", "shop-api", "shop-web", "Folder"), row.details.map { it.first })
+        assertEquals("web · from main · release isn’t in it: its own default base branch", row.details[3].second)
+        val kept = WorkspaceRow(
+            1, WorkspaceRow.State.Done,
+            ws.toBuilder().setMode(Identity.Workspace.WORKSPACE_IN_PLACE).setAction(WorkspaceAction.WORKSPACE_ACTION_KEEP).setBranch("").setBaseRef("").build(),
+        )
+        assertEquals("Working in place in 2 repositories" to "", kept.title)
+        assertEquals(listOf("In place", "api · on release", "web · on main", "/wt/s"), kept.details.map { it.second })
+    }
+
     @Test fun activeTodoStepsAndFocusTrackTurnChainAndAutoCollapse() {
         fun step(text: String, status: String) = SessionOuterClass.TodoStep.newBuilder().setText(text).setStatus(status).build()
         val p = SessionProjection.newBuilder()

@@ -74,6 +74,76 @@ type filesScope struct {
 	tree  string
 	turn  uint32
 	owner bool
+	// A group session's: each member's own scope, by its folder in the session's
+	// (docs/project-groups.md §4.5); copies of the root folder's files, by path.
+	members []memberScope
+	copies  map[string]CopyStamp
+}
+
+type memberScope struct {
+	mount string
+	s     *filesScope
+}
+
+// groupFilesScope is a group session's scope: the workspace, and in it each member's folder,
+// read as a session's own: its checkpoint's tree is its member's part of the session's.
+func (e *Engine) groupFilesScope(ctx context.Context, sess *sessionv1.Session, runID string, owner bool) *filesScope {
+	s := &filesScope{sessionID: sess.SessionId, runID: runID, folder: filepath.Clean(e.groupWorkspaceDir(sess)), owner: owner}
+	if st, err := os.Stat(s.folder); err == nil && st.IsDir() {
+		s.real, _ = filepath.EvalSymlinks(s.folder)
+	}
+	s.gone = s.real == ""
+	if !inPlaceGroup(sess) {
+		s.copies = e.WorkspaceCopies(sess.SessionId)
+	}
+	var cp *sessionv1.Checkpoint
+	if runID != "" || s.gone {
+		cps, _ := e.st.Checkpoints(sess.SessionId)
+		for _, c := range cps {
+			if len(c.GetMembers()) > 0 && (c.GetRunId() == runID || runID == "") {
+				cp = c
+			}
+		}
+	}
+	members, _ := e.GroupMembers(sess)
+	for _, m := range members {
+		ms := &filesScope{sessionID: sess.SessionId, runID: runID, folder: filepath.Clean(m.Dir), owner: owner}
+		if st, err := os.Stat(ms.folder); err == nil && st.IsDir() {
+			ms.real, _ = filepath.EvalSymlinks(ms.folder)
+		}
+		ms.gone = ms.real == ""
+		if !ms.gone && vcs.IsGitRepo(ctx, ms.folder) {
+			ms.gitDir = ms.folder
+		} else if vcs.IsGitRepo(ctx, m.Repo) {
+			ms.gitDir = m.Repo
+		}
+		if mc := MemberCheckpointOf(cp, m.ProjectID); mc != nil && ms.gitDir != "" {
+			ms.tree, ms.turn = mc.GetGitTreeOid(), cp.GetRunOrdinal()
+		}
+		s.members = append(s.members, memberScope{mount: m.Mount, s: ms})
+	}
+	return s
+}
+
+// route is the scope a path asked for is read in, and the path within it: for a group
+// session's scope, the member's whose folder it is in, with mount that folder; else s.
+func (s *filesScope) route(asked string) (sub *filesScope, rel, mount string) {
+	if s.members == nil {
+		return s, asked, ""
+	}
+	r, _, ok := s.rel(asked)
+	if !ok {
+		return s, asked, ""
+	}
+	for _, m := range s.members {
+		if r == m.mount {
+			return m.s, "", m.mount
+		}
+		if rest, ok := strings.CutPrefix(r, m.mount+"/"); ok {
+			return m.s, rest, m.mount
+		}
+	}
+	return s, asked, ""
 }
 
 func (e *Engine) filesScope(ctx context.Context, p *Principal, sessionID, runID string) (*filesScope, error) {
@@ -86,6 +156,9 @@ func (e *Engine) filesScope(ctx context.Context, p *Principal, sessionID, runID 
 	}
 	if !p.canViewSession(sess) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
+	}
+	if IsGroupSession(sess) {
+		return e.groupFilesScope(ctx, sess, runID, p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_OWNER || p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_HER), nil
 	}
 	ws, err := e.st.Workspace(sess.ProjectId)
 	if err != nil {
@@ -258,6 +331,41 @@ func (e *Engine) ResolveFiles(ctx context.Context, p *Principal, req *sessionv1.
 	if len(paths) > 200 {
 		paths = paths[:200]
 	}
+	if s.members == nil {
+		return e.resolveFilesIn(ctx, s, paths)
+	}
+	// A group session's: each path in the scope it is in, named again from the workspace.
+	out := &sessionv1.ResolveFilesResponse{Folder: s.folder, FolderGone: s.gone}
+	for _, a := range paths {
+		sub, rel, mount := s.route(a)
+		if sub != s {
+			a2 := rel
+			if a2 == "" {
+				a2 = sub.folder
+			}
+			r, err := e.resolveFilesIn(ctx, sub, []string{a2})
+			if err != nil || len(r.Files) != 1 {
+				return nil, err
+			}
+			f := r.Files[0]
+			f.Asked = a
+			if f.Kind != sessionv1.FileRefKind_FILE_REF_KIND_OUTSIDE {
+				f.Path = strings.TrimSuffix(mount+"/"+f.Path, "/")
+			}
+			out.Files = append(out.Files, f)
+			continue
+		}
+		r, err := e.resolveFilesIn(ctx, s, []string{a})
+		if err != nil {
+			return nil, err
+		}
+		out.Files = append(out.Files, r.Files...)
+	}
+	return out, nil
+}
+
+// resolveFilesIn resolves paths in one scope.
+func (e *Engine) resolveFilesIn(ctx context.Context, s *filesScope, paths []string) (*sessionv1.ResolveFilesResponse, error) {
 	out := &sessionv1.ResolveFilesResponse{Folder: s.folder, FolderGone: s.gone}
 	rels := make([]string, len(paths))
 	inside := make([]bool, len(paths))
@@ -375,6 +483,53 @@ func (e *Engine) ListFiles(ctx context.Context, p *Principal, req *sessionv1.Lis
 	if !ok {
 		return nil, errFileOutside
 	}
+	if sub, rel, mount := s.route(dir); sub != s {
+		out, err := e.listFilesIn(ctx, sub, rel)
+		if err != nil {
+			return nil, err
+		}
+		out.Dir, out.Folder, out.FolderGone = path.Join(mount, out.Dir), s.folder, s.gone
+		return out, nil
+	}
+	out, err := e.listFilesIn(ctx, s, dir)
+	if s.members == nil || err != nil && (!s.gone && s.runID == "" || !errors.Is(err, errFileMissing)) {
+		return out, err
+	}
+	if out == nil {
+		out = &sessionv1.ListFilesResponse{Dir: dir, Folder: s.folder, FolderGone: s.gone}
+	}
+	// A group session's workspace: its members' folders always, even before they are made
+	// again; looking back, only those (a turn's files are its members'); copies marked.
+	if s.runID != "" || s.gone {
+		out.Entries = nil
+	}
+	have := map[string]bool{}
+	for _, x := range out.Entries {
+		have[x.Name] = true
+		if c, ok := s.copies[path.Join(dir, x.Name)]; ok && (c.Dir == x.Dir) {
+			x.Copy = true
+		}
+	}
+	for _, m := range s.members {
+		rest, ok := strings.CutPrefix(m.mount, dir+"/")
+		if dir == "" {
+			rest, ok = m.mount, true
+		}
+		if !ok {
+			continue
+		}
+		name, _, _ := strings.Cut(rest, "/")
+		if !have[name] {
+			have[name] = true
+			out.Entries = append(out.Entries, &sessionv1.FileEntry{Name: name, Dir: true})
+		}
+	}
+	sortFileEntries(out.Entries)
+	return out, nil
+}
+
+// listFilesIn lists dir in one scope.
+func (e *Engine) listFilesIn(ctx context.Context, s *filesScope, dir string) (*sessionv1.ListFilesResponse, error) {
 	out := &sessionv1.ListFilesResponse{Dir: dir, Folder: s.folder, FolderGone: s.gone}
 	if s.tree != "" {
 		want := s.prefix
@@ -419,7 +574,16 @@ func (e *Engine) ListFiles(ctx context.Context, p *Principal, req *sessionv1.Lis
 		}
 	}
 	out.Entries = slices.DeleteFunc(out.Entries, func(x *sessionv1.FileEntry) bool { return x.Name == ".git" || x.Name == ".DS_Store" })
-	slices.SortStableFunc(out.Entries, func(a, b *sessionv1.FileEntry) int {
+	sortFileEntries(out.Entries)
+	if len(out.Entries) > maxFileEntries {
+		out.Entries, out.Truncated = out.Entries[:maxFileEntries], true
+	}
+	return out, nil
+}
+
+// sortFileEntries puts folders first, then files, each by name as people read it.
+func sortFileEntries(entries []*sessionv1.FileEntry) {
+	slices.SortStableFunc(entries, func(a, b *sessionv1.FileEntry) int {
 		if a.Dir != b.Dir {
 			if a.Dir {
 				return -1
@@ -428,10 +592,6 @@ func (e *Engine) ListFiles(ctx context.Context, p *Principal, req *sessionv1.Lis
 		}
 		return naturalCompare(a.Name, b.Name)
 	})
-	if len(out.Entries) > maxFileEntries {
-		out.Entries, out.Truncated = out.Entries[:maxFileEntries], true
-	}
-	return out, nil
 }
 
 // fileSource is a file found for reading: a blob of the turn's tree, a pinned turn image blob,
@@ -721,7 +881,8 @@ func (e *Engine) ReadFile(ctx context.Context, p *Principal, req *sessionv1.Read
 	if err != nil {
 		return nil, err
 	}
-	f, err := e.fileSource(ctx, s, req.GetPath())
+	s, asked, _ := s.route(req.GetPath())
+	f, err := e.fileSource(ctx, s, asked)
 	if err != nil {
 		return nil, err
 	}
@@ -812,7 +973,8 @@ func (e *Engine) ReadFileBytes(ctx context.Context, p *Principal, req *sessionv1
 	if err != nil {
 		return nil, err
 	}
-	f, err := e.fileSource(ctx, s, req.GetPath())
+	s, asked, _ := s.route(req.GetPath())
+	f, err := e.fileSource(ctx, s, asked)
 	if err != nil {
 		return nil, err
 	}

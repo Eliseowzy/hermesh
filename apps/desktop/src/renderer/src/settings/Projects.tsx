@@ -4,9 +4,10 @@ import { useTranslation } from "react-i18next";
 import { Workspace } from "@hermesh/proto/identity";
 import type { Machine, Project } from "@hermesh/proto/local";
 import type { Repo } from "@hermesh/proto/machine";
-import { folderName, grantsReaching, projectIdFromFolder } from "@hermesh/core";
+import { folderName, grantsReaching, groupsWith, isProjectGroup, machineCan, projectIdFromFolder } from "@hermesh/core";
 import { agentName } from "@hermesh/ui";
 import { local } from "../api";
+import { PopMenu } from "../components";
 import { Icon } from "../icons";
 import { forgetProjectChoices, forgetWorktree } from "../session/choices";
 import { useStore } from "../store";
@@ -80,6 +81,8 @@ export function Projects({ m, openGrants }: { m: Machine; openGrants?: () => voi
   const [nudgeId, setNudgeId] = useState("");
   const [pop, setPop] = useState<"mode" | "access" | null>(null);
   const [preview, setPreview] = useState(false);
+  const [plusMenu, setPlusMenu] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
+  const groups = machineCan(m, "project_groups");
   const modeRef = useRef<HTMLSpanElement>(null);
   const accessRef = useRef<HTMLSpanElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -106,10 +109,22 @@ export function Projects({ m, openGrants }: { m: Machine; openGrants?: () => voi
     };
   }, [m.machineId, live]);
 
+  // A project group, on the Add Project sheet: a new one (from root), or an in-place project made one (§4.7).
+  const addGroup = (group: { root?: string; id?: string }) =>
+    st.set({ sheet: { kind: "addProject", machineId: m.machineId, group, then: (pid) => setSelected(pid) } });
+
   const addFolder = async (rawPath: string) => {
     const path = rawPath.trim();
     if (!path || projects.some((p) => p.path === path)) return;
     const wasEmpty = projects.length === 0;
+    // A folder that is no repository and has two or more: the form, as a group with it as the root (§3.2).
+    if (groups && machineCan(m, "project_group_root")) {
+      const several = await local
+        .listMachineFolders({ machineId: m.machineId, path })
+        .then((f) => (f.repo ? false : local.listMachineRepos({ machineId: m.machineId, under: path }).then((r) => r.repos.length >= 2)))
+        .catch(() => false);
+      if (several) return addGroup({ root: path });
+    }
     const leaf = folderName(path) || (path.split(/[\\/]/).filter(Boolean).pop() ?? "");
     const projectId = projectIdFromFolder(leaf, new Set(projects.map((x) => x.projectId)));
     const ok = await st.run(() => local.addProject({ machineId: m.machineId, projectId, path }));
@@ -137,12 +152,15 @@ export function Projects({ m, openGrants }: { m: Machine; openGrants?: () => voi
     if (path) await addFolder(path);
   };
 
-  const remove = (p: Project) =>
+  const remove = (p: Project) => {
+    const inGroups = groupsWith(st.projects, m.machineId, p.projectId);
+    if (inGroups.length) return st.show(t("projects.inGroup", { name: p.projectId, groups: inGroups.map((g) => g.projectId).join(t("listSeparator")) }));
+    const group = isProjectGroup(p);
     st.set({
       sheet: {
         kind: "confirm",
-        title: t("projects.removeTitle", { name: p.projectId }),
-        message: t("projects.removeMessage"),
+        title: t(group ? "projects.removeGroupTitle" : "projects.removeTitle", { name: p.projectId }),
+        message: t(group ? "projects.removeGroupMessage" : "projects.removeMessage"),
         button: t("projects.removeButton"),
         run: async () => {
           await local.removeProject({ machineId: m.machineId, projectId: p.projectId });
@@ -153,6 +171,7 @@ export function Projects({ m, openGrants }: { m: Machine; openGrants?: () => voi
         done: t("projects.removed", { name: p.projectId }),
       },
     });
+  };
 
   const addedPaths = new Set(projects.map((p) => p.path));
   const discovered = repos.filter((r) => !addedPaths.has(r.path)).slice(0, 5);
@@ -248,29 +267,55 @@ export function Projects({ m, openGrants }: { m: Machine; openGrants?: () => voi
               onKeyDown={(e) => (e.key === "Backspace" || e.key === "Delete") && live && remove(p)}
             >
               <span className="set-tile sage">
-                <Icon name="folder" />
+                <Icon name={isProjectGroup(p) ? "layers" : "folder"} />
               </span>
               <div className="ft">
                 <div className="fn">{p.projectId}</div>
                 <div className="fdesc mono" title={p.path}>
-                  {p.path}
+                  {isProjectGroup(p) ? p.path || p.members.map((x) => x.projectId).join(", ") : p.path}
                 </div>
               </div>
+              {isProjectGroup(p) ? (
+                <button
+                  type="button"
+                  className="btn sm"
+                  aria-label={t("projects.editGroup", { name: p.projectId })}
+                  data-testid={`project-group-${p.projectId}`}
+                  onClick={(e) => (e.stopPropagation(), st.set({ sheet: { kind: "projectGroup", machineId: m.machineId, projectId: p.projectId } }))}
+                >
+                  {t("projects.groupOf", { count: p.members.length })}
+                  <Icon name="chevR" className="sm" />
+                </button>
+              ) : (
               <select
                 className="psel"
                 aria-label={t("projects.how", { name: p.projectId })}
                 value={p.workspace === Workspace.IN_PLACE ? "inPlace" : "worktree"}
                 disabled={!live}
                 onClick={(e) => e.stopPropagation()}
-                onChange={(e) => void st.run(() => rework(p, e.target.value === "inPlace" ? Workspace.IN_PLACE : Workspace.WORKTREE))}
+                onChange={(e) =>
+                  e.target.value === "group"
+                    ? addGroup({ root: p.path, id: p.projectId })
+                    : void st.run(() => rework(p, e.target.value === "inPlace" ? Workspace.IN_PLACE : Workspace.WORKTREE))
+                }
               >
                 <option value="worktree">{t("projects.worktree")}</option>
                 <option value="inPlace">{t("projects.inPlace")}</option>
+                {/* An in-place project of a plain folder can become a project group of the repositories in it (§4.7). */}
+                {!p.repo && p.workspace === Workspace.IN_PLACE && machineCan(m, "project_group_in_place") && <option value="group">{t("projects.makeGroup")}</option>}
               </select>
+              )}
             </div>
           ))}
           <div className="set-pm">
-            <button aria-label={t("projects.add")} title={t("projects.add")} disabled={!live} onClick={() => void add()}>
+            <button
+              aria-label={t("projects.add")}
+              title={t("projects.add")}
+              aria-haspopup={groups ? "menu" : undefined}
+              disabled={!live}
+              data-testid="projects-plus"
+              onClick={(e) => (groups ? setPlusMenu({ anchor: e.currentTarget, keyboard: e.detail === 0 }) : void add())}
+            >
               <Icon name="plus" />
             </button>
             <button aria-label={t("projects.remove")} title={t("projects.remove")} disabled={!sel || !live} onClick={() => sel && remove(sel)}>
@@ -278,6 +323,18 @@ export function Projects({ m, openGrants }: { m: Machine; openGrants?: () => voi
             </button>
           </div>
         </div>
+        {plusMenu && (
+          <PopMenu
+            label={t("projects.add")}
+            anchor={plusMenu.anchor}
+            keyboard={plusMenu.keyboard}
+            onClose={() => setPlusMenu(null)}
+            items={[
+              { id: "project", label: t("projects.add"), icon: "folder", run: () => void add() },
+              { id: "group", label: t("projects.newGroup"), icon: "layers", run: () => addGroup({}) },
+            ]}
+          />
+        )}
         {nudged && (
           <div className="proj-nudge" role="status">
             <span className="proj-nudge-txt">

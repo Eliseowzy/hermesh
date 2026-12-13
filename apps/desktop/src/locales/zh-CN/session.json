@@ -244,7 +244,9 @@
     "changesEmpty": "没有文件改动",
     "changesNoMatch": "无匹配文件",
     "changesRoot": "根目录",
-    "changesFailed": "暂时无法读取改动"
+    "changesFailed": "暂时无法读取改动",
+    "copy": "会话副本",
+    "copyHint": "项目组根目录里文件的会话私有副本：在这里的修改只留在这个会话里"
   },
   "panel": {
     "title": "侧边面板",

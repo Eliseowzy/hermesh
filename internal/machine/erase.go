@@ -14,6 +14,8 @@ import (
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	relayv1 "github.com/hermeshai/hermesh/gen/go/hermesh/relay/v1"
 	"github.com/hermeshai/hermesh/gen/go/hermesh/relay/v1/relayv1connect"
+	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
+	"github.com/hermeshai/hermesh/internal/kernel"
 	"github.com/hermeshai/hermesh/pkg/identity"
 )
 
@@ -106,6 +108,22 @@ func Erase(cfg Config, keepDir string) ([]string, error) {
 		if st, sErr := os.Lstat(wt); sErr != nil || !st.IsDir() {
 			continue
 		}
+		if kernel.IsGroupSession(s) {
+			if _, cErr := n.checkGroupCheckout(ctx, s, wt, false, nil); cErr != nil {
+				dst := filepath.Join(keepDir, s.SessionId)
+				if os.MkdirAll(keepDir, 0o700) == nil {
+					if err := n.moveGroupWorkspace(ctx, s, wt, dst); err == nil {
+						wt = dst
+					} else {
+						n.log.Warn("keeping a group workspace where it is", "path", wt, "err", err)
+					}
+				}
+				kept = append(kept, wt)
+				continue
+			}
+			_ = n.removeGroupCheckout(ctx, s, wt)
+			continue
+		}
 		repo := n.repoPathForProject(s.ProjectId)
 		if repo == "" || checkSessionCheckout(ctx, n.sessions, s, repo, wt) != nil {
 			dst := filepath.Join(keepDir, s.SessionId)
@@ -151,6 +169,24 @@ func Erase(cfg Config, keepDir string) ([]string, error) {
 		}
 	}
 	return kept, RemoveExcept(cfg.DataDir, append(slices.Clone(kept), keepDir))
+}
+
+// moveGroupWorkspace moves a group session's workspace whole, then has each member's
+// repository find its worktree where it went.
+func (n *Machine) moveGroupWorkspace(ctx context.Context, sess *sessionv1.Session, from, to string) error {
+	members, err := n.sessions.GroupMembers(sess)
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(from, to); err != nil {
+		return err
+	}
+	for _, m := range members {
+		if _, err := git(ctx, m.Repo, "worktree", "repair", filepath.Join(to, filepath.FromSlash(m.Mount))); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func moveWorktree(ctx context.Context, repo, from, to string) error {

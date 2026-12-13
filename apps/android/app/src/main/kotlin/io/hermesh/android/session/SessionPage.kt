@@ -75,11 +75,15 @@ import hermesh.session.v1.SessionOuterClass.DispatchIntent
 import hermesh.session.v1.SessionOuterClass.FailureKind
 import hermesh.session.v1.SessionOuterClass.ForkSessionRequest
 import hermesh.session.v1.SessionOuterClass.SessionStatus
+import hermesh.session.v1.SessionOuterClass.UpdateSessionRequest
 import io.hermesh.android.AppModel
+import io.hermesh.android.GroupAbility
 import io.hermesh.android.Haptic
 import io.hermesh.android.LocalModel
 import io.hermesh.android.Route
 import io.hermesh.android.SheetKind
+import io.hermesh.android.can
+import io.hermesh.android.defaultMembers
 import io.hermesh.android.forkSession
 import io.hermesh.android.hideKeyboard
 import io.hermesh.android.links.hasRemoteDesktop
@@ -119,6 +123,7 @@ import io.hermesh.android.ui.monospaced
 import io.hermesh.android.ui.reduceMotion
 import io.hermesh.android.ui.semibold
 import io.hermesh.android.ui.tap
+import io.hermesh.android.updateSession
 import io.hermesh.kit.L
 import io.hermesh.sessions.EnvironmentConnectionState
 import io.hermesh.sessions.HER_AGENT
@@ -179,6 +184,10 @@ private fun SessionPageHost(sessionID: String, isRoot: Boolean, askedTarget: Sec
     val agentsKey = st.machine?.status?.agentsList?.joinToString(",") { "${it.name}:${it.available}:${it.loggedIn}:${it.disabled}" } ?: ""
     LaunchedEffect(st.effectiveMachineID, st.effectiveProjectID, agentsKey) { st.loadProviders() }
     LaunchedEffect(st.machineID, st.projectID, st.isNew) { st.loadBranches() }
+    LaunchedEffect(st.groupKey) {
+        st.groupRepos = st.groupProject?.defaultMembers ?: emptyList()
+        st.loadGroupBranches()
+    }
     LaunchedEffect(model.projects) {
         io.hermesh.android.SessionChoices.keepProjects(model.projects, model.machines)
         if (st.isNew) {
@@ -412,8 +421,44 @@ private fun sessionMore(st: SessionPageState, session: Session, rename: () -> Un
             }
         }
     }
+    out += addRepository(model, session, machine)
     out += sessionActions(model, session, isChild = false, rename = rename, archive = archive, delete = delete)
     return out
+}
+
+/** A project group session's: another of the group's repositories, added while it is idle (docs/project-groups.md §4.3.7). */
+private fun addRepository(model: io.hermesh.android.AppModel, session: Session, machine: hermesh.local.v1.Local.Machine?): List<MenuItem> {
+    val have = session.workspaceStrategy.membersList
+    val group = if (have.isEmpty()) null else model.projects.firstOrNull { it.machineId == session.machineId && it.projectId == session.projectId }
+    val addable = if (session.status != SessionStatus.SESSION_STATUS_ARCHIVED && machine?.can(GroupAbility.Subset) == true) {
+        group?.membersList?.map { it.projectId }?.filter { id -> have.none { it.projectId == id } }.orEmpty()
+    } else {
+        emptyList()
+    }
+    if (addable.isEmpty()) return emptyList()
+    val busy = session.status in setOf(SessionStatus.SESSION_STATUS_PREPARING, SessionStatus.SESSION_STATUS_RUNNING, SessionStatus.SESSION_STATUS_WAITING_INPUT)
+    val reachable = machine?.let { it.online || it.local } ?: false
+    if (busy || !reachable) {
+        return listOf(MenuItem.Action(L("Add Repository"), "folder.badge.plus", if (busy) L("Once the session is idle") else null, enabled = false, id = "session-add-repo") {})
+    }
+    val items = addable.map { id ->
+        MenuItem.Action(id) {
+            model.scope.launch {
+                try {
+                    model.api?.updateSession(
+                        UpdateSessionRequest.newBuilder().setCommandId(java.util.UUID.randomUUID().toString()).setMachineId(session.machineId)
+                            .setSessionId(session.sessionId).addAddMemberProjectIds(id).build(),
+                    )
+                    model.show(L("Added %@; the agent hears of it on the next turn", id))
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    model.report(e)
+                }
+            }
+        }
+    }
+    return listOf(MenuItem.Sub(L("Add Repository"), items, "folder.badge.plus", id = "session-add-repo"))
 }
 
 // A session under way

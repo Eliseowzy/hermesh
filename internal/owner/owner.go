@@ -3285,15 +3285,18 @@ func (o *Owner) RecheckAgents(ctx context.Context, machineID string, withLimits 
 
 // MachineRepos lists a machine's git repositories for Add a Project; this
 // device's own machine is searched in process.
-func (o *Owner) MachineRepos(ctx context.Context, machineID string) ([]*machinev1.Repo, error) {
+func (o *Owner) MachineRepos(ctx context.Context, machineID, under string) ([]*machinev1.Repo, error) {
 	if l := o.local(); l != nil && l.MachineID() == machineID {
+		if under != "" {
+			return machine.ReposUnder(ctx, under)
+		}
 		return l.FindRepos(ctx), nil
 	}
 	n, err := o.machineClient(ctx, machineID)
 	if err != nil {
 		return nil, err
 	}
-	res, err := n.Admin.ListRepos(ctx, &machinev1.ListReposRequest{})
+	res, err := n.Admin.ListRepos(ctx, &machinev1.ListReposRequest{Under: under})
 	if err != nil {
 		return nil, err
 	}
@@ -3605,8 +3608,7 @@ func (o *Owner) listProjectsOnline(ctx context.Context, on []*localv1.Machine, o
 		mu.Lock()
 		defer mu.Unlock()
 		for _, p := range res.Projects {
-			out.Projects = append(out.Projects, &localv1.Project{MachineId: meta.MachineId, ProjectId: p.ProjectId, DefaultBaseRef: p.DefaultBaseRef, Workspace: p.Workspace,
-				Description: p.Description, Agents: p.Agents, Path: p.Path, Repo: p.Repo, RepoIdentity: p.RepoIdentity})
+			out.Projects = append(out.Projects, localProject(meta.MachineId, p))
 		}
 	}
 	bad, err := o.fanOut(ctx, ask, func(l *machine.Local, meta *localv1.Machine) error {

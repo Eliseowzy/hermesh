@@ -119,6 +119,11 @@
 "Reissue the grant of “%@”" = "重新签发「%@」的授权";
 "Remove Her’s connector “%@” from %@" = "从%2$@移除 Her 的连接器「%1$@」";
 "Remove project “%@” from %@" = "从%2$@删除项目「%1$@」";
+"Repositories: %@" = "仓库：%@";
+"Root folder: %@" = "根目录：%@";
+"Left out of new sessions: %@" = "新会话默认不带：%@";
+"Set up project group “%@” on %@" = "在%2$@设置项目组「%1$@」";
+"Once approved, new sessions in this project group work in these repositories together; the repositories themselves are not changed." = "批准后，这个项目组的新会话会同时在这些仓库里工作；仓库本身不会被改动。";
 "Remove trusted device “%@”" = "移除可信设备「%@」";
 "Rename %@ to “%@”" = "把%1$@改名为「%2$@」";
 /* %@ is a program's file name */

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.FrontHand
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PauseCircle
@@ -339,6 +340,7 @@ object Symbols {
         "square.and.arrow.up" to Icons.Outlined.Share,
         "square.and.pencil" to Icons.Outlined.EditNote,
         "square.stack.3d.up" to Icons.Outlined.Layers,
+        "square.stack.3d.up.fill" to Icons.Filled.Layers,
         "stop.circle" to Icons.Outlined.StopCircle,
         "stop.fill" to Icons.Filled.Stop,
         "sun.max.fill" to Icons.Filled.WbSunny,

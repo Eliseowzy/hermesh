@@ -78,11 +78,13 @@ test("adding a project: a folder on this Mac becomes a project", async () => {
   const sheet = page.getByRole("dialog", { name: "添加项目" });
   // The window behind goes dim and soft, as behind every dialog.
   await expect(page.locator(".sheet-scrim")).toHaveCSS("backdrop-filter", "blur(12px) saturate(1.2)");
-  await expect(sheet.getByRole("group", { name: "环境" }).getByRole("button", { name: "owner-mac" })).toHaveAttribute("aria-pressed", "true");
   await expect(sheet.getByRole("button", { name: "选择…" })).toBeVisible(); // this Mac: the folder can be picked
-  await sheet.getByLabel("目录").fill(dir); // the native folder dialog can't be driven
+  await sheet.getByLabel("搜索最近的仓库，或输入路径").fill(dir); // the native folder dialog can't be driven
+  await sheet.getByLabel("搜索最近的仓库，或输入路径").press("Enter");
+  // A git repository: a worktree of its own per task, from the branch checked out unless another is picked.
   await expect(sheet.getByLabel("项目名")).toHaveValue(folder);
-  await expect(sheet.getByRole("group", { name: "工作方式" }).getByRole("button", { name: "独立 worktree" })).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.getByRole("radio", { name: /独立 worktree/ })).toHaveAttribute("aria-checked", "true");
+  await expect(sheet.getByLabel("默认基线")).toHaveValue("");
   await snap(page, "sheet-add-project");
   await sheet.getByRole("button", { name: "添加" }).click();
   await expect(page.getByRole("status").filter({ hasText: `已添加项目「${folder}」` })).toBeVisible();

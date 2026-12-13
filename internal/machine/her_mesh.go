@@ -63,6 +63,8 @@ type HerLocalProject struct {
 	Address   string
 	Workspace string
 	Repo      bool
+	// A project group's member projects, and those its sessions leave out unless asked for.
+	Members, MembersOff []string
 }
 
 // HerLocalTopology is this machine's own static mesh view (agents and projects).
@@ -473,7 +475,7 @@ func (n *Machine) herLocalTopology() *HerLocalTopology {
 			if p.Workspace == identityv1.Workspace_WORKSPACE_IN_PLACE {
 				ws = "in_place"
 			}
-			projects = append(projects, HerLocalProject{Address: name + "/" + p.ID, Workspace: ws, Repo: isRepoTop(p.Path)})
+			projects = append(projects, HerLocalProject{Address: name + "/" + p.ID, Workspace: ws, Repo: p.Group() || isRepoTop(p.Path), Members: p.Members, MembersOff: p.Off})
 		}
 	}
 	return &HerLocalTopology{

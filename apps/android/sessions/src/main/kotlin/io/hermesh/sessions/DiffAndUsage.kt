@@ -80,10 +80,36 @@ fun parseUnifiedDiff(text: String): List<DiffFile> {
 
 // Turn change summary, deduplication & directory grouping (docs/session-changes.md §2.2, §3)
 
-data class ChangedFileEntry(val path: String, val status: String = "M", val additions: Int, val deletions: Int) {
-    constructor(file: CheckpointFile) : this(file.path, file.status, file.additions, file.deletions)
+data class ChangedFileEntry(
+    val path: String,
+    val status: String = "M",
+    val additions: Int,
+    val deletions: Int,
+    /** A project group session's: the repository it is in; empty otherwise. */
+    val projectId: String = "",
+) {
+    constructor(file: CheckpointFile) : this(file.path, file.status, file.additions, file.deletions, file.projectId)
 
     val id get() = path
+}
+
+/** A project group session's changes in one of its repositories, by directory. */
+data class ChangedRepoGroup(val projectId: String, val dirs: List<ChangedDirGroup>, val additions: Int, val deletions: Int) {
+    val id get() = projectId
+}
+
+/**
+ * A project group session's changes under each repository, in the order they first come; null when
+ * no file says its repository (a project's own session).
+ */
+fun groupChangesByRepo(files: List<ChangedFileEntry>, query: String = ""): List<ChangedRepoGroup>? {
+    if (files.none { it.projectId.isNotEmpty() }) return null
+    val byRepo = LinkedHashMap<String, MutableList<ChangedFileEntry>>()
+    for (f in files) byRepo.getOrPut(f.projectId) { mutableListOf() } += f
+    return byRepo.mapNotNull { (id, fs) ->
+        val dirs = groupChangedFiles(fs, query)
+        if (dirs.isEmpty()) null else ChangedRepoGroup(id, dirs, dirs.sumOf { it.additions }, dirs.sumOf { it.deletions })
+    }
 }
 
 data class ChangedDirGroup(val dir: String, val files: List<ChangedFileEntry>, val additions: Int, val deletions: Int) {

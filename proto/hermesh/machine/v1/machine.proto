@@ -519,6 +519,13 @@ message Project {
   bool repo = 9;
   // Normalized Git repository identity for cross-environment matching.
   RepoIdentity repo_identity = 10;
+  // A project group's members (docs/project-groups.md §4.1.2); empty for a
+  // project. A group's path is its root folder, empty without one; its
+  // workspace is WORKSPACE_WORKTREE: each session has its own worktrees (a
+  // group with a root folder may also work in it in place, §4.7); repo is
+  // whether every member's folder is a repository now (false: a member was
+  // moved, §4.11).
+  repeated hermesh.identity.v1.ProjectGroupMember members = 11;
 }
 
 message ListProjectsResponse {
@@ -702,7 +709,12 @@ message ReleaseWorkspacesResponse {
   StorageCleanupStatus cleanup = 4;
 }
 
-message ListReposRequest {}
+message ListReposRequest {
+  // A folder to look in, two levels down, for a project group's members
+  // ("~/…" or a full path); empty: the home folder (docs/project-groups.md
+  // §3.2). Machines with "project_group_root".
+  string under = 1;
+}
 
 message ListReposResponse {
   repeated Repo repos = 1;

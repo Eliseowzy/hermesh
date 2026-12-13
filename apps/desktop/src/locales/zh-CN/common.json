@@ -120,7 +120,10 @@
     "deleteButton": "删除",
     "deleted": "已删除「{{title}}」",
     "stillRunning": "还有任务在进行",
-    "deleteKeepsChildren": "它派出的任务会保留。"
+    "deleteKeepsChildren": "它派出的任务会保留。",
+    "addRepo": "添加仓库",
+    "addRepoIdle": "会话空闲时才能添加仓库",
+    "addedRepo": "已添加 {{name}}，agent 下一轮会收到说明"
   },
   "filter": {
     "grant": "授权",
@@ -340,7 +343,8 @@
     "openCommitOnGitHub": "在 GitHub 查看提交",
     "createPr": "创建 PR",
     "createPrOnGitHub": "在 GitHub 对比并创建 PR",
-    "diffFiles_other": "改动 {{count}} 个文件"
+    "diffFiles_other": "改动 {{count}} 个文件",
+    "noChanges": "无代码改动"
   },
   "quoting": {
     "reply": "回复",

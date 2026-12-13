@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { groupChangedFiles, parseUnifiedDiff, type ChangedFileEntry, type DiffFile } from "@hermesh/core";
+import { groupChangedFiles, groupChangesByRepo, parseUnifiedDiff, type ChangedDirGroup, type ChangedFileEntry, type ChangedRepoGroup, type DiffFile } from "@hermesh/core";
 import { fileAppearance, fileView, splitFileName } from "@hermesh/her-client";
 import type { Checkpoint, CheckpointFile } from "@hermesh/proto/session";
 import { sessions } from "../../api";
@@ -24,6 +24,7 @@ function toEntries(files: readonly CheckpointFile[] | undefined): ChangedFileEnt
     status: f.status || "M",
     additions: f.additions,
     deletions: f.deletions,
+    projectId: f.projectId || undefined,
   }));
 }
 
@@ -262,10 +263,13 @@ export function ChangesBody({
   const [closedDirs, setClosedDirs] = useState<Record<string, boolean>>({});
   const selectedPath = tab.changesPath ?? "";
 
-  const groups = useMemo(
-    () => groupChangedFiles(state.activeSummary.files, selectedPath ? "" : query),
-    [state.activeSummary.files, selectedPath, query],
-  );
+  // A project group session's changes under each repository first (docs/project-groups.md §3.5).
+  const sections = useMemo((): { repo?: ChangedRepoGroup; groups: ChangedDirGroup[] }[] => {
+    const q = selectedPath ? "" : query;
+    const repos = groupChangesByRepo(state.activeSummary.files);
+    if (!repos) return [{ groups: groupChangedFiles(state.activeSummary.files, q) }];
+    return repos.map((repo) => ({ repo, groups: groupChangedFiles(repo.files, q) })).filter((x) => x.groups.length > 0);
+  }, [state.activeSummary.files, selectedPath, query]);
 
   const toggleGroup = (dir: string) => {
     setClosedDirs((prev) => ({ ...prev, [dir]: !prev[dir] }));
@@ -281,10 +285,30 @@ export function ChangesBody({
     if (state.activeSummary.files.length === 0) {
       return <div className="sfp-empty">{t("files.changesEmpty")}</div>;
     }
-    if (groups.length === 0) {
+    if (sections.every((x) => x.groups.length === 0)) {
       return <div className="sfp-empty">{t("files.changesNoMatch")}</div>;
     }
     const run = state.scope === "turn" ? state.turnRunId : "";
+    return sections.map((sec) => (
+      <Fragment key={sec.repo?.projectId ?? ""}>
+        {sec.repo && (
+          <div className="chg-repo" data-testid="changes-repo" title={sec.repo.projectId}>
+            <Icon name="layers" />
+            <span className="chg-repo-name">{sec.repo.projectId}</span>
+            {!compact && (
+              <span className="chg-f-stat">
+                <span className="add">+{sec.repo.additions}</span>
+                {sec.repo.deletions > 0 && <span className="del">−{sec.repo.deletions}</span>}
+              </span>
+            )}
+          </div>
+        )}
+        {renderDirs(sec.groups, compact, run)}
+      </Fragment>
+    ));
+  };
+
+  const renderDirs = (groups: ChangedDirGroup[], compact: boolean, run: string) => {
     return groups.map((g) => {
       const closed = Boolean(closedDirs[g.dir]) && (compact || !query.trim());
       const dirTitle = g.dir === "." ? t("files.changesRoot") : compact ? baseName(g.dir) : g.dir;

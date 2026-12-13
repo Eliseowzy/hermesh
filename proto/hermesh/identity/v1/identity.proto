@@ -272,6 +272,7 @@ message AdminCommand {
     SetAgentEnabled set_agent_enabled = 25;
     SetNetworkProxy set_network_proxy = 26;
     UpdateMachine update_machine = 27;
+    SetProjectGroup set_project_group = 28;
   }
   reserved 12;
   reserved "rename_machine";
@@ -309,6 +310,34 @@ message AddProject {
 
 message RemoveProject {
   string project_id = 1;
+}
+
+// SetProjectGroup adds or changes a project group (docs/project-groups.md
+// §4.1): a project whose sessions take a worktree of each member, all on one
+// branch, side by side in one folder. It shares the project namespace;
+// RemoveProject removes it. A machine that does not know it answers
+// "unknown admin command" instead of making a plain project.
+message SetProjectGroup {
+  // As AddProject.project_id; not the name of a project that is not a group.
+  string project_id = 1;
+  // At least two different projects of this machine, each a Git
+  // repository's top level and none a group.
+  repeated ProjectGroupMember members = 2;
+  // As AddProject.description.
+  string description = 3;
+  // A plain folder (no Git repository, nor in one) that every member is in:
+  // sessions keep the members where they are in it and copy its other files
+  // (docs/project-groups.md §4.3.2). Empty: none, the members side by side.
+  // The project_id of an in-place project with this folder makes that
+  // project this group (§4.7). Machines with "project_group_root".
+  string root_path = 4;
+}
+
+message ProjectGroupMember {
+  string project_id = 1;
+  // New sessions leave it out unless asked for it (§3.3); at least one member
+  // is not. Machines with "project_group_subset".
+  bool off_by_default = 2;
 }
 
 // The machine's name, as people and agents call it (agents address

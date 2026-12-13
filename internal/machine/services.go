@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -117,9 +118,24 @@ func (s *machineService) projects(ctx context.Context, p *Principal, base bool) 
 		return nil, err
 	}
 	active := s.n.ActiveByProject()
+	paths := map[string]string{}
+	for _, pr := range projects {
+		paths[pr.ID] = pr.Path
+	}
 	out := &machinev1.ListProjectsResponse{}
 	for _, pr := range projects {
 		if p.Kind == PrincipalClient && !identity.Allows(p.Grant.ProjectIds, pr.ID) {
+			continue
+		}
+		if pr.Group() {
+			// repo false: a member's folder was moved or is no repository now (docs/project-groups.md §4.11).
+			mp := &machinev1.Project{ProjectId: pr.ID, Workspace: identityv1.Workspace_WORKSPACE_WORKTREE, Path: pr.Path,
+				Description: pr.Description, ActiveSessions: active[pr.ID], Repo: true}
+			for _, m := range pr.Members {
+				mp.Members = append(mp.Members, &identityv1.ProjectGroupMember{ProjectId: m, OffByDefault: slices.Contains(pr.Off, m)})
+				mp.Repo = mp.Repo && isRepoTop(paths[m])
+			}
+			out.Projects = append(out.Projects, mp)
 			continue
 		}
 		isRepo := isRepoTop(pr.Path)
@@ -220,9 +236,13 @@ func (s *adminService) PushRevocations(ctx context.Context, req *machinev1.PushR
 	return &machinev1.PushRevocationsResponse{Applied: true}, nil
 }
 
-func (s *adminService) ListRepos(ctx context.Context, _ *machinev1.ListReposRequest) (*machinev1.ListReposResponse, error) {
+func (s *adminService) ListRepos(ctx context.Context, req *machinev1.ListReposRequest) (*machinev1.ListReposResponse, error) {
 	if principalFrom(ctx).Kind != PrincipalOwner {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("owner only"))
+	}
+	if req.Under != "" {
+		repos, err := ReposUnder(ctx, req.Under)
+		return &machinev1.ListReposResponse{Repos: repos}, err
 	}
 	return &machinev1.ListReposResponse{Repos: s.n.FindRepos(ctx)}, nil
 }
@@ -268,7 +288,7 @@ func (n *Machine) ApplyAdminCommand(ctx context.Context, signed *identityv1.Sign
 // defaults).
 func (n *Machine) ApplySettings(ctx context.Context, cmd *identityv1.AdminCommand) (string, error) {
 	switch cmd.Command.(type) {
-	case *identityv1.AdminCommand_AddProject, *identityv1.AdminCommand_RemoveProject, *identityv1.AdminCommand_SetPaused, *identityv1.AdminCommand_SetName,
+	case *identityv1.AdminCommand_AddProject, *identityv1.AdminCommand_RemoveProject, *identityv1.AdminCommand_SetProjectGroup, *identityv1.AdminCommand_SetPaused, *identityv1.AdminCommand_SetName,
 		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_SetAgentEnabled, *identityv1.AdminCommand_SetNetworkProxy,
 		*identityv1.AdminCommand_CreateFolder, *identityv1.AdminCommand_SetMaxRuntimeMode, *identityv1.AdminCommand_SetWorkspacePolicy,
 		*identityv1.AdminCommand_SetScreenPolicy, *identityv1.AdminCommand_UpdateMachine:
@@ -349,6 +369,11 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 		if old, err := n.st.Project(p.ProjectId); err != nil {
 			return "", err
 		} else if old != nil {
+			if old.Group() {
+				// An app from before project groups edits a project by adding it again: that
+				// would make the group a plain project (docs/project-groups.md §4.10).
+				return "", connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%q is a project group; update the app to change it", p.ProjectId))
+			}
 			if !samePath(old.Path, path) {
 				return "", connect.NewError(connect.CodeAlreadyExists, fmt.Errorf("project %q is already the folder %s; remove it first to use another folder", p.ProjectId, old.Path))
 			}
@@ -357,7 +382,7 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 			return "", err
 		} else {
 			for _, ex := range all {
-				if samePath(ex.Path, path) {
+				if !ex.Group() && samePath(ex.Path, path) {
 					return "", connect.NewError(connect.CodeAlreadyExists, fmt.Errorf("folder %s is already the project %q", path, ex.ID))
 				}
 			}
@@ -376,7 +401,14 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 			return "project " + p.ProjectId + " added (sessions work in place)", nil
 		}
 		return "project " + p.ProjectId + " added (a worktree per session)", nil
+	case *identityv1.AdminCommand_SetProjectGroup:
+		return n.setProjectGroup(ctx, c.SetProjectGroup)
 	case *identityv1.AdminCommand_RemoveProject:
+		if g, err := n.groupOf(c.RemoveProject.ProjectId); err != nil {
+			return "", err
+		} else if g != "" {
+			return "", connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("project %q is in the project group %q; take it out of the group first", c.RemoveProject.ProjectId, g))
+		}
 		defer n.changes().project(c.RemoveProject.ProjectId)
 		if n.sessions != nil && c.RemoveProject.ProjectId != kernel.ScratchProjectID {
 			_ = n.sessions.RemoveWorkspace(c.RemoveProject.ProjectId)
@@ -474,3 +506,138 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 // errUnknownAdmin answers a command this version doesn't know: one from a
 // device newer than this machine (docs/version-skew.md §6.3).
 var errUnknownAdmin = connect.NewError(connect.CodeUnimplemented, errors.New("unknown admin command"))
+
+// groupOf names a project group that has the project as a member, or "".
+func (n *Machine) groupOf(projectID string) (string, error) {
+	all, err := n.st.Projects()
+	if err != nil {
+		return "", err
+	}
+	for _, p := range all {
+		if slices.Contains(p.Members, projectID) {
+			return p.ID, nil
+		}
+	}
+	return "", nil
+}
+
+// setProjectGroup adds or changes a project group (docs/project-groups.md §4.1.1): at least
+// two of this machine's projects, each a Git repository's top level and none a group, in its
+// root folder when it has one. A session already started keeps the members it has. Given the
+// name and folder of an in-place project, it makes that project the group (§4.7).
+func (n *Machine) setProjectGroup(ctx context.Context, g *identityv1.SetProjectGroup) (string, error) {
+	invalid := func(format string, a ...any) (string, error) {
+		return "", connect.NewError(connect.CodeInvalidArgument, fmt.Errorf(format, a...))
+	}
+	if !projectIDRE.MatchString(g.ProjectId) {
+		return invalid("project id must be lowercase letters, digits, '.', '_' or '-'")
+	}
+	if g.ProjectId == kernel.ScratchProjectID {
+		return invalid("%q is the name of the machine's temporary workspace; choose another", kernel.ScratchProjectID)
+	}
+	desc := strings.TrimSpace(g.Description)
+	if utf8.RuneCountInString(desc) > maxDescription {
+		return invalid("the description is longer than %d characters", maxDescription)
+	}
+	root := ""
+	if g.RootPath != "" {
+		home, _ := os.UserHomeDir()
+		r, err := fullPath(home, g.RootPath)
+		if err != nil {
+			return "", err
+		}
+		if st, err := os.Stat(r); err != nil || !st.IsDir() {
+			return invalid("no folder %s", g.RootPath)
+		}
+		if real, err := filepath.EvalSymlinks(r); err == nil {
+			r = real
+		}
+		if out, err := git(ctx, r, "rev-parse", "--is-inside-work-tree"); err == nil && strings.TrimSpace(out) == "true" {
+			return invalid("%s is in a Git repository: a project group's root folder is a plain folder with its repositories in it", g.RootPath)
+		}
+		root = r
+	}
+	all, err := n.st.Projects()
+	if err != nil {
+		return "", err
+	}
+	old, err := n.st.Project(g.ProjectId)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case old == nil:
+	case old.Group():
+		if !(old.Path == "" && root == "" || old.Path != "" && root != "" && samePath(old.Path, root)) {
+			return "", connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("the project group %q has its root folder already; remove the group and make it again to change it", g.ProjectId))
+		}
+	case old.InPlace() && root != "" && samePath(old.Path, root):
+		// An in-place project of a folder with repositories in it becomes a group (§4.7).
+	default:
+		return "", connect.NewError(connect.CodeAlreadyExists, fmt.Errorf("%q is a project, not a project group; choose another name", g.ProjectId))
+	}
+	if root != "" {
+		for _, ex := range all {
+			if ex.ID != g.ProjectId && ex.Path != "" && samePath(ex.Path, root) {
+				return "", connect.NewError(connect.CodeAlreadyExists, fmt.Errorf("folder %s is already the project %q", root, ex.ID))
+			}
+		}
+	}
+	var members, off []string
+	for _, m := range g.Members {
+		id := m.GetProjectId()
+		if id == g.ProjectId {
+			return invalid("a project group cannot be its own member")
+		}
+		if slices.Contains(members, id) {
+			return invalid("project %q is in the group twice", id)
+		}
+		p, err := n.st.Project(id)
+		if err != nil {
+			return "", err
+		}
+		switch {
+		case p == nil:
+			return invalid("this machine has no project %q", id)
+		case p.Group():
+			return invalid("%q is a project group; a group's members are projects", id)
+		case !isRepoTop(p.Path):
+			return invalid("project %q (%s) is not a Git repository's top level", id, p.Path)
+		case root != "" && !inFolder(root, p.Path):
+			return invalid("project %q (%s) is not in the root folder %s", id, p.Path, root)
+		}
+		members = append(members, id)
+		if m.GetOffByDefault() {
+			off = append(off, id)
+		}
+	}
+	if len(members) < 2 {
+		return invalid("a project group needs at least two projects")
+	}
+	if len(off) == len(members) {
+		return invalid("new sessions of a project group take at least one of its projects: leave one on by default")
+	}
+	defer n.changes().project(g.ProjectId)
+	if err := n.st.PutProject(Project{ID: g.ProjectId, Path: root, Workspace: identityv1.Workspace_WORKSPACE_WORKTREE, Description: desc, Members: members, Off: off}); err != nil {
+		return "", err
+	}
+	if n.sessions != nil {
+		_ = n.sessions.SyncGroup(g.ProjectId, root, desc, members, off)
+	}
+	if n.her != nil {
+		n.her.MeshChanged()
+	}
+	return fmt.Sprintf("project group %s set (%s)", g.ProjectId, strings.Join(members, ", ")), nil
+}
+
+// inFolder: path is in the folder dir, below it, links resolved.
+func inFolder(dir, path string) bool {
+	if r, err := filepath.EvalSymlinks(path); err == nil {
+		path = r
+	}
+	if r, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = r
+	}
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}

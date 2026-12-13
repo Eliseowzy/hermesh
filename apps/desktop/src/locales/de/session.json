@@ -247,7 +247,9 @@
     "changesEmpty": "Keine Dateiänderungen",
     "changesNoMatch": "Keine passenden Dateien",
     "changesRoot": "Stammverzeichnis",
-    "changesFailed": "Änderungen konnten nicht geladen werden"
+    "changesFailed": "Änderungen konnten nicht geladen werden",
+    "copy": "Sitzungskopie",
+    "copyHint": "Die eigene Kopie dieser Sitzung von einer Datei im Stammordner der Projektgruppe: Änderungen daran bleiben in dieser Sitzung"
   },
   "panel": {
     "title": "Seitenleiste",

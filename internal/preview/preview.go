@@ -382,6 +382,24 @@ func admin(c *identityv1.AdminCommand, h Hints, typ string, w words) (Card, erro
 		}
 		return Card{Title: w.f("Add project “%s” to %s", p.ProjectId, target), Lines: lines,
 			Why: w.f("Agents with access can start tasks there and read and write its files.")}, nil
+	case *identityv1.AdminCommand_SetProjectGroup:
+		g := x.SetProjectGroup
+		var all, off []string
+		for _, m := range g.Members {
+			all = append(all, m.ProjectId)
+			if m.OffByDefault {
+				off = append(off, m.ProjectId)
+			}
+		}
+		lines := []string{w.f("Repositories: %s", strings.Join(all, w.f(", ")))}
+		if g.RootPath != "" {
+			lines = append(lines, w.f("Root folder: %s", g.RootPath))
+		}
+		if len(off) > 0 {
+			lines = append(lines, w.f("Left out of new sessions: %s", strings.Join(off, w.f(", "))))
+		}
+		return Card{Title: w.f("Set up project group “%s” on %s", g.ProjectId, target), Lines: lines,
+			Why: w.f("New sessions in it work in these repositories together; the repositories themselves are not changed.")}, nil
 	case *identityv1.AdminCommand_RemoveProject:
 		return Card{Title: w.f("Remove project “%s” from %s", x.RemoveProject.ProjectId, target),
 			Why: w.f("Agents can no longer start tasks there; its files stay.")}, nil

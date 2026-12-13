@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"testing"
 	"time"
@@ -72,7 +73,12 @@ func openTestEngine(t *testing.T, dataDir string, idleTTL time.Duration) (*Engin
 
 func waitForSessionStatus(t *testing.T, eng *Engine, p *Principal, sessionID string, want ...sessionv1.SessionStatus) *sessionv1.SessionProjection {
 	t.Helper()
-	deadline := time.Now().Add(8 * time.Second)
+	wait := 8 * time.Second
+	if goruntime.GOOS == "windows" {
+		// Git is slower there: a project group session makes a worktree in each of several repositories first.
+		wait = 30 * time.Second
+	}
+	deadline := time.Now().Add(wait)
 	for time.Now().Before(deadline) {
 		proj, err := eng.GetSession(context.Background(), p, sessionID)
 		if err == nil {

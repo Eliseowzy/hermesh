@@ -511,7 +511,7 @@ struct ProvidersView: View {
                                     let proxyBadge = providerProxyBadge(a)
                                     let proxySuffix = proxyBadge.isEmpty ? "" : " · \(proxyBadge)"
                                     if hasUpdate, let target = cap?.targetVersion {
-                                        Text("\(a.version) · \(String(localized: "Update \(target) available"))\(proxySuffix)").font(.caption.monospaced()).foregroundStyle(.secondary)
+                                        Text(verbatim: "\(a.version) · \(String(localized: "Update \(target) available"))\(proxySuffix)").font(.caption.monospaced()).foregroundStyle(.secondary)
                                     } else {
                                         Text("\(a.version)\(proxySuffix)").font(.caption.monospaced()).foregroundStyle(.secondary)
                                     }
@@ -792,18 +792,29 @@ struct ProjectsView: View {
                 ForEach(projects, id: \.projectID) { p in
                     NavigationLink(value: Route.project(id, p.projectID)) {
                         LabeledContent {
-                            Text(workspaceText(p.workspace)).font(.subheadline)
+                            Text(p.isGroup ? String(localized: "\(p.members.count) repositories") : workspaceText(p.workspace)).font(.subheadline)
                         } label: {
                             HStack(spacing: 12) {
-                                SettingsIcon(symbol: "folder.fill", color: .teal)
+                                SettingsIcon(symbol: p.isGroup ? "square.stack.3d.up.fill" : "folder.fill", color: p.isGroup ? .indigo : .teal)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(p.projectID)
-                                    Text(p.path).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                                    // A group: its root folder, else its members.
+                                    Text(verbatim: p.isGroup && p.path.isEmpty ? SigningPreview.list(p.members.map(\.projectID)) : p.path)
+                                        .font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                                 }
                             }
                         }
                     }
-                    .swipeActions { Button("Remove", role: .destructive) { removing = p } }
+                    .swipeActions {
+                        Button("Remove", role: .destructive) {
+                            // A project still in a group is taken out of the group first (§3.6).
+                            if let g = groupsWith(model.projects, machineID: id, projectID: p.projectID).first {
+                                model.show(String(localized: "“\(p.projectID)” is in project group “\(g.projectID)”: take it out of the group first."))
+                            } else {
+                                removing = p
+                            }
+                        }
+                    }
                     .accessibilityIdentifier("project-\(p.projectID)")
                 }
                 if projects.isEmpty { Text("No projects yet").foregroundStyle(.secondary) }
@@ -814,12 +825,17 @@ struct ProjectsView: View {
                 Button("Add Project…") { model.sheet = .addProject(id) }
                     .disabled(m?.online != true)
                     .accessibilityIdentifier("add-project")
+                if m?.can(.groups) == true {
+                    Button("New Project Group…") { model.sheet = .addGroup(id) }
+                        .disabled(m?.online != true)
+                        .accessibilityIdentifier("add-group")
+                }
             }
         }
         .navigationTitle("Projects")
         .navigationBarTitleDisplayMode(.inline)
         .alert(
-            removing.map { String(localized: "Remove project “\($0.projectID)”?") } ?? "",
+            removing.map { $0.isGroup ? String(localized: "Remove project group “\($0.projectID)”?") : String(localized: "Remove project “\($0.projectID)”?") } ?? "",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
             presenting: removing
         ) { p in
@@ -827,8 +843,12 @@ struct ProjectsView: View {
             Button("Remove", role: .destructive) {
                 Task { do { try await model.removeProject(machine: id, project: p.projectID) } catch { model.report(error) } }
             }
-        } message: { _ in
-            Text("The directory itself isn’t deleted; agents can no longer start sessions there.")
+        } message: { p in
+            if p.isGroup {
+                Text("Its repositories stay projects of this environment, and the sessions it already has are kept.")
+            } else {
+                Text("The directory itself isn’t deleted; agents can no longer start sessions there.")
+            }
         }
     }
 }
@@ -844,7 +864,7 @@ struct ProjectView: View {
     var body: some View {
         Group {
             if let p = model.projects.first(where: { $0.machineID == machineID && $0.projectID == projectID }) {
-                content(p)
+                if p.isGroup { ProjectGroupContent(group: p) } else { content(p) }
             } else {
                 ContentUnavailableView("This project is gone", systemImage: "folder")
             }
@@ -862,6 +882,12 @@ struct ProjectView: View {
             Section("How Agents Work") {
                 choice(p, .worktree, "Separate Worktree: Each Session on Its Own Branch").disabled(!online)
                 choice(p, .inPlace, "In Place: Change This Folder Directly").disabled(!online)
+                // An in-place project of a plain folder can become a project group of the repositories in it (§4.7).
+                if p.workspace == .inPlace && !p.repo && model.machines.first(where: { $0.machineID == machineID })?.can(.inPlace) == true {
+                    Button("Make It a Project Group…") { model.sheet = .addGroup(machineID, root: p.path, keeping: p.projectID) }
+                        .disabled(!online)
+                        .accessibilityIdentifier("project-make-group")
+                }
             }
             Section {
                 Button("Remove Project…", role: .destructive) { removing = true }

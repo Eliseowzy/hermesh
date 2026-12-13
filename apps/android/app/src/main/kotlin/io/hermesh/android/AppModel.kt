@@ -1887,6 +1887,11 @@ class AppModel(demo: DemoService? = null) {
         SessionChoices.forgetProjectChoices(machine, project)
     }
 
+    suspend fun setProjectGroup(machine: String, group: Identity.SetProjectGroup) {
+        signer.expect(Expectation.Types(setOf(SigningPreview.ADMIN_COMMAND)))
+        api?.setProjectGroup(machine, group)
+    }
+
     /** Adds p again, working another way (adding again changes it). A project is for every agent provider (docs/settings-environments.md §5.6). */
     suspend fun saveProject(p: Local.Project, workspace: Identity.Workspace) {
         addProject(

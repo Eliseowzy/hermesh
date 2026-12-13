@@ -30,6 +30,10 @@ type place struct {
 	// Whether the project folder is a git repository root (so a session may choose workspace=worktree even when the project defaults to in_place).
 	Repo bool   `json:"repo"`
 	Base string `json:"base"`
+	// A project group's member projects, on the same machine: its sessions work in them, all
+	// but MembersOff unless --repos names them. A group's Path is its root folder, if it has one.
+	Members    []string `json:"members,omitempty"`
+	MembersOff []string `json:"members_off,omitempty"`
 	// Sessions with a turn in progress in this project.
 	ActiveSessions uint32       `json:"active_sessions"`
 	Platform       string       `json:"platform"`
@@ -164,7 +168,7 @@ func (a *app) listPlaces(ctx context.Context, c *peer.Client, machines []machine
 			agents := a.usableAgents(st, p)
 			pl := place{Project: m.Name + "/" + p.ProjectId, Machine: m.Name, MachineID: m.ID, ProjectID: p.ProjectId,
 				Description: p.Description, Path: p.Path, Workspace: workspaceName(p.Workspace), Repo: p.Repo, Base: p.Base,
-				ActiveSessions: p.ActiveSessions, Platform: st.GetPlatform(), Agents: agents,
+				Members: memberNames(p), MembersOff: membersOff(p), ActiveSessions: p.ActiveSessions, Platform: st.GetPlatform(), Agents: agents,
 				running: st.GetRunningSessions(), max: st.GetMaxSessions()}
 			switch {
 			case st == nil:
@@ -258,7 +262,17 @@ func (a *app) resolveProject(ctx context.Context, c *peer.Client, machines []mac
 
 func workspaceText(p place) string {
 	s := "worktree from " + p.Base
-	if p.Workspace == "in_place" {
+	switch {
+	case len(p.Members) > 0:
+		var on []string
+		for _, m := range p.Members {
+			if slices.Contains(p.MembersOff, m) {
+				m += " (off by default)"
+			}
+			on = append(on, m)
+		}
+		s = "group of " + strings.Join(on, ", ")
+	case p.Workspace == "in_place":
 		s = "in place"
 	}
 	if p.ActiveSessions > 0 {
@@ -325,4 +339,24 @@ func offlineText(m offlineMachine) string {
 		}
 	}
 	return "never seen"
+}
+
+// memberNames are a project group's member projects; none for a project.
+func memberNames(p *machinev1.Project) []string {
+	var out []string
+	for _, m := range p.GetMembers() {
+		out = append(out, m.ProjectId)
+	}
+	return out
+}
+
+// membersOff are the members a project group's sessions leave out unless asked for.
+func membersOff(p *machinev1.Project) []string {
+	var out []string
+	for _, m := range p.GetMembers() {
+		if m.OffByDefault {
+			out = append(out, m.ProjectId)
+		}
+	}
+	return out
 }

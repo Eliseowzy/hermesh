@@ -361,7 +361,7 @@ func TestDevSessionsV2StoreTransitionsToSessionsDB(t *testing.T) {
 		}
 	}
 	hist, err := sqlitedb.History(st.writer)
-	if err != nil || len(hist) != 3 || hist[0].Version != 1 || hist[0].Description != "initial_sessions_schema" || hist[1].Description != "auto_imports" || hist[2].Description != "session_migrations" {
+	if err != nil || len(hist) != 6 || hist[0].Version != 1 || hist[0].Description != "initial_sessions_schema" || hist[1].Description != "auto_imports" || hist[2].Description != "session_migrations" || hist[3].Description != "workspace_members" || hist[4].Description != "workspace_members_off" || hist[5].Description != "workspace_copies" {
 		t.Fatalf("unexpected schema_history after dev transition: %+v (%v)", hist, err)
 	}
 	if r := step(t, st, "v1-sessions"); r.Ran || r.Moved != 235 {

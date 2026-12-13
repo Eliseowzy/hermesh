@@ -1004,7 +1004,48 @@ private struct SessionMore: View {
             .disabled(!(machine.map { $0.online || $0.local } ?? true))
             .accessibilityIdentifier("session-fork")
         }
+        addRepository(machine)
         SessionActions(session: session, renaming: $renaming, deleting: $deleting)
+    }
+}
+
+extension SessionMore {
+    /// A project group session's: another of the group's repositories, added while it is idle (docs/project-groups.md §4.3.7).
+    @ViewBuilder func addRepository(_ machine: Machine?) -> some View {
+        let have = session.workspaceStrategy.members
+        let group = have.isEmpty ? nil : model.projects.first { $0.machineID == session.machineID && $0.projectID == session.projectID }
+        let addable = session.status != .archived && machine?.can(.subset) == true
+            ? (group?.members.map(\.projectID) ?? []).filter { id in !have.contains { $0.projectID == id } } : []
+        if !addable.isEmpty {
+            let busy = [.preparing, .running, .waitingInput].contains(session.status)
+            Menu {
+                ForEach(addable, id: \.self) { id in
+                    Button(id) {
+                        Task {
+                            do {
+                                var r = Hermesh_Session_V1_UpdateSessionRequest()
+                                r.commandID = UUID().uuidString
+                                r.machineID = session.machineID
+                                r.sessionID = session.sessionID
+                                r.addMemberProjectIds = [id]
+                                _ = try await model.api?.updateSession(r)
+                                model.show(String(localized: "Added \(id); the agent hears of it on the next turn"))
+                            } catch {
+                                model.report(error)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                if busy {
+                    Label { Text("Add Repository"); Text("Once the session is idle") } icon: { Image(systemName: "folder.badge.plus") }
+                } else {
+                    Label("Add Repository", systemImage: "folder.badge.plus")
+                }
+            }
+            .disabled(busy || !(machine.map { $0.online || $0.local } ?? false))
+            .accessibilityIdentifier("session-add-repo")
+        }
     }
 }
 

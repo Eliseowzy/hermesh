@@ -189,6 +189,8 @@ service LocalService {
   rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
   rpc AddProject(AddProjectRequest) returns (AddProjectResponse);
   rpc RemoveProject(RemoveProjectRequest) returns (RemoveProjectResponse);
+  // Makes or changes a project group (docs/project-groups.md §3.2, §3.3).
+  rpc SetProjectGroup(SetProjectGroupRequest) returns (SetProjectGroupResponse);
 
   // Agents.
   rpc ListClients(ListClientsRequest) returns (ListClientsResponse);
@@ -911,6 +913,8 @@ message CheckAgentsResponse {}
 
 message ListMachineReposRequest {
   string machine_id = 1;
+  // As hermesh.machine.v1.ListReposRequest.under.
+  string under = 2;
 }
 
 message ListMachineReposResponse {
@@ -975,6 +979,9 @@ message Project {
   bool repo = 8;
   // Normalized Git repository fingerprint for cross-environment matching.
   hermesh.machine.v1.RepoIdentity repo_identity = 9;
+  // As hermesh.machine.v1.Project.members: a project group's; path is its
+  // root folder, if it has one.
+  repeated hermesh.identity.v1.ProjectGroupMember members = 10;
 }
 
 message ListProjectsRequest {
@@ -1008,6 +1015,13 @@ message RemoveProjectRequest {
 }
 
 message RemoveProjectResponse {}
+
+message SetProjectGroupRequest {
+  string machine_id = 1;
+  hermesh.identity.v1.SetProjectGroup group = 2;
+}
+
+message SetProjectGroupResponse {}
 
 message Client {
   string client_id = 1;

@@ -187,4 +187,13 @@
 "Branch" = "分支";
 "From" = "基于";
 "Folder" = "目录";
+"Working in place in 1 repository" = "在 1 个仓库里原地工作";
+"Working in place in %lld repositories" = "在 %lld 个仓库里原地工作";
+"Making a worktree in 1 repository" = "在 1 个仓库里新建 worktree";
+"Making worktrees in %lld repositories" = "在 %lld 个仓库里新建 worktree";
+"New branch in 1 repository" = "在 1 个仓库里新建了分支";
+"New branch in %lld repositories" = "在 %lld 个仓库里新建了分支";
+"%@ · from %@" = "%1$@ · 基于 %2$@";
+"%@ · on %@" = "%1$@ · 分支 %2$@";
+"%@ isn’t in it: its own default base branch" = "没有 %@，用了默认基准分支";
 "Stopped before it was done" = "没做完就停止了";

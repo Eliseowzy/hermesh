@@ -10,7 +10,7 @@ import { listDir, openFromTree, toggleDir, type Panel } from "./panel";
 // the rows to show worked out from what is open, and only the rows in sight drawn. The folder as
 // it is now; when the worktree is gone, as the last turn left it.
 
-type Row = { path: string; name: string; dir: boolean; size: bigint; depth: number; parent: string };
+type Row = { path: string; name: string; dir: boolean; size: bigint; depth: number; parent: string; copy: boolean };
 
 const ROW = 26;
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
@@ -20,7 +20,7 @@ function rowsOf(p: Panel): Row[] {
   const walk = (dir: string, depth: number) => {
     for (const e of p.dirs.get(dir)?.list?.entries ?? []) {
       const path = join(dir, e.name);
-      rows.push({ path, name: e.name, dir: e.dir, size: e.size, depth, parent: dir });
+      rows.push({ path, name: e.name, dir: e.dir, size: e.size, depth, parent: dir, copy: e.copy });
       if (e.dir && p.expanded.has(path)) walk(path, depth + 1);
     }
   };
@@ -105,6 +105,12 @@ export function Tree({ p, activePath, wide = false }: { p: Panel; activePath: st
                 {parts.sub && <span className="sft-sub">{parts.sub}</span>}
                 {parts.ext && <span className="sft-ext">{parts.ext}</span>}
               </span>
+              {/* A project group session's own copy of a file from the group's root folder (docs/project-groups.md §3.5). */}
+              {r.copy && (
+                <span className="sft-copy" title={t("files.copyHint")}>
+                  {t("files.copy")}
+                </span>
+              )}
               {wide && !r.dir && <span className="sft-size">{sizeText(r.size)}</span>}
             </div>
           );

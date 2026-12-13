@@ -537,7 +537,7 @@ func (l *localService) CheckAgents(ctx context.Context, req *localv1.CheckAgents
 }
 
 func (l *localService) ListMachineRepos(ctx context.Context, req *localv1.ListMachineReposRequest) (*localv1.ListMachineReposResponse, error) {
-	repos, err := l.o().MachineRepos(ctx, req.MachineId)
+	repos, err := l.o().MachineRepos(ctx, req.MachineId, req.Under)
 	return &localv1.ListMachineReposResponse{Repos: repos}, err
 }
 
@@ -706,6 +706,25 @@ func (l *localService) SetMachineMaxRuntimeMode(ctx context.Context, req *localv
 	_, err := l.o().admin(ctx, req.MachineId, build)
 	l.o().wrote(ctx, err, false, req.MachineId)
 	return &localv1.SetMachineMaxRuntimeModeResponse{}, err
+}
+
+// SetProjectGroup makes or changes a project group on a machine (docs/project-groups.md §3.2).
+func (l *localService) SetProjectGroup(ctx context.Context, req *localv1.SetProjectGroupRequest) (*localv1.SetProjectGroupResponse, error) {
+	if req.Group == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("no group"))
+	}
+	build := func(c *identityv1.AdminCommand) {
+		c.Command = &identityv1.AdminCommand_SetProjectGroup{SetProjectGroup: req.Group}
+	}
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err == nil {
+			err = onlyMachineSettings(ctx, m, req.MachineId, build)
+		}
+		return &localv1.SetProjectGroupResponse{}, err
+	}
+	_, err := l.o().admin(ctx, req.MachineId, build)
+	l.o().wrote(ctx, err, false, req.MachineId)
+	return &localv1.SetProjectGroupResponse{}, err
 }
 
 func (l *localService) RemoveProject(ctx context.Context, req *localv1.RemoveProjectRequest) (*localv1.RemoveProjectResponse, error) {

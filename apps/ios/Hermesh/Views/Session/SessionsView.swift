@@ -370,7 +370,7 @@ struct SessionGitPreviewCard: View {
             if showExcerpt, let excerpt = s.searchExcerpt {
                 excerptBox(excerpt)
             }
-            if (gitState != .unspecified && gitState != .clean) || gs.prNumber > 0 {
+            if (s.hasGitStatus && !gs.members.isEmpty) || (gitState != .unspecified && gitState != .clean) || gs.prNumber > 0 {
                 SessionGitDeliveryBox(session: s, fallbackBranch: branch)
             } else if showExcerpt && !branch.isEmpty {
                 HStack(spacing: 5) {
@@ -450,6 +450,15 @@ struct SessionGitDeliveryBox: View {
     var fallbackBranch = ""
 
     var body: some View {
+        if session.hasGitStatus && !session.gitStatus.members.isEmpty {
+            // A project group session's: each repository's own state, the one branch once (docs/project-groups.md §3.5).
+            groupGitBox(session.gitStatus)
+        } else {
+            single
+        }
+    }
+
+    @ViewBuilder private var single: some View {
         let gs = session.gitStatus
         let state = session.hasGitStatus ? gs.state : .unspecified
         let branch = !gs.branch.isEmpty ? gs.branch : fallbackBranch
@@ -550,6 +559,43 @@ struct SessionGitDeliveryBox: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(spec.background, in: boxShape)
         .overlay { boxShape.strokeBorder(spec.border, lineWidth: 0.5) }
+    }
+
+    private func groupGitBox(_ gs: GitStatus) -> some View {
+        let boxShape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        return VStack(alignment: .leading, spacing: 7) {
+            ForEach(gs.members, id: \.projectID) { m in
+                let st = m.status.state
+                let spec = gitSpec(gs: m.status, state: st, hasRepo: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: m.projectID).font(.caption.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                    HStack(spacing: 5) {
+                        GitStateGlyph(state: st, color: st == .clean ? .secondary : spec.tone)
+                            .frame(width: 12, height: 12)
+                            .accessibilityHidden(true)
+                        Text(st == .clean || st == .unspecified ? String(localized: "No changes") : spec.label)
+                            .font(.caption)
+                            .foregroundStyle(st == .clean || st == .unspecified ? AnyShapeStyle(.secondary) : AnyShapeStyle(spec.tone))
+                            .lineLimit(1)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if !gs.branch.isEmpty {
+                HStack(spacing: 5) {
+                    GitBranchIcon()
+                        .stroke(.tertiary, style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
+                        .frame(width: 12.5, height: 12.5)
+                        .accessibilityHidden(true)
+                    SessionGitRefPill(ref: gs.branch)
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.045), in: boxShape)
+        .accessibilityIdentifier("session-git-preview-group")
     }
 
     private func diffBlockColor(_ block: DiffBlock) -> Color {

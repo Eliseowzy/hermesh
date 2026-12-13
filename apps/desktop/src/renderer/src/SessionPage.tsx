@@ -45,9 +45,12 @@ import {
   displayTitle,
   failedWorkspaceSwitch,
   findProviderInstance,
+  groupBranches,
+  groupDefaultMembers,
   groupSteps,
   hasAnyReadyAgent,
   isArchivable,
+  isProjectGroup,
   isSessionRunningOrWaiting,
   language,
   mergeSessionProjectionPage,
@@ -68,11 +71,13 @@ import {
   sessionWaitKind,
   sessionWork,
   liveReasoningText,
+  machineCan,
   sessionTranscript,
   statusTitle,
   turnReplies,
   updatedDate,
   windowTodoSteps,
+  type GroupBranch,
   type IndexedTodoStep,
   type TodoStepStatus,
   type TodoSpineWindow,
@@ -112,7 +117,7 @@ import {
   setDraftText,
   subscribeDrafts,
 } from "./session/draftMemory";
-import { ComposerPlace, LaunchAsk, MachinePicker, ModelButtons, ThreadComposer, type Branches, type Place } from "./session/Composer";
+import { ComposerPlace, GroupPlace, LaunchAsk, MachinePicker, ModelButtons, ThreadComposer, type Branches, type Place } from "./session/Composer";
 import { SessionGitCapsule } from "./session/GitCapsule";
 import { Inspector } from "./session/Inspector";
 import { SessionRequest } from "./session/Request";
@@ -504,8 +509,12 @@ export function SessionPage() {
     userPickedWhoRef.current = true;
     pendingAgentRef.current = undefined;
     rememberWho("agent");
-    const pid = projectOnMachine(projectsOn(mid).list, mid, projectId, remembered().byMachine[mid]?.projectId);
-    rememberTarget(mid, pid);
+    const last = remembered().byMachine[mid]?.projectId;
+    const pid = projectOnMachine(projectsOn(mid).list, mid, projectId, last);
+    // The machine is what was picked. The project it lands on is remembered when it was carried over or chosen
+    // before, not when it is only the temporary workspace it falls back to: that would hide the project its
+    // sessions use (sectionNewTarget's fallback) from the next New Session on it.
+    rememberTarget(mid, pid === SCRATCH_PROJECT && last !== SCRATCH_PROJECT ? "" : pid);
     setMachineId(mid);
     const knownProviders = mid === providersMachineId && providers.length > 0 ? providers : (lastProviders(mid)?.providers ?? []);
     applyProject(mid, pid, knownProviders);
@@ -615,7 +624,7 @@ export function SessionPage() {
 
   // A new session's project's branches, read from its folder on the machine (only the owner's devices can): read
   // again as the page opens, the project changes, or the branch menu opens, since changes made outside Hermesh aren't pushed.
-  const projectPath = !activeSessionId ? projectsOn(effectiveMachineId).list.find((p) => p.projectId === effectiveProjectId && p.repo)?.path : undefined;
+  const projectPath = !activeSessionId ? projectsOn(effectiveMachineId).list.find((p) => p.projectId === effectiveProjectId && p.repo && !isProjectGroup(p))?.path : undefined;
   const busyInPlace = useMemo(
     () => (!activeSessionId ? busyInPlaceSession(st.sessions, effectiveMachineId, effectiveProjectId) : undefined),
     [activeSessionId, st.sessions, effectiveMachineId, effectiveProjectId],
@@ -1209,8 +1218,13 @@ export function SessionPage() {
       interactionMode,
       workspace: create(
         WorkspaceStrategySchema,
-        workspaceFor(projectId === SCRATCH_PROJECT ? undefined : place, branches, Boolean(busyInPlace || branches?.dirty)),
+        groupProject
+          ? place.worktree
+            ? { mode: Workspace.WORKTREE, baseRef: place.base, fromRemote: place.fromRemote }
+            : { mode: Workspace.IN_PLACE }
+          : workspaceFor(projectId === SCRATCH_PROJECT ? undefined : place, branches, Boolean(busyInPlace || branches?.dirty)),
       ),
+      memberProjectIds: groupProject && groupCanPick ? groupRepos : [],
       initialPrompt: text,
       attachments: sent,
       commandId: crypto.randomUUID(),
@@ -1353,9 +1367,38 @@ export function SessionPage() {
   // working copy and branch over it (for a repository).
   const projectsHere = [...st.projects.filter((p) => p.machineId !== effectiveMachineId), ...projectsOn(effectiveMachineId).list];
   const project = projectsHere.find((p) => p.machineId === effectiveMachineId && p.projectId === effectiveProjectId);
+  // A new project group session (docs/project-groups.md §3.4): the repositories it takes (the group's default ones
+  // until changed, for this session only), and the branches any of them has. In its root only where it has one.
+  const groupProject = !activeSessionId && isProjectGroup(project) ? project : undefined;
+  const groupCanInPlace = !!groupProject?.path && machineCan(targetMachine, "project_group_in_place");
+  const groupCanPick = !!groupProject && machineCan(targetMachine, "project_group_subset");
+  const groupKey = groupProject ? `${effectiveMachineId}/${groupProject.projectId}/${groupProject.members.map((m) => m.projectId + (m.offByDefault ? "-" : "")).join(",")}` : "";
+  const [groupRepos, setGroupRepos] = useState<string[]>([]);
+  const [groupBranchList, setGroupBranchList] = useState<GroupBranch[]>();
+  useEffect(() => setGroupRepos(groupProject ? groupDefaultMembers(groupProject) : []), [groupKey]); // eslint-disable-line react-hooks/exhaustive-deps -- reset only when the group (or its defaults) changes
+  const groupTaken = groupCanPick ? groupRepos : groupProject ? groupDefaultMembers(groupProject) : [];
+  const loadGroupBranches = useCallback(() => {
+    if (!groupProject || !machineOnline || groupTaken.length === 0) return setGroupBranchList(undefined);
+    let gone = false;
+    const mid = effectiveMachineId;
+    void Promise.all(
+      groupTaken.map((id) => {
+        const path = projectsHere.find((p) => p.machineId === mid && p.projectId === id)?.path;
+        if (!path) return { projectId: id, branches: [] as string[] };
+        return local.listMachineFolders({ machineId: mid, path }).then(
+          (r) => ({ projectId: id, branches: r.repo ? [r.branch, r.defaultBranch, ...r.branches].filter(Boolean) : [] }),
+          () => ({ projectId: id, branches: [] as string[] }),
+        );
+      }),
+    ).then((list) => !gone && setGroupBranchList(groupBranches(list)));
+    return () => {
+      gone = true;
+    };
+  }, [groupKey, groupTaken.join(","), machineOnline]); // eslint-disable-line react-hooks/exhaustive-deps -- the group and the repositories taken, by value
+  useEffect(() => loadGroupBranches(), [loadGroupBranches]);
   useEffect(() => {
     if (activeSessionId || !project) return;
-    const want = projectWorktree(project, rememberedWorktree(effectiveMachineId, effectiveProjectId));
+    const want = isProjectGroup(project) && !(project.path && machineCan(targetMachine, "project_group_in_place")) ? true : projectWorktree(project, rememberedWorktree(effectiveMachineId, effectiveProjectId));
     setPlace((prev) => (prev.worktree === want ? prev : { ...prev, worktree: want }));
   }, [activeSessionId, effectiveMachineId, effectiveProjectId, project?.repo, project?.workspace]);
   const handlePlace = (next: Place) => {
@@ -1509,7 +1552,18 @@ export function SessionPage() {
     onMode: (rm: RuntimeMode) => applyConfigUpdate({ rm }),
     model: modelButtons,
   };
-  const placeRow = !activeSessionId && who === "agent" && !agentEmpty && (project?.repo || project?.workspace === Workspace.WORKTREE) && (
+  const placeRow = !activeSessionId && who === "agent" && !agentEmpty && groupProject ? (
+    <GroupPlace
+      members={groupProject.members.map((m) => m.projectId)}
+      repos={groupCanPick ? groupRepos : undefined}
+      onRepos={setGroupRepos}
+      canInPlace={groupCanInPlace}
+      place={place}
+      branches={groupBranchList}
+      onPlace={handlePlace}
+      onOpenBranches={() => loadGroupBranches()}
+    />
+  ) : !activeSessionId && who === "agent" && !agentEmpty && (project?.repo || project?.workspace === Workspace.WORKTREE) && (
     <ComposerPlace
       place={place}
       branches={branches}
@@ -2425,6 +2479,32 @@ export function SessionPage() {
                 },
               ]
             : []),
+          // A project group session's: another of the group's repositories, while it is idle (docs/project-groups.md §4.3.7).
+          ...(() => {
+            const have = currentSession.workspaceStrategy?.members ?? [];
+            const group = have.length > 0 ? st.projects.find((p) => p.machineId === currentSession.machineId && p.projectId === currentSession.projectId) : undefined;
+            const addable = !archived && group && machineCan(targetMachine, "project_group_subset") ? group.members.map((m) => m.projectId).filter((id) => !have.some((x) => x.projectId === id)) : [];
+            if (addable.length === 0) return [];
+            const busy = isSessionRunningOrWaiting(currentSession);
+            return [
+              {
+                id: "addRepo",
+                label: t("sessionMenu.addRepo", { ns: "common" }),
+                icon: "layers",
+                disabled: !machineOnline || busy,
+                title: busy ? t("sessionMenu.addRepoIdle", { ns: "common" }) : undefined,
+                submenu: addable.map((id) => ({
+                  id: `addRepo:${id}`,
+                  label: id,
+                  run: () =>
+                    void st.run(async () => {
+                      await sessionApi.updateSession({ commandId: crypto.randomUUID(), machineId: currentSession.machineId, sessionId: currentSession.sessionId, addMemberProjectIds: [id] });
+                      st.show(t("sessionMenu.addedRepo", { ns: "common", name: id }));
+                    }),
+                })),
+              },
+            ];
+          })(),
           archived
             ? {
                 id: "unarchive",

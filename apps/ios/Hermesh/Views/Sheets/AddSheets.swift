@@ -755,6 +755,8 @@ struct AddProjectSheet: View {
     /// The folders browsed over this form, one screen each.
     @State private var browsing: [String] = []
     @State private var homeFullPath = ""
+    /// A chosen folder that is no repository: how many repositories are in it (a project group's root, §3.2).
+    @State private var reposInside = 0
 
     private var machine: Machine? { model.machines.first { $0.machineID == machineID } }
     private var onMac: Bool { machine?.status.platform.hasPrefix("darwin") ?? false }
@@ -795,6 +797,7 @@ struct AddProjectSheet: View {
                     recent
                 } else {
                     chosen
+                    if isRepo == false && existing == nil && reposInside >= 2 { makeGroup }
                     if isRepo != false && existing == nil { workspace }
                 }
             }
@@ -852,6 +855,12 @@ struct AddProjectSheet: View {
                 Label("Browse Other Folders…", systemImage: "folder")
             }
             .accessibilityIdentifier("browse-folders")
+            if machine?.can(.groups) == true {
+                Button { model.sheet = .addGroup(machineID, forSession: forSession) } label: {
+                    Label("New Project Group…", systemImage: "square.stack.3d.up")
+                }
+                .accessibilityIdentifier("add-group")
+            }
         } header: {
             if recentRepos?.isEmpty == false { Text("Recent Repositories") }
         } footer: {
@@ -902,6 +911,18 @@ struct AddProjectSheet: View {
         if !named.isEmpty { Text("\(named.formatted()) may use a project called “\(name)”, so this folder too once it’s added.").accessibilityIdentifier("add-project-reach") }
     }
 
+    /// A folder holding several repositories, offered as a project group of them.
+    private var makeGroup: some View {
+        Section {
+            Button { model.sheet = .addGroup(machineID, root: folder?.fullPath.isEmpty == false ? folder!.fullPath : path, forSession: forSession) } label: {
+                Label("Make It a Project Group…", systemImage: "square.stack.3d.up")
+            }
+            .accessibilityIdentifier("add-project-make-group")
+        } footer: {
+            Text("It holds \(reposInside) Git repositories: as a project group, a session works in them together.")
+        }
+    }
+
     private var workspace: some View {
         Section("How Agents Work") {
             choice(false, "Separate worktree", "Each session gets its own branch; the files you’re changing are left alone")
@@ -941,6 +962,7 @@ struct AddProjectSheet: View {
         folder = nil
         inPlace = false
         baseRef = ""
+        reposInside = 0
         browsing = []
         if let listing { return describe(listing) }
         Task {
@@ -951,6 +973,11 @@ struct AddProjectSheet: View {
     private func describe(_ listing: Hermesh_Machine_V1_ListFoldersResponse) {
         folder = listing
         inPlace = !listing.repo
+        guard !listing.repo, machine?.can(.root) == true else { return }
+        let at = listing.path
+        Task {
+            if let r = try? await model.api?.repos(machine: machineID, under: listing.fullPath.isEmpty ? at : listing.fullPath), path == at { reposInside = r.count }
+        }
     }
 
     private func projectID(_ folder: String) -> String {

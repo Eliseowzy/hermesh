@@ -513,7 +513,15 @@
     "helpScopeDesc": "外部接入的 Agent 只能在允许的项目里开任务。",
     "note": "独立 worktree：每个任务在自己的分支里。原地：直接改这个目录。",
     "noteAccess": "已登录的 Agent 提供方都能在这些项目里工作；要限制某个 agent，到「授权」里调整它的范围。",
-    "how": "「{{name}}」的工作方式"
+    "how": "「{{name}}」的工作方式",
+    "newGroup": "新建项目组…",
+    "makeGroup": "改成项目组…",
+    "editGroup": "编辑项目组 {{name}}",
+    "groupOf_one": "{{count}} 个仓库",
+    "groupOf_other": "{{count}} 个仓库",
+    "inGroup": "「{{name}}」还在项目组 {{groups}} 里，先把它移出项目组",
+    "removeGroupTitle": "移除项目组「{{name}}」？",
+    "removeGroupMessage": "里面的项目和已有会话都会保留。"
   },
   "storage": {
     "title": "会话工作目录",

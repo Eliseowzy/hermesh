@@ -169,6 +169,9 @@ func makeVectors(t *testing.T) []vector {
 			Cards: []vectorCard{{Code: code(identityv1.PairingKind_PAIRING_KIND_DEVICE, joining, "o_x"), Shows: []string{"pc"}}, {Shows: []string{"m_2"}}}},
 		{Name: "a project added", Requests: []vectorRequest{req(admin(&identityv1.AdminCommand{Command: &identityv1.AdminCommand_AddProject{AddProject: &identityv1.AddProject{ProjectId: "app", Path: "~/code/app"}}}))},
 			Hints: vectorHints{MachineNames: machines}, Cards: []vectorCard{{Shows: []string{"app", "vps-1", "~/code/app"}}}},
+		{Name: "a project group set up", Requests: []vectorRequest{req(admin(&identityv1.AdminCommand{Command: &identityv1.AdminCommand_SetProjectGroup{SetProjectGroup: &identityv1.SetProjectGroup{
+			ProjectId: "shop", RootPath: "~/code/shop", Members: []*identityv1.ProjectGroupMember{{ProjectId: "shop-api"}, {ProjectId: "shop-web"}, {ProjectId: "shop-infra", OffByDefault: true}}}}}))},
+			Hints: vectorHints{MachineNames: machines}, Cards: []vectorCard{{Shows: []string{"shop", "vps-1", "shop-api", "shop-web", "shop-infra", "~/code/shop"}}}},
 		{Name: "a project removed", Requests: []vectorRequest{req(admin(&identityv1.AdminCommand{Command: &identityv1.AdminCommand_RemoveProject{RemoveProject: &identityv1.RemoveProject{ProjectId: "app"}}}))},
 			Hints: vectorHints{MachineNames: machines}, Cards: []vectorCard{{Shows: []string{"app", "vps-1"}}}},
 		{Name: "a machine renamed", Requests: []vectorRequest{req(admin(&identityv1.AdminCommand{Command: &identityv1.AdminCommand_SetName{SetName: &identityv1.SetName{Name: "build-box"}}}))},

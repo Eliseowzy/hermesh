@@ -69,7 +69,8 @@
     "herTipBody": "Her のアバターをクリックするか <kbd>{{keys}}</kbd> を押すと、メインチャットを散らかさずに別の Her の会話を開始できます。",
     "herTipTry": "Her を試す",
     "herTipDismiss": "OK",
-    "herTipClose": "ヒントを閉じる"
+    "herTipClose": "ヒントを閉じる",
+    "groupOf_other": "プロジェクトグループ · {{count}} 個のリポジトリ"
   },
   "header": {
     "archive": "アーカイブ",
@@ -262,5 +263,17 @@
     "failedNote": "失敗",
     "failedExit": "失敗（終了コード {{code}}）",
     "noOutput": "出力はまだありません"
+  },
+  "group": {
+    "sep": "、",
+    "worktreeHint": "リポジトリごとに独自のブランチと worktree を使い、作業中のフォルダには触れません",
+    "inPlaceHint": "グループのルートフォルダで直接変更し、各リポジトリは現在のブランチを使います",
+    "repos": "リポジトリ",
+    "reposOf": "リポジトリ {{n}}/{{total}}",
+    "reposHead": "このセッションで使うリポジトリ",
+    "ownDefault": "既定のブランチ",
+    "ownDefaultHint": "各リポジトリが自身の既定ベースブランチから始めます",
+    "fallbackNote": "そのブランチがないリポジトリは、自身の既定ベースブランチから始めます。",
+    "onlyIn": "{{repos}} のみ"
   }
 }

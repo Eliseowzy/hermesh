@@ -119,6 +119,11 @@
 "Reissue the grant of “%@”" = "‘%@’의 액세스 권한 재발급";
 "Remove Her’s connector “%@” from %@" = "%2$@에서 Her의 커넥터 ‘%1$@’ 제거";
 "Remove project “%@” from %@" = "%2$@에서 프로젝트 ‘%1$@’ 제거";
+"Repositories: %@" = "저장소: %@";
+"Root folder: %@" = "루트 폴더: %@";
+"Left out of new sessions: %@" = "새 세션에 기본으로 포함하지 않음: %@";
+"Set up project group “%@” on %@" = "%2$@에 프로젝트 그룹 ‘%1$@’ 설정";
+"Once approved, new sessions in this project group work in these repositories together; the repositories themselves are not changed." = "승인하면 이 프로젝트 그룹의 새 세션이 이 저장소들에서 함께 작업합니다. 저장소 자체는 변경되지 않습니다.";
 "Remove trusted device “%@”" = "신뢰할 수 있는 기기 ‘%@’ 제거";
 "Rename %@ to “%@”" = "%1$@ 이름 변경: ‘%2$@’";
 /* %@ is a program's file name */

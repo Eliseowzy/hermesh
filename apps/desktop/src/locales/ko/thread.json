@@ -69,7 +69,8 @@
     "herTipBody": "Her 아바타를 클릭하거나 <kbd>{{keys}}</kbd> 키를 눌러 기본 대화창을 어지럽히지 않고 별도의 Her 대화를 시작하세요.",
     "herTipTry": "Her 사용해 보기",
     "herTipDismiss": "확인",
-    "herTipClose": "팁 닫기"
+    "herTipClose": "팁 닫기",
+    "groupOf_other": "프로젝트 그룹 · 저장소 {{count}}개"
   },
   "header": {
     "archive": "보관",
@@ -262,5 +263,17 @@
     "failedNote": "실패",
     "failedExit": "실패 (종료 코드 {{code}})",
     "noOutput": "아직 출력 없음"
+  },
+  "group": {
+    "sep": ", ",
+    "worktreeHint": "저장소마다 자체 브랜치와 worktree를 쓰며, 작업 중인 폴더는 건드리지 않습니다",
+    "inPlaceHint": "그룹의 루트 폴더에서 바로 수정하며, 각 저장소는 현재 브랜치를 씁니다",
+    "repos": "저장소",
+    "reposOf": "저장소 {{n}}/{{total}}",
+    "reposHead": "이번 세션에 포함할 저장소",
+    "ownDefault": "기본 브랜치",
+    "ownDefaultHint": "각 저장소가 자체 기본 기준 브랜치에서 시작합니다",
+    "fallbackNote": "그 브랜치가 없는 저장소는 자체 기본 기준 브랜치에서 시작합니다.",
+    "onlyIn": "{{repos}}만"
   }
 }

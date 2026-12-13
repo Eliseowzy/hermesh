@@ -452,6 +452,16 @@ object SigningPreview {
                 Card(type, title = kitL("Add project “%@” to %@", p.projectId, target), who = who, lines = lines,
                     why = kitL("Once approved, the machine registers the directory as a project, where personal agents with access can start tasks and read and write files."))
             }
+            Identity.AdminCommand.CommandCase.SET_PROJECT_GROUP -> {
+                val g = c.setProjectGroup
+                val lines = mutableListOf(kitL("Repositories: %@", list(g.membersList.map { it.projectId })))
+                if (g.rootPath.isNotEmpty()) lines += kitL("Root folder: %@", g.rootPath)
+                val off = g.membersList.filter { it.offByDefault }.map { it.projectId }
+                if (off.isNotEmpty()) lines += kitL("Left out of new sessions: %@", list(off))
+                if (g.description.isNotEmpty()) lines += kitL("Description: %@", g.description)
+                Card(type, title = kitL("Set up project group “%@” on %@", g.projectId, target), who = who, lines = lines,
+                    why = kitL("Once approved, new sessions in this project group work in these repositories together; the repositories themselves are not changed."))
+            }
             Identity.AdminCommand.CommandCase.REMOVE_PROJECT -> Card(type, title = kitL("Remove project “%@” from %@", c.removeProject.projectId, target), who = who,
                 lines = listOf(kitL("Project: %@", c.removeProject.projectId)),
                 why = kitL("Once approved, agents can no longer start tasks in this project; the files in the directory are not deleted."))

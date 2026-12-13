@@ -69,7 +69,9 @@
     "herTipBody": "Click Her’s avatar or press <kbd>{{keys}}</kbd> to start a separate Her conversation without cluttering her main chat.",
     "herTipTry": "Try Her",
     "herTipDismiss": "Got it",
-    "herTipClose": "Dismiss tip"
+    "herTipClose": "Dismiss tip",
+    "groupOf_one": "Project group · {{count}} repository",
+    "groupOf_other": "Project group · {{count}} repositories"
   },
   "header": {
     "archive": "Archive",
@@ -267,5 +269,17 @@
     "failedNote": "Failed",
     "failedExit": "Failed (exit {{code}})",
     "noOutput": "No output yet"
+  },
+  "group": {
+    "sep": ", ",
+    "worktreeHint": "Each repository gets a branch and worktree of its own; your folders aren't touched",
+    "inPlaceHint": "Changes the group's root folder directly, on each repository's current branch",
+    "repos": "Repositories",
+    "reposOf": "Repositories {{n}}/{{total}}",
+    "reposHead": "Repositories this session takes",
+    "ownDefault": "default branches",
+    "ownDefaultHint": "Each repository starts from its own default base branch",
+    "fallbackNote": "Repositories without the branch start from their own default base branch.",
+    "onlyIn": "only {{repos}}"
   }
 }

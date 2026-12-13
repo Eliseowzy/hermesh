@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { diffBarBlocks, hasGitDeliveryBox } from "@hermesh/core";
-import { GitState, PullRequestState, type Session } from "@hermesh/proto/session";
+import { GitState, PullRequestState, type GitStatus, type Session } from "@hermesh/proto/session";
 import { Icon, type IconName } from "./icons";
 import { resolveGitDisplay, resolveGitLinks, resolvePendingLinkedPr, splitMiddleEllipsis, type GitDeliveryKind, type PullRequestKind } from "./gitLinks";
 
@@ -73,6 +74,7 @@ export function GitDeliveryBox({
   }, [s.sessionId, gs?.branch]);
 
   if (!hasGitDeliveryBox(s)) return null;
+  if ((gs?.members.length ?? 0) > 0) return <GroupGitBox s={s} />;
 
   const gitState = gs?.state ?? GitState.UNSPECIFIED;
   const prNum = gs?.prNumber ?? 0;
@@ -317,6 +319,88 @@ export function GitDeliveryBox({
               <Icon name="ext" className="shover-ext" />
             </a>
           )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A repository's state in one line, as the single box's head says it, or that it has no changes. */
+function memberState(gs: GitStatus | undefined, t: TFunction<"common">): { tone: string; icon: IconName; label: string } {
+  const state = gs?.state ?? GitState.UNSPECIFIED;
+  const pr = gs?.prNumber ?? 0;
+  const prState = gs?.prState ?? PullRequestState.UNSPECIFIED;
+  if (state === GitState.DIRTY) return { tone: "dirty", icon: "gitDirty", label: t("git.hoverDirty", { count: Math.max(1, gs?.dirtyFiles ?? 1) }) };
+  if (state === GitState.UNPUSHED) return { tone: "unpushed", icon: "gitUnpushed", label: t("git.hoverUnpushed", { count: Math.max(1, gs?.commitsAhead ?? 1) }) };
+  if (pr > 0 && prState === PullRequestState.CLOSED) return { tone: "clean", icon: "gitPushed", label: t("git.prClosed", { number: pr }) };
+  if (state === GitState.MERGED || prState === PullRequestState.MERGED) {
+    const target = gs?.targetRef || "main";
+    return { tone: "merged", icon: "gitMerged", label: pr > 0 ? t("git.prMerged", { number: pr, target }) : t("git.hoverMerged", { target }) };
+  }
+  if (pr > 0) return { tone: prState === PullRequestState.DRAFT ? "clean" : "pushed", icon: "gitPushed", label: t(prState === PullRequestState.DRAFT ? "git.prDraft" : "git.prOpen", { number: pr }) };
+  if (state === GitState.PUSHED) return { tone: "pushed", icon: "gitPushed", label: t("git.hoverPushed") };
+  return { tone: "none", icon: "check", label: t("git.noChanges") };
+}
+
+/**
+ * A project group session's box (docs/project-groups.md §3.6): each repository it took, on a plain ground, its
+ * state (or pull request) the only coloured line; the one branch they share under the list, once.
+ */
+function GroupGitBox({ s }: { s: Session }) {
+  const { t } = useTranslation("common");
+  const [copied, setCopied] = useState(false);
+  const gs = s.gitStatus!;
+  const open = (e: ReactMouseEvent<HTMLAnchorElement>, url: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    window.hermesh?.openExternal(url);
+  };
+  return (
+    <div className="shover-git shover-group" data-testid="hover-group-git">
+      <ul className="shover-repos">
+        {gs.members.map((m) => {
+          const st = memberState(m.status, t);
+          const url = m.status?.prUrl;
+          return (
+            <li key={m.projectId} className={`shover-repo ${st.tone}`}>
+              <span className="shover-repo-name">{m.projectId}</span>
+              <span className="shover-repo-state">
+                <Icon name={st.icon} className="sm" />
+                {url ? (
+                  <a href={url} target="_blank" rel="noreferrer" onClick={(e) => open(e, url)}>
+                    {st.label}
+                    <Icon name="ext" className="shover-ext" />
+                  </a>
+                ) : (
+                  <span>{st.label}</span>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {gs.branch && (
+        <div className="shover-row shover-row-branch">
+          <Icon name="branch" className="sm" />
+          <code className="shover-ref" title={gs.branch}>
+            <RefLabel text={gs.branch} />
+          </code>
+          <button
+            type="button"
+            className={`shover-copy ${copied ? "copied" : ""}`}
+            title={t(copied ? "git.copiedBranch" : "git.copyBranch")}
+            aria-label={t(copied ? "git.copiedBranch" : "git.copyBranch")}
+            onClick={(e) => {
+              e.stopPropagation();
+              void navigator.clipboard?.writeText(gs.branch).catch(() => {
+                // The check shows either way: a refused clipboard has nothing to tell.
+              });
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            }}
+          >
+            <Icon name={copied ? "check" : "copy"} />
+          </button>
         </div>
       )}
     </div>

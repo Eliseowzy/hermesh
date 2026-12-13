@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { groupChangedFiles, parseUnifiedDiff, shouldHideChangeFootnote } from "./diff";
+import { groupChangedFiles, groupChangesByRepo, parseUnifiedDiff, shouldHideChangeFootnote } from "./diff";
 
 describe("unified diff", () => {
   test("files, hunks and line numbers", () => {
@@ -69,5 +69,23 @@ describe("unified diff", () => {
     ]);
     expect([groups[1].additions, groups[1].deletions]).toEqual([446, 0]);
     expect(groupChangedFiles(groups.flatMap((g) => g.files), "manager").map((g) => g.files.length)).toEqual([1]);
+  });
+});
+
+describe("groupChangesByRepo", () => {
+  test("a group session's files by repository, with each one's totals", () => {
+    const got = groupChangesByRepo([
+      { path: "api/a.go", status: "M", additions: 3, deletions: 1, projectId: "shop-api" },
+      { path: "web/b.ts", status: "A", additions: 5, deletions: 0, projectId: "shop-web" },
+      { path: "api/c.go", status: "M", additions: 1, deletions: 2, projectId: "shop-api" },
+    ]);
+    expect(got?.map((g) => [g.projectId, g.files.length, g.additions, g.deletions])).toEqual([
+      ["shop-api", 2, 4, 3],
+      ["shop-web", 1, 5, 0],
+    ]);
+  });
+
+  test("a single project's files have no repositories", () => {
+    expect(groupChangesByRepo([{ path: "a.go", status: "M", additions: 1, deletions: 0 }])).toBeUndefined();
   });
 });

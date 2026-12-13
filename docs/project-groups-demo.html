@@ -1,0 +1,850 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多仓库项目组 · 交互 Demo</title>
+<style>
+@font-face{font-family:"Google Sans Flex";src:url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-flex.ttf") format("truetype");font-weight:100 900}
+@font-face{font-family:"Google Sans Code";src:url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-code.ttf") format("truetype");font-weight:300 800}
+:root{
+  --font:"Google Sans Flex",-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;
+  --mono:"Google Sans Code",ui-monospace,"SF Mono",Menlo,monospace;
+  --ease-out:cubic-bezier(.2,0,0,1);
+}
+[data-theme=light]{
+  --page:#e8eaf0;--page-fg:#1b1c22;--page-fg2:#62646f;--page-bd:rgba(0,0,0,.08);
+  --win:#ffffff;--win2:#f4f4f7;--field:#ffffff;--field-bd:rgba(0,0,0,.16);--seg-on:#ffffff;--side:#f4f4f7;--grp:#f5f5f7;--grp-bd:rgba(0,0,0,.06);
+  --l1:rgba(0,0,0,.86);--l2:rgba(0,0,0,.54);--l3:rgba(0,0,0,.33);--l4:rgba(0,0,0,.14);
+  --sep:rgba(0,0,0,.075);--fill:rgba(0,0,0,.045);--fill2:rgba(0,0,0,.075);--fill3:rgba(0,0,0,.13);
+  --side-sel:rgba(0,0,0,.075);--side-fg:rgba(0,0,0,.84);--grp-fg:rgba(0,0,0,.38);
+  --accent:#3d5bff;--accent-t:#2d4ae6;--accent-bg:rgba(61,91,255,.09);--accent-bd:rgba(61,91,255,.22);
+  --orange:#c46a0a;--red:#d7333f;
+  --btn:#fff;--btn-sh:0 0 0 .5px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.05);
+  --sel-row:rgba(61,91,255,.11);--sel:rgba(61,91,255,.11);--sel-fg:#2945d8;
+  --menu-solid:#f8f8fa;--menu-bd:rgba(0,0,0,.10);
+  --menu-sh:0 0 0 .5px var(--menu-bd),0 12px 32px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.08);
+  --pill:#fff;--pill-bd:rgba(0,0,0,.12);--cmp-lift:0 .5px 1px rgba(0,0,0,.05),0 2px 6px rgba(10,20,50,.05);
+  --scrim:rgba(15,20,35,.18);
+  --shadow-win:0 0 0 .5px rgba(0,0,0,.16),0 22px 64px rgba(10,20,50,.18),0 6px 18px rgba(10,20,50,.08);
+  --t-blue:#647aa6;--t-sage:#6c8b78;
+  --add:#127443;--del:#b0232f;
+  --gh-push:#2f7d4a;--gh-push-bg:rgba(47,125,74,.07);--gh-ahead:#3b6ea8;--gh-ahead-bg:rgba(59,110,168,.07);
+  --seg-bg:rgba(15,20,35,.06);--seg-knob:#fff;--seg-sh:0 1px 2.5px rgba(0,0,0,.10),0 0 0 .5px rgba(0,0,0,.05);
+}
+[data-theme=dark]{
+  --page:#0d0e12;--page-fg:#ececf1;--page-fg2:#9a9ca8;--page-bd:rgba(255,255,255,.08);
+  --win:#1e1e21;--win2:#29292d;--field:rgba(255,255,255,.06);--field-bd:rgba(255,255,255,.16);--seg-on:rgba(255,255,255,.22);--side:#25252a;--grp:#2a2a2e;--grp-bd:rgba(255,255,255,.055);
+  --l1:rgba(255,255,255,.88);--l2:rgba(255,255,255,.55);--l3:rgba(255,255,255,.33);--l4:rgba(255,255,255,.14);
+  --sep:rgba(255,255,255,.085);--fill:rgba(255,255,255,.05);--fill2:rgba(255,255,255,.088);--fill3:rgba(255,255,255,.14);
+  --side-sel:rgba(255,255,255,.105);--side-fg:rgba(255,255,255,.86);--grp-fg:rgba(255,255,255,.37);
+  --accent:#4a66ff;--accent-t:#96a8ff;--accent-bg:rgba(82,109,255,.16);--accent-bd:rgba(115,138,255,.30);
+  --orange:#f0a64a;--red:#ff6670;
+  --btn:rgba(255,255,255,.12);--btn-sh:0 0 0 .5px rgba(255,255,255,.08);
+  --sel-row:rgba(82,109,255,.24);--sel:rgba(91,121,255,.22);--sel-fg:#b2c0ff;
+  --menu-solid:#2c2c30;--menu-bd:rgba(255,255,255,.12);
+  --menu-sh:0 0 0 .5px var(--menu-bd),0 14px 36px rgba(0,0,0,.55);
+  --pill:#2a2a2e;--pill-bd:rgba(255,255,255,.10);--cmp-lift:0 .5px 1px rgba(0,0,0,.3),0 2px 6px rgba(0,0,0,.14);
+  --scrim:rgba(0,0,0,.42);
+  --shadow-win:0 0 0 .5px rgba(255,255,255,.13),0 22px 64px rgba(0,0,0,.58);
+  --t-blue:#556585;--t-sage:#587061;
+  --add:#5fe0a0;--del:#ff8c94;
+  --gh-push:#73a968;--gh-push-bg:rgba(115,169,104,.095);--gh-ahead:#779ed2;--gh-ahead-bg:rgba(119,158,210,.095);
+  --seg-bg:rgba(255,255,255,.075);--seg-knob:#34353f;--seg-sh:inset 0 .5px 0 rgba(255,255,255,.12),0 1px 3px rgba(0,0,0,.35);
+}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--page-fg);font:13px/1.46 var(--font);-webkit-font-smoothing:antialiased;padding:0 20px 72px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+button:disabled{cursor:default}
+input,textarea{font:inherit;color:inherit}
+svg{display:block;flex:none}
+p,h1,h2,ul{margin:0;padding:0}
+.ic{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.mono{font-family:var(--mono);font-size:11.5px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.add{color:var(--add)}.del{color:var(--del)}
+
+/* Demo bar */
+.top{max-width:980px;margin:0 auto;padding:22px 0 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.top h1{font-size:15px;font-weight:650;width:100%;margin-bottom:2px}
+.scenes{display:inline-flex;background:var(--fill2);padding:3px;border-radius:9px;gap:2px;flex-wrap:wrap}
+.sbtn{height:26px;padding:0 11px;border-radius:6px;font-size:12px;color:var(--page-fg2)}
+.sbtn:hover{color:var(--page-fg)}
+.sbtn.on{background:var(--win);color:var(--page-fg);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.seg{display:inline-flex;background:var(--fill2);border-radius:999px;padding:2px}
+.seg button{height:24px;padding:0 11px;border-radius:999px;font-size:12px;color:var(--page-fg2)}
+.seg button.on{background:var(--win);color:var(--page-fg);font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.stage{display:flex;justify-content:center}
+.notes{max-width:980px;margin:18px auto 0;font-size:12.5px;color:var(--page-fg2);background:var(--win);border:.5px solid var(--page-bd);border-radius:10px;padding:13px 16px}
+.notes b{color:var(--page-fg);font-weight:600}
+.notes h2{font-size:13px;color:var(--page-fg);margin-bottom:6px}
+.notes ul{padding-left:17px;line-height:1.7}
+
+/* ── Settings window (settings.css) ── */
+.win{width:880px;height:620px;border-radius:12px;overflow:hidden;box-shadow:var(--shadow-win);display:grid;grid-template-columns:208px minmax(0,1fr);background:var(--win);position:relative;color:var(--l1)}
+.side{background:var(--side);border-right:.5px solid var(--sep);display:flex;flex-direction:column}
+.lights{height:44px;display:flex;gap:8px;align-items:center;padding:0 16px;flex:none}
+.lights i{width:12px;height:12px;border-radius:50%}
+.lights i:nth-child(1){background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.nav{padding:0 10px;display:flex;flex-direction:column;gap:1px}
+.me{display:flex;gap:10px;align-items:center;padding:8px;border-radius:8px;margin-bottom:8px}
+.avatar{width:32px;height:32px;border-radius:50%;background:var(--fill2);color:var(--l2);display:flex;align-items:center;justify-content:center}
+.me b{display:block;font-size:13px;font-weight:600}.me small{display:block;font-size:11px;color:var(--l2)}
+.ni{display:flex;align-items:center;gap:8px;height:29px;padding:0 8px;border-radius:7px;width:100%}
+.ni.sel{background:var(--side-sel);font-weight:500}
+.ni .nm{flex:1}
+.tile{width:22px;height:22px;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#fff;flex:none}
+.tile .ic{width:13.5px;height:13.5px;stroke-width:1.75}
+.tile.plain{background:none;color:var(--l2)}.tile.plain .ic{width:15.5px;height:15.5px}
+.nav-h{font-size:11px;font-weight:600;color:var(--l3);padding:12px 8px 4px;display:flex;justify-content:space-between}
+.main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
+.bar-top{height:44px;flex:none;display:flex;align-items:center;gap:2px;padding:0 16px}
+.nb{width:26px;height:26px;border-radius:6px;color:var(--l2);display:flex;align-items:center;justify-content:center}
+.nb:disabled{opacity:.3}
+.bar-top h2{font-size:13.5px;font-weight:650;margin-left:6px}
+.body{flex:1;overflow-y:auto;padding:8px 28px 40px}
+.pane{display:flex;flex-direction:column;gap:14px;max-width:548px;margin:0 auto}
+.grp{background:var(--grp);border-radius:10px;border:.5px solid var(--grp-bd)}
+.row{display:flex;align-items:center;gap:10px;min-height:40px;padding:7px 12px;position:relative;width:100%}
+.row+.row::before{content:"";position:absolute;top:0;left:44px;right:12px;border-top:.5px solid var(--sep)}
+.row.flat+.row.flat::before{left:12px}
+.row .t{flex:1;min-width:0}
+.row .n{font-weight:500;display:flex;align-items:center;gap:6px}
+.row .d{font-size:11.5px;color:var(--l2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .v{color:var(--l2);font-size:12.5px;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+.chev{width:13px;height:13px;color:var(--l3)}
+.btn{height:24px;padding:0 10px;border-radius:6px;background:var(--btn);box-shadow:var(--btn-sh);display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:500}
+.btn.primary{background:var(--accent);color:#fff;box-shadow:none}
+.btn.danger{color:var(--red)}
+.btn:disabled{opacity:.45}
+.link{color:var(--accent-t);font-size:11.5px}
+.link:hover{text-decoration:underline}
+.tbl .row{cursor:default}
+.tbl .row.sel{background:var(--sel-row)}
+.tbl .row.sel::before,.tbl .row.sel+.row::before{border-color:transparent}
+.tbl .row:first-child{border-radius:10px 10px 0 0}
+.pm{display:flex;align-items:center;border-top:.5px solid var(--sep);height:26px;position:relative}
+.pm>button{width:28px;height:100%;display:flex;align-items:center;justify-content:center;color:var(--l2);border-right:.5px solid var(--sep)}
+.pm>button:hover:not(:disabled){background:var(--fill)}.pm>button:disabled{opacity:.32}
+.pm .ic{width:12px;height:12px;stroke-width:1.75}
+.pop-sel{height:22px;border-radius:5px;border:0;box-shadow:var(--btn-sh);background:var(--btn);color:var(--l1);font:inherit;font-size:12px;padding:0 5px}
+.foot-line{display:flex;align-items:center;gap:10px;font-size:11.5px;color:var(--l2);padding:0 4px;margin-top:-4px}
+.dot-sep{color:var(--l3)}
+.btag{font-size:10.5px;color:var(--l2);background:var(--fill2);padding:0 5px;border-radius:4px;font-family:var(--mono);font-weight:400}
+.toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:rgba(28,30,38,.92);color:#fff;border-radius:8px;padding:6px 12px;font-size:12px;z-index:50;white-space:nowrap}
+.sw{width:34px;height:20px;border-radius:999px;background:var(--fill3);position:relative;flex:none;transition:background .2s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .2s var(--ease-out)}
+.sw.on{background:var(--accent)}.sw.on::after{transform:translateX(14px)}
+
+/* Sheets over a window (app.css .sheet, .fgroup, .frow, .pj-*) */
+.scrim{position:absolute;inset:0;background:var(--scrim);z-index:40}
+.sheet{position:absolute;left:50%;top:40px;transform:translateX(-50%);width:540px;max-height:calc(100% - 60px);overflow-y:auto;background:var(--win);border-radius:18px;box-shadow:0 0 0 .5px var(--menu-bd),0 20px 60px rgba(0,0,0,.35);z-index:46;padding:22px 24px 18px}
+.sheet h3{margin:0 0 4px;font-size:15px;font-weight:600}
+.sheet .sub{margin:0 0 14px;color:var(--l2);font-size:12.5px;line-height:1.55}
+.fgroup{background:var(--win2);border-radius:12px}
+.frow{display:flex;align-items:center;gap:16px;padding:9px 14px;min-height:38px;border-top:.5px solid var(--sep)}
+.frow:first-child{border-top:0}
+.frow>.fl{flex:none;min-width:120px;color:var(--l1)}
+.frow>.fv{flex:1;min-width:0;display:flex;align-items:center;gap:8px;justify-content:flex-end;color:var(--l2);text-align:right}
+.sseg{display:inline-flex;background:var(--fill2);border-radius:999px;padding:2px;gap:1px;flex:none}
+.sseg button{height:24px;padding:0 13px;border-radius:999px;font-size:12.5px;display:flex;align-items:center;gap:5px;white-space:nowrap;color:var(--l1)}
+.sseg button.on{background:var(--seg-on);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.field{height:26px;border-radius:7px;border:0;box-shadow:inset 0 0 0 1px var(--field-bd);background:var(--field);padding:0 9px;font-size:13px;color:var(--l1);outline:none;width:100%}
+.field.mono{font-family:var(--mono);font-size:12px}
+.field::placeholder{color:var(--l3)}
+.btn.sm{height:22px;flex:none}
+.pj-sec{font-size:11.5px;color:var(--l3);padding:14px 2px 5px;display:flex;justify-content:space-between}
+.pj-box{background:var(--win2);border-radius:12px;overflow:hidden}
+.pj-row{display:flex;align-items:center;gap:9px;width:100%;min-height:36px;padding:0 12px;font-size:13px;color:var(--l1)}
+.pj-row+.pj-row{box-shadow:inset 0 .5px 0 var(--sep)}
+button.pj-row:hover{background:var(--fill)}
+.pj-row>.ic{color:var(--l2)}
+.pj-row.two{padding:7px 12px}
+.pj-row .t{flex:1;min-width:0}
+.pj-row .n{display:flex;align-items:center;gap:6px}
+.pj-row .d{font-size:11.5px;color:var(--l2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pj-name{flex:none}
+.pj-path{font-family:var(--mono);font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pj-name+.pj-path{color:var(--l2);font-size:11.5px}
+.pj-val{margin-left:auto;padding-left:10px;display:inline-flex;align-items:center;gap:5px;color:var(--l2);font-size:12px;white-space:nowrap}
+.pj-val .ic{color:var(--l3);width:13px;height:13px}
+.pj-empty{padding:12px;color:var(--l3);font-size:12.5px}
+.pj-add{position:relative}
+.sheet-note{margin:10px 2px 0;font-size:12px;line-height:1.55;color:var(--l2)}
+.sheet-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;align-items:center}
+.sheet-foot .left{margin-right:auto}
+.sheet-foot .btn{height:26px;padding:0 13px;font-size:12.5px}
+.box{width:14px;height:14px;border-radius:3.5px;box-shadow:inset 0 0 0 1px var(--l3);flex:none;display:flex;align-items:center;justify-content:center;color:#fff}
+.box.on{background:var(--accent);box-shadow:none}
+.box .ic{width:10px;height:10px;stroke-width:2.4;color:#fff}
+
+/* Small menus (.vmenu) */
+.mwrap{position:relative;display:inline-flex;vertical-align:bottom}
+.vmenu{position:absolute;z-index:35;min-width:176px;font:400 13px/1.46 var(--font);letter-spacing:0;text-align:left;background:var(--menu-solid);border-radius:12px;box-shadow:var(--menu-sh);padding:5px;color:var(--l1)}
+.mi{display:flex;align-items:center;gap:8px;width:100%;min-height:28px;padding:3px 8px 3px 9px;border-radius:7px;white-space:nowrap}
+.mi:hover:not(:disabled){background:var(--fill2)}
+.mi:disabled{color:var(--l3)}
+.mi>.ic{color:var(--l2);width:14px;height:14px}
+.mi .ck{width:14px;display:flex;flex:none;color:var(--accent-t)}
+.mi .ck .ic{width:13px;height:13px;stroke-width:2}
+.mi .two{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.mi .two>span{font-size:11.5px;color:var(--l2);overflow:hidden;text-overflow:ellipsis}
+.mi .val{margin-left:auto;padding-left:14px;color:var(--l2);font-size:12px}
+.mgh{font-size:11px;font-weight:600;color:var(--l3);padding:5px 9px 3px}
+.msep{height:.5px;background:var(--sep);margin:5px 9px}
+.mnote{margin:2px 9px 4px;font-size:11.5px;line-height:16px;color:var(--l2);white-space:normal}
+.mfind{display:flex;align-items:center;gap:7px;height:34px;padding:0 9px;border-bottom:.5px solid var(--sep);color:var(--l3);margin:-5px -5px 4px}
+.mfind span{font-size:13px}
+
+/* ── Main window (app.css, composer.css, session.css) ── */
+.mac{width:980px;height:640px;border-radius:12px;background:var(--win);box-shadow:var(--shadow-win);position:relative;overflow:hidden;display:flex;color:var(--l1)}
+.mac .lights{position:absolute;top:0;left:0;z-index:12}
+.mside{width:252px;flex:none;background:var(--side);border-right:.5px solid var(--sep);padding:44px 8px 10px;position:relative}
+.grp-h{font-size:11.5px;font-weight:500;letter-spacing:.02em;color:var(--grp-fg);padding:4px 6px 4px 10px;margin:10px 0 1px}
+.srow{display:flex;gap:6px;padding:5px 9px 5px 10px;border-radius:8px;width:100%;font-size:14px;letter-spacing:-.008em;color:var(--side-fg)}
+.srow:hover{background:var(--fill)}
+.srow.sel{background:var(--side-sel);font-weight:500}
+.smain{min-width:0;flex:1}
+.sl1{display:flex;align-items:center;line-height:20px}
+.stitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gmark{display:inline-flex;opacity:.8;margin-left:7px}
+.gmark .ic{width:13.5px;height:13.5px;stroke-width:1.35}
+.gmark.unpushed{color:var(--gh-ahead)}.gmark.pushed{color:var(--gh-push)}
+.sl2{display:flex;align-items:baseline;gap:6px;font-size:12px;line-height:16px;color:color-mix(in srgb,var(--l2) 78%,transparent);margin-top:2px;font-weight:400}
+.sl2t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.snew{display:flex;align-items:center;gap:7px;height:30px;padding:0 10px;border-radius:8px;width:100%;font-size:13.5px;color:var(--side-fg)}
+.snew.sel{background:var(--side-sel)}
+
+.spage{flex:1;min-width:0;display:flex;position:relative}
+.scol{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+
+/* New session */
+.th-ask{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:0 40px 150px;text-align:center}
+.th-ask h1{font-size:28px;line-height:1.3;font-weight:600;letter-spacing:-.01em}
+.th-pick{display:inline-flex;align-items:center;gap:4px;padding:0 2px;margin:0 2px;border-bottom:1.5px solid var(--l4);font-weight:inherit}
+.th-pick:hover,.th-pick.open{border-bottom-color:var(--l2)}
+.th-pick>.ic{width:16px;height:16px;color:var(--l3)}
+.mb{height:26px;border-radius:6px;padding:0 7px;display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:var(--l2);white-space:nowrap;position:relative}
+button.mb:hover,.mb.open{background:var(--fill);color:var(--l1)}
+.mb>.ic{width:14px;height:14px}
+.mb>.ic.cd{width:11px;height:11px;stroke-width:1.7;color:var(--l3)}
+.mb b{font-family:var(--mono);font-weight:400;font-size:12px;color:var(--l1)}
+.th-dock{position:absolute;left:0;right:0;bottom:22px;padding:0 40px}
+.th-dock-in{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:8px}
+.th-place{display:flex;align-items:center;gap:2px;padding:0 10px;margin-bottom:-4px}
+.cmp{background:var(--pill);border-radius:18px;box-shadow:0 0 0 .5px var(--pill-bd),var(--cmp-lift);padding:7px 8px 7px 9px;display:flex;flex-direction:column;gap:6px}
+.cmp-in{font-size:15px;line-height:21px;padding:5.5px 6px;min-height:32px;color:var(--l3)}
+.cmp-in.has{color:var(--l1)}
+.th-bar{display:flex;align-items:center;gap:2px}
+.th-bar .sp{flex:1}
+.cmp-plus{width:32px;height:32px;border-radius:50%;color:var(--l3);display:flex;align-items:center;justify-content:center}
+.cmp-plus .ic{width:17px;height:17px}
+.send{width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;margin-left:4px}
+.send .ic{width:15px;height:15px;stroke-width:2}
+
+/* Session page */
+.ctool{height:44px;flex:none;padding:0 12px 0 18px;border-bottom:.5px solid var(--sep);display:flex;align-items:center;gap:6px}
+.ctitle{flex:1;min-width:0;display:flex;align-items:baseline;gap:9px}
+.ctitle h2{font-size:13.8px;font-weight:560;white-space:nowrap}
+.cwhere{font-size:12px;color:var(--l2);white-space:nowrap}
+.tb{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;color:var(--l2)}
+.tb:hover,.tb.on{background:var(--fill2);color:var(--l1)}
+.mscroll{flex:1;overflow-y:auto;padding:20px 24px 90px}
+.mcol{max-width:620px;margin:0 auto;display:flex;flex-direction:column;gap:7px}
+.m-um{align-self:flex-end;max-width:82%;background:var(--accent);color:#fff;border-radius:15px;padding:8px 13.5px;font-size:13.6px;line-height:1.5;margin-bottom:8px}
+.m-am{font-size:13.8px;line-height:1.62}
+.m-am code{font:12px var(--mono);background:var(--fill2);padding:1px 4.5px;border-radius:4px}
+.tg-line{display:inline-flex;align-items:center;gap:4px;font-size:13.5px;line-height:20px;color:var(--l2);align-self:flex-start;border-radius:6px}
+.tg-line code{font:12px var(--mono);color:var(--l2)}
+.tg-line .cv{width:12px;height:12px;color:var(--l3);transition:transform .14s}
+.tg-line.open .cv{transform:rotate(90deg)}
+.tool-out{font:11.6px/1.75 var(--mono);color:var(--l2);background:var(--fill);border-radius:8px;padding:8px 11px;display:grid;grid-template-columns:auto 1fr;gap:0 16px;margin-bottom:4px}
+.tool-out .k{color:var(--l3)}
+.tool-out .v{color:var(--l1);min-width:0;overflow-wrap:anywhere}
+.tool-out .v.cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tool-out .fb{color:var(--orange)}
+.reply-foot{display:flex;align-items:center;gap:6px;min-height:24px;margin-top:2px}
+.chg-link{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 7px;margin-left:-7px;border-radius:6px;font-size:12.4px;color:var(--l2)}
+.chg-link:hover{background:var(--fill);color:var(--l1)}
+.chg-link.active{background:var(--sel);color:var(--sel-fg)}
+.chg-link .c-stat{font-size:11.6px;display:inline-flex;gap:4px}
+.chg-link .cv{width:11px;height:11px;color:var(--l3);margin-left:-2px}
+.mzone{position:absolute;left:0;right:0;bottom:0;padding:18px 24px 13px;background:linear-gradient(to bottom,transparent,var(--win) 22px)}
+.mzone .cmp{max-width:620px;margin:0 auto;border-radius:14px;padding:5px 8px 5px 12px;flex-direction:row;align-items:center}
+.mzone .cmp-in{flex:1;font-size:13.5px;min-height:0;padding:4px 0}
+
+/* Changes panel (.sfp) */
+.sfp{width:47%;min-width:320px;flex:none;border-left:.5px solid var(--sep);display:flex;flex-direction:column;min-height:0}
+.sfp-strip{height:44px;flex:none;display:flex;align-items:center;gap:2px;padding:0 10px 0 8px;border-bottom:.5px solid var(--sep)}
+.sfp-tab{height:28px;padding:0 9px;border-radius:8px;display:inline-flex;align-items:center;gap:5px;font-size:12.2px;background:var(--fill2);font-weight:500}
+.sfp-bar{min-height:36px;flex:none;padding:4px 8px 4px 12px;border-bottom:.5px solid var(--sep);display:flex;align-items:center;gap:6px}
+.seg-ctrl{display:inline-flex;padding:2px;border-radius:8px;background:var(--seg-bg)}
+.seg-ctrl span{height:23px;padding:0 10px;border-radius:6px;font-size:11.6px;color:var(--l2);font-weight:500;display:inline-flex;align-items:center}
+.seg-ctrl span.on{background:var(--seg-knob);color:var(--l1);font-weight:600;box-shadow:var(--seg-sh)}
+.exp-pad{padding:6px 8px 18px;overflow-y:auto;flex:1}
+.repo-head{display:flex;align-items:center;gap:6px;width:100%;height:30px;padding:0 6px;border-radius:6px;font-size:12.4px;font-weight:600;margin-top:4px}
+.repo-head:hover{background:var(--fill)}
+.repo-head .rn{flex:1;min-width:0}
+.repo-head .rc{font:500 11px var(--mono);color:var(--l3)}
+.repo-head .rs{font-size:11.2px;display:inline-flex;gap:4px;font-weight:400}
+.dchev{width:10px;height:10px;color:var(--l3);transition:transform .14s}
+.closed>.repo-head .dchev{transform:rotate(-90deg)}
+.closed>.repo-body{display:none}
+.dir-head{display:flex;align-items:center;height:24px;padding:0 6px 0 21px;font:600 11.4px var(--mono);color:var(--l2)}
+.frow-f{display:flex;align-items:center;gap:6px;height:28px;padding:0 7px 0 31px;border-radius:6.5px;width:100%}
+.frow-f:hover{background:var(--fill)}
+.frow-f .f-stem{font:520 12px var(--mono);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.frow-f .f-ext{font:450 12px var(--mono);color:var(--l2);margin-right:auto}
+.frow-f .f-stat{font-size:11.2px;display:inline-flex;gap:4px}
+
+/* Session hover card (.shover-*) */
+.shover-card{position:absolute;z-index:25;width:312px;background:color-mix(in srgb,var(--menu-solid) 94%,transparent);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border-radius:12px;box-shadow:var(--menu-sh);padding:12px 12px 11px;display:flex;flex-direction:column;gap:10px;left:244px;top:104px}
+.shover-title{font-size:13px;font-weight:600;line-height:1.35}
+.shover-sub{font-size:11.5px;color:var(--l2);margin-top:3px}
+/* One block for the session's repositories: a neutral box, one colour only on each state line. */
+.shover-repos{border-radius:8px;background:var(--fill);box-shadow:inset 0 0 0 .5px var(--sep);overflow:hidden}
+.shover-repo{--git-c:var(--l3);padding:9px 10px 9px 11px;display:flex;flex-direction:column;gap:4px}
+.shover-repo+.shover-repo{border-top:.5px solid var(--sep)}
+.shover-repo.pushed{--git-c:var(--gh-push)}
+.shover-repo.unpushed{--git-c:var(--gh-ahead)}
+.sr-top{display:flex;align-items:baseline;gap:8px}
+.sr-name{flex:1;min-width:0;font-size:12px;font-weight:600;color:var(--l1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr-state{display:flex;align-items:center;gap:5px;font-size:11.5px;line-height:16px;color:var(--git-c)}
+.sr-state>.ic{width:13px;height:13px;stroke-width:1.4}
+.sr-state a{color:inherit;display:inline-flex;align-items:center;gap:3px;cursor:pointer}
+.sr-state a:hover span{text-decoration:underline;text-underline-offset:2px}
+.sr-state a .ic{width:10px;height:10px;stroke-width:1.65;opacity:.58}
+.shover-diff{display:inline-flex;align-items:center;gap:4px;font:500 11px var(--mono);font-variant-numeric:tabular-nums;flex:none}
+.shover-add{color:var(--gh-push)}
+.shover-del{color:color-mix(in srgb,var(--del) 84%,var(--l2))}
+.shover-row{display:flex;align-items:center;gap:5px;font-size:11.5px;line-height:18px;color:var(--l2);min-width:0;padding:0 2px}
+.shover-row>.ic{width:12.5px;height:12.5px;color:var(--l3)}
+.shover-ref{font:11px/18px var(--mono);color:var(--l1);background:var(--fill2);padding:0 5px;border-radius:4px}
+.shover-copy{margin-left:auto;width:18px;height:18px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;color:var(--l3)}
+.shover-copy:hover{background:var(--fill2);color:var(--l1)}
+.shover-copy .ic{width:11px;height:11px}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <h1>多仓库项目组 · 交互 Demo</h1>
+  <div class="scenes" id="scenes">
+    <button class="sbtn" data-scene="add">1. 添加项目</button>
+    <button class="sbtn" data-scene="settings">2. 项目设置</button>
+    <button class="sbtn" data-scene="edit">3. 编辑项目组</button>
+    <button class="sbtn" data-scene="new">4. 新建会话</button>
+    <button class="sbtn" data-scene="session">5. 会话内</button>
+    <button class="sbtn" data-scene="list">6. 会话列表</button>
+  </div>
+  <div class="seg" id="themes">
+    <button data-theme="light" class="on">浅色</button>
+    <button data-theme="dark">深色</button>
+  </div>
+</header>
+
+<div class="stage" id="stage"></div>
+<section class="notes" id="notes"></section>
+
+<script>
+const P = {
+  user:'<circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5c1.6-3 4-4.5 6.5-4.5s4.9 1.5 6.5 4.5"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.5M12 19v2.5M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2.5 12H5M19 12h2.5M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
+  bell:'<path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/>',
+  key:'<circle cx="8" cy="15" r="3.8"/><path d="M10.7 12.3 19.5 3.5M16.5 6.5l3 3"/>',
+  laptop:'<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>',
+  chev:'<path d="m9 6 6 6-6 6"/>', back:'<path d="m15 6-6 6 6 6"/>', chevD:'<path d="m6 9 6 6 6-6"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  folders:'<path d="M7 5.5h3l1.7 1.8H19a1.6 1.6 0 0 1 1.6 1.6v6.6"/><path d="M3.4 10a1.6 1.6 0 0 1 1.6-1.6h3.3l1.7 1.9h6.2a1.6 1.6 0 0 1 1.6 1.6v5.5a1.6 1.6 0 0 1-1.6 1.6H5a1.6 1.6 0 0 1-1.6-1.6z"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>', minus:'<path d="M5 12h14"/>', check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  branch:'<circle cx="7" cy="5.5" r="2.2"/><circle cx="7" cy="18.5" r="2.2"/><circle cx="17" cy="8.5" r="2.2"/><path d="M7 7.7v8.6M17 10.7c0 3.3-4 3.3-10 4.6"/>',
+  search:'<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',
+  up:'<path d="M12 19V5M6 11l6-6 6 6"/>', ext:'<path d="M9 5h10v10M19 5 6 18"/>',
+  panel:'<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M14 5v14"/>',
+  ahead:'<circle cx="12" cy="12" r="8.5"/><path d="M12 16V8M8.5 11.5 12 8l3.5 3.5"/>',
+  done:'<circle cx="12" cy="12" r="8.5"/><path d="m8.3 12.3 2.5 2.5 4.9-5.2"/>',
+  none:'<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7"/>',
+  copy:'<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M5 15.5V6.5a2 2 0 0 1 2-2h8.5"/>',
+  pen:'<path d="M4 20h4L19 9l-4-4L4 16z"/>'
+};
+const ic = (n, c='') => `<svg class="ic ${c}" viewBox="0 0 24 24">${P[n]||''}</svg>`;
+const tile = (n, bg) => `<span class="tile" style="background:var(${bg})">${ic(n)}</span>`;
+const box = on => `<span class="box ${on?'on':''}">${on?ic('check'):''}</span>`;
+const cv = '<svg class="ic cv" viewBox="0 0 16 16" style="stroke-width:2"><path d="M6.2 4.5L9.8 8l-3.6 3.5"/></svg>';
+
+/* The example from docs/project-groups.md §4.3.2. */
+const MACHINE = 'macbook-pro', ROOT = '~/code/shop';
+const REPOS = [
+  { id:'shop-api',   path:'~/code/shop/api',   base:'main' },
+  { id:'shop-web',   path:'~/code/shop/web',   base:'main' },
+  { id:'shop-infra', path:'~/code/shop/infra', base:'master' },
+];
+const NOTES = { id:'notes', path:'~/Documents/notes', wt:false };
+const BRANCHES = [ // name → the repos that have it
+  { n:'main', has:['shop-api','shop-web'] },
+  { n:'master', has:['shop-infra'] },
+  { n:'feat/pay', has:['shop-api','shop-web'] },
+  { n:'release/2', has:['shop-api'] },
+];
+const SID = 's_1a2b3c4d';
+const FILES = {
+  'shop-api': [
+    { dir:'internal/order', stem:'handler', ext:'.go', a:22, d:4 },
+    { dir:'internal/order', stem:'model', ext:'.go', a:6, d:0 },
+    { dir:'migrations', stem:'0042_order_note', ext:'.sql', a:9, d:0 },
+  ],
+  'shop-web': [
+    { dir:'src/pages', stem:'OrderDetail', ext:'.tsx', a:16, d:2 },
+    { dir:'src/pages', stem:'OrderForm', ext:'.tsx', a:31, d:6 },
+  ],
+  'shop-infra': [],
+};
+const DID = {
+  'shop-api':'<code>shop-api</code> 里加了字段、迁移和接口校验',
+  'shop-web':'<code>shop-web</code> 里加了表单输入和详情展示',
+};
+/* Each repository's Git state in the "会话列表" scene. */
+const GIT = {
+  'shop-api':   { tone:'pushed',   icon:'done',  label:'PR #128 · 已开启', link:true },
+  'shop-web':   { tone:'unpushed', icon:'ahead', label:'1 个本地提交待推送' },
+  'shop-infra': { tone:'clean',    icon:'none',  label:'无代码改动' },
+};
+const SHOP = () => ({ id:'shop', root:ROOT, desc:'商城：接口、前端、部署', members:REPOS.map(r => r.id),
+  dflt:{ 'shop-api':true, 'shop-web':true, 'shop-infra':false } });
+
+const S = {
+  scene:'add', toast:'',
+  reg:false,          // the three shop repositories are projects of this machine
+  groups:[],          // { id, root, desc, members, dflt }  (dflt: 新会话默认带上)
+  inplace:null,       // ~/code/shop added as an in-place project instead
+  sel:null, plus:false, menu:null,
+  sheet:null,         // { kind:'add', type, path, name, wt, on, then } | { kind:'group', id }
+  ns:{ project:'shop', repos:null, base:'', remote:false },
+  sess:{ group:'shop', repos:['shop-api','shop-web'], base:'' },
+  wsOpen:true, panel:true, closed:{},
+};
+const repo = id => REPOS.find(r => r.id === id);
+const group = id => S.groups.find(g => g.id === id);
+const projects = () => [...(S.reg ? REPOS.map(r => ({ ...r, wt:true })) : []), ...(S.inplace ? [S.inplace] : []), NOTES];
+const taken = name => !!group(name) || projects().some(p => p.id === name);
+const nsOn = () => S.ns.repos || group(S.ns.project).dflt;
+const nsRepos = () => group(S.ns.project).members.filter(id => nsOn()[id]);
+const baseOf = (id, b) => { if (!b) return { ref:repo(id).base, fb:false };
+  const has = BRANCHES.find(x => x.n === b).has.includes(id); return { ref: has ? b : repo(id).base, fb: !has }; };
+const sum = (ids, k) => ids.reduce((x, id) => x + FILES[id].reduce((y, f) => y + f[k], 0), 0);
+
+/* ── The add sheet's model ── */
+// The repositories the sheet offers: those found in the chosen folder, else this machine's Git projects.
+const candidates = sh => sh.path === ROOT ? REPOS : S.reg ? REPOS : [];
+function retype(sh){
+  if (sh.type === 'group') { sh.on = {}; candidates(sh).forEach(r => sh.on[r.id] = sh.path === ROOT); }
+  else sh.wt = sh.path !== ROOT;
+}
+function setPath(sh, path){
+  sh.path = path;
+  if (path) { let n = path.split('/').pop(); if (taken(n)) n += '-2'; sh.name = n; }
+  retype(sh);
+}
+function addSheet({ type = 'project', path = '', then = null }){
+  const sh = { kind:'add', type, path:'', name:'', wt:true, on:{}, then };
+  setPath(sh, path); return sh;
+}
+const picked = sh => candidates(sh).filter(r => sh.on[r.id]);
+const canAdd = sh => { const n = sh.name.trim(); if (!n || taken(n)) return false;
+  return sh.type === 'group' ? picked(sh).length >= 2 : !!sh.path; };
+
+function setScene(sc){
+  Object.assign(S, { scene:sc, sel:null, plus:false, menu:null, toast:'', sheet:null });
+  if (sc === 'add') { Object.assign(S, { reg:false, groups:[], inplace:null }); S.sheet = addSheet({ type:'group', path:ROOT }); }
+  else {
+    S.reg = true; S.inplace = null;
+    if (!group('shop')) S.groups.unshift(SHOP());
+    if (sc === 'edit') S.sheet = { kind:'group', id:'shop' };
+  }
+  if (sc !== 'add' && !group(S.ns.project) && !projects().some(p => p.id === S.ns.project)) S.ns = { project:'shop', repos:null, base:'', remote:false };
+  document.querySelectorAll('#scenes .sbtn').forEach(b => b.classList.toggle('on', b.dataset.scene === sc));
+  render();
+}
+function msg(t){ S.toast = t; render(); clearTimeout(msg.t); msg.t = setTimeout(() => { S.toast = ''; render(); }, 2600); }
+
+/* ───────── Sheets ───────── */
+function sheetAdd(){
+  const sh = S.sheet, g = sh.type === 'group', cs = candidates(sh), multi = sh.path === ROOT;
+  const seg = (attr, opts, cur) => `<div class="sseg">${opts.map(([v, l]) => `<button class="${v === cur ? 'on' : ''}" data-${attr}="${v}">${l}</button>`).join('')}</div>`;
+  const rowsTop = `
+    <div class="frow"><span class="fl">类型</span><span class="fv">${seg('type', [['project','项目'],['group','项目组']], sh.type)}</span></div>
+    <div class="frow"><span class="fl">环境</span><span class="fv"><div class="sseg"><button class="on">${ic('laptop')}<span>${MACHINE}</span></button></div></span></div>
+    <div class="frow"><span class="fl">${g ? '根目录' : '目录'}</span>
+      <span class="fv"><input class="field mono" style="width:260px" readonly value="${sh.path}" placeholder="${g ? '可选' : '选择一个目录'}"></span>
+      <button class="btn sm" data-act="choose">选择…</button></div>
+    <div class="frow"><span class="fl">项目名</span><span class="fv"><input class="field mono" style="width:260px" data-f="name" value="${sh.name}"></span></div>`;
+
+  let body;
+  if (g) {
+    const fresh = multi && !S.reg;
+    body = `<div class="fgroup">${rowsTop}</div>
+      <div class="pj-sec"><span>仓库</span><span>${picked(sh).length ? `已选 ${picked(sh).length} 个` : ''}</span></div>
+      <div class="pj-box">
+        ${cs.map(r => `<button class="pj-row" data-on="${r.id}">${box(sh.on[r.id])}<span class="pj-name">${r.id}</span><span class="pj-path">${r.path}</span>
+          <span class="pj-val">${ic('branch')}${r.base}</span></button>`).join('')
+          || `<div class="pj-empty">这个环境还没有 Git 项目。选一个装着仓库的根目录，或者逐个添加。</div>`}
+        <button class="pj-row" data-act="other">${ic('plus')}<span>添加其他仓库…</span></button>
+      </div>
+      <p class="sheet-note">一个会话同时在勾选的仓库里工作，每个仓库各有独立 worktree。至少选两个。${fresh ? '还不是项目的仓库会同时添加为项目。' : ''}</p>`;
+  } else {
+    body = `<div class="fgroup">${rowsTop}
+      <div class="frow"><span class="fl">工作方式</span><span class="fv">${seg('wt', [['1','独立 worktree'],['0','原地']], sh.wt ? '1' : '0')}</span></div>
+      ${sh.wt ? `<div class="frow"><span class="fl">默认基线</span><span class="fv"><input class="field mono" style="width:260px" placeholder="main（可选）"></span></div>` : ''}
+    </div>
+    <p class="sub" style="margin:10px 0 0">${sh.wt ? 'git 仓库：每个任务在自己的分支和 worktree 里，不碰你正在改的文件。' : 'agent 直接在这个目录里改动，就像你自己在这里运行 Claude Code；没有单独的分支和改动记录。'}</p>
+    ${multi ? `<p class="sheet-note">这个目录不是 git 仓库，里面有 ${REPOS.length} 个仓库。 <button class="link" data-type="group" style="font-size:12px">建成项目组</button></p>` : ''}
+    ${!sh.path ? `<div class="pj-sec"><span>最近的仓库</span></div><div class="pj-box">
+      <button class="pj-row" data-act="choose">${ic('search')}<span>浏览其他文件夹…</span><span class="pj-val">${ic('chev')}</span></button></div>` : ''}`;
+  }
+  return `<div class="scrim"></div><div class="sheet" data-stop>
+    <h3>添加项目</h3>
+    <p class="sub">项目是 agent 可以工作的目录。添加以后，再在每个授权里分别勾选它能用哪些。</p>
+    ${body}
+    <div class="sheet-foot"><button class="btn" data-act="close-sheet">取消</button>
+      <button class="btn primary" data-act="do-add" ${canAdd(sh) ? '' : 'disabled'}>添加</button></div>
+  </div>`;
+}
+
+function sheetGroup(){
+  const g = group(S.sheet.id);
+  const rest = REPOS.filter(r => !g.members.includes(r.id));
+  return `<div class="scrim"></div><div class="sheet" data-stop>
+    <h3>${g.id}</h3>
+    <p class="sub">项目组 · ${g.members.length} 个仓库</p>
+    <div class="fgroup">
+      <div class="frow"><span class="fl">描述</span><span class="fv"><input class="field" style="width:260px" value="${g.desc}" data-desc></span></div>
+      <div class="frow"><span class="fl">根目录</span><span class="fv mono">${g.root || '无'}</span></div>
+    </div>
+    <div class="pj-sec"><span>仓库</span><span style="margin-right:52px">新会话默认带上</span></div>
+    <div class="pj-box">
+      ${g.members.map(id => { const r = repo(id); return `<div class="pj-row two">
+        <div class="t"><div class="n">${r.id}<span class="btag">${r.base}</span></div><div class="d mono">${r.path}</div></div>
+        <button class="sw ${g.dflt[id] ? 'on' : ''}" data-dflt="${id}"></button>
+        <button class="link" data-out="${id}" style="margin-left:8px">移出</button></div>`; }).join('')}
+      <div class="pj-add"><button class="pj-row" data-act="addrepo" ${rest.length ? '' : 'disabled style="color:var(--l3)"'}>${ic('plus')}<span>添加仓库…</span></button>
+        ${S.menu === 'addrepo' ? `<div class="vmenu" style="left:8px;top:34px" data-stop>
+          <div class="mgh">${MACHINE} 上的项目</div>
+          ${rest.map(r => `<button class="mi" data-in="${r.id}">${ic('folder')}<span class="two">${r.id}<span class="mono">${r.path}</span></span></button>`).join('')}
+        </div>` : ''}</div>
+    </div>
+    <p class="sheet-note">修改只影响之后新建的会话。</p>
+    <div class="sheet-foot"><button class="btn danger left" data-act="rm-group">移除项目组…</button>
+      <button class="btn primary" data-act="close-sheet">好</button></div>
+  </div>`;
+}
+const sheet = () => !S.sheet ? '' : S.sheet.kind === 'add' ? sheetAdd() : sheetGroup();
+
+/* ───────── Settings window ───────── */
+function projectsPane(){
+  const rows = S.groups.map(g => `<div class="row ${S.sel === g.id ? 'sel' : ''}" data-row="${g.id}" data-open="${g.id}">
+      ${tile('folders','--t-blue')}
+      <div class="t"><div class="n">${g.id}</div><div class="d ${g.root ? 'mono' : ''}">${g.root || g.members.join('、')}</div></div>
+      <span class="v">项目组 · ${g.members.length} 个仓库 ${ic('chev','chev')}</span></div>`);
+  for (const p of projects()) rows.push(`<div class="row ${S.sel === p.id ? 'sel' : ''}" data-row="${p.id}">
+      ${tile('folder','--t-sage')}
+      <div class="t"><div class="n">${p.id}</div><div class="d mono">${p.path}</div></div>
+      <select class="pop-sel"><option ${p.wt ? 'selected' : ''}>独立 worktree</option><option ${p.wt ? '' : 'selected'}>原地</option></select></div>`);
+  return `<div class="pane">
+    <div class="grp tbl">
+      ${rows.join('')}
+      <div class="pm">
+        <button data-act="plus" title="添加">${ic('plus')}</button>
+        <button data-act="rm" ${S.sel ? '' : 'disabled'} title="移除">${ic('minus')}</button>
+        ${S.plus ? `<div class="vmenu" style="left:0;top:30px" data-stop>
+          <button class="mi" data-act="pick">${ic('folder')}<span>添加项目…</span></button>
+          <button class="mi" data-act="newgroup">${ic('folders')}<span>新建项目组…</span></button>
+        </div>` : ''}
+      </div>
+    </div>
+    <div class="foot-line">
+      <span>决定新任务的工作目录与分支方式</span><span class="dot-sep">·</span>
+      <span class="link">图示对比</span><span class="dot-sep">·</span><span class="link">授权范围</span>
+    </div>
+  </div>`;
+}
+
+function settingsWin(){
+  return `<div class="win">
+    <aside class="side"><div class="lights"><i></i><i></i><i></i></div>
+      <nav class="nav">
+        <div class="me"><span class="avatar">${ic('user')}</span><span><b>未登录</b><small>账号与设备</small></span></div>
+        <div class="ni"><span class="tile plain">${ic('gear')}</span><span class="nm">通用</span></div>
+        <div class="ni"><span class="tile plain">${ic('bell')}</span><span class="nm">通知</span></div>
+        <div class="ni"><span class="tile plain">${ic('key')}</span><span class="nm">授权</span></div>
+        <div class="nav-h"><span>环境</span><span>+</span></div>
+        <div class="ni sel"><span class="tile plain">${ic('laptop')}</span><span class="nm">这台 Mac</span></div>
+      </nav></aside>
+    <main class="main">
+      <div class="bar-top"><button class="nb">${ic('back')}</button><button class="nb" disabled>${ic('chev')}</button><h2>项目</h2></div>
+      <div class="body">${projectsPane()}</div>
+    </main>
+    ${sheet()}
+    ${S.toast ? `<div class="toast">${S.toast}</div>` : ''}</div>`;
+}
+
+/* ───────── Main window ───────── */
+function sidebar(cur){
+  const list = [
+    { g:'进行中', id:'order', title:'订单备注字段', where:S.sess.group, time:'12 分钟前', git:'unpushed' },
+    { g:'已结束', title:'修复登录超时', where:'shop-api', time:'昨天', git:'pushed' },
+    { g:'已结束', title:'首页改版', where:'shop-web', time:'周一' },
+    { g:'已结束', title:'整理周报', where:'notes', time:'12月3日' },
+  ];
+  let html = `<button class="snew ${cur === 'new' ? 'sel' : ''}" data-scene="new">${ic('pen')}<span>新建</span></button>`, g = '';
+  for (const s of list){
+    if (s.g !== g){ g = s.g; html += `<div class="grp-h">${g}</div>`; }
+    html += `<div class="srow ${cur === s.id ? 'sel' : ''}" ${s.id ? 'data-scene="session"' : ''}><div class="smain">
+      <div class="sl1"><span class="stitle">${s.title}</span>${s.git ? `<span class="gmark ${s.git}">${ic(s.git === 'unpushed' ? 'ahead' : 'check')}</span>` : ''}</div>
+      <div class="sl2"><span class="sl2t">${s.where} · ${MACHINE}</span><span>${s.time}</span></div></div></div>`;
+  }
+  return `<aside class="mside">${html}</aside>`;
+}
+
+function menuProject(){
+  const it = (id, desc, mono) => `<button class="mi" data-proj="${id}"><span class="ck">${S.ns.project === id ? ic('check') : ''}</span><span class="two">${id}<span class="${mono ? 'mono' : ''}">${desc}</span></span></button>`;
+  return `<div class="vmenu" style="left:50%;transform:translateX(-50%);top:44px;min-width:250px" data-stop>
+    <div class="mgh">${MACHINE} 上的项目</div>
+    ${S.groups.map(g => it(g.id, `${g.members.length} 个仓库`)).join('')}
+    ${projects().map(p => it(p.id, p.path, true)).join('')}
+    <button class="mi" disabled><span class="ck"></span>临时工作区</button>
+    <div class="msep"></div>
+    <button class="mi" data-act="launch-add">${ic('plus')}添加项目…</button>
+  </div>`;
+}
+function menuRepos(){
+  const g = group(S.ns.project), on = nsOn(), n = nsRepos().length;
+  return `<div class="vmenu" style="left:0;bottom:32px;min-width:230px" data-stop>
+    <div class="mgh">这次会话带上的仓库</div>
+    ${g.members.map(id => `<button class="mi" data-repo="${id}" ${on[id] && n === 1 ? 'disabled' : ''}>
+      ${box(on[id])}<span>${id}</span><span class="val mono">${repo(id).base}</span></button>`).join('')}
+  </div>`;
+}
+function menuBranch(){
+  const ids = nsRepos();
+  const list = BRANCHES.filter(b => b.has.some(id => ids.includes(id)));
+  return `<div class="vmenu" style="left:0;bottom:32px;width:330px" data-stop>
+    <div class="mfind">${ic('search')}<span>搜索分支</span></div>
+    <div class="mgh">基于分支</div>
+    <button class="mi" data-act="remote"><span class="ck"></span><span class="two">从远程开始<span>先取回远程的最新提交，再从它开新分支</span></span><span class="sw ${S.ns.remote ? 'on' : ''}"></span></button>
+    <p class="mnote">没有这个分支的仓库从自己的默认基准分支开始。</p>
+    <div class="msep"></div>
+    <button class="mi" data-base=""><span class="ck">${S.ns.base === '' ? ic('check') : ''}</span><span class="two">默认<span>每个仓库用自己的默认基准分支</span></span></button>
+    ${list.map(b => { const here = b.has.filter(id => ids.includes(id)); return `<button class="mi" data-base="${b.n}">
+      <span class="ck">${S.ns.base === b.n ? ic('check') : ''}</span>${ic('branch')}<span class="mono" style="font-size:12px">${b.n}</span>
+      ${here.length < ids.length ? `<span class="val">仅 ${here.join('、')}</span>` : ''}</button>`; }).join('')}
+  </div>`;
+}
+
+function newSession(){
+  const g = group(S.ns.project), single = projects().find(p => p.id === S.ns.project), b = S.ns.base;
+  const place = g ? `
+      <span class="mb">${ic('branch')}<span>独立 worktree</span></span>
+      <span class="mwrap"><button class="mb ${S.menu === 'repos' ? 'open' : ''}" data-menu="repos">${ic('folders')}<span>仓库 ${nsRepos().length}/${g.members.length}</span>${ic('chevD','cd')}</button>${S.menu === 'repos' ? menuRepos() : ''}</span>
+      <span class="mwrap"><button class="mb ${S.menu === 'branch' ? 'open' : ''}" data-menu="branch">${ic('branch')}<span>基于 <b>${(S.ns.remote && b ? 'origin/' : '') + (b || '默认分支')}</b></span>${ic('chevD','cd')}</button>${S.menu === 'branch' ? menuBranch() : ''}</span>`
+    : single && single.wt ? `<span class="mb">${ic('branch')}<span>独立 worktree</span></span><span class="mb">${ic('branch')}<span>基于 <b>${single.base}</b></span>${ic('chevD','cd')}</span>`
+    : `<span class="mb">${ic('folder')}<span>当前目录</span></span>`;
+  return `<div class="scol">
+    <div class="th-ask">
+      <h1>要在 <span class="mwrap"><button class="th-pick ${S.menu === 'project' ? 'open' : ''}" data-menu="project"><span>${S.ns.project}</span>${ic('chevD')}</button>${S.menu === 'project' ? menuProject() : ''}</span> 里做什么？</h1>
+      <span class="mb">${ic('laptop')}<span>${MACHINE}</span>${ic('chevD','cd')}</span>
+    </div>
+    <div class="th-dock"><div class="th-dock-in">
+      <div class="th-place">${place}</div>
+      <div class="cmp">
+        <div class="cmp-in ${g ? 'has' : ''}">${g ? '给订单加一个备注字段，接口和页面都要改。' : '描述要开发、调试或规划的任务…'}</div>
+        <div class="th-bar"><span class="cmp-plus">${ic('plus')}</span><span class="mb">智能自动${ic('chevD','cd')}</span><span class="sp"></span>
+          <span class="mb">默认${ic('chevD','cd')}</span><button class="send" data-act="start" title="开始会话">${ic('up')}</button></div>
+      </div>
+    </div></div>
+  </div>`;
+}
+
+function changesPanel(){
+  const ids = S.sess.repos.filter(id => FILES[id].length);
+  const total = ids.reduce((a, id) => a + FILES[id].length, 0);
+  return `<aside class="sfp">
+    <div class="sfp-strip"><span class="sfp-tab">改动</span></div>
+    <div class="sfp-bar"><div class="seg-ctrl"><span class="on">本次 (${total})</span><span>全部 (${total})</span></div></div>
+    <div class="exp-pad">${ids.map(id => {
+      const fs = FILES[id], a = sum([id], 'a'), d = sum([id], 'd');
+      const dirs = [...new Set(fs.map(f => f.dir))];
+      return `<div class="${S.closed[id] ? 'closed' : ''}">
+        <button class="repo-head" data-fold="${id}"><svg class="ic dchev" viewBox="0 0 24 24" style="stroke-width:2.4">${P.chevD}</svg>
+          <span class="rn">${id}</span><span class="rc">${fs.length}</span>
+          <span class="rs num"><span class="add">+${a}</span>${d ? `<span class="del">−${d}</span>` : ''}</span></button>
+        <div class="repo-body">${dirs.map(dir => `<div class="dir-head">${dir}</div>` + fs.filter(f => f.dir === dir).map(f => `
+          <button class="frow-f"><span class="f-stem">${f.stem}</span><span class="f-ext">${f.ext}</span>
+            <span class="f-stat num"><span class="add">+${f.a}</span>${f.d ? `<span class="del">−${f.d}</span>` : ''}</span></button>`).join('')).join('')}</div>
+      </div>`; }).join('')}</div>
+  </aside>`;
+}
+
+function sessionPage(){
+  const ids = S.sess.repos, changed = ids.filter(id => FILES[id].length);
+  const nf = changed.reduce((a, id) => a + FILES[id].length, 0);
+  const reply = !changed.length ? '看过了，这几个仓库里没有需要改的地方。'
+    : `订单备注字段加好了。${changed.map(id => DID[id]).join('，')}。${changed.length > 1 ? `${changed.length} 个仓库各提交了一次，都还没有推送。` : '已经提交，还没有推送。'}`;
+  return `<div class="scol">
+    <div class="ctool"><div class="ctitle"><h2>订单备注字段</h2><span class="cwhere">${S.sess.group} · ${MACHINE}</span></div>
+      <button class="tb ${S.panel ? 'on' : ''}" data-act="panel" title="侧边面板">${ic('panel')}</button></div>
+    <div class="mscroll"><div class="mcol">
+      <div class="m-um">给订单加一个备注字段，接口和页面都要改。</div>
+      <button class="tg-line ${S.wsOpen ? 'open' : ''}" data-act="ws"><span>在 ${ids.length} 个仓库里新建了分支</span><code>hermesh/${SID}</code>${cv}</button>
+      ${S.wsOpen ? `<div class="tool-out">
+        <span class="k">方式</span><span class="v">独立 worktree</span>
+        <span class="k">分支</span><span class="v">hermesh/${SID}</span>
+        ${ids.map(id => { const b = baseOf(id, S.sess.base); return `<span class="k">${id}</span><span class="v">基于 ${b.ref}${b.fb ? `<span class="fb"> · 没有 ${S.sess.base}，用了默认基准分支</span>` : ''}</span>`; }).join('')}
+        <span class="k">文件夹</span><span class="v cut">~/Library/Application Support/Hermesh/machine/worktrees/${SID}</span>
+      </div>` : ''}
+      ${nf ? `<span class="tg-line"><span>编辑了 ${nf} 个文件、运行了 2 条命令</span>${cv}</span>` : ''}
+      <div class="m-am">${reply}</div>
+      ${nf ? `<div class="reply-foot"><button class="chg-link ${S.panel ? 'active' : ''}" data-act="panel"><span>改动 ${nf} 个文件</span>
+        <span class="c-stat num"><span class="add">+${sum(changed, 'a')}</span><span class="del">−${sum(changed, 'd')}</span></span>${cv}</button></div>` : ''}
+      ${S.scene === 'list' && ids.includes('shop-api') ? `<div class="m-um" style="margin-top:14px">shop-api 先推上去开 PR。</div>
+      <span class="tg-line"><span>运行了 2 条命令</span>${cv}</span>
+      <div class="m-am"><code>shop-api</code> 已推送，PR #128 已开启。${ids.includes('shop-web') ? '<code>shop-web</code> 的提交还在本地。' : ''}</div>` : ''}
+    </div></div>
+    <div class="mzone"><div class="cmp"><div class="cmp-in">继续聊…</div><span class="send" style="width:26px;height:26px;opacity:.4">${ic('up')}</span></div></div>
+  </div>${S.panel && S.scene === 'session' ? changesPanel() : ''}`;
+}
+
+function hoverCard(){
+  return `<div class="shover-card">
+    <div><div class="shover-title">订单备注字段</div><div class="shover-sub">${S.sess.group} · ${MACHINE}</div></div>
+    <div class="shover-repos">${S.sess.repos.map(id => { const g = GIT[id], a = sum([id], 'a'), d = sum([id], 'd');
+      return `<div class="shover-repo ${g.tone}">
+        <div class="sr-top"><span class="sr-name">${id}</span>${a || d ? `<span class="shover-diff"><span class="shover-add">+${a}</span><span class="shover-del">−${d}</span></span>` : ''}</div>
+        <div class="sr-state">${ic(g.icon)}${g.link ? `<a><span>${g.label}</span>${ic('ext')}</a>` : `<span>${g.label}</span>`}</div>
+      </div>`; }).join('')}</div>
+    <div class="shover-row">${ic('branch')}<code class="shover-ref">hermesh/${SID}</code><button class="shover-copy" title="复制分支名">${ic('copy')}</button></div>
+  </div>`;
+}
+
+function mainWin(){
+  const sc = S.scene;
+  return `<div class="mac"><div class="lights"><i></i><i></i><i></i></div>
+    ${sidebar(sc === 'new' ? 'new' : 'order')}
+    <div class="spage">${sc === 'new' ? newSession() : sessionPage()}</div>
+    ${sc === 'list' ? hoverCard() : ''}
+    ${sheet()}
+    ${S.toast ? `<div class="toast">${S.toast}</div>` : ''}
+  </div>`;
+}
+
+const NOTE = {
+  add:`<h2>添加项目：选中的文件夹里有多个仓库</h2><ul>
+    <li>表单还是今天的「添加项目」，顶部多一行<b>类型</b>：项目 / 项目组。今天选目录的习惯不变。</li>
+    <li>这里是选了 <span class="mono">~/code/shop</span> 之后的样子：它不是 Git 仓库、里面有 3 个仓库，所以类型落在<b>项目组</b>，仓库默认全选。</li>
+    <li>切回<b>项目</b>就是今天的行为（原地项目），表单下方留一行提示和「建成项目组」，不再另外弹窗提醒。</li>
+    <li>还不是项目的仓库会同时添加为独立 worktree 项目，名字是「根目录名-文件夹名」（<span class="mono">shop-api</span>）。<b>命名规则文档里没有写，是 demo 里补的。</b></li></ul>`,
+  settings:`<h2>设置 → 项目</h2><ul>
+    <li>项目组和项目列在同一张表里。项目的行不变；项目组的行不带工作方式选择，改为显示仓库数，点开进入编辑。</li>
+    <li><b>+</b> 从直接选文件夹改为两项：<b>添加项目…</b>（和今天一样直接选文件夹）、<b>新建项目组…</b>。</li>
+    <li>「新建项目组…」打开同一张表单，类型落在项目组：根目录可以不填，直接从这个环境已有的 Git 项目里勾选；填了根目录就列出里面的仓库。</li>
+    <li>选中仍在组里的项目点 <b>−</b>，会提示先把它移出项目组。</li></ul>`,
+  edit:`<h2>编辑项目组</h2><ul>
+    <li>名称建好后不能改，与项目一致；根目录只读，没有根目录的组显示「无」。</li>
+    <li>每个仓库一行：项目名、默认基准分支、路径。开关是<b>新会话默认带上</b>，默认值由你定。</li>
+    <li>移出仓库、添加仓库都只影响之后新建的会话。移除项目组不会移除里面的项目。</li></ul>`,
+  new:`<h2>新建会话</h2><ul>
+    <li>项目菜单里，项目组与项目同列，第二行是仓库数。</li>
+    <li>菜单底部的<b>添加项目…</b>打开同一张表单，切到项目组就能当场建组；建好后标题里直接选中它。可以试一下：切到项目组，勾两个仓库，填个名字。</li>
+    <li>选中项目组后，输入框上方那一行的变化：工作方式固定为独立 worktree；多一个<b>仓库</b>控件，可以只带一部分；基准分支不选时每个仓库用自己的默认值。</li>
+    <li>选了某个分支时，没有它的仓库回退到自己的默认基准分支。分支菜单里只有部分仓库有的分支，右侧注明是哪些。</li>
+    <li>点发送进入「会话内」，带着这里选的仓库和基准分支。</li></ul>`,
+  session:`<h2>会话内</h2><ul>
+    <li>工作区准备仍是一行，展开后逐仓库列出起点；回退到默认基准分支的仓库用橙色注明原因。</li>
+    <li>回复下方的改动仍是一行，数字是各仓库之和。</li>
+    <li>改动面板在现有的目录分组之上加一层仓库，没有改动的仓库不出现。</li>
+    <li>先在「新建会话」里选 <span class="mono">release/2</span> 再发送，可以看到回退的样子。</li></ul>`,
+  list:`<h2>会话列表</h2><ul>
+    <li>第二行仍是「项目 · 机器」，项目处是组名。状态标记用汇总：各仓库里最需要处理的那一个。</li>
+    <li>悬停卡片：单仓库会话的卡片不变。项目组会话把 Git 状态块换成一张仓库清单，每个仓库两行：名字和改动行数，下面是它自己的状态或 PR。</li>
+    <li>清单用中性底色，只有状态那一行带颜色，仓库多了也不会变成几块色块叠在一起。分支所有仓库共用，放在清单外面，只出现一次。</li>
+    <li>这次会话带上但没有改动的仓库也列出来，写「无代码改动」。</li>
+    <li>储存空间和授权的变化见文档 3.6，这份 demo 没有画。</li></ul>`,
+};
+
+function render(){
+  const settings = ['add','settings','edit'].includes(S.scene);
+  document.getElementById('stage').innerHTML = settings ? settingsWin() : mainWin();
+  document.getElementById('notes').innerHTML = NOTE[S.scene];
+}
+
+document.addEventListener('input', e => {
+  const sh = S.sheet;
+  if (e.target.dataset.desc !== undefined) group(sh.id).desc = e.target.value;
+  if (e.target.dataset.f === 'name') { sh.name = e.target.value; document.querySelector('[data-act="do-add"]').disabled = !canAdd(sh); }
+});
+document.addEventListener('click', e => {
+  if (e.target.closest('select') || e.target.closest('input')) return;
+  const q = sel => e.target.closest(sel);
+  const th = q('#themes [data-theme]');
+  if (th){ document.documentElement.dataset.theme = th.dataset.theme;
+    document.querySelectorAll('#themes button').forEach(b => b.classList.toggle('on', b === th)); return; }
+
+  const sh = S.sheet, g = sh && sh.kind === 'group' ? group(sh.id) : null;
+  let el;
+  if (el = q('[data-type]')) { sh.type = el.dataset.type; retype(sh); return render(); }
+  if (el = q('[data-wt]')) { sh.wt = el.dataset.wt === '1'; return render(); }
+  if (el = q('[data-on]')) { sh.on[el.dataset.on] = !sh.on[el.dataset.on]; return render(); }
+  if (el = q('[data-dflt]')) { g.dflt[el.dataset.dflt] = !g.dflt[el.dataset.dflt]; S.ns.repos = null; return render(); }
+  if (el = q('[data-out]')) { if (g.members.length <= 2) return msg('项目组至少要有两个仓库');
+    g.members = g.members.filter(x => x !== el.dataset.out); S.ns.repos = null; return render(); }
+  if (el = q('[data-in]')) { g.members.push(el.dataset.in); g.dflt[el.dataset.in] = true; S.menu = null; return render(); }
+  if (el = q('[data-proj]')) { S.ns = { project:el.dataset.proj, repos:null, base:'', remote:false }; S.menu = null; return render(); }
+  if (el = q('[data-repo]')) { const on = { ...nsOn() }; on[el.dataset.repo] = !on[el.dataset.repo]; S.ns.repos = on;
+    if (S.ns.base && !BRANCHES.find(b => b.n === S.ns.base).has.some(id => nsRepos().includes(id))) S.ns.base = ''; return render(); }
+  if (el = q('[data-base]')) { S.ns.base = el.dataset.base; S.menu = null; return render(); }
+  if (el = q('[data-fold]')) { S.closed[el.dataset.fold] = !S.closed[el.dataset.fold]; return render(); }
+
+  if (el = q('[data-act]')) {
+    const a = el.dataset.act;
+    if (a === 'plus') S.plus = !S.plus;
+    else if (a === 'pick') { S.plus = false;
+      if (S.reg) return msg('这里会打开系统的文件夹选择');
+      S.sheet = addSheet({ type:'group', path:ROOT }); }
+    else if (a === 'newgroup') { S.plus = false; S.sheet = addSheet({ type:'group' }); }
+    else if (a === 'launch-add') { S.menu = null; S.sheet = addSheet({ then:'launch' }); }
+    else if (a === 'choose') { if (S.reg) return msg('这里会打开系统的文件夹选择'); setPath(sh, ROOT); }
+    else if (a === 'other') return msg('这里会打开系统的文件夹选择');
+    else if (a === 'rm') { S.plus = false;
+      if (group(S.sel)) return msg(`移除项目组「${S.sel}」？里面的项目和已有会话都会保留`);
+      const inG = S.groups.filter(x => x.members.includes(S.sel)).map(x => `「${x.id}」`);
+      return msg(inG.length ? `「${S.sel}」还在项目组${inG.join('')}里，先把它移出项目组` : `移除项目「${S.sel}」？`); }
+    else if (a === 'do-add') { const name = sh.name.trim(); S.sheet = null;
+      if (sh.type === 'group') {
+        const ids = picked(sh).map(r => r.id); if (sh.path === ROOT) S.reg = true;
+        S.groups.push({ id:name, root:sh.path, desc:'', members:ids, dflt:Object.fromEntries(ids.map(id => [id, true])) });
+        if (sh.then === 'launch') S.ns = { project:name, repos:null, base:'', remote:false };
+        return msg(`已添加项目组「${name}」`); }
+      S.inplace = { id:name, path:sh.path, wt:false };
+      return msg(`已添加项目「${name}」`); }
+    else if (a === 'close-sheet') { S.sheet = null; S.menu = null; if (S.scene === 'edit') return setScene('settings'); }
+    else if (a === 'rm-group') return msg(`移除项目组「${g.id}」？里面的项目和已有会话都会保留`);
+    else if (a === 'addrepo') S.menu = S.menu === 'addrepo' ? null : 'addrepo';
+    else if (a === 'remote') S.ns.remote = !S.ns.remote;
+    else if (a === 'start') { if (!group(S.ns.project)) return;
+      S.sess = { group:S.ns.project, repos:nsRepos(), base:S.ns.base }; S.wsOpen = true; S.panel = true; return setScene('session'); }
+    else if (a === 'ws') S.wsOpen = !S.wsOpen;
+    else if (a === 'panel') { S.panel = !S.panel; if (S.scene === 'list') { S.panel = true; return setScene('session'); } }
+    return render();
+  }
+  if (el = q('[data-menu]')) { S.menu = S.menu === el.dataset.menu ? null : el.dataset.menu; return render(); }
+  if (el = q('[data-open]')) { S.sel = el.dataset.open; S.sheet = { kind:'group', id:el.dataset.open }; S.plus = false; return render(); }
+  if (el = q('[data-row]')) { S.sel = S.sel === el.dataset.row ? null : el.dataset.row; S.plus = false; return render(); }
+  if (el = q('[data-scene]')) return setScene(el.dataset.scene);
+  if ((S.menu || S.plus) && !q('[data-stop]')) { S.menu = null; S.plus = false; render(); }
+});
+
+setScene('add');
+</script>
+</body>
+</html>

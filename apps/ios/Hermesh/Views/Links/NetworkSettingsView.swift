@@ -869,7 +869,7 @@ struct NetworkHelpSheet: View {
                         Text("Exceptions").font(.footnote.weight(.semibold))
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        Text("＞").foregroundStyle(.secondary)
+                        Text(verbatim: "＞").foregroundStyle(.secondary)
                         Text("Default").font(.footnote.weight(.semibold))
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 6, style: .continuous))

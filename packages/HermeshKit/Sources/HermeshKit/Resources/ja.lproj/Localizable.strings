@@ -119,6 +119,11 @@
 "Reissue the grant of “%@”" = "「%@」のアクセス権を再発行";
 "Remove Her’s connector “%@” from %@" = "%2$@からHerのコネクタ「%1$@」を削除";
 "Remove project “%@” from %@" = "%2$@からプロジェクト「%1$@」を削除";
+"Repositories: %@" = "リポジトリ: %@";
+"Root folder: %@" = "ルートフォルダ: %@";
+"Left out of new sessions: %@" = "新しいセッションに既定で含めない: %@";
+"Set up project group “%@” on %@" = "%2$@にプロジェクトグループ「%1$@」を設定";
+"Once approved, new sessions in this project group work in these repositories together; the repositories themselves are not changed." = "承認すると、このプロジェクトグループの新しいセッションはこれらのリポジトリでまとめて作業します。リポジトリ自体は変更されません。";
 "Remove trusted device “%@”" = "信頼済みデバイス「%@」を削除";
 "Rename %@ to “%@”" = "%1$@の名前を「%2$@」に変更";
 /* %@ is a program's file name */

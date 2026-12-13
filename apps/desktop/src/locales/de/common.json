@@ -129,7 +129,10 @@
     "deleteButton": "Löschen",
     "deleted": "„{{title}}“ gelöscht",
     "stillRunning": "Aufgaben laufen noch",
-    "deleteKeepsChildren": "Von ihr gestartete Aufgaben bleiben erhalten."
+    "deleteKeepsChildren": "Von ihr gestartete Aufgaben bleiben erhalten.",
+    "addRepo": "Repository hinzufügen",
+    "addRepoIdle": "Repositorys werden hinzugefügt, wenn die Sitzung ruht",
+    "addedRepo": "{{name}} hinzugefügt; der Agent erfährt es im nächsten Zug"
   },
   "filter": {
     "grant": "Agent",
@@ -361,7 +364,8 @@
     "createPr": "PR erstellen",
     "createPrOnGitHub": "Auf GitHub vergleichen & Pull Request erstellen",
     "diffFiles_one": "{{count}} Datei geändert",
-    "diffFiles_other": "{{count}} Dateien geändert"
+    "diffFiles_other": "{{count}} Dateien geändert",
+    "noChanges": "Keine Codeänderungen"
   },
   "quoting": {
     "reply": "Antworten",

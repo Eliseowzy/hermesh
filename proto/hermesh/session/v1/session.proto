@@ -368,6 +368,22 @@ message WorkspaceStrategy {
   bool from_remote = 5;
   bool archive_cleanup_pending = 6;
   bool worktree_kept = 7;
+  // A project group's session (docs/project-groups.md §4.1.3): one worktree
+  // per member, side by side in worktree_path, all on branch. Written before
+  // they are checked out, so a crash halfway can be cleaned up.
+  repeated MemberWorktree members = 8;
+}
+
+message MemberWorktree {
+  // The member project.
+  string project_id = 1;
+  // Its folder in the session's workspace, relative to it, "/"-separated.
+  string mount = 2;
+  // What its worktree started from.
+  string base_ref = 3;
+  // The session's base ref is not in this member: it started from its own
+  // default base ref instead.
+  bool base_fell_back = 4;
 }
 
 message SessionLineage {
@@ -539,6 +555,8 @@ message GitStatus {
   PullRequestState pr_state = 10;
   string repo_url = 11;
   string pr_title = 12;
+  // A project group's session: each member's own; the fields above roll them up.
+  repeated MemberGitStatus members = 13;
 }
 
 // Session is the unified coding-agent session record across all initiators
@@ -589,9 +607,16 @@ message Session {
   bool title_generating = 41;
   TitleState title_state = 42;
   uint64 title_seq = 43;
+  // In a project group's session, the members' statuses rolled up
+  // (docs/project-groups.md §4.6); its members has each.
   GitStatus git_status = 44;
   // Imported from a conversation the agent kept itself (docs/session-import.md).
   ImportedFrom imported_from = 45;
+}
+
+message MemberGitStatus {
+  string project_id = 1;
+  GitStatus status = 2;
 }
 
 message ImportedFrom {
@@ -908,6 +933,8 @@ message WorkspaceStep {
   string previous_branch = 5;
   // The folder the agent works in.
   string path = 6;
+  // A project group's session: each member's worktree.
+  repeated MemberWorktree members = 7;
 }
 
 enum WorkspaceAction {
@@ -960,10 +987,14 @@ message ErrorEvent {
 }
 
 message CheckpointFile {
+  // In a project group's session, relative to the session's workspace: it
+  // starts with the member's mount.
   string path = 1;
   string status = 2;
   uint32 additions = 3;
   uint32 deletions = 4;
+  // A project group's session: the member the file is in.
+  string project_id = 5;
 }
 
 message Checkpoint {
@@ -971,10 +1002,19 @@ message Checkpoint {
   string session_id = 2;
   string run_id = 3;
   uint32 run_ordinal = 4;
+  // Empty in a project group's session: see members.
   string git_tree_oid = 5;
   string head_oid = 6;
   repeated CheckpointFile files = 7;
   google.protobuf.Timestamp created_at = 8;
+  // A project group's session: each member's snapshot.
+  repeated MemberCheckpoint members = 9;
+}
+
+message MemberCheckpoint {
+  string project_id = 1;
+  string git_tree_oid = 2;
+  string head_oid = 3;
 }
 
 enum BackgroundTaskKind {
@@ -1093,6 +1133,10 @@ message StartSessionRequest {
   // How the session relates to parent_session_id: empty, a sub-agent of it; "her", work that Her
   // sent from that conversation of hers (docs/her-conversations.md), which may be on another machine.
   string parent_relationship = 15;
+  // A project group's members this session works in; empty: those not off by
+  // default (docs/project-groups.md §4.3.5). Machines with
+  // "project_group_subset".
+  repeated string member_project_ids = 16;
 }
 
 message StartSessionResponse {
@@ -1290,6 +1334,10 @@ message UpdateSessionRequest {
   // For in_place sessions, adopt a new tracked branch (e.g. stay on the
   // working tree's current branch after a failed branch switch).
   string workspace_branch = 15;
+  // A project group's session, idle, takes these members of the group too:
+  // a worktree of each on the session's branch (docs/project-groups.md
+  // §4.3.7). Machines with "project_group_subset".
+  repeated string add_member_project_ids = 16;
 }
 
 message UpdateSessionResponse {
@@ -1357,6 +1405,8 @@ message GetDiffRequest {
   uint64 offset = 6;
   // Optional workspace-relative path filter for single-file unified diff.
   string path = 7;
+  // A project group's session: only this member's changes.
+  string project_id = 8;
 }
 
 message GetDiffResponse {
@@ -1656,6 +1706,9 @@ message FileEntry {
   bool link = 3;
   // In bytes; 0 for a folder.
   uint64 size = 4;
+  // This session's own copy of a file (or folder) in its project group's root folder
+  // (docs/project-groups.md §4.3.2): in no repository, its changes kept nowhere.
+  bool copy = 5;
 }
 
 message ListFilesResponse {

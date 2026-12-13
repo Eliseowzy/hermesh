@@ -526,7 +526,15 @@
     "helpScopeDesc": "Connected external agents can only start tasks in allowed projects.",
     "note": "Separate worktree: each task on its own branch. In place: change this folder directly.",
     "noteAccess": "Every signed-in agent provider can work in these projects; to limit an agent, change its scope in Access.",
-    "how": "How agents work in “{{name}}”"
+    "how": "How agents work in “{{name}}”",
+    "newGroup": "New Project Group…",
+    "makeGroup": "Make a project group…",
+    "editGroup": "Edit project group {{name}}",
+    "groupOf_one": "{{count}} repository",
+    "groupOf_other": "{{count}} repositories",
+    "inGroup": "“{{name}}” is still in project group {{groups}}; take it out of the group first",
+    "removeGroupTitle": "Remove project group “{{name}}”?",
+    "removeGroupMessage": "Its repositories stay projects of this environment, and the sessions it already has are kept."
   },
   "storage": {
     "title": "Task Worktrees",

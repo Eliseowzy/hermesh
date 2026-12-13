@@ -2813,7 +2813,14 @@ type Project struct {
 	// a session of an in-place project may still take its own worktree.
 	Repo bool `protobuf:"varint,9,opt,name=repo,proto3" json:"repo,omitempty"`
 	// Normalized Git repository identity for cross-environment matching.
-	RepoIdentity  *RepoIdentity `protobuf:"bytes,10,opt,name=repo_identity,json=repoIdentity,proto3" json:"repo_identity,omitempty"`
+	RepoIdentity *RepoIdentity `protobuf:"bytes,10,opt,name=repo_identity,json=repoIdentity,proto3" json:"repo_identity,omitempty"`
+	// A project group's members (docs/project-groups.md §4.1.2); empty for a
+	// project. A group's path is its root folder, empty without one; its
+	// workspace is WORKSPACE_WORKTREE: each session has its own worktrees (a
+	// group with a root folder may also work in it in place, §4.7); repo is
+	// whether every member's folder is a repository now (false: a member was
+	// moved, §4.11).
+	Members       []*v11.ProjectGroupMember `protobuf:"bytes,11,rep,name=members,proto3" json:"members,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2914,6 +2921,13 @@ func (x *Project) GetRepo() bool {
 func (x *Project) GetRepoIdentity() *RepoIdentity {
 	if x != nil {
 		return x.RepoIdentity
+	}
+	return nil
+}
+
+func (x *Project) GetMembers() []*v11.ProjectGroupMember {
+	if x != nil {
+		return x.Members
 	}
 	return nil
 }
@@ -3708,7 +3722,11 @@ func (x *ReleaseWorkspacesResponse) GetCleanup() *StorageCleanupStatus {
 }
 
 type ListReposRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A folder to look in, two levels down, for a project group's members
+	// ("~/…" or a full path); empty: the home folder (docs/project-groups.md
+	// §3.2). Machines with "project_group_root".
+	Under         string `protobuf:"bytes,1,opt,name=under,proto3" json:"under,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3741,6 +3759,13 @@ func (x *ListReposRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ListReposRequest.ProtoReflect.Descriptor instead.
 func (*ListReposRequest) Descriptor() ([]byte, []int) {
 	return file_hermesh_machine_v1_machine_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *ListReposRequest) GetUnder() string {
+	if x != nil {
+		return x.Under
+	}
+	return ""
 }
 
 type ListReposResponse struct {
@@ -4924,7 +4949,7 @@ const file_hermesh_machine_v1_machine_proto_rawDesc = "" +
 	"\fRepoIdentity\x12)\n" +
 	"\x10canonical_remote\x18\x01 \x01(\tR\x0fcanonicalRemote\x12\x1f\n" +
 	"\vroot_commit\x18\x02 \x01(\tR\n" +
-	"rootCommit\"\xf6\x02\n" +
+	"rootCommit\"\xb9\x03\n" +
 	"\aProject\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12(\n" +
@@ -4937,7 +4962,8 @@ const file_hermesh_machine_v1_machine_proto_rawDesc = "" +
 	"\x06agents\x18\b \x03(\tR\x06agents\x12\x12\n" +
 	"\x04repo\x18\t \x01(\bR\x04repo\x12E\n" +
 	"\rrepo_identity\x18\n" +
-	" \x01(\v2 .hermesh.machine.v1.RepoIdentityR\frepoIdentity\"O\n" +
+	" \x01(\v2 .hermesh.machine.v1.RepoIdentityR\frepoIdentity\x12A\n" +
+	"\amembers\x18\v \x03(\v2'.hermesh.identity.v1.ProjectGroupMemberR\amembers\"O\n" +
 	"\x14ListProjectsResponse\x127\n" +
 	"\bprojects\x18\x01 \x03(\v2\x1b.hermesh.machine.v1.ProjectR\bprojects\"\x9a\x03\n" +
 	"\tWorkspace\x12\x1d\n" +
@@ -5019,8 +5045,9 @@ const file_hermesh_machine_v1_machine_proto_rawDesc = "" +
 	"\x10freed_data_bytes\x18\x02 \x01(\x04R\x0efreedDataBytes\x12\x1d\n" +
 	"\n" +
 	"data_error\x18\x03 \x01(\tR\tdataError\x12B\n" +
-	"\acleanup\x18\x04 \x01(\v2(.hermesh.machine.v1.StorageCleanupStatusR\acleanup\"\x12\n" +
-	"\x10ListReposRequest\"C\n" +
+	"\acleanup\x18\x04 \x01(\v2(.hermesh.machine.v1.StorageCleanupStatusR\acleanup\"(\n" +
+	"\x10ListReposRequest\x12\x14\n" +
+	"\x05under\x18\x01 \x01(\tR\x05under\"C\n" +
 	"\x11ListReposResponse\x12.\n" +
 	"\x05repos\x18\x01 \x03(\v2\x18.hermesh.machine.v1.RepoR\x05repos\"o\n" +
 	"\x04Repo\x12\x12\n" +
@@ -5220,11 +5247,12 @@ var file_hermesh_machine_v1_machine_proto_goTypes = []any{
 	(*v11.AgentDefaults)(nil),         // 68: hermesh.identity.v1.AgentDefaults
 	(v11.ProxyMode)(0),                // 69: hermesh.identity.v1.ProxyMode
 	(v11.Workspace)(0),                // 70: hermesh.identity.v1.Workspace
-	(*v11.NetworkProxyConfig)(nil),    // 71: hermesh.identity.v1.NetworkProxyConfig
-	(*v11.Signed)(nil),                // 72: hermesh.identity.v1.Signed
-	(*v11.AdminCommand)(nil),          // 73: hermesh.identity.v1.AdminCommand
-	(*v11.RevocationList)(nil),        // 74: hermesh.identity.v1.RevocationList
-	(*v11.RootChain)(nil),             // 75: hermesh.identity.v1.RootChain
+	(*v11.ProjectGroupMember)(nil),    // 71: hermesh.identity.v1.ProjectGroupMember
+	(*v11.NetworkProxyConfig)(nil),    // 72: hermesh.identity.v1.NetworkProxyConfig
+	(*v11.Signed)(nil),                // 73: hermesh.identity.v1.Signed
+	(*v11.AdminCommand)(nil),          // 74: hermesh.identity.v1.AdminCommand
+	(*v11.RevocationList)(nil),        // 75: hermesh.identity.v1.RevocationList
+	(*v11.RootChain)(nil),             // 76: hermesh.identity.v1.RootChain
 }
 var file_hermesh_machine_v1_machine_proto_depIdxs = []int32{
 	61, // 0: hermesh.machine.v1.WatchRequest.view:type_name -> hermesh.session.v1.SessionView
@@ -5271,61 +5299,62 @@ var file_hermesh_machine_v1_machine_proto_depIdxs = []int32{
 	29, // 41: hermesh.machine.v1.AgentModelCatalog.models:type_name -> hermesh.machine.v1.AgentModel
 	70, // 42: hermesh.machine.v1.Project.workspace:type_name -> hermesh.identity.v1.Workspace
 	31, // 43: hermesh.machine.v1.Project.repo_identity:type_name -> hermesh.machine.v1.RepoIdentity
-	32, // 44: hermesh.machine.v1.ListProjectsResponse.projects:type_name -> hermesh.machine.v1.Project
-	65, // 45: hermesh.machine.v1.Workspace.status:type_name -> hermesh.session.v1.SessionStatus
-	62, // 46: hermesh.machine.v1.Workspace.last_active:type_name -> google.protobuf.Timestamp
-	3,  // 47: hermesh.machine.v1.Workspace.block:type_name -> hermesh.machine.v1.WorkspaceBlock
-	4,  // 48: hermesh.machine.v1.StorageCleanupStatus.phase:type_name -> hermesh.machine.v1.StorageCleanupPhase
-	34, // 49: hermesh.machine.v1.ListWorkspacesResponse.workspaces:type_name -> hermesh.machine.v1.Workspace
-	62, // 50: hermesh.machine.v1.ListWorkspacesResponse.scanned_at:type_name -> google.protobuf.Timestamp
-	37, // 51: hermesh.machine.v1.ListWorkspacesResponse.data:type_name -> hermesh.machine.v1.MachineDataStorage
-	35, // 52: hermesh.machine.v1.ListWorkspacesResponse.cleanup:type_name -> hermesh.machine.v1.StorageCleanupStatus
-	3,  // 53: hermesh.machine.v1.WorkspaceRelease.block:type_name -> hermesh.machine.v1.WorkspaceBlock
-	40, // 54: hermesh.machine.v1.ReleaseWorkspacesResponse.results:type_name -> hermesh.machine.v1.WorkspaceRelease
-	35, // 55: hermesh.machine.v1.ReleaseWorkspacesResponse.cleanup:type_name -> hermesh.machine.v1.StorageCleanupStatus
-	44, // 56: hermesh.machine.v1.ListReposResponse.repos:type_name -> hermesh.machine.v1.Repo
-	62, // 57: hermesh.machine.v1.Repo.last_commit:type_name -> google.protobuf.Timestamp
-	47, // 58: hermesh.machine.v1.ListFoldersResponse.folders:type_name -> hermesh.machine.v1.Folder
-	71, // 59: hermesh.machine.v1.TestNetworkProxyRequest.config:type_name -> hermesh.identity.v1.NetworkProxyConfig
-	72, // 60: hermesh.machine.v1.ApplyAdminCommandRequest.command:type_name -> hermesh.identity.v1.Signed
-	73, // 61: hermesh.machine.v1.ApplyAdminCommandRequest.settings:type_name -> hermesh.identity.v1.AdminCommand
-	74, // 62: hermesh.machine.v1.PushRevocationsRequest.revocations:type_name -> hermesh.identity.v1.RevocationList
-	75, // 63: hermesh.machine.v1.PushRevocationsRequest.root_chain:type_name -> hermesh.identity.v1.RootChain
-	72, // 64: hermesh.machine.v1.SetHerGrantRequest.grant:type_name -> hermesh.identity.v1.Signed
-	75, // 65: hermesh.machine.v1.SetHerGrantRequest.root_chain:type_name -> hermesh.identity.v1.RootChain
-	14, // 66: hermesh.machine.v1.MachineService.GetInfo:input_type -> hermesh.machine.v1.GetInfoRequest
-	30, // 67: hermesh.machine.v1.MachineService.ListProjects:input_type -> hermesh.machine.v1.ListProjectsRequest
-	5,  // 68: hermesh.machine.v1.MachineService.Watch:input_type -> hermesh.machine.v1.WatchRequest
-	7,  // 69: hermesh.machine.v1.MachineService.PullWork:input_type -> hermesh.machine.v1.PullWorkRequest
-	58, // 70: hermesh.machine.v1.MachineService.PunchDirect:input_type -> hermesh.machine.v1.PunchDirectRequest
-	52, // 71: hermesh.machine.v1.MachineAdminService.ApplyAdminCommand:input_type -> hermesh.machine.v1.ApplyAdminCommandRequest
-	54, // 72: hermesh.machine.v1.MachineAdminService.PushRevocations:input_type -> hermesh.machine.v1.PushRevocationsRequest
-	42, // 73: hermesh.machine.v1.MachineAdminService.ListRepos:input_type -> hermesh.machine.v1.ListReposRequest
-	45, // 74: hermesh.machine.v1.MachineAdminService.ListFolders:input_type -> hermesh.machine.v1.ListFoldersRequest
-	48, // 75: hermesh.machine.v1.MachineAdminService.TestAgent:input_type -> hermesh.machine.v1.TestAgentRequest
-	50, // 76: hermesh.machine.v1.MachineAdminService.TestNetworkProxy:input_type -> hermesh.machine.v1.TestNetworkProxyRequest
-	56, // 77: hermesh.machine.v1.MachineAdminService.SetHerGrant:input_type -> hermesh.machine.v1.SetHerGrantRequest
-	36, // 78: hermesh.machine.v1.MachineAdminService.ListWorkspaces:input_type -> hermesh.machine.v1.ListWorkspacesRequest
-	39, // 79: hermesh.machine.v1.MachineAdminService.ReleaseWorkspaces:input_type -> hermesh.machine.v1.ReleaseWorkspacesRequest
-	15, // 80: hermesh.machine.v1.MachineService.GetInfo:output_type -> hermesh.machine.v1.GetInfoResponse
-	33, // 81: hermesh.machine.v1.MachineService.ListProjects:output_type -> hermesh.machine.v1.ListProjectsResponse
-	6,  // 82: hermesh.machine.v1.MachineService.Watch:output_type -> hermesh.machine.v1.WatchResponse
-	8,  // 83: hermesh.machine.v1.MachineService.PullWork:output_type -> hermesh.machine.v1.PullWorkResponse
-	59, // 84: hermesh.machine.v1.MachineService.PunchDirect:output_type -> hermesh.machine.v1.PunchDirectResponse
-	53, // 85: hermesh.machine.v1.MachineAdminService.ApplyAdminCommand:output_type -> hermesh.machine.v1.ApplyAdminCommandResponse
-	55, // 86: hermesh.machine.v1.MachineAdminService.PushRevocations:output_type -> hermesh.machine.v1.PushRevocationsResponse
-	43, // 87: hermesh.machine.v1.MachineAdminService.ListRepos:output_type -> hermesh.machine.v1.ListReposResponse
-	46, // 88: hermesh.machine.v1.MachineAdminService.ListFolders:output_type -> hermesh.machine.v1.ListFoldersResponse
-	49, // 89: hermesh.machine.v1.MachineAdminService.TestAgent:output_type -> hermesh.machine.v1.TestAgentResponse
-	51, // 90: hermesh.machine.v1.MachineAdminService.TestNetworkProxy:output_type -> hermesh.machine.v1.TestNetworkProxyResponse
-	57, // 91: hermesh.machine.v1.MachineAdminService.SetHerGrant:output_type -> hermesh.machine.v1.SetHerGrantResponse
-	38, // 92: hermesh.machine.v1.MachineAdminService.ListWorkspaces:output_type -> hermesh.machine.v1.ListWorkspacesResponse
-	41, // 93: hermesh.machine.v1.MachineAdminService.ReleaseWorkspaces:output_type -> hermesh.machine.v1.ReleaseWorkspacesResponse
-	80, // [80:94] is the sub-list for method output_type
-	66, // [66:80] is the sub-list for method input_type
-	66, // [66:66] is the sub-list for extension type_name
-	66, // [66:66] is the sub-list for extension extendee
-	0,  // [0:66] is the sub-list for field type_name
+	71, // 44: hermesh.machine.v1.Project.members:type_name -> hermesh.identity.v1.ProjectGroupMember
+	32, // 45: hermesh.machine.v1.ListProjectsResponse.projects:type_name -> hermesh.machine.v1.Project
+	65, // 46: hermesh.machine.v1.Workspace.status:type_name -> hermesh.session.v1.SessionStatus
+	62, // 47: hermesh.machine.v1.Workspace.last_active:type_name -> google.protobuf.Timestamp
+	3,  // 48: hermesh.machine.v1.Workspace.block:type_name -> hermesh.machine.v1.WorkspaceBlock
+	4,  // 49: hermesh.machine.v1.StorageCleanupStatus.phase:type_name -> hermesh.machine.v1.StorageCleanupPhase
+	34, // 50: hermesh.machine.v1.ListWorkspacesResponse.workspaces:type_name -> hermesh.machine.v1.Workspace
+	62, // 51: hermesh.machine.v1.ListWorkspacesResponse.scanned_at:type_name -> google.protobuf.Timestamp
+	37, // 52: hermesh.machine.v1.ListWorkspacesResponse.data:type_name -> hermesh.machine.v1.MachineDataStorage
+	35, // 53: hermesh.machine.v1.ListWorkspacesResponse.cleanup:type_name -> hermesh.machine.v1.StorageCleanupStatus
+	3,  // 54: hermesh.machine.v1.WorkspaceRelease.block:type_name -> hermesh.machine.v1.WorkspaceBlock
+	40, // 55: hermesh.machine.v1.ReleaseWorkspacesResponse.results:type_name -> hermesh.machine.v1.WorkspaceRelease
+	35, // 56: hermesh.machine.v1.ReleaseWorkspacesResponse.cleanup:type_name -> hermesh.machine.v1.StorageCleanupStatus
+	44, // 57: hermesh.machine.v1.ListReposResponse.repos:type_name -> hermesh.machine.v1.Repo
+	62, // 58: hermesh.machine.v1.Repo.last_commit:type_name -> google.protobuf.Timestamp
+	47, // 59: hermesh.machine.v1.ListFoldersResponse.folders:type_name -> hermesh.machine.v1.Folder
+	72, // 60: hermesh.machine.v1.TestNetworkProxyRequest.config:type_name -> hermesh.identity.v1.NetworkProxyConfig
+	73, // 61: hermesh.machine.v1.ApplyAdminCommandRequest.command:type_name -> hermesh.identity.v1.Signed
+	74, // 62: hermesh.machine.v1.ApplyAdminCommandRequest.settings:type_name -> hermesh.identity.v1.AdminCommand
+	75, // 63: hermesh.machine.v1.PushRevocationsRequest.revocations:type_name -> hermesh.identity.v1.RevocationList
+	76, // 64: hermesh.machine.v1.PushRevocationsRequest.root_chain:type_name -> hermesh.identity.v1.RootChain
+	73, // 65: hermesh.machine.v1.SetHerGrantRequest.grant:type_name -> hermesh.identity.v1.Signed
+	76, // 66: hermesh.machine.v1.SetHerGrantRequest.root_chain:type_name -> hermesh.identity.v1.RootChain
+	14, // 67: hermesh.machine.v1.MachineService.GetInfo:input_type -> hermesh.machine.v1.GetInfoRequest
+	30, // 68: hermesh.machine.v1.MachineService.ListProjects:input_type -> hermesh.machine.v1.ListProjectsRequest
+	5,  // 69: hermesh.machine.v1.MachineService.Watch:input_type -> hermesh.machine.v1.WatchRequest
+	7,  // 70: hermesh.machine.v1.MachineService.PullWork:input_type -> hermesh.machine.v1.PullWorkRequest
+	58, // 71: hermesh.machine.v1.MachineService.PunchDirect:input_type -> hermesh.machine.v1.PunchDirectRequest
+	52, // 72: hermesh.machine.v1.MachineAdminService.ApplyAdminCommand:input_type -> hermesh.machine.v1.ApplyAdminCommandRequest
+	54, // 73: hermesh.machine.v1.MachineAdminService.PushRevocations:input_type -> hermesh.machine.v1.PushRevocationsRequest
+	42, // 74: hermesh.machine.v1.MachineAdminService.ListRepos:input_type -> hermesh.machine.v1.ListReposRequest
+	45, // 75: hermesh.machine.v1.MachineAdminService.ListFolders:input_type -> hermesh.machine.v1.ListFoldersRequest
+	48, // 76: hermesh.machine.v1.MachineAdminService.TestAgent:input_type -> hermesh.machine.v1.TestAgentRequest
+	50, // 77: hermesh.machine.v1.MachineAdminService.TestNetworkProxy:input_type -> hermesh.machine.v1.TestNetworkProxyRequest
+	56, // 78: hermesh.machine.v1.MachineAdminService.SetHerGrant:input_type -> hermesh.machine.v1.SetHerGrantRequest
+	36, // 79: hermesh.machine.v1.MachineAdminService.ListWorkspaces:input_type -> hermesh.machine.v1.ListWorkspacesRequest
+	39, // 80: hermesh.machine.v1.MachineAdminService.ReleaseWorkspaces:input_type -> hermesh.machine.v1.ReleaseWorkspacesRequest
+	15, // 81: hermesh.machine.v1.MachineService.GetInfo:output_type -> hermesh.machine.v1.GetInfoResponse
+	33, // 82: hermesh.machine.v1.MachineService.ListProjects:output_type -> hermesh.machine.v1.ListProjectsResponse
+	6,  // 83: hermesh.machine.v1.MachineService.Watch:output_type -> hermesh.machine.v1.WatchResponse
+	8,  // 84: hermesh.machine.v1.MachineService.PullWork:output_type -> hermesh.machine.v1.PullWorkResponse
+	59, // 85: hermesh.machine.v1.MachineService.PunchDirect:output_type -> hermesh.machine.v1.PunchDirectResponse
+	53, // 86: hermesh.machine.v1.MachineAdminService.ApplyAdminCommand:output_type -> hermesh.machine.v1.ApplyAdminCommandResponse
+	55, // 87: hermesh.machine.v1.MachineAdminService.PushRevocations:output_type -> hermesh.machine.v1.PushRevocationsResponse
+	43, // 88: hermesh.machine.v1.MachineAdminService.ListRepos:output_type -> hermesh.machine.v1.ListReposResponse
+	46, // 89: hermesh.machine.v1.MachineAdminService.ListFolders:output_type -> hermesh.machine.v1.ListFoldersResponse
+	49, // 90: hermesh.machine.v1.MachineAdminService.TestAgent:output_type -> hermesh.machine.v1.TestAgentResponse
+	51, // 91: hermesh.machine.v1.MachineAdminService.TestNetworkProxy:output_type -> hermesh.machine.v1.TestNetworkProxyResponse
+	57, // 92: hermesh.machine.v1.MachineAdminService.SetHerGrant:output_type -> hermesh.machine.v1.SetHerGrantResponse
+	38, // 93: hermesh.machine.v1.MachineAdminService.ListWorkspaces:output_type -> hermesh.machine.v1.ListWorkspacesResponse
+	41, // 94: hermesh.machine.v1.MachineAdminService.ReleaseWorkspaces:output_type -> hermesh.machine.v1.ReleaseWorkspacesResponse
+	81, // [81:95] is the sub-list for method output_type
+	67, // [67:81] is the sub-list for method input_type
+	67, // [67:67] is the sub-list for extension type_name
+	67, // [67:67] is the sub-list for extension extendee
+	0,  // [0:67] is the sub-list for field type_name
 }
 
 func init() { file_hermesh_machine_v1_machine_proto_init() }

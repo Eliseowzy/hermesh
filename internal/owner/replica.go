@@ -978,7 +978,7 @@ func goneFrom(held, now map[string]*sessionv1.Session, next *sessionv1.SessionCu
 
 func localProject(machineID string, p *machinev1.Project) *localv1.Project {
 	return &localv1.Project{MachineId: machineID, ProjectId: p.ProjectId, DefaultBaseRef: p.DefaultBaseRef, Workspace: p.Workspace,
-		Description: p.Description, Agents: p.Agents, Path: p.Path, Repo: p.Repo, RepoIdentity: p.RepoIdentity}
+		Description: p.Description, Agents: p.Agents, Path: p.Path, Repo: p.Repo, RepoIdentity: p.RepoIdentity, Members: p.Members}
 }
 
 // followSessions follows a machine without MachineService.Watch: its

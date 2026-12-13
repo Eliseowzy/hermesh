@@ -190,7 +190,7 @@ func (e *Engine) projectsByDir() (map[string]string, error) {
 	}
 	out := map[string]string{}
 	for _, ws := range wss {
-		if ws.ProjectID != ScratchProjectID {
+		if ws.ProjectID != ScratchProjectID && ws.Path != "" {
 			out[realDir(ws.Path)] = ws.ProjectID
 		}
 	}
@@ -415,7 +415,7 @@ func (e *Engine) importNative(ctx context.Context, p *Principal, instCfg *sessio
 		return nil, false, connect.NewError(connect.CodeUnavailable, err)
 	}
 	dir := ws.Path
-	if realDir(conv.Cwd) != realDir(dir) {
+	if dir == "" || realDir(conv.Cwd) != realDir(dir) {
 		return nil, false, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("the conversation is in %s, not in the project's folder %s", conv.Cwd, dir))
 	}
 	// It goes on with the model it was using, when the agent recorded it; else the default.
@@ -442,6 +442,16 @@ func (e *Engine) importNative(ctx context.Context, p *Principal, instCfg *sessio
 		title, _ = runtime.DeriveSeedTitle(first, nil, locale)
 	}
 	runtimeMode := defaultRuntimeModeFor(p, identityv1.RuntimeMode_RUNTIME_MODE_UNSPECIFIED)
+	strategy := &sessionv1.WorkspaceStrategy{Mode: identityv1.Workspace_WORKSPACE_IN_PLACE, Branch: vcs.CurrentBranch(ctx, dir)}
+	if len(ws.Members) > 0 {
+		// Begun in a project group's root folder: an in-place session of the group, with all
+		// its projects, each on its own branch (docs/project-groups.md §4.10 item 6).
+		members, _, err := e.planGroup(ctx, projectID, dir, ws.Members)
+		if err != nil {
+			return nil, false, err
+		}
+		strategy = &sessionv1.WorkspaceStrategy{Mode: identityv1.Workspace_WORKSPACE_IN_PLACE, Members: members}
+	}
 	sessionID := e.newSessionID()
 	ps := &sessionv1.ProviderSession{
 		ProviderSessionId: newID("ps"),
@@ -472,10 +482,7 @@ func (e *Engine) importNative(ctx context.Context, p *Principal, instCfg *sessio
 		MaxRuntimeMode:       policy.EffectiveCeiling(e.machineMax(), p.GrantCeiling),
 		InteractionMode:      sessionv1.InteractionMode_INTERACTION_MODE_CODE,
 		// It goes on where the conversation was: in the project's folder, on its branch.
-		WorkspaceStrategy: &sessionv1.WorkspaceStrategy{
-			Mode:   identityv1.Workspace_WORKSPACE_IN_PLACE,
-			Branch: vcs.CurrentBranch(ctx, dir),
-		},
+		WorkspaceStrategy:       strategy,
 		Actor:                   proto.Clone(p.Actor).(*sessionv1.Actor),
 		Lineage:                 &sessionv1.SessionLineage{Relationship: "root", Controllable: true},
 		Progress:                &sessionv1.SessionProgress{TurnCount: uint32(len(conv.Turns))},

@@ -204,6 +204,12 @@
     "was": "{{branch}} (이전: {{previous}})",
     "from": "기준",
     "folder": "폴더",
-    "stopped": "완료 전에 중지됨"
+    "stopped": "완료 전에 중지됨",
+    "groupCreating_other": "저장소 {{count}}개에 worktree를 만드는 중",
+    "groupCreated_other": "저장소 {{count}}개에 새 브랜치",
+    "groupKept_other": "저장소 {{count}}개에서 제자리 작업",
+    "memberFrom": "{{folder}} · {{base}} 기준",
+    "memberOn": "{{folder}} · 브랜치 {{branch}}",
+    "memberFellBack": "{{asked}}이(가) 없어 기본 기준 브랜치 사용"
   }
 }

@@ -129,7 +129,8 @@ func TestIPhone(t *testing.T) {
 	go deliverToSimulator(t, spool, device)
 	// testThreadComposer: work-mac, a machine with the scripted agent for its threads and repositories in its
 	// home folder, and old-mac, from before threads, as the Mac's composer spec has them (otherMacThreads).
-	if only == "testThreadComposer" {
+	// testProjectGroups makes a group of the two repositories in work-mac's ~/code.
+	if only == "testThreadComposer" || only == "testProjectGroups" {
 		otherMacThreads(t, desktopFixture{owner: w})
 	}
 	// testMessageQuotes: a session whose reply, and the owner's message asking for it, are each taller than half the

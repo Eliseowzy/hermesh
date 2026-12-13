@@ -85,6 +85,7 @@ import io.hermesh.android.LocalModel
 import io.hermesh.android.SheetKind
 import io.hermesh.android.her.HerAvatar
 import io.hermesh.android.hideKeyboard
+import io.hermesh.android.isGroup
 import io.hermesh.android.ui.AgentLogo
 import io.hermesh.android.ui.BadgeSize
 import io.hermesh.android.ui.Capsule
@@ -110,6 +111,7 @@ import io.hermesh.sessions.AgentPresence
 import io.hermesh.sessions.RoleSwipeMath
 import io.hermesh.sessions.SCRATCH_PROJECT
 import io.hermesh.sessions.agentTitle
+import io.hermesh.sessions.listText
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
@@ -573,7 +575,10 @@ private fun AgentAsk(st: SessionPageState, mid: String, pid: String, isActive: B
     val name = m?.machineName ?: ""
     fun items(): List<MenuItem> = buildList {
         add(MenuItem.Heading(if (stale) L("Projects on %@ · last known", name) else L("Projects on %@", name)))
-        for (pr in here) add(MenuItem.Action(pr.projectId, subtitle = pr.path, checked = pr.projectId == pid, id = "project-${pr.projectId}") { st.selectProject(pr.projectId) })
+        for (pr in here) {
+            val sub = if (pr.isGroup) L("Project group of %lld repositories", pr.membersCount.toLong()) else pr.path
+            add(MenuItem.Action(pr.projectId, subtitle = sub, checked = pr.projectId == pid, id = "project-${pr.projectId}") { st.selectProject(pr.projectId) })
+        }
         add(MenuItem.Action(L("Temporary Workspace"), checked = pid == SCRATCH_PROJECT) { st.selectProject(SCRATCH_PROJECT) })
         add(MenuItem.Divider)
         add(MenuItem.Action(L("Add Project…"), "plus", enabled = online, id = "thread-add-project") { model.sheet = SheetKind.AddProject(mid, forSession = true) })
@@ -843,6 +848,7 @@ private fun BothEmptyAsk(onSetupAgent: () -> Unit, onEnableHer: () -> Unit, mach
 @Composable
 private fun PlaceRow(st: SessionPageState) {
     val p = colors
+    st.groupProject?.let { return GroupPlaceRow(st, it) }
     val project = st.projects(st.machineID).first.firstOrNull { it.projectId == st.projectID }
     if (project?.repo != true && project?.workspace != hermesh.identity.v1.Identity.Workspace.WORKSPACE_WORKTREE) return
     val place = st.place
@@ -898,6 +904,100 @@ private fun PlaceRow(st: SessionPageState) {
                     T(name, Modifier.widthIn(max = 200.dp), style = Type.footnote.monospaced, color = p.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (branches != null) Sym("chevron.right", 9.dp, color = p.tertiaryLabel)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+    }
+}
+
+/**
+ * A project group's new session (docs/project-groups.md §3.3, §3.4): a worktree in each repository (or each in place,
+ * when the group has a root folder and its machine can), which repositories it takes, and the branch they start from.
+ */
+@Composable
+private fun GroupPlaceRow(st: SessionPageState, g: hermesh.local.v1.Local.Project) {
+    val p = colors
+    val place = st.place
+    val total = g.membersCount
+    val taken = st.groupTaken
+    val canInPlace = st.groupCanInPlace
+    val worktree = place.worktree || !canInPlace
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val turns = remember { Animatable(0f) }
+    LaunchedEffect(st.fresh.worktreeTurns) {
+        if (st.fresh.worktreeTurns > 0) Haptic.SELECTION.play()
+        turns.animateTo(st.fresh.worktreeTurns * 180f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow))
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.height(32.dp).background(p.fill2, Capsule)
+                .then(if (canInPlace) Modifier.tap(id = "thread-worktree") { st.setWorktree(!place.worktree) } else Modifier.testTag("thread-worktree"))
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Sym(if (worktree) "arrow.triangle.branch" else "folder", 13.dp, color = p.label)
+            T(if (worktree) L("Separate worktree") else L("Current checkout"), style = Type.footnote, maxLines = 1)
+            if (canInPlace) Sym("arrow.left.arrow.right", 10.dp, Modifier.rotate(turns.value), color = p.tertiaryLabel)
+        }
+        if (st.groupCanPick) {
+            PullDownMenu({
+                listOf<MenuItem>(MenuItem.Heading(L("Repositories in This Session"))) + g.membersList.map { m ->
+                    val on = m.projectId in st.groupRepos
+                    // At least one stays.
+                    MenuItem.Action(m.projectId, checked = on, enabled = !(on && st.groupRepos.size <= 1), id = "group-repo-${m.projectId}") {
+                        st.groupRepos = if (on) st.groupRepos - m.projectId else g.membersList.map { it.projectId }.filter { it == m.projectId || it in st.groupRepos }
+                        scope.launch { st.loadGroupBranches() }
+                    }
+                }
+            }) { open ->
+                Row(
+                    Modifier.height(30.dp).background(p.fill, Capsule).tap(id = "group-repos", onClick = open).padding(horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Sym("square.stack.3d.up", 12.dp, color = p.secondaryLabel)
+                    T(L("Repositories %lld/%lld", st.groupRepos.size.toLong(), total.toLong()), style = Type.footnote, color = p.secondaryLabel, maxLines = 1)
+                    Sym("chevron.down", 9.dp, color = p.tertiaryLabel)
+                }
+            }
+        }
+        if (worktree) {
+            PullDownMenu({
+                buildList {
+                    add(MenuItem.Action(L("Start from Remote"), checked = place.fromRemote) { st.place = st.place.copy(fromRemote = !st.place.fromRemote) })
+                    add(MenuItem.Divider)
+                    add(MenuItem.Heading(L("A repository without the branch starts from its own default base branch.")))
+                    add(MenuItem.Action(L("Default Branch"), subtitle = L("Each repository from its own default base branch"), checked = place.base.isEmpty()) { st.place = st.place.copy(base = "") })
+                    for (b in st.groupBranchList ?: emptyList()) {
+                        val only = if (b.has.size < taken.size) L("Only in %@", listText(b.has)) else null
+                        add(MenuItem.Action(b.name, subtitle = only, checked = place.base == b.name) { st.place = st.place.copy(base = b.name) })
+                    }
+                }
+            }) { open ->
+                Row(
+                    Modifier.height(30.dp).background(p.fill, Capsule).tap(id = "thread-branch", onClick = open).padding(horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Sym("point.topleft.down.to.point.bottomright.curvepath", 12.dp, color = p.secondaryLabel)
+                    if (place.base.isEmpty()) {
+                        T(L("From default branch"), style = Type.footnote, color = p.secondaryLabel, maxLines = 1)
+                    } else {
+                        val (before, after) = L("From %@", "\u0000").split("\u0000").let { it[0] to it.getOrElse(1) { "" } }
+                        T(
+                            buildAnnotatedString {
+                                append(before)
+                                withStyle(SpanStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = p.label)) {
+                                    append((if (place.fromRemote) "origin/" else "") + place.base)
+                                }
+                                append(after)
+                            },
+                            style = Type.footnote, color = p.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp),
+                        )
+                    }
+                    Sym("chevron.down", 9.dp, color = p.tertiaryLabel)
+                }
             }
         }
         Spacer(Modifier.weight(1f))

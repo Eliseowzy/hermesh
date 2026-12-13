@@ -739,6 +739,23 @@ func (e *Engine) SyncWorkspace(projectID, path, defaultBaseRef string, mode iden
 	return err
 }
 
+// SyncGroup keeps a project group's workspace row synchronized with the machine's: its root
+// folder (empty without one), a worktree of each member per session, and the members new
+// sessions leave out unless asked for (docs/project-groups.md).
+func (e *Engine) SyncGroup(projectID, root, description string, members, off []string) error {
+	_, err := e.st.Mutate(func(tx *store.Tx) error {
+		return tx.PutWorkspace(store.WorkspaceRow{
+			ProjectID:     projectID,
+			Path:          root,
+			WorkspaceMode: int32(identityv1.Workspace_WORKSPACE_WORKTREE),
+			Description:   description,
+			Members:       members,
+			MembersOff:    off,
+		})
+	})
+	return err
+}
+
 func (e *Engine) RemoveWorkspace(projectID string) error {
 	_, err := e.st.Mutate(func(tx *store.Tx) error {
 		return tx.RemoveWorkspace(projectID)
@@ -1344,6 +1361,22 @@ func (e *Engine) inspectSessionGitStatusBatch(ctx context.Context, sess *session
 		}
 	}
 
+	if IsGroupSession(sess) {
+		var hosts map[string]bool
+		if e.gh != nil {
+			hosts = e.gh.KnownHosts()
+		}
+		gs := e.groupGitStatus(ctx, sess, batch, hosts)
+		if gs == nil {
+			gs = &sessionv1.GitStatus{State: sessionv1.GitState_GIT_STATE_CLEAN}
+		}
+		carryMemberPRs(gs, prevGS)
+		if prURL != "" {
+			attachMemberPR(gs, prURL, prNum)
+		}
+		rollUpGroup(gs)
+		return gs
+	}
 	ckpts, _ := e.st.Checkpoints(sess.SessionId)
 	var initialHeadOID, initialTreeOID string
 	var preExistingDirty map[string]bool
@@ -1712,11 +1745,7 @@ func (e *Engine) startGitHubPRSync(candidates []*sessionv1.Session, force bool) 
 		if gs == nil {
 			continue
 		}
-		prSt := gs.GetPrState()
-		if prSt == sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED || prSt == sessionv1.PullRequestState_PULL_REQUEST_STATE_CLOSED {
-			continue
-		}
-		if gs.GetPrUrl() != "" || (gs.GetState() == sessionv1.GitState_GIT_STATE_PUSHED && gs.GetBranch() != "") {
+		if prSyncWanted(gs) || IsGroupSession(s) && slices.ContainsFunc(gs.Members, func(m *sessionv1.MemberGitStatus) bool { return prSyncWanted(m.Status) }) {
 			if batchDone == nil {
 				batchDone = make(chan struct{})
 				waits = append(waits, batchDone)
@@ -1752,6 +1781,10 @@ func (e *Engine) startGitHubPRSync(candidates []*sessionv1.Session, force bool) 
 		var lookups []vcs.PRLookup
 
 		for _, s := range pending {
+			if IsGroupSession(s) {
+				lookups = append(lookups, e.memberPRLookups(syncCtx, s, knownHosts)...)
+				continue
+			}
 			gs := s.GetGitStatus()
 			if gs.GetPrUrl() != "" {
 				if ref, ok := vcs.ParseGitHubPRURL(gs.GetPrUrl()); ok && isAllowedPRHost(ref.Repo.Host, knownHosts) {
@@ -1791,6 +1824,16 @@ func (e *Engine) startGitHubPRSync(candidates []*sessionv1.Session, force bool) 
 		results := e.gh.QueryBatchOptions(syncCtx, lookups, force)
 		if len(results) == 0 || e.bgCtx.Err() != nil {
 			return
+		}
+		memberResults := map[string]map[string]vcs.PRInfo{}
+		for key, info := range results {
+			if sid, pid, ok := strings.Cut(key, memberPRKeySep); ok {
+				if memberResults[sid] == nil {
+					memberResults[sid] = map[string]vcs.PRInfo{}
+				}
+				memberResults[sid][pid] = info
+				delete(results, key)
+			}
 		}
 
 		adoptHeadBranches := map[string]string{}
@@ -1850,6 +1893,21 @@ func (e *Engine) startGitHubPRSync(candidates []*sessionv1.Session, force bool) 
 				}
 				changed = append(changed, proto.Clone(cur).(*sessionv1.Session))
 			}
+			for sid, infos := range memberResults {
+				cur, gErr := tx.GetSession(sid)
+				if gErr != nil || cur.ActiveRunId != "" || cur.GitStatus == nil {
+					continue
+				}
+				next := applyMemberPRs(cur.GitStatus, infos)
+				if proto.Equal(cur.GitStatus, next) {
+					continue
+				}
+				cur.GitStatus = next
+				if pErr := tx.PutSessionPreserveUpdatedAt(cur); pErr != nil {
+					return pErr
+				}
+				changed = append(changed, proto.Clone(cur).(*sessionv1.Session))
+			}
 			return nil
 		})
 		if len(changed) > 0 {
@@ -1857,6 +1915,16 @@ func (e *Engine) startGitHubPRSync(candidates []*sessionv1.Session, force bool) 
 		}
 	}()
 	return waits
+}
+
+// prSyncWanted says whether a Git status has a pull request to follow: one known and still open,
+// or a pushed branch that may have one.
+func prSyncWanted(gs *sessionv1.GitStatus) bool {
+	prSt := gs.GetPrState()
+	if prSt == sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED || prSt == sessionv1.PullRequestState_PULL_REQUEST_STATE_CLOSED {
+		return false
+	}
+	return gs.GetPrUrl() != "" || gs.GetState() == sessionv1.GitState_GIT_STATE_PUSHED && gs.GetBranch() != ""
 }
 
 func waitSyncChannels(ctx context.Context, chs []<-chan struct{}) {
@@ -2699,7 +2767,19 @@ func (e *Engine) StartSession(ctx context.Context, p *Principal, req *sessionv1.
 	if err := checkProviderInteractionMode(instCfg, req.InteractionMode); err != nil {
 		return nil, err
 	}
-	if sel, err = e.completeSelection(ctx, instCfg, ws.Path, sel); err != nil {
+	// A project group's sessions take a worktree of each member they work in, or work in the
+	// group's root folder in place (docs/project-groups.md §4.3, §4.7). Members a request's
+	// strategy names are not taken from it: member_project_ids says which.
+	var groupWS *sessionv1.WorkspaceStrategy
+	selDir := ws.Path
+	if len(ws.Members) > 0 {
+		if groupWS, selDir, err = e.groupStrategy(ctx, projectID, ws, req.Workspace, req.MemberProjectIds); err != nil {
+			return nil, err
+		}
+	} else if len(req.MemberProjectIds) > 0 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("project %q is not a project group: member_project_ids is for a group's session", projectID))
+	}
+	if sel, err = e.completeSelection(ctx, instCfg, selDir, sel); err != nil {
 		return nil, err
 	}
 
@@ -2716,7 +2796,10 @@ func (e *Engine) StartSession(ctx context.Context, p *Principal, req *sessionv1.
 	if wsStrategy == nil {
 		wsStrategy = &sessionv1.WorkspaceStrategy{}
 	}
-	if wsStrategy.Mode == identityv1.Workspace_WORKSPACE_UNSPECIFIED {
+	wsStrategy.Members = nil
+	if groupWS != nil {
+		wsStrategy = groupWS
+	} else if wsStrategy.Mode == identityv1.Workspace_WORKSPACE_UNSPECIFIED {
 		if wsStrategy.BaseRef != "" && vcs.IsGitRepo(ctx, ws.Path) {
 			wsStrategy.Mode = identityv1.Workspace_WORKSPACE_WORKTREE
 		} else {
@@ -2730,7 +2813,7 @@ func (e *Engine) StartSession(ctx context.Context, p *Principal, req *sessionv1.
 			}
 		}
 	}
-	if wsStrategy.Mode == identityv1.Workspace_WORKSPACE_WORKTREE && !vcs.IsGitRepo(ctx, ws.Path) {
+	if groupWS == nil && wsStrategy.Mode == identityv1.Workspace_WORKSPACE_WORKTREE && !vcs.IsGitRepo(ctx, ws.Path) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("project %q is not a git repository; it works in_place only", projectID))
 	}
 	if wsStrategy.Mode == identityv1.Workspace_WORKSPACE_IN_PLACE && req.GetWorkspace().GetBaseRef() != "" {
@@ -3820,6 +3903,9 @@ func (e *Engine) resolveWorkdir(sess *sessionv1.Session) (string, error) {
 }
 
 func (e *Engine) resolveWorkdirCtx(ctx context.Context, sess *sessionv1.Session) (string, error) {
+	if IsGroupSession(sess) {
+		return e.restoreGroup(ctx, sess)
+	}
 	ws, err := e.st.Workspace(sess.ProjectId)
 	if err != nil {
 		return "", err
@@ -4018,6 +4104,9 @@ func (e *Engine) prepareWorkspace(ctx context.Context, sess *sessionv1.Session, 
 		put("failed")
 		return "", false, runtime.Fail(f.Kind, f.Message)
 	}
+	if IsGroupSession(sess) {
+		return e.prepareGroup(ctx, sess, step, put, fail)
+	}
 
 	if !worktree {
 		cur := vcs.CurrentBranch(ctx, ws.Path)
@@ -4129,6 +4218,9 @@ func (e *Engine) buildStartSpec(runCtx context.Context, sess *sessionv1.Session,
 	}
 	if e.cfg.SystemPrompt != nil {
 		spec.SystemPrompt = e.cfg.SystemPrompt(sess.SessionId)
+	}
+	if note := e.groupLayoutNote(sess.SessionId); note != "" {
+		spec.SystemPrompt = strings.TrimSpace(spec.SystemPrompt + "\n\n" + note)
 	}
 	if e.cfg.OnLimits != nil {
 		spec.Limits = func(l runtime.Limits) { e.cfg.OnLimits(sess, l) }
@@ -4253,6 +4345,9 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 			}
 			ckptAt := time.Now()
 			capture := func() (*sessionv1.Checkpoint, error) {
+				if IsGroupSession(sess) {
+					return e.captureGroupCheckpoint(runCtx, sess, newID("ckpt"), "", 0, newWorktree), nil
+				}
 				if newWorktree { // nothing has written to it yet: no file needs reading
 					return e.vcs.CaptureNewWorktreeCheckpoint(runCtx, workdir, newID("ckpt"), sessionID)
 				}
@@ -4762,6 +4857,9 @@ func (e *Engine) startsEarly(sess *sessionv1.Session, run *sessionv1.Run) (strin
 		return "", false
 	}
 	wtDir := e.vcs.WorktreePathForRepo(ws.Path, sess.SessionId)
+	if IsGroupSession(sess) {
+		wtDir = e.groupWorkspaceDir(sess)
+	}
 	if err := os.MkdirAll(filepath.Dir(wtDir), 0o755); err != nil {
 		return "", false
 	}
@@ -4867,6 +4965,17 @@ func (e *Engine) captureTurnCheckpoint(sessionID, runID string, ordinal uint32, 
 		return nil, nil
 	}
 	existingCkpts, _ := e.st.Checkpoints(sessionID)
+	if sess, err := e.st.Session(sessionID); err == nil && IsGroupSession(sess) {
+		cp := e.captureGroupCheckpoint(e.bgCtx, sess, newID("ckpt"), runID, ordinal, false)
+		e.pinTurnImages(e.bgCtx, sessionID, runID, ordinal, workdir, "")
+		if cp == nil {
+			return nil, nil
+		}
+		if len(existingCkpts) > 0 && existingCkpts[0].RunOrdinal == 0 {
+			return cp, e.groupChangedSince(e.bgCtx, sess, existingCkpts[0], cp)
+		}
+		return cp, summarizeDiffFiles(cp.Files)
+	}
 	prevHeadOID := ""
 	if len(existingCkpts) > 0 {
 		prevHeadOID = existingCkpts[len(existingCkpts)-1].HeadOid
@@ -9647,6 +9756,14 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 	if err := e.migrationFrozen(sess.SessionId); err != nil {
 		return nil, err
 	}
+	if len(req.AddMemberProjectIds) > 0 {
+		if err := e.addGroupMembers(ctx, sess, req.AddMemberProjectIds); err != nil {
+			return nil, err
+		}
+		if sess, err = e.st.Session(req.SessionId); err != nil {
+			return nil, connect.NewError(connect.CodeNotFound, errors.New("session not found"))
+		}
+	}
 
 	nextSel := proto.Clone(sess.ModelSelection).(*sessionv1.ModelSelection)
 	if req.ModelSelection != nil && req.ModelSelection.InstanceId != "" {
@@ -10190,6 +10307,8 @@ func (e *Engine) execArchiveSideEffects(ctx context.Context, before, current *se
 	if wtPath, ok := e.sessionWorktreeDir(before, repoPath); ok && wtPath != "" {
 		if e.cfg.ReleaseOnArchive != nil {
 			kept = e.cfg.ReleaseOnArchive(ctx, current)
+		} else if IsGroupSession(before) {
+			_ = e.RemoveGroupWorkspace(ctx, before)
 		} else if repoPath != "" {
 			_ = e.vcs.RemoveWorktree(ctx, repoPath, wtPath)
 		}
@@ -10359,12 +10478,16 @@ func (e *Engine) GetDiff(ctx context.Context, p *Principal, req *sessionv1.GetDi
 	if !p.canViewSession(sess) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
 	}
+	group := IsGroupSession(sess)
 	workdir, err := e.resolveWorkdir(sess)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
-	if !vcs.IsGitRepo(ctx, workdir) {
+	if !group && !vcs.IsGitRepo(ctx, workdir) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("session works in place without a Git repository"))
+	}
+	if !group && req.ProjectId != "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("project_id is for a project group's session"))
 	}
 	ckpts, _ := e.st.Checkpoints(req.SessionId)
 
@@ -10372,7 +10495,11 @@ func (e *Engine) GetDiff(ctx context.Context, p *Principal, req *sessionv1.GetDi
 	var files []*sessionv1.CheckpointFile
 	var baseCommit, headCommit string
 
-	if req.Turn > 0 {
+	if group { // each member's own commits: no one base or head commit
+		if fullDiff, files, err = e.groupDiff(ctx, sess, req, ckpts); err != nil {
+			return nil, err
+		}
+	} else if req.Turn > 0 {
 		var prevCp, turnCp *sessionv1.Checkpoint
 		for _, c := range ckpts {
 			if c.RunOrdinal < req.Turn {
@@ -10598,7 +10725,20 @@ func (e *Engine) RollbackCheckpoint(ctx context.Context, p *Principal, req *sess
 	}
 
 	var restoredCumStat *sessionv1.DiffStat
-	if restoreCode {
+	if restoreCode && IsGroupSession(sess) {
+		if len(target.GetMembers()) == 0 {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("no git checkpoint available to restore files"))
+		}
+		if _, err := e.resolveWorkdir(sess); err != nil {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+		}
+		if err := e.restoreGroupCheckpoint(ctx, sess, target); err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+		if len(ckpts) > 0 && ckpts[0].RunOrdinal == 0 {
+			restoredCumStat = cmp.Or(e.groupChangedSince(ctx, sess, ckpts[0], target), &sessionv1.DiffStat{})
+		}
+	} else if restoreCode {
 		if target == nil || target.GitTreeOid == "" {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("no git checkpoint available to restore files"))
 		}
@@ -10992,7 +11132,13 @@ func (e *Engine) ForkSession(ctx context.Context, p *Principal, req *sessionv1.F
 
 	newSessionID := e.newSessionID()
 	wsStrategy := proto.Clone(req.Workspace).(*sessionv1.WorkspaceStrategy)
-	if wsStrategy == nil {
+	if IsGroupSession(srcProj.Session) {
+		gs, err := e.forkGroup(ctx, srcProj.Session, newSessionID, forkCheckpoint(srcProj.Checkpoints, includedRuns, upTo))
+		if err != nil {
+			return nil, err
+		}
+		wsStrategy = gs
+	} else if wsStrategy == nil {
 		wsStrategy = &sessionv1.WorkspaceStrategy{
 			Mode:    srcProj.Session.GetWorkspaceStrategy().GetMode(),
 			BaseRef: srcProj.Session.GetWorkspaceStrategy().GetBranch(),
@@ -11002,7 +11148,7 @@ func (e *Engine) ForkSession(ctx context.Context, p *Principal, req *sessionv1.F
 	if err != nil {
 		return nil, err
 	}
-	if wsStrategy.Mode == identityv1.Workspace_WORKSPACE_WORKTREE {
+	if wsStrategy.Mode == identityv1.Workspace_WORKSPACE_WORKTREE && !IsGroupSession(srcProj.Session) {
 		baseRef := wsStrategy.BaseRef
 		if baseRef == "" {
 			baseRef = ws.DefaultBaseRef
@@ -11225,6 +11371,11 @@ func (e *Engine) DeleteSession(ctx context.Context, p *Principal, sessionID stri
 	if wt, ok := e.sessionWorktreeDir(sess, wsPath); ok {
 		worktreePath = wt
 	}
+	var groupMembers []GroupMember
+	if IsGroupSession(sess) {
+		groupMembers, _ = e.GroupMembers(sess) // members gone from the machine have nothing left to clean
+		worktreePath = ""
+	}
 	if e.cfg.DataDir != "" {
 		sessionDir = filepath.Join(e.cfg.DataDir, "sessions", sessionID)
 	}
@@ -11270,13 +11421,18 @@ func (e *Engine) DeleteSession(ctx context.Context, p *Principal, sessionID stri
 		}
 		cancelRefs()
 	}
+	for _, m := range groupMembers {
+		refCtx, cancelRefs := context.WithTimeout(e.bgCtx, 30*time.Second)
+		_ = e.vcs.RemoveCheckpoints(refCtx, m.Repo, sessionID)
+		cancelRefs()
+	}
 	e.st.PruneBlobs(candidateBlobs)
 	e.publish(nil, []string{sessionID})
 
 	// Potentially slow filesystem and provider-side cleanup (removing large worktrees,
 	// session directories, or external provider conversations) runs asynchronously so
 	// DeleteSession returns promptly instead of timing out the caller.
-	if (deleter != nil && len(nativeRefs) > 0) || worktreePath != "" || sessionDir != "" {
+	if (deleter != nil && len(nativeRefs) > 0) || worktreePath != "" || len(groupMembers) > 0 || sessionDir != "" {
 		e.mu.Lock()
 		if e.bgCtx.Err() == nil {
 			e.wg.Add(1)
@@ -11292,6 +11448,9 @@ func (e *Engine) DeleteSession(ctx context.Context, p *Principal, sessionID stri
 				}
 				if worktreePath != "" {
 					_ = e.vcs.RemoveWorktree(cleanupCtx, wsPath, worktreePath)
+				}
+				if len(groupMembers) > 0 {
+					_ = e.RemoveGroupWorkspace(cleanupCtx, sess)
 				}
 				if sessionDir != "" {
 					_ = os.RemoveAll(sessionDir)
@@ -11697,8 +11856,63 @@ func (e *Engine) notifyInPlaceLocked() {
 	e.inPlaceNotify = make(chan struct{})
 }
 
-func (e *Engine) busyInPlaceSession(projectID, except string) *sessionv1.Session {
+// sessionsInPlaceOf are the sessions of projectID, and the in-place sessions of the project
+// groups it is in, which work in its folder too (docs/project-groups.md §4.7).
+func (e *Engine) sessionsInPlaceOf(projectID string) ([]*sessionv1.Session, error) {
 	sessions, err := e.st.ListSessions(projectID, false, 0)
+	if err != nil {
+		return nil, err
+	}
+	wss, _ := e.st.Workspaces()
+	for _, w := range wss {
+		if !slices.Contains(w.Members, projectID) {
+			continue
+		}
+		gs, err := e.st.ListSessions(w.ProjectID, false, 0)
+		if err != nil {
+			continue
+		}
+		for _, s := range gs {
+			if inPlaceGroup(s) && slices.ContainsFunc(s.GetWorkspaceStrategy().GetMembers(), func(m *sessionv1.MemberWorktree) bool { return m.ProjectId == projectID }) {
+				sessions = append(sessions, s)
+			}
+		}
+	}
+	return sessions, nil
+}
+
+// ActiveInPlaceMembers counts, for each project, the active in-place sessions of project
+// groups it is in: they work in its own checkout, so they count as its too (§4.8.3).
+// groupActive is the active sessions of each project, so groups with none are not looked at.
+func (e *Engine) ActiveInPlaceMembers(groupActive map[string]uint32) map[string]uint32 {
+	out := map[string]uint32{}
+	wss, _ := e.st.Workspaces()
+	for _, w := range wss {
+		if len(w.Members) == 0 || w.Path == "" || groupActive[w.ProjectID] == 0 {
+			continue
+		}
+		gs, err := e.st.ListSessions(w.ProjectID, false, 0)
+		if err != nil {
+			continue
+		}
+		for _, s := range gs {
+			if !inPlaceGroup(s) {
+				continue
+			}
+			switch s.GetStatus() {
+			case sessionv1.SessionStatus_SESSION_STATUS_QUEUED, sessionv1.SessionStatus_SESSION_STATUS_PREPARING,
+				sessionv1.SessionStatus_SESSION_STATUS_RUNNING, sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT:
+				for _, m := range s.GetWorkspaceStrategy().GetMembers() {
+					out[m.ProjectId]++
+				}
+			}
+		}
+	}
+	return out
+}
+
+func (e *Engine) busyInPlaceSession(projectID, except string) *sessionv1.Session {
+	sessions, err := e.sessionsInPlaceOf(projectID)
 	if err != nil {
 		return &sessionv1.Session{}
 	}
@@ -11722,7 +11936,7 @@ func (e *Engine) busyInPlaceSession(projectID, except string) *sessionv1.Session
 }
 
 func (e *Engine) blockingInPlaceForSwitchLocked(projectID, except string, myTicket uint64) (blocker *sessionv1.Session, waitingInput bool) {
-	sessions, err := e.st.ListSessions(projectID, false, 0)
+	sessions, err := e.sessionsInPlaceOf(projectID)
 	if err != nil {
 		return &sessionv1.Session{}, false
 	}

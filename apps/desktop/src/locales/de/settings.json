@@ -526,7 +526,15 @@
     "helpScopeDesc": "Verbundene externe Agenten dürfen nur in freigegebenen Projekten starten.",
     "note": "Separater Worktree: jede Aufgabe auf eigenem Branch. Direkt im Ordner: Änderungen direkt hier.",
     "noteAccess": "Jeder angemeldete Agent-Anbieter kann in diesen Projekten arbeiten; beschränke externe Agenten bei Bedarf unter „Zugriff“.",
-    "how": "Arbeitsmodus in „{{name}}“"
+    "how": "Arbeitsmodus in „{{name}}“",
+    "newGroup": "Neue Projektgruppe…",
+    "makeGroup": "In Projektgruppe umwandeln…",
+    "editGroup": "Projektgruppe {{name}} bearbeiten",
+    "groupOf_one": "{{count}} Repository",
+    "groupOf_other": "{{count}} Repositorys",
+    "inGroup": "„{{name}}“ ist noch in der Projektgruppe {{groups}}; nimm es zuerst aus der Gruppe",
+    "removeGroupTitle": "Projektgruppe „{{name}}“ entfernen?",
+    "removeGroupMessage": "Ihre Repositorys bleiben Projekte dieser Umgebung, und bestehende Sitzungen bleiben erhalten."
   },
   "storage": {
     "title": "Aufgaben-Worktrees",

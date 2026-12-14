@@ -20,6 +20,11 @@ enum Role {
   ROLE_MACHINE = 1;
   ROLE_CLIENT = 2;
   ROLE_OWNER = 3;
+  // Only in the header of a tunnel the relay forwards to a machine: a
+  // trusted device of another owner, whom this machine's owner shared a
+  // session with (docs/collaboration.md). Nobody connects with it, and the
+  // machine goes by the end-to-end handshake, not by this.
+  ROLE_VISITOR = 4;
 }
 
 message Hello {
@@ -54,6 +59,10 @@ message StreamHeader {
   string subject_id = 4;
   string tunnel_id = 5;
   string trace_id = 6;
+  // Set by an owner device opening a tunnel to a machine of another owner
+  // who shared a session with its owner: that owner. The relay lets the
+  // tunnel through only while it holds such a share that is not revoked.
+  string sharer_owner_id = 7;
 }
 
 // ---------------------------------------------------------------------------
@@ -97,6 +106,13 @@ message GetInfoResponse {
   hermesh.identity.v1.Signed erase_order = 8;
   // Who acked that order, by EraseAck.subject.
   repeated string erase_acks = 9;
+  // People here can share a session with one another
+  // (docs/collaboration.md): a center that serves many owners. A relay of
+  // one owner has nobody to share with.
+  bool sharing = 10;
+  // Invites to share can also go by email (InviteShareByEmail): the hosted
+  // center sends them.
+  bool share_by_email = 11;
 }
 
 message AckEraseRequest {
@@ -284,7 +300,21 @@ message MachineUpdate {
     PushTargets push_targets = 4;
     MachineGrants grants = 5;
     SyncTargets sync_targets = 6;
+    MachineShares shares = 7;
   }
+}
+
+// The owner-signed shares of this machine's sessions that are not revoked
+// (each verified by it), all of them, and the root chain of each person
+// they are with: sent when it connects and again whenever a share is
+// published or revoked or one of those people changes their trusted
+// devices. A machine learns from it which sessions a visitor may see beyond
+// the share they present, who else a session is shared with, and that a
+// visitor removed a device. A relay that withholds it can only keep people
+// out.
+message MachineShares {
+  repeated hermesh.identity.v1.Signed shares = 1;
+  repeated hermesh.identity.v1.RootChain visitor_chains = 2;
 }
 
 // The owner-signed grants that cover this machine (each verified by it), all
@@ -389,6 +419,39 @@ service OwnerControlService {
   // Pulls unseen encrypted deltas from the relay's delta mailbox without
   // deleting them (each trusted device keeps its own read cursor).
   rpc PullDeltas(PullDeltasRequest) returns (PullDeltasResponse);
+
+  // Sharing a session with another person (docs/collaboration.md). All of
+  // it is unimplemented where GetInfoResponse.sharing is false.
+  //
+  // OfferShare: the sharer registers an invite link's offer id as they make
+  // it. Only a registered offer, unexpired and asked with by nobody else,
+  // takes a RequestShare, so nobody can ask anything of an owner who made
+  // no link for them. LookupShareOffer tells whoever holds a link who made
+  // it, as this relay knows them (the link itself names nobody).
+  //
+  // RequestShare: the person an invite link was given to asks its sharer
+  // for the share. PublishShare: the sharer answers with the share they
+  // signed; the relay verifies it, tells the machine and the other person.
+  // DeclineShareRequest forgets a request instead. ListShares is what the
+  // caller shares and is asked for; ListSharedWithMe what others share with
+  // the caller. A share ends by Revoke (the sharer) or DropShare (the other
+  // person leaving it), which is the same to the machine.
+  rpc OfferShare(OfferShareRequest) returns (OfferShareResponse);
+  rpc LookupShareOffer(LookupShareOfferRequest) returns (LookupShareOfferResponse);
+  rpc RequestShare(RequestShareRequest) returns (RequestShareResponse);
+  rpc PublishShare(PublishShareRequest) returns (PublishShareResponse);
+  rpc DeclineShareRequest(DeclineShareRequestRequest) returns (DeclineShareRequestResponse);
+  rpc ListShares(ListSharesRequest) returns (ListSharesResponse);
+  rpc ListSharedWithMe(ListSharedWithMeRequest) returns (ListSharedWithMeResponse);
+  rpc DropShare(DropShareRequest) returns (DropShareResponse);
+  // InviteShareByEmail: the sharer has the relay email the link to an
+  // address (docs/collaboration.md §4.10). It is an offer like OfferShare's,
+  // but its key goes to the relay, which puts the link in the email; who
+  // takes it is whoever received it, and the sharer still approves them.
+  // Unimplemented where GetInfoResponse.share_by_email is false.
+  rpc InviteShareByEmail(InviteShareByEmailRequest) returns (InviteShareByEmailResponse);
+  // SetAccountName changes the name others see the caller's account by.
+  rpc SetAccountName(SetAccountNameRequest) returns (SetAccountNameResponse);
 }
 
 // Wake is a doorbell: a webhook rung when messages wait for an address. Its
@@ -549,6 +612,162 @@ message OwnerUpdate {
   ListPairingRequestsResponse pairings = 3;
   // Streams with newly appended encrypted deltas in the delta mailbox.
   repeated string delta_streams = 4;
+  // Unset where the relay has no sharing.
+  ListSharesResponse shares = 5;
+  ListSharedWithMeResponse shared_with_me = 6;
+}
+
+// Person is how the relay's operator knows another owner: by the account
+// they signed in with. None of it is signed by them, and all of it may
+// change; who they are is their owner id.
+message Person {
+  string owner_id = 1;
+  // The name they chose for others to see ("" for none).
+  string name = 2;
+  string avatar_url = 3;
+  // Their account's address, masked ("y***@gmail.com"; "" for none), and
+  // what they sign in with ("github", "google", "apple", "email").
+  string account_hint = 4;
+  string provider = 5;
+}
+
+message OfferShareRequest {
+  // Made by the sharer's device, with the key that stays on it.
+  string offer_id = 1;
+}
+message OfferShareResponse {
+  // When the offer, and so the link, stops being good.
+  google.protobuf.Timestamp expires_at = 1;
+}
+
+message LookupShareOfferRequest {
+  string sharer_owner_id = 1;
+  string offer_id = 2;
+}
+message LookupShareOfferResponse {
+  // The sharer's name and picture only.
+  Person sharer = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message InviteShareByEmailRequest {
+  // Made by the sharer's device, as for OfferShare, with the link's key.
+  string offer_id = 1;
+  bytes key = 2;
+  string email = 3;
+  // The language the email is written in ("en", "zh", "ja", "ko", "de"):
+  // the sharer's; the other person's is not known.
+  string locale = 4;
+}
+message InviteShareByEmailResponse {
+  google.protobuf.Timestamp expires_at = 1;
+  // An invite of the caller's to that address is still waiting: nothing
+  // was sent, and offer_id is that one's.
+  bool already = 2;
+  string offer_id = 3;
+}
+
+message RequestShareRequest {
+  // Signed ShareRequest, by the caller's device key.
+  hermesh.identity.v1.Signed request = 1;
+}
+message RequestShareResponse {}
+
+message PublishShareRequest {
+  // Signed Share, by a root key of the caller.
+  hermesh.identity.v1.Signed share = 1;
+  // The offer whose request it answers, which is then forgotten.
+  string offer_id = 2;
+}
+message PublishShareResponse {}
+
+message DeclineShareRequestRequest {
+  string offer_id = 1;
+}
+message DeclineShareRequestResponse {}
+
+message ListSharesRequest {}
+message ListSharesResponse {
+  repeated ShareEntry shares = 1;
+  repeated PendingShareRequest requests = 2;
+  // The caller's email invites nobody took yet.
+  repeated EmailShareInvite email_invites = 3;
+}
+
+// EmailShareInvite is an invite sent by email, as its sharer sees it:
+// waiting, whether or not the email reached anyone.
+message EmailShareInvite {
+  string offer_id = 1;
+  string email = 2;
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+// ShareEntry is a share the caller made, and who it is with.
+message ShareEntry {
+  hermesh.identity.v1.Signed share = 1;
+  Person person = 2;
+}
+
+// PendingShareRequest is a request waiting for the caller's answer.
+message PendingShareRequest {
+  hermesh.identity.v1.Signed request = 1;
+  Person requester = 2;
+  google.protobuf.Timestamp expires_at = 3;
+  // The address the invite was emailed to; "" for a link.
+  string email = 4;
+}
+
+message ListSharedWithMeRequest {}
+message ListSharedWithMeResponse {
+  repeated SharedWithMe shares = 1;
+  // Email invites to the caller's account address that nobody took yet:
+  // the link, as the email has it.
+  repeated EmailInviteForMe email_invites = 2;
+  // The share links the caller asked with that wait for their sharer's
+  // answer (RequestShare): one that leaves it was approved, declined or
+  // expired.
+  repeated string waiting_offer_ids = 3;
+}
+
+message EmailInviteForMe {
+  Person sharer = 1;
+  string offer_id = 2;
+  bytes key = 3;
+  google.protobuf.Timestamp expires_at = 4;
+}
+
+// SharedWithMe is a share made with the caller, and what it takes to
+// connect under it. The caller verifies the chain against the sharer's
+// owner id, which it has from the invite link, and the rest against the
+// chain: the relay vouches for none of it.
+message SharedWithMe {
+  hermesh.identity.v1.Signed share = 1;
+  hermesh.identity.v1.RootChain sharer_chain = 2;
+  Person sharer = 3;
+  hermesh.identity.v1.Signed machine_cert = 4;
+  string machine_name = 5;
+  bool online = 6;
+  // The other people the same session is shared with: their names and
+  // pictures, for the list of who is watching.
+  repeated Person others = 7;
+  // The caller's own ShareRequest that the share answered, signed by one
+  // of its devices: how its other devices know that it was this owner who
+  // asked that sharer, and not the relay that made the sharer up.
+  hermesh.identity.v1.Signed request = 8;
+}
+
+message DropShareRequest {
+  string sharer_owner_id = 1;
+  string share_id = 2;
+}
+message DropShareResponse {}
+
+message SetAccountNameRequest {
+  string name = 1;
+}
+message SetAccountNameResponse {
+  // As stored.
+  string name = 1;
 }
 
 message ListClientsRequest {}
@@ -596,6 +815,12 @@ message GetAccountResponse {
   // Google): a URL for its devices to show ("" when it has none, and on a
   // self-hosted relay).
   string avatar_url = 2;
+  // The name others see the account by ("" for none, and on a self-hosted
+  // relay).
+  string name = 3;
+  // The account's address as verified ("" for none): what an invite by
+  // email shows the other person.
+  string email = 4;
 }
 
 message GetMCPRequest {}

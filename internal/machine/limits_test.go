@@ -72,20 +72,20 @@ func TestAgentLimits(t *testing.T) {
 	if at := limitsOf(n.Status(), "codex").ObservedAt.AsTime(); !at.After(old) {
 		t.Fatalf("a minute on: kept at %v", at)
 	}
-	// A stale Antigravity snapshot from before `/usage` was disabled is cleared on restart.
-	n.noteLimits("antigravity", rt.Limits{Windows: []rt.LimitWindow{{Minutes: 300, UsedPercent: 3, ResetsAt: resets, Group: "Gemini Models"}}})
+	// Antigravity limits persist across restart, and an unstarted window (zero ResetsAt) omits ResetsAt.
+	n.noteLimits("antigravity", rt.Limits{Windows: []rt.LimitWindow{
+		{Minutes: 300, UsedPercent: 3, ResetsAt: resets, Group: "Gemini Models"},
+		{Minutes: 10080, UsedPercent: 0, Group: "Claude and GPT models"},
+	}})
 	n.Close()
 
-	// After a restart: what it last kept (except Antigravity's, which is purged).
+	// After a restart: what it last kept, including Antigravity's.
 	n = open()
 	defer n.Close()
 	if l := limitsOf(n.Status(), "codex"); l == nil || len(l.Windows) != 2 || l.Windows[0].UsedPercent != 84 || l.Plan != "pro" {
 		t.Fatalf("after a restart: %v", l)
 	}
-	if l := limitsOf(n.Status(), "antigravity"); l != nil {
-		t.Fatalf("antigravity limits should be cleared on restart, got %v", l)
-	}
-	if b, _ := n.st.Get(kLimits + "antigravity"); len(b) != 0 {
-		t.Fatalf("antigravity limits key still in store: %d bytes", len(b))
+	if l := limitsOf(n.Status(), "antigravity"); l == nil || len(l.Windows) != 2 || l.Windows[0].UsedPercent != 3 || l.Windows[1].ResetsAt != nil {
+		t.Fatalf("antigravity after restart: %v", l)
 	}
 }

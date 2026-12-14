@@ -70,7 +70,11 @@ type desktopFixture struct {
 	// GitHubMock is the local HTTP server standing in for GitHub's GraphQL API.
 	GitHubMock   string               `json:"githubMock,omitempty"`
 	RemoteUpdate *remoteUpdateFixture `json:"remoteUpdate,omitempty"`
-	owner        *ownerMac
+	// Feishu is a fake Feishu's address, where POST /e2e/scan scans its QR code (TestDesktopHerChannels).
+	Feishu string `json:"feishu,omitempty"`
+	// Weixin is a fake WeChat: POST /e2e/scan scans its QR code.
+	Weixin string `json:"weixin,omitempty"`
+	owner  *ownerMac
 }
 
 // freshOwner is an owner daemon not set up yet: its socket, a relay of its
@@ -99,7 +103,7 @@ var linuxSpecs = map[string]bool{"shell": true, "motion": true, "search": true, 
 // These specs read back what they copied. The clipboard is the whole
 // computer's, so they run one at a time, before the specs that run side by
 // side (a parallel subtest starts only when the serial ones are done).
-var clipboardSpecs = map[string]bool{"health": true, "session": true, "settings": true, "sheets": true}
+var clipboardSpecs = map[string]bool{"health": true, "session": true, "session-files": true, "settings": true, "sheets": true}
 
 // TestDesktop runs the desktop app's end-to-end tests: Playwright drives
 // the real Electron app (apps/desktop/e2e) against sessions in every state
@@ -150,7 +154,7 @@ func TestDesktop(t *testing.T) {
 		if name == "provider-maintenance" || name == "provider-versions" || name == "provider-install-login" || name == "session-import" || name == "session-import-first" { // Uses dedicated fixtures (TestDesktopSessionImport and TestDesktopFirstRunImport have their own).
 			continue
 		}
-		if name == "packaged" || name == "update" || name == "remote-update" || name == "her" || name == "her-notifications" || name == "her-chatgpt" || name == "her-older" || name == "her-before" || name == "her-reply" || name == "progress" || name == "her-deliveries" || name == "her-page" || name == "her-conversations" || name == "her-provider-install" || name == "her-long" || name == "coldstart" || name == "remote-desktop" || name == "office-relay" { // TestDesktopPackaged, TestDesktopUpdate, TestDesktopRemoteMachineUpdate, TestDesktopHer, TestDesktopHerChatGPT, TestDesktopHerOlder, TestDesktopHerBeforeHer, TestDesktopHerReply, TestDesktopHerProgress, TestDesktopHerDeliveries, TestDesktopHerPage, TestDesktopHerConversations, TestDesktopHerProviderInstall, TestDesktopHerLong, TestDesktopColdStart, TestDesktopRemoteDesktop, TestDesktopOfficeRelay
+		if name == "packaged" || name == "update" || name == "remote-update" || name == "her" || name == "her-notifications" || name == "her-chatgpt" || name == "her-older" || name == "her-before" || name == "her-reply" || name == "progress" || name == "her-deliveries" || name == "her-page" || name == "her-conversations" || name == "her-provider-install" || name == "her-long" || name == "coldstart" || name == "remote-desktop" || name == "office-relay" || name == "her-channels" { // TestDesktopHerChannels, TestDesktopPackaged, TestDesktopUpdate, TestDesktopRemoteMachineUpdate, TestDesktopHer, TestDesktopHerChatGPT, TestDesktopHerOlder, TestDesktopHerBeforeHer, TestDesktopHerReply, TestDesktopHerProgress, TestDesktopHerDeliveries, TestDesktopHerPage, TestDesktopHerConversations, TestDesktopHerProviderInstall, TestDesktopHerLong, TestDesktopColdStart, TestDesktopRemoteDesktop, TestDesktopOfficeRelay
 			continue
 		}
 		// Windows runs its own spec and those ported to it (docs/windows.md §11).
@@ -1075,18 +1079,18 @@ func otherMacLimits(t *testing.T, f desktopFixture) {
 		return s.Status == "idle"
 	})
 
-	// agy-mac: Antigravity alone, as the agy CLI. Programmatic `agy -p /usage`
-	// is disabled for usage-policy compliance, so checking Limits leaves its
-	// quota unset and never calls `agy -p /usage`.
+	// agy-mac: Antigravity alone, as the official agy CLI, asked its quota on
+	// demand when Limits is opened: two groups of models, none low; the second's
+	// five-hour window has not started yet (reset_time omitted).
 	at := func(hours float64) string {
 		return time.Now().Add(time.Duration(hours * float64(time.Hour))).UTC().Format(time.RFC3339)
 	}
 	usage := fmt.Sprintf(`{"command":{"name":"usage","data":{"groups":[`+
-		`{"name":"Gemini Models","buckets":[{"window":"weekly","remaining_fraction":0.83,"reset_time":%q},{"window":"5h","remaining_fraction":0.97,"reset_time":%q}]}]}}}`,
-		at(146), at(4.5))
-	usageLog := filepath.Join(t.TempDir(), "agy-usage.calls")
+		`{"name":"Gemini Models","buckets":[{"window":"weekly","remaining_fraction":0.83,"reset_time":%q},{"window":"5h","remaining_fraction":0.97,"reset_time":%q}]},`+
+		`{"name":"Claude and GPT models","buckets":[{"window":"weekly","remaining_fraction":0.35,"reset_time":%q},{"window":"5h","remaining_fraction":1}]}]}}}`,
+		at(146), at(4.5), at(18))
 	missing := filepath.Join(t.TempDir(), "not-installed")
-	env := append(fakeAgy(t, []byte(usage)), "FAKE_AGY_USAGE_LOG="+usageLog, "HERMESH_CLAUDE_BIN="+missing, "HERMESH_CODEX_BIN="+missing)
+	env := append(fakeAgy(t, []byte(usage)), "HERMESH_CLAUDE_BIN="+missing, "HERMESH_CODEX_BIN="+missing)
 	for _, a := range acp.Agents {
 		if a.Name != "antigravity" {
 			env = append(env, "HERMESH_"+strings.ToUpper(a.Name)+"_BIN="+missing)
@@ -1098,24 +1102,19 @@ func otherMacLimits(t *testing.T, f desktopFixture) {
 		_, err := w.app.client.CheckAgents(ctx, &localv1.CheckAgentsRequest{MachineId: joined.LocalMachineId, Limits: true})
 		return err == nil
 	})
-	eventually(t, time.Minute, "Antigravity ready without quota on agy-mac", func() bool {
+	eventually(t, time.Minute, "Antigravity's quota from agy-mac", func() bool {
 		res, err := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{})
 		if err != nil {
 			return false
 		}
 		for _, m := range res.Machines {
 			for _, a := range m.Status.GetAgents() {
-				if a.Name == "antigravity" && a.Available && a.LoggedIn && !a.Checking {
-					return a.Limits == nil
+				if a.Name == "antigravity" && len(a.Limits.GetWindows()) == 4 {
+					return true
 				}
 			}
 		}
 		return false
-	})
-	t.Cleanup(func() {
-		if b, _ := os.ReadFile(usageLog); strings.TrimSpace(string(b)) != "" {
-			t.Errorf("agy -p /usage ran during desktop Limits e2e: %q", string(b))
-		}
 	})
 }
 
@@ -1282,6 +1281,24 @@ func otherMacFiles(t *testing.T, f desktopFixture) int {
 		t.Fatalf("walkthrough strip turn: %+v", r)
 	}
 	f.Sessions["走查预览"] = walkSession.SessionID
+
+	// The Lightbox's viewer (docs/image-viewer.md): a phone's long screenshot and a wide banner, both larger than the window.
+	viewerDir := t.TempDir()
+	longShot := filepath.Join(viewerDir, "long_screenshot.png")
+	wideShot := filepath.Join(viewerDir, "wide_banner.png")
+	if err := os.WriteFile(longShot, makeE2EPNG(t, 1206, 2622, 70, 90, 140), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(wideShot, makeE2EPNG(t, 2400, 900, 150, 80, 60), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	viewerPrompt := "say 长图与横幅：\\n\\n![长截图](" + longShot + ")\\n\\n![横幅](" + wideShot + ")"
+	var viewer sessionJSON
+	eventually(t, time.Minute, "viewer session on files-mac", func() bool {
+		viewer = firstSession(w.cli(2*time.Minute, "session", "start", "--project", "files-mac/site", "-o", "json", "--agent", "gemini", "--title", "长图查看", "--prompt", viewerPrompt, "--wait").stdout)
+		return viewer.SessionID != ""
+	})
+	f.Sessions["长图查看"] = viewer.SessionID
 
 	histRepo := gitRepo(t, map[string]string{
 		"README.md":            "# hermesh\n",

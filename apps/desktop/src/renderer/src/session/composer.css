@@ -1,6 +1,19 @@
 /* A session started here (ThreadPage.tsx): a session's page (app.css .dwrap, session.css) with Her's box at the bottom. */
 /* With the cards docked, the box centres under the conversation as the conversation does (app.css .dwrap.dock). */
 .dwrap.dock .cmp-zone{padding-right:calc(270px + var(--cmp-gutter))}
+/* Split composer zone: floating pills/cards (.cmp-float) sit transparently over the conversation without a full-width
+   opaque row or pointer shield; only the docked composer band (.cmp-dock) carries the bottom backdrop and top fade. */
+.cmp-zone.cmp-split{padding:0;background:none}
+.cmp-float{position:relative;z-index:2;padding:0 clamp(16px,6%,var(--cmp-gutter));pointer-events:none}
+.cmp-float>.cmp-col{pointer-events:none}
+.cmp-float>.cmp-col>*{pointer-events:auto}
+.cmp-float>.cmp-col>.th-slash{pointer-events:none}
+.cmp-float>.cmp-col>.th-slash>*{pointer-events:auto}
+.cmp-float>.cmp-col>:last-child{margin-bottom:10px}
+.cmp-dock{position:relative;z-index:1;padding:0 clamp(16px,6%,var(--cmp-gutter)) 16px}
+.cmp-dock::before{content:"";position:absolute;left:0;right:0;top:-8px;bottom:0;z-index:-1;background:linear-gradient(to bottom,transparent,var(--win) 16px);pointer-events:none}
+.dwrap.dock .cmp-zone.cmp-split{padding-right:0}
+.dwrap.dock .cmp-zone.cmp-split>.cmp-float,.dwrap.dock .cmp-zone.cmp-split>.cmp-dock{padding-right:calc(270px + var(--cmp-gutter))}
 .th-badge{display:inline-flex;align-items:center;height:18px;padding:0 8px;border-radius:999px;background:var(--fill2);color:var(--l2);font-size:11px;margin-left:8px;flex:none}
 /* A question asks in Her's card, as a session's panel (app.css .qx) lays it out. */
 .appr.qx-card{padding:0;gap:0}
@@ -131,6 +144,71 @@ button.th-on:hover,button.th-on[aria-expanded="true"]{background:var(--fill);col
 .th-br b,.th-mono{font-family:var(--mono);font-weight:var(--font-weight-normal);font-size:12px}
 .th-br b{color:var(--l1)}
 .th-slash{display:flex;gap:6px;flex-wrap:wrap;padding:6px 2px 0}
+.cmp-float .th-slash .btn{background:var(--pill);box-shadow:0 0 0 .5px var(--pill-bd),0 2px 8px rgba(0,0,0,.08)}
+
+/* ---------- Canvas-integrated workspace footer pill at the tail of the conversation (GitCapsule.tsx) ---------- */
+.gc-row{position:relative;display:flex;align-items:center;max-width:100%;margin-top:12px;animation:gc-in .18s cubic-bezier(.22,1,.36,1) both}
+@keyframes gc-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+.gc-track{display:inline-flex;align-items:center;max-width:100%;height:32px;padding:2px;border-radius:999px;background:color-mix(in srgb,var(--fill) 52%,transparent);box-shadow:inset 0 0 0 .5px var(--sep)}
+.gc-seg{height:28px;border:0;border-radius:999px;background:none;padding:0 10.5px;display:inline-flex;align-items:center;gap:6px;font-size:13px;line-height:1;color:var(--l2);cursor:pointer;user-select:none;min-width:0;transition:background .14s ease,color .14s ease,transform .12s ease}
+.gc-seg:hover{background:var(--fill);color:var(--l1)}
+.gc-seg:active{transform:scale(.975)}
+.gc-seg.on{background:var(--fill2);color:var(--l1)}
+.gc-sep{width:.5px;height:13px;margin:0 1px;background:var(--sep);flex:none;transition:opacity .14s ease}
+.gc-seg:hover+.gc-sep,.gc-seg.on+.gc-sep,.gc-sep:has(+.gc-seg:hover),.gc-sep:has(+.gc-seg.on){opacity:0}
+.gc-ic{width:14.5px;height:14.5px;stroke-width:1.5;color:var(--l2);flex:none}
+.gc-seg.on .gc-ic,.gc-seg:hover .gc-ic{color:var(--l1)}
+.gc-ic.pushed,.gc-seg:hover .gc-ic.pushed,.gc-seg.on .gc-ic.pushed{color:var(--gh-push)}
+.gc-ic.merged,.gc-seg:hover .gc-ic.merged,.gc-seg.on .gc-ic.merged{color:var(--gh-merge)}
+.gc-ic.unpushed,.gc-seg:hover .gc-ic.unpushed,.gc-seg.on .gc-ic.unpushed{color:var(--gh-ahead)}
+.gc-ic.dirty,.gc-seg:hover .gc-ic.dirty,.gc-seg.on .gc-ic.dirty{color:var(--gh-dirty)}
+.gc-ic.muted{color:var(--l3)}
+.gc-left{max-width:324px}
+.gc-pr{font-family:var(--mono);font-size:12.5px;font-weight:var(--font-weight-medium);color:var(--l1);font-variant-numeric:tabular-nums;white-space:nowrap}
+.gc-br-t{font-family:var(--mono);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.gc-br-mid{display:inline-flex;align-items:baseline;min-width:0;max-width:280px;font-family:var(--mono);font-size:12.5px}
+.gc-br-head{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gc-br-tail{flex:none;white-space:nowrap}
+.gc-folder{font-size:13px;white-space:nowrap}
+.gc-dot{width:6px;height:6px;border-radius:50%;flex:none;margin-left:1px}
+.gc-dot.dirty{background:var(--gh-dirty)}
+.gc-dot.unpushed{background:var(--gh-ahead)}
+.gc-right{flex:none;gap:5.5px;font-family:var(--mono);font-size:12.5px;font-weight:var(--font-weight-medium);font-variant-numeric:tabular-nums}
+.gc-add{color:var(--gh-push)}
+.gc-del{color:var(--red)}
+.gc-files{font-family:var(--font);font-size:13px;color:var(--l2);white-space:nowrap}
+.gc-pop{position:fixed;width:316px;max-width:calc(100vw - 24px);border-radius:12px;background:var(--win);box-shadow:0 0 0 .5px var(--menu-bd),0 12px 32px rgba(0,0,0,.18);overflow:hidden;z-index:60;animation:gc-pop-in .15s cubic-bezier(.22,1,.36,1) both;transform-origin:16px 100%}
+.gc-pop[data-side="bottom"]{transform-origin:16px 0;animation-name:gc-pop-in-down}
+@media (prefers-color-scheme:dark){
+  .gc-pop{background:var(--win2);box-shadow:0 0 0 .5px var(--menu-bd),0 14px 36px rgba(0,0,0,.46)}
+}
+@keyframes gc-pop-in{from{opacity:0;transform:translateY(4px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes gc-pop-in-down{from{opacity:0;transform:translateY(-4px) scale(.97)}to{opacity:1;transform:none}}
+.gc-pop-card{padding:8px 8px 6px}
+.gc-pop-acts{padding:0 5px 5px;display:flex;flex-direction:column}
+.gc-pop-acts .mi{width:100%;height:30px;border:0;border-radius:var(--r-sm);background:none;padding:0 9px;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--l1);cursor:pointer;text-align:left}
+.gc-pop-acts .mi:hover{background:var(--fill)}
+.gc-pop-acts .mi .ic{width:14px;height:14px;color:var(--l2);flex:none}
+.gc-pop-acts .mi span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gc-pop-acts .msep{height:0;border-top:.5px solid var(--sep);margin:4px 4px}
+.gc-pop:has(.gc-ga-menu),.gc-pop:has(.gc-ga-menu) .shover-git{overflow:visible}
+.gc-pop-card:only-child{padding-bottom:8px}
+.gc-ga{position:relative;display:flex;height:28px;margin-top:3px;border-radius:7px;background:color-mix(in srgb,var(--git-c) 15%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--git-c) 30%,transparent)}
+.gc-ga>button{border:0;background:none;color:var(--l1);cursor:pointer;transition:background .12s}
+.gc-ga>button:hover,.gc-ga-more.on{background:color-mix(in srgb,var(--git-c) 12%,transparent)}
+.gc-ga>button:focus-visible{outline:1.5px solid var(--accent);outline-offset:-1.5px}
+.gc-ga-main{flex:1;min-width:0;display:flex;align-items:center;gap:7px;padding:0 10px;border-radius:7px 0 0 7px;font-size:12.5px;font-weight:var(--font-weight-semibold);text-align:left}
+.gc-ga-main span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gc-ga-main .ic{width:14px;height:14px;stroke-width:1.5;color:var(--git-c);flex:none}
+.gc-ga-more{width:30px;flex:none;display:grid;place-items:center;border-radius:0 7px 7px 0;border-left:.5px solid color-mix(in srgb,var(--git-c) 30%,transparent)!important}
+.gc-ga-more .ic{width:12px;height:12px;color:var(--l2)}
+.gc-ga-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:2;min-width:232px;padding:5px;border-radius:10px;background:var(--menu-solid);box-shadow:0 0 0 .5px var(--menu-bd),0 12px 32px rgba(0,0,0,.22);display:flex;flex-direction:column;animation:gc-pop-in .12s cubic-bezier(.22,1,.36,1) both;transform-origin:100% 0}
+.gc-ga-menu .mi{width:100%;height:28px;border:0;border-radius:var(--r-sm);background:none;padding:0 9px;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--l1);cursor:pointer;text-align:left}
+.gc-ga-menu .mi:hover{background:var(--fill)}
+.gc-ga-menu .mi .ic{width:14px;height:14px;color:var(--l2);flex:none}
+.gc-ga-menu .mi span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gc-ga-menu .mi .gc-ga-check{width:12px;height:12px;color:var(--l2)}
+@media (prefers-reduced-motion:reduce){.gc-row,.gc-pop,.gc-ga-menu{animation:none}.gc-seg,.gc-sep{transition:none}}
 .th-modes{width:330px}
 /* The model panel: a search, then the providers one under another, a model a row. */
 .her-menu:has(.th-mpanel),.her-menu:has(.th-branches){padding:0;overflow:hidden}

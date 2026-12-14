@@ -433,6 +433,13 @@ func (c *RelayConn) OpenTunnel(machineID string) (net.Conn, error) {
 	return c.openStream(&relayv1.StreamHeader{Kind: relayv1.StreamKind_STREAM_KIND_TUNNEL, MachineId: machineID})
 }
 
+// OpenSharedTunnel opens a raw byte stream to a machine of another owner
+// that shares with this connection's (docs/collaboration.md): the relay
+// opens it only while such a share stands.
+func (c *RelayConn) OpenSharedTunnel(sharerOwnerID, machineID string) (net.Conn, error) {
+	return c.openStream(&relayv1.StreamHeader{Kind: relayv1.StreamKind_STREAM_KIND_TUNNEL, MachineId: machineID, SharerOwnerId: sharerOwnerID})
+}
+
 func (c *RelayConn) openStream(h *relayv1.StreamHeader) (net.Conn, error) {
 	s, err := c.sess.OpenStream()
 	if err != nil {

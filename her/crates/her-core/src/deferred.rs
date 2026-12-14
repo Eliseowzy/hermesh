@@ -6,13 +6,14 @@
 
 use her_tools::Tool;
 use parking_lot::Mutex;
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use crate::system::SystemSettings;
 
 /// One group: a name the model searches by, a line for the catalog, and its tools.
 pub(crate) struct Group {
-    pub(crate) name: &'static str,
+    pub(crate) name: Cow<'static, str>,
     pub(crate) summary: String,
     /// Optional environment block for the system prompt (`mesh`).
     pub(crate) environment: Option<String>,
@@ -79,7 +80,7 @@ impl Deferred {
         let mut groups = Vec::new();
         if settings.web_search.enabled {
             groups.push(Group {
-                name: crate::web_search::GROUP,
+                name: Cow::Borrowed(crate::web_search::GROUP),
                 summary: crate::web_search::GROUP_SUMMARY.into(),
                 environment: None,
                 guidelines: Vec::new(),
@@ -106,7 +107,7 @@ impl Deferred {
                 (true, crate::config::DefaultBrowser::Yours) => YOURS_DEFAULT,
             };
             groups.push(Group {
-                name: BROWSER,
+                name: Cow::Borrowed(BROWSER),
                 summary: format!("{BROWSER_SUMMARY}{default}"),
                 environment: None,
                 guidelines: Vec::new(),
@@ -115,7 +116,7 @@ impl Deferred {
         }
         if settings.desktop.on(app) {
             groups.push(Group {
-                name: CUA,
+                name: Cow::Borrowed(CUA),
                 summary: CUA_SUMMARY.into(),
                 environment: None,
                 guidelines: Vec::new(),
@@ -124,7 +125,7 @@ impl Deferred {
         }
         if docs {
             groups.push(Group {
-                name: DOC,
+                name: Cow::Borrowed(DOC),
                 summary: DOC_SUMMARY.into(),
                 environment: None,
                 guidelines: Vec::new(),
@@ -134,7 +135,7 @@ impl Deferred {
         // Presentations go where documents do: beside the conversation in the app.
         if docs {
             groups.push(Group {
-                name: crate::deck::GROUP,
+                name: Cow::Borrowed(crate::deck::GROUP),
                 summary: crate::deck::GROUP_SUMMARY.into(),
                 environment: None,
                 guidelines: Vec::new(),
@@ -143,7 +144,7 @@ impl Deferred {
         }
         if docs {
             groups.push(Group {
-                name: crate::word::GROUP,
+                name: Cow::Borrowed(crate::word::GROUP),
                 summary: crate::word::GROUP_SUMMARY.into(),
                 environment: None,
                 guidelines: Vec::new(),
@@ -152,14 +153,14 @@ impl Deferred {
         }
         match agents {
             AgentRole::Main => groups.push(Group {
-                name: AGENTS,
+                name: Cow::Borrowed(AGENTS),
                 summary: AGENTS_SUMMARY.into(),
                 environment: None,
                 guidelines: Vec::new(),
                 tools: crate::agents::deferred_agent_tools(),
             }),
             AgentRole::SubAgent => groups.push(Group {
-                name: AGENTS,
+                name: Cow::Borrowed(AGENTS),
                 summary: SUB_AGENT_AGENTS_SUMMARY.into(),
                 environment: None,
                 guidelines: Vec::new(),
@@ -169,7 +170,7 @@ impl Deferred {
         }
         if connectors {
             groups.push(Group {
-                name: crate::connect::GROUP,
+                name: Cow::Borrowed(crate::connect::GROUP),
                 summary: crate::connect::GROUP_SUMMARY.into(),
                 environment: None,
                 guidelines: Vec::new(),
@@ -237,7 +238,8 @@ mod tests {
             config.desktop.enabled = Some(desktop);
             let settings = SystemSettings::of(&config);
             for (role, connectors) in [(super::AgentRole::Main, true), (super::AgentRole::None, false)] {
-                let made: Vec<&str> = Deferred::of(&settings, true, false, true, role, connectors).groups.iter().map(|g| g.name).collect();
+                let deferred = Deferred::of(&settings, true, false, true, role, connectors);
+                let made: Vec<&str> = deferred.groups.iter().map(|g| g.name.as_ref()).collect();
                 assert_eq!(made, Deferred::names_of(&settings, true, false, true, role, connectors));
             }
         }

@@ -182,24 +182,32 @@ struct SessionTreeRow: Identifiable {
     /// Shown beside the conversation; taking the page whole.
     var panelOpen = false
     var panelMax = false
+    /// Whether the session's background tasks panel is open beside the conversation.
+    var backgroundPanelOpen = false
     /// Whether the unified bottom directory-tree drawer is up over the active file tab.
     var panelDrawer = false
     var tabs: [PanelTab] = []
     var activeTab: UUID?
-    /// Shared file URL being presented from either the side panel or iPhone Duo's vertical bar.
+    /// Shared file URL being presented from the side panel.
     var sharing: URL?
     /// Resolved workspace folder per tab, for Copy Path.
     var folders: [UUID: String] = [:]
 
     /// Opens a file a reply names, or an attachment, in a tab of its own; the tab it already has comes forward.
-    func openTab(run: String, path: String, line: Int? = nil, endLine: Int? = nil, pageTitle: String = "", attachment: Hermesh_Session_V1_AttachmentRef? = nil) {
+    func openTab(run: String, path: String, line: Int? = nil, endLine: Int? = nil, replyRun: String? = nil, source: Bool = false, pageTitle: String = "", folder: String = "", attachment: Hermesh_Session_V1_AttachmentRef? = nil) {
         let kind: PanelTab.Kind = attachment == nil && fileView(path) == .page ? .page : attachment == nil ? .files : .attachment
+        let originRun = replyRun ?? run
         if let i = tabs.firstIndex(where: { $0.kind == kind && $0.run == run && $0.path == path && $0.attachment == attachment }) {
             if line != nil { tabs[i].line = line; tabs[i].endLine = endLine }
+            if !originRun.isEmpty, tabs[i].replyRun.isEmpty { tabs[i].replyRun = originRun }
+            if source { tabs[i].source = true }
             if !pageTitle.isEmpty, tabs[i].pageTitle.isEmpty { tabs[i].pageTitle = pageTitle }
+            if !folder.isEmpty { folders[tabs[i].id] = folder }
             activeTab = tabs[i].id
         } else {
-            add(PanelTab(kind: kind, run: run, path: path, line: line, endLine: endLine, replyRun: run, pageTitle: pageTitle, attachment: attachment))
+            let tab = PanelTab(kind: kind, run: run, path: path, line: line, endLine: endLine, replyRun: originRun, pageTitle: pageTitle, source: source, attachment: attachment)
+            if !folder.isEmpty { folders[tab.id] = folder }
+            add(tab)
         }
         if attachment == nil, !path.isEmpty { reveal(path) }
         panelDrawer = false
@@ -215,14 +223,17 @@ struct SessionTreeRow: Identifiable {
     }
 
     /// 改动: per-turn or cumulative workspace changes in the wide side panel.
-    func openChanges(turn: Int = 0) {
+    func openChanges(turn: Int = 0, scope: PanelTab.ChangesScope? = nil, path: String = "") {
+        let resolvedScope = scope ?? (turn > 0 ? .turn : .all)
         if let i = tabs.firstIndex(where: { $0.kind == .changes }) {
-            tabs[i].changesScope = turn > 0 ? .turn : .all
+            tabs[i].changesScope = resolvedScope
             if turn > 0 { tabs[i].changesTurn = turn }
-            tabs[i].changesPath = ""
+            tabs[i].changesPath = path
             activeTab = tabs[i].id
         } else {
-            add(PanelTab(kind: .changes, changesScope: turn > 0 ? .turn : .all, changesTurn: max(0, turn)))
+            var tab = PanelTab(kind: .changes, changesScope: resolvedScope, changesTurn: max(0, turn))
+            tab.changesPath = path
+            add(tab)
         }
         panelDrawer = false
         panelOpen = true
@@ -658,6 +669,7 @@ struct SessionFileMenu: View {
 struct SessionFilePage: View {
     @Environment(AppModel.self) private var model
     let sessionID: String
+    private let route: Route
     @State private var path: String
     @State private var line: Int?
     @State private var endLine: Int?
@@ -672,6 +684,7 @@ struct SessionFilePage: View {
 
     init(sessionID: String, run: String, path: String, line: Int, endLine: Int) {
         self.sessionID = sessionID
+        self.route = .sessionFile(sessionID, run, path, line, endLine)
         _path = State(initialValue: path)
         _line = State(initialValue: line > 0 ? line : nil)
         _endLine = State(initialValue: endLine > 0 ? endLine : nil)
@@ -714,9 +727,6 @@ struct SessionFilePage: View {
                         .truncationMode(.head)
                     }
                 }
-                // Beside the expanded menu (a wide screen), the page takes the menu's room, as a session's does; an
-                // iPhone's page is the screen's already.
-                if model.menuInView { ToolbarItem(placement: .topBarLeading) { WidenPageButton() } }
                 if sourceable {
                     ToolbarItem(placement: .primaryAction) {
                         Button { source.toggle() } label: { Image(systemName: source ? "eye" : "chevron.left.forwardslash.chevron.right") }
@@ -744,9 +754,37 @@ struct SessionFilePage: View {
                 .presentationDragIndicator(.visible)
             }
             .fullScreenCover(item: $lightbox) { SessionImageLightbox(presentation: $0) }
+            .onChange(of: model.wide != nil, initial: true) { _, isWide in
+                if isWide { absorbIntoSidePanel() }
+            }
             // A container, so what is in it keeps its own identifiers (the bar, the code).
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("session-file-page")
+    }
+
+    private func absorbIntoSidePanel() {
+        guard model.wide != nil, model.path.last == route else { return }
+        let files = model.sessionFiles.model(sessionID, api: model.api)
+        files.openTab(run: run, path: path, line: line, endLine: endLine, replyRun: turnRun, source: source, pageTitle: pageTitle, folder: folder)
+        if let lb = lightbox {
+            files.lightbox = lb
+            lightbox = nil
+        }
+        if let url = sharing {
+            files.sharing = url
+            sharing = nil
+        }
+        if drawer && view != .page {
+            files.panelDrawer = true
+            drawer = false
+        } else {
+            drawer = false
+        }
+        var tx = Transaction()
+        tx.disablesAnimations = true
+        withTransaction(tx) {
+            model.popSessionPreviews(for: sessionID)
+        }
     }
 
     /// A file picked in the tree: in place, the folder as it is now; a page is pushed; a picture, the Lightbox.
@@ -1267,6 +1305,8 @@ struct SessionFolderPage: View {
     @State private var lightbox: SessionLightboxPresentation?
     @State private var query = ""
 
+    private var route: Route { .sessionFolder(sessionID, dir) }
+
     var body: some View {
         Group {
             switch list {
@@ -1278,11 +1318,29 @@ struct SessionFolderPage: View {
         }
         .navigationTitle(dir.isEmpty ? String(localized: "Project Files") : fileBaseName(dir))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { if model.menuInView { ToolbarItem(placement: .topBarLeading) { WidenPageButton() } } }
         .fullScreenCover(item: $lightbox) { SessionImageLightbox(presentation: $0) }
+        .onChange(of: model.wide != nil, initial: true) { _, isWide in
+            if isWide { absorbIntoSidePanel() }
+        }
         .task { await load() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("session-folder-page")
+    }
+
+    private func absorbIntoSidePanel() {
+        guard model.wide != nil, model.path.last == route else { return }
+        let files = model.sessionFiles.model(sessionID, api: model.api)
+        if !dir.isEmpty { files.reveal("\(dir)/x") }
+        files.openProject()
+        if let lb = lightbox {
+            files.lightbox = lb
+            lightbox = nil
+        }
+        var tx = Transaction()
+        tx.disablesAnimations = true
+        withTransaction(tx) {
+            model.popSessionPreviews(for: sessionID)
+        }
     }
 
     private func folderList(_ res: Hermesh_Session_V1_ListFilesResponse) -> some View {

@@ -348,19 +348,13 @@ export function Link({ href, children }: { href?: string; children?: ReactNode }
   return <span>{children}</span>;
 }
 
-/** Inline code, with a swatch before a colour written alone (`#1F6BFF`); in a session's reply, a path that is there as a file tag. */
+/** Inline code; in a session's reply, a path that is there as a file tag. */
 export function InlineCode({ children }: { children?: ReactNode }) {
   const draft = useContext(DraftContext);
   const files = useContext(FilesHomeContext);
   const file = !draft && files && typeof children === "string" ? fileOfCode(children, window.hermesh?.platform === "win32") : null;
   if (file && typeof children === "string") return <FileTag target={file} code={children} />;
-  const color = typeof children === "string" && /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(children.trim()) ? children.trim() : null;
-  return (
-    <code>
-      {color && <span className="md-color" aria-hidden="true" style={{ backgroundColor: color }} />}
-      {children}
-    </code>
-  );
+  return <code>{children}</code>;
 }
 
 function formatSec(ms: number): string {

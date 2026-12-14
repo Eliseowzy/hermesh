@@ -91,7 +91,8 @@ func (n *Machine) serveDirect(ctx context.Context) {
 }
 
 // serveDirectQUIC listens for direct E2E QUIC/HTTP3 UDP connections from the
-// owner's devices (LAN IPv4 / public IPv6), giving 1-RTT handshakes,
+// owner's devices and the people sessions are shared with (LAN IPv4 /
+// public IPv6), giving 1-RTT handshakes,
 // independent non-HoL streams, and QUIC connection migration. Global IPv6
 // addresses are bound explicitly so outbound/return IPv6 packets route over
 // the physical interface even when a TUN VPN scopes the default IPv6 route.
@@ -100,15 +101,10 @@ func (n *Machine) serveDirectQUIC(ctx context.Context) {
 	if trust == nil {
 		return
 	}
-	accept := func(s *identity.Subject) error {
-		if s.Kind != identity.SubjectOwnerDevice {
-			return errors.New("direct QUIC tunnel requires owner device")
-		}
-		return nil
-	}
-	ep, err := transport.ListenQUICEndpoint("udp4", ":0", n.currentKey().CryptoSigner(), n.credentials, trust, accept)
+	accept := n.acceptDirectQUIC
+	ep, err := transport.ListenQUICEndpointVisitors("udp4", ":0", n.currentKey().CryptoSigner(), n.credentials, trust, n.visitorTrust, accept)
 	if err != nil {
-		ep, err = transport.ListenQUICEndpoint("udp", ":0", n.currentKey().CryptoSigner(), n.credentials, trust, accept)
+		ep, err = transport.ListenQUICEndpointVisitors("udp", ":0", n.currentKey().CryptoSigner(), n.credentials, trust, n.visitorTrust, accept)
 		if err != nil {
 			n.log.Warn("direct QUIC endpoint", "err", err)
 			return
@@ -159,8 +155,20 @@ func (n *Machine) acceptQUICEndpoint(ctx context.Context, ep *transport.QUICEndp
 		if err != nil {
 			return
 		}
-		go n.serveQUICTunnel(ctx, qconn, "direct QUIC, not through the relay", true)
+		go n.serveQUICTunnel(ctx, qconn, "direct QUIC, not through the relay")
 	}
+}
+
+// acceptDirectQUIC is who the direct QUIC door lets in: the owner's devices,
+// and a person a session is shared with whose share holds now.
+func (n *Machine) acceptDirectQUIC(s *identity.Subject) error {
+	switch s.Kind {
+	case identity.SubjectOwnerDevice:
+		return nil
+	case identity.SubjectVisitor:
+		return n.acceptVisitor(s.Share)
+	}
+	return errors.New("direct QUIC tunnel requires owner device or a share")
 }
 
 const directIPCacheTTL = 3 * time.Second
@@ -209,12 +217,6 @@ func (n *Machine) syncDirectQUICV6With(want []string) {
 	for _, ip := range want {
 		wantSet[ip] = true
 	}
-	accept := func(s *identity.Subject) error {
-		if s.Kind != identity.SubjectOwnerDevice {
-			return errors.New("direct QUIC tunnel requires owner device")
-		}
-		return nil
-	}
 	trust := n.currentTrust()
 	if trust == nil {
 		return
@@ -223,7 +225,7 @@ func (n *Machine) syncDirectQUICV6With(want []string) {
 		if existing[ip] {
 			continue
 		}
-		ep, err := transport.ListenQUICEndpoint("udp6", net.JoinHostPort(ip, "0"), n.currentKey().CryptoSigner(), n.credentials, trust, accept)
+		ep, err := transport.ListenQUICEndpointVisitors("udp6", net.JoinHostPort(ip, "0"), n.currentKey().CryptoSigner(), n.credentials, trust, n.visitorTrust, n.acceptDirectQUIC)
 		if err != nil {
 			continue
 		}

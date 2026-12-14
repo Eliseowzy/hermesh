@@ -72,6 +72,60 @@ func (Access) EnumDescriptor() ([]byte, []int) {
 	return file_hermesh_options_v1_options_proto_rawDescGZIP(), []int{0}
 }
 
+// ShareAccess is the least a person a session is shared with must be to
+// call an RPC of a machine (docs/collaboration.md). Unset: no such person
+// may call it, whatever their share says.
+type ShareAccess int32
+
+const (
+	ShareAccess_SHARE_ACCESS_UNSPECIFIED ShareAccess = 0
+	ShareAccess_SHARE_ACCESS_OBSERVER    ShareAccess = 1
+	// A collaborator of the session the request names, either kind; the
+	// kernel checks that session and what the role lets them do there.
+	ShareAccess_SHARE_ACCESS_COLLABORATOR ShareAccess = 2
+)
+
+// Enum value maps for ShareAccess.
+var (
+	ShareAccess_name = map[int32]string{
+		0: "SHARE_ACCESS_UNSPECIFIED",
+		1: "SHARE_ACCESS_OBSERVER",
+		2: "SHARE_ACCESS_COLLABORATOR",
+	}
+	ShareAccess_value = map[string]int32{
+		"SHARE_ACCESS_UNSPECIFIED":  0,
+		"SHARE_ACCESS_OBSERVER":     1,
+		"SHARE_ACCESS_COLLABORATOR": 2,
+	}
+)
+
+func (x ShareAccess) Enum() *ShareAccess {
+	p := new(ShareAccess)
+	*p = x
+	return p
+}
+
+func (x ShareAccess) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ShareAccess) Descriptor() protoreflect.EnumDescriptor {
+	return file_hermesh_options_v1_options_proto_enumTypes[1].Descriptor()
+}
+
+func (ShareAccess) Type() protoreflect.EnumType {
+	return &file_hermesh_options_v1_options_proto_enumTypes[1]
+}
+
+func (x ShareAccess) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ShareAccess.Descriptor instead.
+func (ShareAccess) EnumDescriptor() ([]byte, []int) {
+	return file_hermesh_options_v1_options_proto_rawDescGZIP(), []int{1}
+}
+
 var file_hermesh_options_v1_options_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
 		ExtendedType:  (*descriptorpb.MethodOptions)(nil),
@@ -81,12 +135,22 @@ var file_hermesh_options_v1_options_proto_extTypes = []protoimpl.ExtensionInfo{
 		Tag:           "varint,50001,opt,name=access,enum=hermesh.options.v1.Access",
 		Filename:      "hermesh/options/v1/options.proto",
 	},
+	{
+		ExtendedType:  (*descriptorpb.MethodOptions)(nil),
+		ExtensionType: (*ShareAccess)(nil),
+		Field:         50002,
+		Name:          "hermesh.options.v1.share_access",
+		Tag:           "varint,50002,opt,name=share_access,enum=hermesh.options.v1.ShareAccess",
+		Filename:      "hermesh/options/v1/options.proto",
+	},
 }
 
 // Extension fields to descriptorpb.MethodOptions.
 var (
 	// optional hermesh.options.v1.Access access = 50001;
 	E_Access = &file_hermesh_options_v1_options_proto_extTypes[0]
+	// optional hermesh.options.v1.ShareAccess share_access = 50002;
+	E_ShareAccess = &file_hermesh_options_v1_options_proto_extTypes[1]
 )
 
 var File_hermesh_options_v1_options_proto protoreflect.FileDescriptor
@@ -97,8 +161,13 @@ const file_hermesh_options_v1_options_proto_rawDesc = "" +
 	"\x06Access\x12\x16\n" +
 	"\x12ACCESS_UNSPECIFIED\x10\x00\x12\x0f\n" +
 	"\vACCESS_READ\x10\x01\x12\x10\n" +
-	"\fACCESS_WRITE\x10\x02:T\n" +
-	"\x06access\x12\x1e.google.protobuf.MethodOptions\x18ц\x03 \x01(\x0e2\x1a.hermesh.options.v1.AccessR\x06accessB\xd2\x01\n" +
+	"\fACCESS_WRITE\x10\x02*e\n" +
+	"\vShareAccess\x12\x1c\n" +
+	"\x18SHARE_ACCESS_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15SHARE_ACCESS_OBSERVER\x10\x01\x12\x1d\n" +
+	"\x19SHARE_ACCESS_COLLABORATOR\x10\x02:T\n" +
+	"\x06access\x12\x1e.google.protobuf.MethodOptions\x18ц\x03 \x01(\x0e2\x1a.hermesh.options.v1.AccessR\x06access:d\n" +
+	"\fshare_access\x12\x1e.google.protobuf.MethodOptions\x18҆\x03 \x01(\x0e2\x1f.hermesh.options.v1.ShareAccessR\vshareAccessB\xd2\x01\n" +
 	"\x16com.hermesh.options.v1B\fOptionsProtoP\x01Z@github.com/hermeshai/hermesh/gen/go/hermesh/options/v1;optionsv1\xa2\x02\x03HOX\xaa\x02\x12Hermesh.Options.V1\xca\x02\x12Hermesh\\Options\\V1\xe2\x02\x1eHermesh\\Options\\V1\\GPBMetadata\xea\x02\x14Hermesh::Options::V1b\x06proto3"
 
 var (
@@ -113,18 +182,21 @@ func file_hermesh_options_v1_options_proto_rawDescGZIP() []byte {
 	return file_hermesh_options_v1_options_proto_rawDescData
 }
 
-var file_hermesh_options_v1_options_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_hermesh_options_v1_options_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_hermesh_options_v1_options_proto_goTypes = []any{
 	(Access)(0),                        // 0: hermesh.options.v1.Access
-	(*descriptorpb.MethodOptions)(nil), // 1: google.protobuf.MethodOptions
+	(ShareAccess)(0),                   // 1: hermesh.options.v1.ShareAccess
+	(*descriptorpb.MethodOptions)(nil), // 2: google.protobuf.MethodOptions
 }
 var file_hermesh_options_v1_options_proto_depIdxs = []int32{
-	1, // 0: hermesh.options.v1.access:extendee -> google.protobuf.MethodOptions
-	0, // 1: hermesh.options.v1.access:type_name -> hermesh.options.v1.Access
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	1, // [1:2] is the sub-list for extension type_name
-	0, // [0:1] is the sub-list for extension extendee
+	2, // 0: hermesh.options.v1.access:extendee -> google.protobuf.MethodOptions
+	2, // 1: hermesh.options.v1.share_access:extendee -> google.protobuf.MethodOptions
+	0, // 2: hermesh.options.v1.access:type_name -> hermesh.options.v1.Access
+	1, // 3: hermesh.options.v1.share_access:type_name -> hermesh.options.v1.ShareAccess
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	2, // [2:4] is the sub-list for extension type_name
+	0, // [0:2] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
 }
 
@@ -138,9 +210,9 @@ func file_hermesh_options_v1_options_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hermesh_options_v1_options_proto_rawDesc), len(file_hermesh_options_v1_options_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      2,
 			NumMessages:   0,
-			NumExtensions: 1,
+			NumExtensions: 2,
 			NumServices:   0,
 		},
 		GoTypes:           file_hermesh_options_v1_options_proto_goTypes,

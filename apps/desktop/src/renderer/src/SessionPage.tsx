@@ -14,6 +14,7 @@ import {
   QueueOperation,
   RewindMode,
   RunStatus,
+  RuntimeRequestKind,
   SessionProjectionSchema,
   SessionSchema,
   SessionStatus,
@@ -45,9 +46,12 @@ import {
   displayTitle,
   failedWorkspaceSwitch,
   findProviderInstance,
+  groupBranches,
+  groupDefaultMembers,
   groupSteps,
   hasAnyReadyAgent,
   isArchivable,
+  isProjectGroup,
   isSessionRunningOrWaiting,
   language,
   mergeSessionProjectionPage,
@@ -68,17 +72,19 @@ import {
   sessionWaitKind,
   sessionWork,
   liveReasoningText,
+  machineCan,
   sessionTranscript,
   statusTitle,
   turnReplies,
   updatedDate,
   windowTodoSteps,
+  type GroupBranch,
   type IndexedTodoStep,
   type TodoStepStatus,
   type TodoSpineWindow,
 } from "@hermesh/core";
 import { local, sessions as sessionApi } from "./api";
-import { PopMenu, type MenuEntry } from "./components";
+import { menuGroups, PopMenu, type MenuEntry } from "./components";
 import { ConnectionLine } from "./ConnectionCapsule";
 import { GlassBar } from "./glass";
 import { Icon } from "./icons";
@@ -112,7 +118,8 @@ import {
   setDraftText,
   subscribeDrafts,
 } from "./session/draftMemory";
-import { ComposerPlace, LaunchAsk, MachinePicker, ModelButtons, ThreadComposer, type Branches, type Place } from "./session/Composer";
+import { ComposerPlace, GroupPlace, LaunchAsk, MachinePicker, ModelButtons, ThreadComposer, type Branches, type Place } from "./session/Composer";
+import { SessionGitCapsule } from "./session/GitCapsule";
 import { Inspector } from "./session/Inspector";
 import { SessionRequest } from "./session/Request";
 import {
@@ -150,6 +157,8 @@ import { FilesHomeContext, type FilesHome } from "./session/files/files";
 import { preloadCodeView } from "./session/files/FileView";
 import { SidePanel } from "./session/files/SidePanel";
 import { panelOf, setOpen as setPanelOpen, usePanelOpen } from "./session/files/panel";
+import { canShare, personName, sharedSession } from "./share/model";
+import { Faces, ObserverBar, SharedGone, useFaces } from "./share/Share";
 import type { PermissionMode } from "@hermesh/her-protocol";
 import { environments } from "./her/environments";
 import { noteHerMode, peekHerMode } from "./her/connection";
@@ -305,11 +314,31 @@ export function SessionPage() {
   const { t } = useTranslation("thread");
   const ts = useTranslation("session").t;
   const tc = useTranslation("common").t;
+  const tsh = useTranslation("share").t;
   const st = useStore();
   const sel = st.selection;
   const activeSessionId = sel.kind === "session" ? sel.id : undefined;
   useNoticeTarget(activeSessionId && !st.sheet && !st.searching && !st.peek ? `session:${activeSessionId}` : undefined);
-  const listedSession = activeSessionId ? st.sessions.find((x) => x.sessionId === activeSessionId) : undefined;
+  // A session another owner shares with this one (docs/collaboration.md §3.2): watched only, and as the sharing state last read it.
+  const shared = sharedSession(st.sharing, activeSessionId);
+  const observing = Boolean(shared);
+  const sharerName = personName(shared?.sharer);
+  const listedSession = activeSessionId ? st.sessions.find((x) => x.sessionId === activeSessionId) ?? shared?.session : undefined;
+  const faces = useFaces(activeSessionId);
+  // Shared while open, then no longer: its owner stopped sharing it, or this device removed it.
+  const [goneShare, setGoneShare] = useState<{ id: string; name: string } | null>(null);
+  const openShared = useRef<{ id: string; name: string } | null>(null);
+  /** The share this device is removing itself: not news to show. */
+  const dropping = useRef("");
+  useEffect(() => {
+    const was = openShared.current;
+    if (shared && activeSessionId) openShared.current = { id: activeSessionId, name: sharerName };
+    else if (was && was.id === activeSessionId && st.sharing && dropping.current !== was.id) {
+      openShared.current = null;
+      setGoneShare(was);
+    } else openShared.current = null;
+  }, [shared, activeSessionId, sharerName, st.sharing]);
+  const gone = goneShare && goneShare.id === activeSessionId ? goneShare : null;
 
   const [projection, setProjection] = useState<SessionProjection | null>(() =>
     activeSessionId ? keptProjections.get(activeSessionId) ?? null : null,
@@ -351,6 +380,7 @@ export function SessionPage() {
   const [interactionMode, setInteractionMode] = useState<InteractionMode>(InteractionMode.CODE);
   const [slashOpenKey, setSlashOpenKey] = useState<string | null>(null);
   const [busySend, setBusySend] = useState<boolean>(false);
+  const [dispatching, setDispatching] = useState<number>(0);
   const [starting, setStarting] = useState<Starting | null>(null);
   const [stopRequestedRun, setStopRequestedRun] = useState<string>("");
   const [spoken, setSpoken] = useState<number>(0);
@@ -502,8 +532,12 @@ export function SessionPage() {
     userPickedWhoRef.current = true;
     pendingAgentRef.current = undefined;
     rememberWho("agent");
-    const pid = projectOnMachine(projectsOn(mid).list, mid, projectId, remembered().byMachine[mid]?.projectId);
-    rememberTarget(mid, pid);
+    const last = remembered().byMachine[mid]?.projectId;
+    const pid = projectOnMachine(projectsOn(mid).list, mid, projectId, last);
+    // The machine is what was picked. The project it lands on is remembered when it was carried over or chosen
+    // before, not when it is only the temporary workspace it falls back to: that would hide the project its
+    // sessions use (sectionNewTarget's fallback) from the next New Session on it.
+    rememberTarget(mid, pid === SCRATCH_PROJECT && last !== SCRATCH_PROJECT ? "" : pid);
     setMachineId(mid);
     const knownProviders = mid === providersMachineId && providers.length > 0 ? providers : (lastProviders(mid)?.providers ?? []);
     applyProject(mid, pid, knownProviders);
@@ -609,11 +643,11 @@ export function SessionPage() {
   const effectiveMachineId = activeSessionId ? currentSession?.machineId ?? machineId : machineId;
   const effectiveProjectId = activeSessionId ? currentSession?.projectId ?? projectId : projectId;
   const targetMachine = st.machines.find((m) => m.machineId === effectiveMachineId);
-  const machineOnline = targetMachine ? targetMachine.online || targetMachine.local : true;
+  const machineOnline = shared ? shared.online : targetMachine ? targetMachine.online || targetMachine.local : true;
 
   // A new session's project's branches, read from its folder on the machine (only the owner's devices can): read
   // again as the page opens, the project changes, or the branch menu opens, since changes made outside Hermesh aren't pushed.
-  const projectPath = !activeSessionId ? projectsOn(effectiveMachineId).list.find((p) => p.projectId === effectiveProjectId && p.repo)?.path : undefined;
+  const projectPath = !activeSessionId ? projectsOn(effectiveMachineId).list.find((p) => p.projectId === effectiveProjectId && p.repo && !isProjectGroup(p))?.path : undefined;
   const busyInPlace = useMemo(
     () => (!activeSessionId ? busyInPlaceSession(st.sessions, effectiveMachineId, effectiveProjectId) : undefined),
     [activeSessionId, st.sessions, effectiveMachineId, effectiveProjectId],
@@ -1134,6 +1168,60 @@ export function SessionPage() {
   // Messages to a session go out one after another, in the order sent: the box is free at once, and an
   // Enter while the last one is still on its way to the machine is not lost.
   const sends = useRef<Promise<unknown>>(Promise.resolve());
+  // Sends one message into a running session, after any still on its way; a failure is thrown for the caller to report.
+  const dispatchToSession = async (
+    targetSessionId: string,
+    text: string,
+    sent: typeof attachments,
+    sentQuotes: Quote[],
+    explicitIntent?: DispatchIntent,
+  ) => {
+    setSpoken((n) => n + 1);
+    // AUTO tries live steering on the machine and queues if the active provider cannot accept it.
+    const defaultIntent = !machineOnline || (running && !waitingInput && !canLiveSteer)
+      ? DispatchIntent.QUEUE
+      : DispatchIntent.AUTO;
+    const req = {
+      sessionId: targetSessionId,
+      text,
+      attachments: sent,
+      quotes: sentQuotes.map((q) => ({ itemId: q.ref, own: q.own, text: q.text, partial: q.partial, note: q.note ?? "", mark: q.mark === true })),
+      intent: explicitIntent ?? defaultIntent,
+      modelSelection: modelSel.instanceId ? modelSel : undefined,
+      runtimeMode: clampedMode,
+      interactionMode,
+      locale: language(),
+    };
+    const job = sends.current.then(() => sessionApi.dispatchMessage(req));
+    sends.current = job.catch(() => {});
+    setDispatching((n) => n + 1);
+    try {
+      const res = await job;
+      if (res.queuedOffline) {
+        setProjection((prev) => {
+          const base = prev ?? create(SessionProjectionSchema, {});
+          const runs = res.run && !base.runs.some((r) => r.runId === res.run!.runId) ? [...base.runs, res.run] : base.runs;
+          const next = create(SessionProjectionSchema, { ...base, session: res.session ?? base.session, runs });
+          rememberProjection(targetSessionId, next);
+          return next;
+        });
+      }
+    } finally {
+      setDispatching((n) => Math.max(0, n - 1));
+    }
+  };
+
+  // The branch popover's delivery actions: the agent gets the text as an ordinary message; the draft stays as it is.
+  const askAgent = (text: string) => {
+    if (!activeSessionId) return;
+    const targetSessionId = activeSessionId;
+    if (isMigrationActivePhase(st.migrations[targetSessionId]?.phase)) {
+      st.queueMigrationPrompt(targetSessionId, text);
+      return;
+    }
+    dispatchToSession(targetSessionId, text, [], []).catch((e) => st.show(errorText(e)));
+  };
+
   const submitMessage = async (explicitIntent?: DispatchIntent) => {
     const text = prompt.trim();
     const sentQuotes = activeSessionId ? (quotesBy[activeSessionId] ?? []) : [];
@@ -1159,35 +1247,8 @@ export function SessionPage() {
       clearDraft(targetKey);
       setQuotesBy((m) => ({ ...m, [targetSessionId]: [] }));
       setSlashOpenKey(null);
-      setSpoken((n) => n + 1);
-      // AUTO tries live steering on the machine and queues if the active provider cannot accept it.
-      const defaultIntent = !machineOnline || (running && !waitingInput && !canLiveSteer)
-        ? DispatchIntent.QUEUE
-        : DispatchIntent.AUTO;
-      const req = {
-        sessionId: targetSessionId,
-        text,
-        attachments: sent,
-        quotes: sentQuotes.map((q) => ({ itemId: q.ref, own: q.own, text: q.text, partial: q.partial, note: q.note ?? "", mark: q.mark === true })),
-        intent: explicitIntent ?? defaultIntent,
-        modelSelection: modelSel.instanceId ? modelSel : undefined,
-        runtimeMode: clampedMode,
-        interactionMode,
-        locale: language(),
-      };
-      const job = sends.current.then(() => sessionApi.dispatchMessage(req));
-      sends.current = job.catch(() => {});
       try {
-        const res = await job;
-        if (res.queuedOffline) {
-          setProjection((prev) => {
-            const base = prev ?? create(SessionProjectionSchema, {});
-            const runs = res.run && !base.runs.some((r) => r.runId === res.run!.runId) ? [...base.runs, res.run] : base.runs;
-            const next = create(SessionProjectionSchema, { ...base, session: res.session ?? base.session, runs });
-            rememberProjection(targetSessionId, next);
-            return next;
-          });
-        }
+        await dispatchToSession(targetSessionId, text, sent, sentQuotes, explicitIntent);
       } catch (e) {
         st.show(errorText(e));
         restoreDraft(targetKey, { text, attachments: sent });
@@ -1204,8 +1265,13 @@ export function SessionPage() {
       interactionMode,
       workspace: create(
         WorkspaceStrategySchema,
-        workspaceFor(projectId === SCRATCH_PROJECT ? undefined : place, branches, Boolean(busyInPlace || branches?.dirty)),
+        groupProject
+          ? place.worktree
+            ? { mode: Workspace.WORKTREE, baseRef: place.base, fromRemote: place.fromRemote }
+            : { mode: Workspace.IN_PLACE }
+          : workspaceFor(projectId === SCRATCH_PROJECT ? undefined : place, branches, Boolean(busyInPlace || branches?.dirty)),
       ),
+      memberProjectIds: groupProject && groupCanPick ? groupRepos : [],
       initialPrompt: text,
       attachments: sent,
       commandId: crypto.randomUUID(),
@@ -1348,9 +1414,38 @@ export function SessionPage() {
   // working copy and branch over it (for a repository).
   const projectsHere = [...st.projects.filter((p) => p.machineId !== effectiveMachineId), ...projectsOn(effectiveMachineId).list];
   const project = projectsHere.find((p) => p.machineId === effectiveMachineId && p.projectId === effectiveProjectId);
+  // A new project group session (docs/project-groups.md §3.4): the repositories it takes (the group's default ones
+  // until changed, for this session only), and the branches any of them has. In its root only where it has one.
+  const groupProject = !activeSessionId && isProjectGroup(project) ? project : undefined;
+  const groupCanInPlace = !!groupProject?.path && machineCan(targetMachine, "project_group_in_place");
+  const groupCanPick = !!groupProject && machineCan(targetMachine, "project_group_subset");
+  const groupKey = groupProject ? `${effectiveMachineId}/${groupProject.projectId}/${groupProject.members.map((m) => m.projectId + (m.offByDefault ? "-" : "")).join(",")}` : "";
+  const [groupRepos, setGroupRepos] = useState<string[]>([]);
+  const [groupBranchList, setGroupBranchList] = useState<GroupBranch[]>();
+  useEffect(() => setGroupRepos(groupProject ? groupDefaultMembers(groupProject) : []), [groupKey]); // eslint-disable-line react-hooks/exhaustive-deps -- reset only when the group (or its defaults) changes
+  const groupTaken = groupCanPick ? groupRepos : groupProject ? groupDefaultMembers(groupProject) : [];
+  const loadGroupBranches = useCallback(() => {
+    if (!groupProject || !machineOnline || groupTaken.length === 0) return setGroupBranchList(undefined);
+    let gone = false;
+    const mid = effectiveMachineId;
+    void Promise.all(
+      groupTaken.map((id) => {
+        const path = projectsHere.find((p) => p.machineId === mid && p.projectId === id)?.path;
+        if (!path) return { projectId: id, branches: [] as string[] };
+        return local.listMachineFolders({ machineId: mid, path }).then(
+          (r) => ({ projectId: id, branches: r.repo ? [r.branch, r.defaultBranch, ...r.branches].filter(Boolean) : [] }),
+          () => ({ projectId: id, branches: [] as string[] }),
+        );
+      }),
+    ).then((list) => !gone && setGroupBranchList(groupBranches(list)));
+    return () => {
+      gone = true;
+    };
+  }, [groupKey, groupTaken.join(","), machineOnline]); // eslint-disable-line react-hooks/exhaustive-deps -- the group and the repositories taken, by value
+  useEffect(() => loadGroupBranches(), [loadGroupBranches]);
   useEffect(() => {
     if (activeSessionId || !project) return;
-    const want = projectWorktree(project, rememberedWorktree(effectiveMachineId, effectiveProjectId));
+    const want = isProjectGroup(project) && !(project.path && machineCan(targetMachine, "project_group_in_place")) ? true : projectWorktree(project, rememberedWorktree(effectiveMachineId, effectiveProjectId));
     setPlace((prev) => (prev.worktree === want ? prev : { ...prev, worktree: want }));
   }, [activeSessionId, effectiveMachineId, effectiveProjectId, project?.repo, project?.workspace]);
   const handlePlace = (next: Place) => {
@@ -1504,7 +1599,18 @@ export function SessionPage() {
     onMode: (rm: RuntimeMode) => applyConfigUpdate({ rm }),
     model: modelButtons,
   };
-  const placeRow = !activeSessionId && who === "agent" && !agentEmpty && (project?.repo || project?.workspace === Workspace.WORKTREE) && (
+  const placeRow = !activeSessionId && who === "agent" && !agentEmpty && groupProject ? (
+    <GroupPlace
+      members={groupProject.members.map((m) => m.projectId)}
+      repos={groupCanPick ? groupRepos : undefined}
+      onRepos={setGroupRepos}
+      canInPlace={groupCanInPlace}
+      place={place}
+      branches={groupBranchList}
+      onPlace={handlePlace}
+      onOpenBranches={() => loadGroupBranches()}
+    />
+  ) : !activeSessionId && who === "agent" && !agentEmpty && (project?.repo || project?.workspace === Workspace.WORKTREE) && (
     <ComposerPlace
       place={place}
       branches={branches}
@@ -1619,6 +1725,14 @@ export function SessionPage() {
     const id = setTimeout(preloadCodeView, 120);
     return () => clearTimeout(id);
   }, [activeSessionId]);
+  const wasRunningRef = useRef(false);
+  useEffect(() => {
+    const prev = wasRunningRef.current;
+    wasRunningRef.current = running;
+    if (prev && !running && activeSessionId && !isHerSession) {
+      st.inspectSessionsGit(activeSessionId, { force: true });
+    }
+  }, [running, activeSessionId, isHerSession, st]);
   const info = card !== "hidden" && !background && !splitOpen;
   const dock = info && card === "docked";
 
@@ -1666,13 +1780,14 @@ export function SessionPage() {
     }
   };
 
+  const isPlanReview = pendingReq?.kind === RuntimeRequestKind.PLAN_REVIEW;
   const requestCard = activeSessionId && session && pendingReq && (
     <SessionRequest
       key={pendingReq.requestId}
       s={session}
       req={pendingReq}
       onResponded={() => setSpoken((n) => n + 1)}
-      onStop={running ? handleStop : undefined}
+      onStop={running && !isPlanReview ? handleStop : undefined}
     />
   );
   const queueCard = activeSessionId && queuedRuns.length > 0 && (
@@ -2292,7 +2407,7 @@ export function SessionPage() {
             className="no-drag"
             data-testid="thread-title"
             title={shownSessionTitle}
-            onDoubleClick={() => setRenamingSessionId(currentSession.sessionId)}
+            onDoubleClick={() => !observing && setRenamingSessionId(currentSession.sessionId)}
           >
             {shownSessionTitle}
           </h2>
@@ -2303,13 +2418,23 @@ export function SessionPage() {
         )}
         {activeSessionId && currentSession && (
           <span className="th-where" data-testid="session-where">
-            <Icon name={targetMachine?.local ? "laptop" : "server"} />
-            {targetMachine?.machineName ?? currentSession.machineId}
+            <Icon name={shared ? "persons" : targetMachine?.local ? "laptop" : "server"} />
+            {shared && `${sharerName} · `}
+            {shared ? shared.machineName || currentSession.machineId : targetMachine?.machineName ?? currentSession.machineId}
             {" · "}
             {currentSession.projectId === SCRATCH_PROJECT ? t("launch.scratch") : currentSession.projectId}
           </span>
         )}
       </div>
+      {activeSessionId && (
+        <Faces
+          faces={faces}
+          onOpen={() =>
+            st.set({ sheet: shared ? { kind: "shareWho", sessionId: activeSessionId } : { kind: "share", machineId: currentSession?.machineId ?? "", sessionId: activeSessionId, title: shownSessionTitle } })
+          }
+        />
+      )}
+      {observing && <span className="share-chip" data-testid="observer-chip">{tsh("observer.chip")}</span>}
       {activeSessionId && allBgTasks.length > 0 && !background && (
         <button
           type="button"
@@ -2360,79 +2485,148 @@ export function SessionPage() {
           data-testid="toolbar-panel-btn"
           onClick={() => {
             if (st.screenMachineId) st.set({ screenMachineId: null });
-            const hasChanges = (currentSession?.progress?.diffStat?.filesChanged ?? 0) > 0;
+            const hasChanges = observing || (currentSession?.progress?.diffStat?.filesChanged ?? 0) > 0;
             setPanelOpen(panelOf(activeSessionId), true, hasChanges);
           }}
         >
           <Icon name="panelRight" />
         </button>
       )}
-      {moreMenu && activeSessionId && currentSession && (() => {
+      {moreMenu && activeSessionId && currentSession && shared && (
+        <PopMenu
+          label={t("sessionMenu.more", { ns: "common" })}
+          items={[
+            {
+              id: "removeShare",
+              label: tsh("menu.remove"),
+              danger: true,
+              run: () =>
+                st.set({
+                  sheet: {
+                    kind: "confirm",
+                    title: tsh("remove.title"),
+                    message: tsh("remove.body", { name: sharerName }),
+                    button: tsh("remove.button"),
+                    done: tsh("remove.done"),
+                    run: async () => {
+                      dropping.current = activeSessionId;
+                      try {
+                        await local.dropShare({ shareId: shared.shareId });
+                      } catch (e) {
+                        dropping.current = "";
+                        throw e;
+                      }
+                      st.set({ selection: { kind: "overview" } });
+                    },
+                  },
+                }),
+            },
+          ]}
+          anchor={moreMenu.anchor}
+          keyboard={moreMenu.keyboard}
+          align="right"
+          onClose={() => setMoreMenu(null)}
+        />
+      )}
+      {moreMenu && activeSessionId && currentSession && !shared && (() => {
         const trustedDevice = Boolean(st.status?.initialized) && !st.status?.machineOnly;
         const canRemote = canShowRemoteDesktopInMenu(targetMachine, trustedDevice);
         const waits = !archived && isArchivable(currentSession) && !canArchive(st, currentSession);
         const continueOn = !archived
           ? continueOnMenuEntry(currentSession, st.machines, st.projects, (targetId) => st.requestMigrateSession(currentSession, targetId))
           : null;
-        const moreItems: (MenuEntry | null)[] = [
-          ...(canRemote && targetMachine
-            ? [
-                {
-                  id: "remoteDesktop",
-                  label: t("sessionMenu.remoteDesktop", { ns: "common" }),
-                  icon: "display",
-                  run: () => openRemoteDesktop(st, targetMachine.machineId),
-                },
-                null,
-              ]
-            : []),
-          ...(continueOn ? [continueOn, null] : []),
-          ...(!archived
-            ? [
-                {
-                  id: currentSession.pinned ? "unpin" : "pin",
-                  label: t(currentSession.pinned ? "sessionMenu.unpin" : "sessionMenu.pin", { ns: "common" }),
-                  run: () => togglePin(st, currentSession),
-                },
-              ]
-            : []),
-          {
-            id: "rename",
-            label: t("sessionMenu.rename", { ns: "common" }),
-            run: () => setRenamingSessionId(currentSession.sessionId),
-          },
-          ...(!isHerSession && (currentSession.progress?.turnCount ?? 0) > 0
-            ? [
-                {
-                  id: "fork",
-                  label: t("sessionMenu.fork", { ns: "common" }),
-                  icon: "branch",
-                  disabled: !machineOnline,
-                  run: handleForkSession,
-                },
-              ]
-            : []),
-          archived
-            ? {
-                id: "unarchive",
-                label: t("sessionMenu.unarchive", { ns: "common" }),
-                run: () => void unarchive(st, currentSession),
-              }
-            : {
-                id: "archive",
-                label: archiveMenuLabel(st, currentSession),
-                disabled: !canArchive(st, currentSession),
-                title: waits ? t("sessionMenu.stillRunning", { ns: "common" }) : undefined,
-                run: () => archive(st, currentSession),
+        // A project group session's: another of the group's repositories, while it is idle (docs/project-groups.md §4.3.7).
+        const addRepo = ((): MenuEntry | null => {
+          const have = currentSession.workspaceStrategy?.members ?? [];
+          const group = have.length > 0 ? st.projects.find((p) => p.machineId === currentSession.machineId && p.projectId === currentSession.projectId) : undefined;
+          const addable = !archived && group && machineCan(targetMachine, "project_group_subset") ? group.members.map((m) => m.projectId).filter((id) => !have.some((x) => x.projectId === id)) : [];
+          if (addable.length === 0) return null;
+          const busy = isSessionRunningOrWaiting(currentSession);
+          return {
+            id: "addRepo",
+            label: t("sessionMenu.addRepo", { ns: "common" }),
+            icon: "layers",
+            disabled: !machineOnline || busy,
+            title: busy ? t("sessionMenu.addRepoIdle", { ns: "common" }) : undefined,
+            submenu: addable.map((id) => ({
+              id: `addRepo:${id}`,
+              label: id,
+              run: () =>
+                void st.run(async () => {
+                  await sessionApi.updateSession({ commandId: crypto.randomUUID(), machineId: currentSession.machineId, sessionId: currentSession.sessionId, addMemberProjectIds: [id] });
+                  st.show(t("sessionMenu.addedRepo", { ns: "common", name: id }));
+                }),
+            })),
+          };
+        })();
+        // What moves the session on, then what tidies the list, then delete (the same order in the sidebar's menus).
+        const moreItems = menuGroups<MenuEntry | null>(
+          [
+            [
+              // Another person may observe it (docs/collaboration.md §3.1); not Her's conversations.
+              !isHerSession && canShare(st.sharing) && {
+                id: "share",
+                label: tsh("menu.share"),
+                icon: "persons",
+                run: () => st.set({ sheet: { kind: "share", machineId: currentSession.machineId, sessionId: currentSession.sessionId, title: shownSessionTitle } }),
               },
+              !isHerSession && (currentSession.progress?.turnCount ?? 0) > 0 && {
+                id: "fork",
+                label: t("sessionMenu.fork", { ns: "common" }),
+                icon: "branch",
+                disabled: !machineOnline,
+                run: handleForkSession,
+              },
+              continueOn,
+              addRepo,
+              canRemote && targetMachine && {
+                id: "remoteDesktop",
+                label: t("sessionMenu.remoteDesktop", { ns: "common" }),
+                icon: "display",
+                run: () => openRemoteDesktop(st, targetMachine.machineId),
+              },
+            ],
+            [
+              !archived && {
+                id: currentSession.pinned ? "unpin" : "pin",
+                label: t(currentSession.pinned ? "sessionMenu.unpin" : "sessionMenu.pin", { ns: "common" }),
+                icon: "pin",
+                run: () => togglePin(st, currentSession),
+              },
+              {
+                id: "rename",
+                label: t("sessionMenu.rename", { ns: "common" }),
+                icon: "edit",
+                run: () => setRenamingSessionId(currentSession.sessionId),
+              },
+              archived
+                ? {
+                    id: "unarchive",
+                    label: t("sessionMenu.unarchive", { ns: "common" }),
+                    icon: "unarchive",
+                    run: () => void unarchive(st, currentSession),
+                  }
+                : {
+                    id: "archive",
+                    label: archiveMenuLabel(st, currentSession),
+                    icon: "archive",
+                    disabled: !canArchive(st, currentSession),
+                    title: waits ? t("sessionMenu.stillRunning", { ns: "common" }) : undefined,
+                    run: () => archive(st, currentSession),
+                  },
+            ],
+            [
+              {
+                id: "delete",
+                label: t("sessionMenu.delete", { ns: "common" }),
+                icon: "trash",
+                danger: true,
+                run: () => confirmDelete(st, currentSession),
+              },
+            ],
+          ],
           null,
-          {
-            id: "delete",
-            label: t("sessionMenu.delete", { ns: "common" }),
-            danger: true,
-            run: () => confirmDelete(st, currentSession),
-          },
-        ];
+        );
         return (
           <PopMenu
             label={t("sessionMenu.more", { ns: "common" })}
@@ -2500,6 +2694,23 @@ export function SessionPage() {
   const pendingMigTargetName =
     st.machines.find((m) => m.machineId === pendingMigTargetId)?.machineName ||
     pendingMigTargetId;
+
+  if (gone && !shared) {
+    return (
+      <div className="spage">
+        <div className="scol">
+          <GlassBar className="ctool drag" flat>{header}</GlassBar>
+          <SharedGone
+            name={gone.name}
+            onOk={() => {
+              setGoneShare(null);
+              st.set({ selection: { kind: "overview" } });
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`spage ${filesOpen || background ? "bgopen" : ""}`}>
@@ -2636,7 +2847,12 @@ export function SessionPage() {
                   }
                   head={
                     <>
-                      {archived && session && (
+                      {shared && !shared.online && (
+                        <div className="share-stale" data-testid="observer-offline">
+                          {tsh("observer.offline", { name: sharerName, machine: shared.machineName || shared.machineId })}
+                        </div>
+                      )}
+                      {archived && session && !observing && (
                         <div className="anote">
                           <Icon name="archive" className="sm" />
                           {ts(session.workspaceStrategy?.worktreeKept ? "chat.archivedKept" : "chat.archived")}
@@ -2673,17 +2889,42 @@ export function SessionPage() {
                             onStayOnBranch={switchFail && !switchFail.busy && canRecoverHere ? () => void continueFailedTurn(undefined, switchFail.currentBranch) : undefined}
                           />
                         )}
+                        {!observing && !isHerSession && !running && !busySend && dispatching === 0 && (!requestCard || isPlanReview) && rows.length > 0 && (
+                          <SessionGitCapsule
+                            s={session}
+                            projectPath={project?.path ?? ""}
+                            machineLocal={Boolean(targetMachine?.local)}
+                            onAsk={archived ? undefined : askAgent}
+                          />
+                        )}
                       </>
                     )
                   }
-                  control={archived ? undefined : (onHeight) => (
+                  control={observing ? (onHeight) => (
                     <ComposerZone onHeight={onHeight}>
-                      {queueCard}
-                      {requestCard ? (
-                        requestCard
-                      ) : (
-                        <>
-                          {slashRow}
+                      {pendingReq && session && (
+                        <div className="share-req" data-testid="observer-request">
+                          <div className="share-req-lab">{tsh("observer.waitsFor", { name: sharerName })}</div>
+                          <fieldset disabled className="share-ro">{requestCard}</fieldset>
+                          <div className="share-req-note">{tsh("observer.onlyOwner", { name: sharerName })}</div>
+                        </div>
+                      )}
+                      <ObserverBar name={sharerName} />
+                    </ComposerZone>
+                  ) : archived ? undefined : (onHeight) => {
+                    const showComposer = !requestCard || isPlanReview;
+                    const floatingAbove = showComposer ? (
+                      <>
+                        {queueCard}
+                        {requestCard}
+                        {slashRow}
+                      </>
+                    ) : undefined;
+                    return (
+                      <ComposerZone onHeight={onHeight} above={floatingAbove}>
+                        {!showComposer && queueCard}
+                        {!showComposer && requestCard}
+                        {showComposer && (
                           <ThreadComposer
                             {...composerProps}
                             value={prompt}
@@ -2721,10 +2962,10 @@ export function SessionPage() {
                             }
                             sendsAlone={sendsAlone(quotes)}
                           />
-                        </>
-                      )}
-                    </ComposerZone>
-                  )}
+                        )}
+                      </ComposerZone>
+                    );
+                  }}
                 />
                 </QuoteShow.Provider>
                 </GitMarkdownContext.Provider>
@@ -2736,8 +2977,8 @@ export function SessionPage() {
           </div>
         )}
       </div>
-      {activeSessionId && background && !splitOpen && <Background tasks={allBgTasks} onStop={handleStopBackgroundTask} />}
-      {activeSessionId && filesHome && <SidePanel key={activeSessionId} home={filesHome} running={running} ready={!filesHome.machine || filesHome.local || following} checkpoints={activeProjection?.checkpoints} />}
+      {activeSessionId && background && !splitOpen && <Background tasks={allBgTasks} onStop={observing ? undefined : handleStopBackgroundTask} />}
+      {activeSessionId && filesHome && <SidePanel key={activeSessionId} home={filesHome} running={running} ready={!filesHome.machine || filesHome.local || following} checkpoints={activeProjection?.checkpoints} changesOnly={observing} />}
     </div>
   );
 }
@@ -2860,7 +3101,7 @@ function TodoSpine({ win }: { win: TodoSpineWindow }) {
 }
 
 /** The box at the bottom of the conversation, as Her's (her.css .cmp-zone), telling the conversation how much of it it covers. */
-function ComposerZone({ onHeight, children }: { onHeight: (h: number) => void; children: ReactNode }) {
+function ComposerZone({ onHeight, above, children }: { onHeight: (h: number) => void; above?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -2873,8 +3114,9 @@ function ComposerZone({ onHeight, children }: { onHeight: (h: number) => void; c
     };
   }, [onHeight]);
   return (
-    <div className="cmp-zone" ref={ref}>
-      <div className="cmp-col">{children}</div>
+    <div className="cmp-zone cmp-split" ref={ref}>
+      <div className="cmp-float"><div className="cmp-col">{above}</div></div>
+      <div className="cmp-dock"><div className="cmp-col">{children}</div></div>
     </div>
   );
 }

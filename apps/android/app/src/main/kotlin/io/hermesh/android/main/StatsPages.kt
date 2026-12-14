@@ -675,17 +675,17 @@ fun LimitsPage() {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         for (c in cards) LimitsCard(c)
         T(
-            L("Each provider gives its own limits: each computer asks Claude Code and Codex when it checks its agents, and running a task updates them too. Hermesh only passes them on and doesn’t read your accounts."),
+            L("Each provider gives its own limits: each computer asks Claude Code, Codex and Antigravity when it checks its agents, and running a task updates them too. Hermesh only passes them on and doesn’t read your accounts."),
             Modifier.padding(horizontal = 4.dp), style = Type.caption, color = colors.secondaryLabel,
         )
     }
 }
 
 /** The agents that report their limits (the others never will). */
-private val reporting = setOf("claude", "codex")
+private val reporting = setOf("claude", "codex", "antigravity")
 
-/** Google harnesses currently have no official compliant quota query API. */
-private val googleHarnesses = setOf("antigravity", "gemini")
+/** Harnesses without an official compliant quota query API. */
+private val googleHarnesses = setOf("gemini")
 
 @Composable
 private fun LimitsCard(c: AgentLimitsCard) {

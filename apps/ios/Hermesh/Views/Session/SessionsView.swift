@@ -76,11 +76,13 @@ struct SessionListRow: View {
                     onPressChanged: { isPressed = $0 },
                     onRename: { renaming = true },
                     onConfirmArchiveTree: { archiving = true },
-                    onDelete: { deleting = true }
+                    onDelete: { deleting = true },
+                    excludedTopTrailingSize: twistShut != nil ? CGSize(width: 42, height: showMetadata ? 38 : CGFloat.greatestFiniteMagnitude) : .zero
                 )
             }
 
-        let base = HStack(alignment: showMetadata ? .top : .center, spacing: 0) {
+        let base = ZStack(alignment: showMetadata ? .topTrailing : .trailing) {
+            rowButton
             if let twistShut {
                 Button {
                     onTwist?()
@@ -89,15 +91,16 @@ struct SessionListRow: View {
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .rotationEffect(.degrees(twistShut ? -90 : 0))
-                        .frame(width: 26, height: showMetadata ? 38 : 44)
+                        .frame(width: 14, alignment: .center)
+                        .padding(.leading, 12)
+                        .padding(.trailing, 16)
+                        .frame(height: showMetadata ? 38 : 44)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .padding(.leading, 4)
                 .accessibilityLabel(twistShut ? Text("Expand") : Text("Collapse"))
                 .accessibilityIdentifier("twist-\(session.displayTitle)")
             }
-            rowButton
         }
         .padding(.leading, isChild ? 26 : 0)
         .background {
@@ -143,8 +146,9 @@ struct SessionListRow: View {
     }
 }
 
-/// What a menu row shows: Her's avatar for Her conversations (coding sessions text-only), the title and the trailing
-/// mark; the metadata line when the view asks for it.
+/// What a menu row shows: Her's avatar for Her conversations (coding sessions text-only) — beside the title in
+/// single-line mode, or leading the metadata line when metadata is shown so every title stays flush-left — the title
+/// and the trailing mark; the metadata line when the view asks for it.
 struct MenuSessionRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
@@ -188,11 +192,14 @@ struct MenuSessionRow: View {
         let visibleInHub = !menuCoversPage && ((model.root == .sessions && model.path.isEmpty) || model.path.last == .sessions)
         let paused = phase != .active || !(visibleInDrawer || visibleInHub)
         let logoSize: CGFloat = isChild ? 18 : 20
+        let metaLogoSize: CGFloat = 14
         let mig = migrationJob
         let showMigStatus = mig?.phase.isActive == true || mig?.phase == .failed
+        let hasLeadingLogo = session.channelKind != nil || session.isHerConversation
+        let logoInMetadata = hasLeadingLogo && metadata
         HStack(alignment: .top, spacing: isChild ? 8 : 9) {
-            if session.isHerConversation {
-                AgentLogo(id: session.agent, size: logoSize, running: false, paused: paused)
+            if hasLeadingLogo && !logoInMetadata {
+                SessionLogo(session: session, size: logoSize, paused: paused)
                     .frame(width: logoSize, height: isChild ? 20 : 22)
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -204,13 +211,24 @@ struct MenuSessionRow: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .shimmer(running || session.titleGenerating, paused: paused)
                     mark(running: running, paused: paused)
+                    if hasTwist {
+                        Color.clear
+                            .frame(width: 14, height: 1)
+                            .accessibilityHidden(true)
+                    }
                 }
                 if metadata || showMigStatus {
                     HStack(spacing: 8) {
-                        Text(subtitleLine)
-                            .foregroundStyle(mig?.phase == .failed ? .red : .secondary)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: 5) {
+                            if logoInMetadata {
+                                SessionLogo(session: session, size: metaLogoSize, paused: paused)
+                                    .frame(width: metaLogoSize, height: metaLogoSize)
+                            }
+                            Text(subtitleLine)
+                                .foregroundStyle(mig?.phase == .failed ? .red : .secondary)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         if metadata && !showMigStatus {
                             time.monospacedDigit()
                         }
@@ -219,7 +237,7 @@ struct MenuSessionRow: View {
                 }
             }
         }
-        .padding(.leading, hasTwist ? 4 : (isChild ? 12 : 16))
+        .padding(.leading, isChild ? 12 : 16)
         .padding(.trailing, 16)
         .padding(.vertical, isChild ? (metadata ? 6 : 8) : (metadata ? 8 : 11))
         .frame(minHeight: isChild ? 38 : 44)
@@ -370,15 +388,15 @@ struct SessionGitPreviewCard: View {
             if showExcerpt, let excerpt = s.searchExcerpt {
                 excerptBox(excerpt)
             }
-            if (gitState != .unspecified && gitState != .clean) || gs.prNumber > 0 {
-                gitBox(s: s, gs: gs, state: gitState)
+            if (s.hasGitStatus && !gs.members.isEmpty) || (gitState != .unspecified && gitState != .clean) || gs.prNumber > 0 {
+                SessionGitDeliveryBox(session: s, fallbackBranch: branch)
             } else if showExcerpt && !branch.isEmpty {
                 HStack(spacing: 5) {
                     GitBranchIcon()
                         .stroke(.tertiary, style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
                         .frame(width: 12.5, height: 12.5)
                         .accessibilityHidden(true)
-                    gitRefPill(branch)
+                    SessionGitRefPill(ref: branch)
                 }
             }
         }
@@ -422,13 +440,56 @@ struct SessionGitPreviewCard: View {
         .background(bg, in: boxShape)
         .overlay { boxShape.strokeBorder(border, lineWidth: 0.5) }
     }
+}
 
-    @ViewBuilder private func gitBox(s: Session, gs: GitStatus, state: GitState) -> some View {
-        let spec = gitSpec(gs: gs, state: state)
-        let diff = s.progress.diffStat
+struct SessionGitRefPill: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let ref: String
+
+    var body: some View {
+        Text(ref)
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1.5)
+            .background(
+                Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.055),
+                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+            )
+    }
+}
+
+/// Shared Git delivery summary card used by both `SessionGitPreview` and `SessionGitCapsule`'s sheet/popover.
+struct SessionGitDeliveryBox: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let session: Session
+    var fallbackBranch = ""
+    /// The branch popover leaves out what its capsule already shows (the diff) and what the state line says again (the hint).
+    var showDiff = true
+    var showHint = true
+    /// A copy button at the end of the branch row, when set.
+    var onCopyBranch: (() -> Void)?
+
+    var body: some View {
+        if session.hasGitStatus && !session.gitStatus.members.isEmpty {
+            // A project group session's: each repository's own state, the one branch once (docs/project-groups.md §3.5).
+            groupGitBox(session.gitStatus)
+        } else {
+            single
+        }
+    }
+
+    @ViewBuilder private var single: some View {
+        let gs = session.gitStatus
+        let state = session.hasGitStatus ? gs.state : .unspecified
+        let branch = !gs.branch.isEmpty ? gs.branch : fallbackBranch
+        let spec = gitSpec(gs: gs, state: state, hasRepo: !branch.isEmpty || gs.prNumber > 0)
+        let diff = session.progress.diffStat
         let ins = diff.insertions
         let del = diff.deletions
-        let showDiff = ins > 0 || del > 0
+        let diffShown = showDiff && (ins > 0 || del > 0)
         let boxShape = RoundedRectangle(cornerRadius: 9, style: .continuous)
 
         let glyphState: GitState = if state == .dirty || state == .unpushed {
@@ -442,16 +503,23 @@ struct SessionGitPreviewCard: View {
         }
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                GitStateGlyph(state: glyphState, color: spec.tone)
-                    .frame(width: 14, height: 14)
-                    .accessibilityHidden(true)
+                if branch.isEmpty && gs.prNumber == 0 && state == .unspecified {
+                    Image(systemName: "folder")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                } else {
+                    GitStateGlyph(state: glyphState, color: spec.tone)
+                        .frame(width: 14, height: 14)
+                        .accessibilityHidden(true)
+                }
                 Text(spec.label)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(spec.tone)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("session-git-preview-state")
-                if showDiff {
+                if diffShown {
                     HStack(spacing: 4) {
                         Text("+\(ins)").foregroundStyle(GitPalette.pushed(colorScheme))
                         Text("−\(del)").foregroundStyle(GitPalette.deletion(colorScheme))
@@ -469,18 +537,32 @@ struct SessionGitPreviewCard: View {
                     .monospacedDigit()
                 }
             }
-            if !gs.branch.isEmpty {
+            if !branch.isEmpty {
                 HStack(spacing: 5) {
                     GitBranchIcon()
                         .stroke(.tertiary, style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
                         .frame(width: 12.5, height: 12.5)
                         .accessibilityHidden(true)
-                    gitRefPill(gs.branch)
-                    if !gs.targetRef.isEmpty && gs.targetRef != gs.branch {
+                    SessionGitRefPill(ref: branch)
+                    if !gs.targetRef.isEmpty && gs.targetRef != branch {
                         Text("→")
                             .font(.system(size: 11))
                             .foregroundStyle(.tertiary)
-                        gitRefPill(gs.targetRef)
+                        SessionGitRefPill(ref: gs.targetRef)
+                    }
+                    if let onCopyBranch {
+                        Spacer(minLength: 4)
+                        Button(action: onCopyBranch) {
+                            Image(systemName: "doc.on.doc")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 30, height: 24)
+                                .background(Palette.fill2, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text("Copy Branch Name"))
+                        .accessibilityIdentifier("session-git-copy-branch")
                     }
                 }
             }
@@ -502,10 +584,12 @@ struct SessionGitPreviewCard: View {
                     }
                 }
             }
-            Text(spec.hint)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if showHint && !spec.hint.isEmpty {
+                Text(spec.hint)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 9)
@@ -514,18 +598,41 @@ struct SessionGitPreviewCard: View {
         .overlay { boxShape.strokeBorder(spec.border, lineWidth: 0.5) }
     }
 
-    private func gitRefPill(_ ref: String) -> some View {
-        Text(ref)
-            .font(.system(size: 11, design: .monospaced))
-            .foregroundStyle(.primary)
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1.5)
-            .background(
-                Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.055),
-                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-            )
+    private func groupGitBox(_ gs: GitStatus) -> some View {
+        let boxShape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        return VStack(alignment: .leading, spacing: 7) {
+            ForEach(gs.members, id: \.projectID) { m in
+                let st = m.status.state
+                let spec = gitSpec(gs: m.status, state: st, hasRepo: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: m.projectID).font(.caption.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                    HStack(spacing: 5) {
+                        GitStateGlyph(state: st, color: st == .clean ? .secondary : spec.tone)
+                            .frame(width: 12, height: 12)
+                            .accessibilityHidden(true)
+                        Text(st == .clean || st == .unspecified ? String(localized: "No changes") : spec.label)
+                            .font(.caption)
+                            .foregroundStyle(st == .clean || st == .unspecified ? AnyShapeStyle(.secondary) : AnyShapeStyle(spec.tone))
+                            .lineLimit(1)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if !gs.branch.isEmpty {
+                HStack(spacing: 5) {
+                    GitBranchIcon()
+                        .stroke(.tertiary, style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
+                        .frame(width: 12.5, height: 12.5)
+                        .accessibilityHidden(true)
+                    SessionGitRefPill(ref: gs.branch)
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.045), in: boxShape)
+        .accessibilityIdentifier("session-git-preview-group")
     }
 
     private func diffBlockColor(_ block: DiffBlock) -> Color {
@@ -544,8 +651,17 @@ struct SessionGitPreviewCard: View {
         let hint: String
     }
 
-    private func gitSpec(gs: GitStatus, state: GitState) -> GitBoxSpec {
+    private func gitSpec(gs: GitStatus, state: GitState, hasRepo: Bool) -> GitBoxSpec {
         let dark = colorScheme == .dark
+        if !hasRepo && state == .unspecified {
+            return GitBoxSpec(
+                tone: .secondary,
+                background: Color.primary.opacity(dark ? 0.05 : 0.04),
+                border: Color.primary.opacity(0.08),
+                label: String(localized: "Not a git repository"),
+                hint: ""
+            )
+        }
         func semantic(_ c: Color, label: String, hint: String) -> GitBoxSpec {
             GitBoxSpec(
                 tone: c,
@@ -741,7 +857,7 @@ nonisolated struct GitMergedIcon: Shape {
     }
 }
 
-private nonisolated struct GitUnpushedIcon: Shape {
+nonisolated struct GitUnpushedIcon: Shape {
     func path(in rect: CGRect) -> Path {
         let k = min(rect.width, rect.height) / 16
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * k, y: rect.minY + y * k) }
@@ -786,7 +902,7 @@ nonisolated struct GitBranchIcon: Shape {
     }
 }
 
-private nonisolated struct GitCommitIcon: Shape {
+nonisolated struct GitCommitIcon: Shape {
     func path(in rect: CGRect) -> Path {
         let k = min(rect.width, rect.height) / 16
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * k, y: rect.minY + y * k) }
@@ -810,26 +926,32 @@ private nonisolated struct GitCheckIcon: Shape {
     }
 }
 
-/// Rename, Archive (or Unarchive), and Delete after a divider: a row's
-/// long-press menu and the session page's ⋯ menu.
+/// A session's own actions, in every session menu's order: Continue On; pin, rename, archive; delete.
+/// A menu with more that moves the session on (the session's ⋯) puts Continue On among them itself.
 struct SessionActions: View {
     @Environment(AppModel.self) private var model
     let session: Session
     var isChild = false
+    var continueOn = true
     @Binding var renaming: Bool
     var archiving: Binding<Bool>? = nil
     @Binding var deleting: Bool
 
     var body: some View {
-        if !isChild {
-            continueOnSection
+        if !isChild && continueOn {
+            ContinueOnItems(session: session)
+            if ContinueOnItems.shown(session, model) {
+                Divider()
+            }
         }
         if session.status != .archived && !isChild {
             Button(session.pinned ? "Unpin" : "Pin", systemImage: session.pinned ? "pin.slash" : "pin") {
                 Task { await model.setPinned(session, !session.pinned) }
             }
         }
-        Button("Rename", systemImage: "pencil") { renaming = true }
+        if !session.isChannelPlace {
+            Button("Rename", systemImage: "pencil") { renaming = true }
+        }
         if session.status == .archived {
             Button("Unarchive", systemImage: "tray.and.arrow.up") { Task { await model.setArchived(session, false) } }
         } else {
@@ -862,8 +984,20 @@ struct SessionActions: View {
         Divider()
         Button("Delete…", systemImage: "trash", role: .destructive) { deleting = true }
     }
+}
 
-    @ViewBuilder private var continueOnSection: some View {
+/// Continue On, its environments in a submenu (or why there are none), when the session can move.
+struct ContinueOnItems: View {
+    @Environment(AppModel.self) private var model
+    let session: Session
+
+    /// Whether the item shows, for the separator after it.
+    static func shown(_ session: Session, _ model: AppModel) -> Bool {
+        if case .hidden = evaluateContinueOnMenu(session, machines: model.machines, projects: model.projects) { return false }
+        return true
+    }
+
+    var body: some View {
         switch evaluateContinueOnMenu(session, machines: model.machines, projects: model.projects) {
         case .hidden:
             EmptyView()
@@ -880,7 +1014,6 @@ struct SessionActions: View {
             }
             .disabled(true)
             .accessibilityIdentifier("session-continue-on-disabled")
-            Divider()
         case .submenu(let targets):
             Menu {
                 ForEach(targets, id: \.machine.machineID) { target in
@@ -902,7 +1035,6 @@ struct SessionActions: View {
                 Label("Continue On", systemImage: "arrow.left.arrow.right")
             }
             .accessibilityIdentifier("session-continue-on")
-            Divider()
         }
     }
 }
@@ -962,8 +1094,9 @@ private struct SessionDialogs: ViewModifier {
             } message: {
                 Text(archiveMessage)
             }
-            .confirmationDialog(Text("Delete “\(session.displayTitle)”?"), isPresented: $deleting, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) { Task { await model.delete(session) } }
+            .confirmationDialog(session.isChannelPlace ? Text("Clear the conversation in “\(session.displayTitle)”?") : Text("Delete “\(session.displayTitle)”?"),
+                                isPresented: $deleting, titleVisibility: .visible) {
+                Button(session.isChannelPlace ? String(localized: "Clear Conversation") : String(localized: "Delete"), role: .destructive) { Task { await model.delete(session) } }
                     .accessibilityIdentifier("delete-confirm")
             } message: {
                 Text(deleteMessage)
@@ -971,6 +1104,7 @@ private struct SessionDialogs: ViewModifier {
     }
 
     private var deleteMessage: String {
+        if let kind = session.channelKind { return herClearNote(group: session.herSource.placeKind == "group", kind: kind) }
         let gone = session.branch.isEmpty
             ? String(localized: "Its record and conversation are deleted for good.")
             : String(localized: "Its record, conversation and worktree are deleted for good. The agent’s changes stay on the branch \(session.branch).")
@@ -986,10 +1120,12 @@ struct ViewMenu: View {
     @Environment(AppModel.self) private var model
     /// In the system's bar: its symbol alone, the bar drawing the glass as for its other buttons.
     var inBar = false
+    /// In the sidebar's section heading: a flat, muted icon without Liquid Glass, matching the sidebar's row icons.
+    var plain = false
     var metadata: Binding<Bool>? = nil
 
     var body: some View {
-        // The bar draws its buttons' glass and colour: the plain style only for the menu's own glass.
+        // The bar draws its buttons' glass and colour: the plain style only for the menu's own glass or flat glyph.
         Group {
             if inBar { menu } else { menu.buttonStyle(.plain) }
         }
@@ -1040,6 +1176,12 @@ struct ViewMenu: View {
         } label: {
             if inBar {
                 Image(systemName: "arrow.up.arrow.down")
+            } else if plain {
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
             } else {
                 // The menu's own glass, as its Search beside it, a size smaller: in the text's colour, not the tint.
                 Image(systemName: "arrow.up.arrow.down").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)

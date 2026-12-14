@@ -105,6 +105,9 @@ pub struct TabState {
     pub frames: HashMap<String, Frame>,
     pub console: VecDeque<ConsoleEntry>,
     pub console_seq: u64,
+    pub console_since: Option<Instant>,
+    pub(crate) controls: crate::paths::Controls,
+    pub unchanged_loader: Option<String>,
     /// Where `browser_console` continues from.
     pub console_read: u64,
     /// Errors up to here were already counted in a result.
@@ -118,6 +121,12 @@ pub struct TabState {
     pub inflight: HashMap<String, Request>,
     /// When a request last started or ended.
     pub network_at: Option<Instant>,
+    pub(crate) last_action_error: Option<Instant>,
+    // Start, safe description and whether a write got a 2xx/303 response.
+    // Never retain URLs, headers, bodies or page-defined verbs.
+    pub(crate) outcomes: VecDeque<(Instant, String, bool)>,
+    /// A write was shown to the agent on this document, before it navigates away.
+    pub(crate) reported_write: bool,
     pub file_chooser: Option<i64>,
     pub closed: Option<String>,
 }
@@ -126,6 +135,18 @@ impl TabState {
     pub fn note(&mut self, text: String) {
         if self.notes.len() < NOTES_KEPT {
             self.notes.push(text);
+        }
+    }
+
+    fn console_event(&mut self, event: &CdpEvent, level: &str, text: String) {
+        if self.console_since.is_none_or(|since| event.received >= since) {
+            // Keep ancillary resource failures (e.g. a missing favicon) visible in
+            // the console without discarding a verified navigation because of them.
+            let ancillary = event.method.starts_with("Network.") && str_of(&event.params, "type") == "Other";
+            if level == "error" && !ancillary {
+                self.last_action_error = Some(event.received);
+            }
+            self.console(level, text);
         }
     }
 
@@ -171,10 +192,57 @@ impl TabState {
         !self.inflight.values().any(|r| !r.stream && r.started >= since)
     }
 
-    fn request_ended(&mut self, id: &str) {
-        if self.inflight.remove(id).is_some() {
+    fn request_ended(&mut self, id: &str, failed: bool) {
+        if let Some(request) = self.inflight.remove(id) {
             self.network_at = Some(Instant::now());
+            if let Some(method) = request.method {
+                if failed || request.status.is_some_and(|code| code >= 400) {
+                    self.last_action_error = Some(Instant::now());
+                }
+                let status = match (failed, request.status) {
+                    (true, _) => "failed".into(),
+                    (false, Some(code)) => code.to_string(),
+                    _ => "finished".into(),
+                };
+                if self.outcomes.len() == 16 {
+                    self.outcomes.pop_front();
+                }
+                let write = !failed && request.write_response().is_some();
+                let text = format!("{method} {status} ({}ms)", request.started.elapsed().as_millis());
+                self.outcomes.push_back((request.started, text, write));
+            }
         }
+    }
+
+    pub(crate) fn network_summary(&mut self, since: Instant) -> Option<(String, bool)> {
+        let recent = self.outcomes.iter().rev().filter(|(at, _, _)| *at >= since).take(5);
+        let mut write = recent.clone().any(|(_, _, write)| *write);
+        let mut parts: Vec<_> = recent.map(|(_, text, _)| text.clone()).collect();
+        parts.reverse();
+        let mut pending = 0;
+        for request in self.inflight.values().filter(|r| r.started >= since && r.method.is_some()) {
+            // fetch() can update the page on receipt of headers without ever consuming the body.
+            if let Some((method, status)) = request.write_response() {
+                if parts.len() < 6 {
+                    parts.push(format!("{method} {status} (headers received, body pending)"));
+                }
+                write = true;
+            } else {
+                pending += 1;
+            }
+        }
+        self.reported_write |= write;
+        if pending > 0 {
+            parts.push(format!("{pending} pending; wait for the result without resubmitting"));
+        }
+        if parts.is_empty() { return None; }
+        let mut summary = format!("Recent requests during action: {}", parts.join(", "));
+        if write && pending == 0 {
+            summary.push_str("\nIf the page confirms the requested change, move on or finish without reloading or resubmitting. \
+                HTTP status alone cannot confirm it. If uncertain, check once using a visible read-only control. \
+                Do not guess URLs. If no check is available, report what was submitted and what remains unverified.");
+        }
+        Some((summary, write))
     }
 }
 
@@ -186,6 +254,17 @@ pub struct Request {
     pub started: Instant,
     /// Stays open by design: EventSource, WebSocket, media.
     pub stream: bool,
+    method: Option<&'static str>,
+    status: Option<u16>,
+}
+
+impl Request {
+    fn write_response(&self) -> Option<(&'static str, u16)> {
+        let method = self.method?;
+        let status = self.status?;
+        (matches!(method, "POST" | "PUT" | "DELETE" | "PATCH") && matches!(status, 200..=299 | 303))
+            .then_some((method, status))
+    }
 }
 
 /// A page target owned by one session.
@@ -272,8 +351,6 @@ pub struct Router {
     keeps_tabs: bool,
     /// Maximum open tabs per owner (0 = unlimited).
     max_tabs: AtomicUsize,
-    /// Active operations (Live View, sensitive sign-in) pinning the browser against idle shutdown.
-    pinned: AtomicUsize,
     /// Active screencast sinks keyed by CDP target session id.
     screencasts: Mutex<HashMap<String, mpsc::Sender<ScreencastFrame>>>,
     /// Woken whenever a target is registered.
@@ -289,7 +366,6 @@ impl Router {
             embedded,
             keeps_tabs,
             max_tabs: AtomicUsize::new(12),
-            pinned: AtomicUsize::new(0),
             screencasts: Mutex::new(HashMap::new()),
             registered: Notify::new(),
         });
@@ -301,16 +377,17 @@ impl Router {
         self.max_tabs.store(max, Ordering::Relaxed);
     }
 
-    pub fn pin(&self) {
-        self.pinned.fetch_add(1, Ordering::Relaxed);
-    }
-
-    pub fn unpin(&self) {
-        let _ = self.pinned.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| Some(n.saturating_sub(1)));
-    }
-
     pub fn is_pinned(&self) -> bool {
-        self.pinned.load(Ordering::Relaxed) > 0
+        !self.screencasts.lock().is_empty()
+    }
+
+    pub fn is_live(&self, session: &str) -> bool {
+        self.screencasts.lock().contains_key(session)
+    }
+
+    pub fn owns_screencast(&self, session: &str, stream: &mpsc::WeakSender<ScreencastFrame>) -> bool {
+        let Some(sender) = stream.upgrade() else { return false };
+        self.screencasts.lock().get(session).is_some_and(|active| active.same_channel(&sender))
     }
 
     pub fn set_screencast(&self, session: String, tx: mpsc::Sender<ScreencastFrame>) {
@@ -384,6 +461,7 @@ impl Router {
         let removed = self.state.lock().owners.remove(&owner);
         if let Some(removed) = removed {
             for tab in removed.tabs.iter().filter(|t| !t.is_closed()) {
+                self.clear_screencast(&tab.session);
                 if self.keeps_tabs {
                     self.conn
                         .post(None, "Target.detachFromTarget", json!({ "targetId": tab.target_id, "herRelease": true }));
@@ -712,6 +790,7 @@ impl Router {
             }
         }
         if target.page {
+            self.clear_screencast(&session);
             self.forget_closed(target.owner, &target.tab);
         }
         target.tab.changed.notify_waiters();
@@ -821,6 +900,7 @@ impl Router {
                     state.url = url.clone();
                     if new_doc {
                         // A new main document replaces all child frames from the previous document.
+                        state.reported_write = false;
                         state.frames.retain(|fid, _| fid == &id);
                     }
                     state.loading = true;
@@ -925,7 +1005,7 @@ impl Router {
                     .as_array()
                     .map(|args| args.iter().map(remote_text).collect::<Vec<_>>().join(" "))
                     .unwrap_or_default();
-                tab.state.lock().console(level, text);
+                tab.state.lock().console_event(event, level, text);
             }
             "Runtime.exceptionThrown" => {
                 let details = &params["exceptionDetails"];
@@ -934,7 +1014,7 @@ impl Router {
                     .and_then(Value::as_str)
                     .unwrap_or_else(|| str_of(details, "text"))
                     .to_string();
-                tab.state.lock().console("error", format!("Uncaught {text}"));
+                tab.state.lock().console_event(event, "error", format!("Uncaught {text}"));
             }
             "Log.entryAdded" => {
                 let entry = &params["entry"];
@@ -944,40 +1024,60 @@ impl Router {
                     "verbose" => "debug",
                     _ => "info",
                 };
-                // Network errors arrive from the Network domain with their URL.
+                // Network errors are reported separately with only the origin.
                 if str_of(entry, "source") != "network" {
-                    tab.state.lock().console(level, str_of(entry, "text").to_string());
+                    tab.state.lock().console_event(event, level, str_of(entry, "text").to_string());
                 }
             }
             "Network.requestWillBeSent" => {
                 let now = Instant::now();
+                let verb = str_of(&params["request"], "method");
+                let method = match str_of(params, "type") {
+                    "Fetch" | "XHR" => ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"]
+                        .into_iter().find(|m| *m == verb),
+                    "Document" if verb == "POST" => Some("POST"),
+                    _ => None,
+                };
                 let request = Request {
+                    method,
+                    status: None,
                     loader: str_of(params, "loaderId").to_string(),
                     started: now,
                     stream: matches!(str_of(params, "type"), "EventSource" | "WebSocket" | "Media"),
                 };
                 let mut state = tab.state.lock();
-                state.inflight.insert(str_of(params, "requestId").to_string(), request);
+                let id = str_of(params, "requestId");
+                // A redirect reuses the request id, without a loadingFinished for the POST.
+                if let Some(status) = params["redirectResponse"]["status"].as_u64()
+                    && let Some(previous) = state.inflight.get_mut(id)
+                {
+                    previous.status = u16::try_from(status).ok();
+                    state.request_ended(id, false);
+                }
+                state.inflight.insert(id.to_string(), request);
                 state.network_at = Some(now);
             }
             "Network.loadingFinished" => {
-                tab.state.lock().request_ended(str_of(params, "requestId"));
+                tab.state.lock().request_ended(str_of(params, "requestId"), false);
             }
             "Network.loadingFailed" => {
                 let mut state = tab.state.lock();
-                state.request_ended(str_of(params, "requestId"));
+                state.request_ended(str_of(params, "requestId"), true);
                 let canceled = params.get("canceled").and_then(Value::as_bool).unwrap_or(false);
                 if !canceled {
                     let text = format!("{} request failed: {}", str_of(params, "type"), str_of(params, "errorText"));
-                    state.console("error", text);
+                    state.console_event(event, "error", text);
                 }
             }
             "Network.responseReceived" => {
                 let response = &params["response"];
                 let status = response.get("status").and_then(Value::as_i64).unwrap_or(0);
                 let url = str_of(response, "url");
+                if let Some(request) = tab.state.lock().inflight.get_mut(str_of(params, "requestId")) {
+                    request.status = u16::try_from(status).ok();
+                }
                 if status >= 400 {
-                    tab.state.lock().console("error", format!("HTTP {status} for {url}"));
+                    tab.state.lock().console_event(event, "error", format!("HTTP {status} for {}", crate::session::url_origin(url)));
                 }
                 if str_of(params, "type") == "Document"
                     && let Some(ip) = remote_ip(response)

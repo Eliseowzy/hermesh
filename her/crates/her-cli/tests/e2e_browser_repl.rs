@@ -54,6 +54,8 @@ async fn start_paginated_server() -> String {
                 "/page/3" => r#"<!doctype html><html><head><title>Page 3</title></head><body>
                     <h1>Page 3</h1>
                     <ul><li class="item">Epsilon</li></ul>
+                    <span hidden id="hidden">Hidden</span>
+                    <button onclick="document.body.style.background='blue';this.textContent='Done'">Change</button>
                     <input type="password" id="secret" value="s3cr3t-token" />
                 </body></html>"#,
                 _ => r#"<!doctype html><html><head><title>Page 1</title></head><body>
@@ -94,6 +96,18 @@ impl HostHandler for LiveBrowserHost {
                     .map_err(|e| HostError::failed(e.to_string()))?;
                 Ok(json!({ "tab": report.tab, "url": report.url, "title": report.title }))
             }
+            "snapshot" => {
+                let report = self.session.snapshot(&her_browser::session::SnapshotRequest {
+                    tab: params["tab"].as_str().map(str::to_string),
+                    query: params["query"].as_str().map(str::to_string),
+                    ..Default::default()
+                }).await.map_err(|e| HostError::failed(e.to_string()))?;
+                Ok(json!({"tab": report.tab, "url": report.url, "text": report.text}))
+            }
+            "screenshot" if params["visual_sample"] == true => {
+                let page = self.session.page(params["tab"].as_str()).map_err(|e| HostError::failed(e.to_string()))?;
+                self.session.visual_sample(&page).await.map_err(|e| HostError::failed(e.to_string()))
+            }
             "query_ax" => {
                 let filter = AxFilter {
                     role: params["role"].as_str().map(str::to_string),
@@ -117,6 +131,7 @@ impl HostHandler for LiveBrowserHost {
                                 "value": e.value,
                                 "text": e.text,
                                 "label": e.label,
+                                "visible": e.visible,
                             })
                         })
                         .collect(),
@@ -144,6 +159,7 @@ impl HostHandler for LiveBrowserHost {
                                 "value": e.value,
                                 "text": e.text,
                                 "label": e.label,
+                                "visible": e.visible,
                             })
                         })
                         .collect(),
@@ -167,15 +183,13 @@ impl HostHandler for LiveBrowserHost {
                     Some("fast") => SettleMode::Fast,
                     _ => SettleMode::Full,
                 };
-                let report = her_browser::session::brief(self.session.act_with_settle(
-                    &action,
-                    &Place::Element(el),
-                    &self.cancel,
-                    settle,
-                ))
-                .await
-                .map_err(|e| HostError::failed(e.to_string()))?;
-                Ok(json!({ "ok": true, "tab": report.tab, "url": report.url, "title": report.title }))
+                let place = Place::Element(el);
+                let run = self.session.act_with_settle(&action, &place, &self.cancel, settle);
+                let observe = params["observe"] == true;
+                let report = if observe { run.await } else { her_browser::session::brief(run).await }
+                    .map_err(|e| HostError::failed(e.to_string()))?;
+                Ok(json!({ "ok": true, "tab": report.tab, "url": report.url, "title": report.title,
+                    "observation": observe.then_some(report.text) }))
             }
             other => Err(HostError::failed(format!("unhandled {other}"))),
         }
@@ -315,7 +329,31 @@ async fn real_repl_worker_process_paginates_extracts_and_protects_password_in_ch
         Some(r#"{"count":5,"pwdText":"<hidden>","oracleBlocked":true}"#)
     );
 
-    // 3. Reset clears `state`.
+    // The worker tracks visual and text changes independently and resets scoped queries.
+    let delta = client.exec(r##"
+        const hidden = page.locator("#hidden");
+        await hidden.waitFor({state:"attached"});
+        await hidden.waitFor({state:"hidden"});
+        if (await hidden.isVisible()) throw Error("hidden target reported as visible");
+        const first = await page.snapshot({delta:true});
+        const again = await page.snapshot({delta:true});
+        const initial = await page.visualDiff();
+        const still = await page.visualDiff();
+        const action = await page.getByRole("button", {name:"Change"}).click({observe:true});
+        if (!action.observation.includes("Done")) throw Error("missing action outcome");
+        const patch = await page.snapshot({delta:true});
+        const lines = first.text.split("\n");
+        lines.splice(patch.startLine, patch.deleteCount, ...patch.lines);
+        const full = await page.snapshot();
+        const changed = await page.visualDiff();
+        const filtered = await page.snapshot({delta:true,query:"Done"});
+        return [first.kind,again.kind,initial.kind,still.kind,patch.kind,patch.baseRevision,
+            lines.join("\n") === full.text,changed.kind,changed.fraction > 0.5,filtered.kind];
+    "##, Duration::from_secs(20), &cancel, host.clone()).await.unwrap();
+    assert_eq!(delta.error, None, "{delta:?}");
+    assert_eq!(delta.return_value.as_deref(),
+        Some(r#"["full","unchanged","baseline","unchanged","delta",2,true,"changed",true,"full"]"#));
+    // Reset clears persistent worker state.
     client.reset().await.unwrap();
     let r3 = client
         .exec("return typeof state.collected;", Duration::from_secs(5), &cancel, host)
@@ -323,4 +361,54 @@ async fn real_repl_worker_process_paginates_extracts_and_protects_password_in_ch
         .unwrap();
     assert_eq!(r3.error, None);
     assert_eq!(r3.return_value.as_deref(), Some("undefined"));
+}
+
+#[test]
+fn site_timing_and_paths_are_opt_in_and_can_be_disabled_removed_or_cleared() {
+    for command in ["experience", "paths"] {
+        check_site_settings(command);
+    }
+}
+
+fn check_site_settings(command: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let experience = |args: &[&str]| {
+        Command::new(her_bin())
+            .env("HER_HOME", dir.path())
+            .args(["browser", command])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let list = || {
+        let out = experience(&["list"]);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    let site = "https://example.org";
+    assert_eq!(list(), json!({}));
+    assert!(!experience(&["enable", "https://example.org/path?private"]).status.success());
+    assert!(experience(&["enable", site]).status.success());
+    assert_eq!(list()[site]["enabled"], true);
+    assert!(experience(&["disable", site]).status.success());
+    assert_eq!(list()[site]["enabled"], false);
+    assert!(experience(&["remove", site]).status.success());
+    assert_eq!(list(), json!({}));
+    assert!(experience(&["enable", site]).status.success());
+    assert!(experience(&["clear"]).status.success());
+    assert_eq!(list(), json!({}));
+}
+
+#[test]
+fn browser_paths_list_displays_legacy_hints_without_internal_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("browser");
+    std::fs::create_dir_all(&root).unwrap();
+    let origin = "https://example.org";
+    let site = json!({"enabled":true,"routes":[{"start":"Menu","next":"Reports","result":"Preview","confirmations":3,"misses":0}]});
+    std::fs::write(root.join("navigation-paths.json"), json!({(origin):site}).to_string()).unwrap();
+    let output = Command::new(her_bin()).env("HER_HOME", dir.path()).args(["browser","paths","list"]).output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let listed: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(listed[origin], json!({"enabled":true, "paths":["Menu → Reports → Preview (×3)"]}));
 }

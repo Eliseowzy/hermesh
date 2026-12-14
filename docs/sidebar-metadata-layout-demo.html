@@ -1,0 +1,780 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hermesh · 会话列表元数据模式布局对比 Demo</title>
+<style>
+@font-face {
+  font-family: "Google Sans Flex";
+  src: url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-flex.ttf") format("truetype");
+  font-style: oblique 0deg 10deg;
+  font-weight: 100 1000;
+  font-stretch: 25% 151%;
+  font-display: swap;
+}
+
+:root {
+  --font: "Google Sans Flex", "Google Sans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --shimmer-dur: 2.5s;
+  --shimmer-ease: cubic-bezier(0.42, 0, 0.24, 1);
+  --side-w: 274px;
+}
+
+[data-theme="dark"] {
+  --page: #0e0f13;
+  --page-fg: #ececf1;
+  --page-fg2: #8f93a1;
+  --card: #16171d;
+  --card-bd: rgba(255, 255, 255, 0.08);
+  --side: #232428;
+  --side-head: #232428;
+  --side-fg: rgba(255, 255, 255, 0.87);
+  --side-sel: rgba(255, 255, 255, 0.11);
+  --side-sel-fg: #ffffff;
+  --side-sel-sh: inset 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+  --grp-fg: rgba(255, 255, 255, 0.42);
+  --l1: rgba(255, 255, 255, 0.90);
+  --l2: rgba(255, 255, 255, 0.54);
+  --l3: rgba(255, 255, 255, 0.34);
+  --sep: rgba(255, 255, 255, 0.09);
+  --fill: rgba(255, 255, 255, 0.055);
+  --fill2: rgba(255, 255, 255, 0.09);
+  --shine-base: rgba(235, 238, 248, 0.72);
+  --shine-base-sel: rgba(255, 255, 255, 0.80);
+  --shine-peak: #ffffff;
+  --accent: #5b79ff;
+  --accent-bg: rgba(91, 121, 255, 0.16);
+  --orange: #ffab3d;
+  --red: #ff6670;
+  --gh-merge: #9876d4;
+  --gh-push: #73a968;
+  --ctl-bg: rgba(255, 255, 255, 0.06);
+  --guide-main: rgba(91, 121, 255, 0.55);
+  --guide-warn: rgba(255, 102, 112, 0.55);
+  --shadow-win: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 18px 46px rgba(0, 0, 0, 0.48), 0 4px 12px rgba(0, 0, 0, 0.28);
+  color-scheme: dark;
+}
+
+[data-theme="black"] {
+  --page: #050507;
+  --page-fg: #f5f5f7;
+  --page-fg2: #87888f;
+  --card: #0c0c10;
+  --card-bd: rgba(255, 255, 255, 0.07);
+  --side: #111114;
+  --side-head: #111114;
+  --side-fg: #d6d7df;
+  --side-sel: rgba(255, 255, 255, 0.09);
+  --side-sel-fg: #f5f5f7;
+  --side-sel-sh: inset 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+  --grp-fg: rgba(245, 245, 247, 0.36);
+  --l1: #f5f5f7;
+  --l2: #9b9ca6;
+  --l3: #6c6d76;
+  --sep: rgba(255, 255, 255, 0.07);
+  --fill: rgba(255, 255, 255, 0.045);
+  --fill2: rgba(255, 255, 255, 0.08);
+  --shine-base: rgba(220, 223, 234, 0.68);
+  --shine-base-sel: rgba(245, 245, 247, 0.78);
+  --shine-peak: #ffffff;
+  --accent: #3b7cf0;
+  --accent-bg: rgba(59, 124, 240, 0.16);
+  --orange: #f3c949;
+  --red: #de5555;
+  --gh-merge: #9078c8;
+  --gh-push: #6d9d61;
+  --ctl-bg: rgba(255, 255, 255, 0.055);
+  --guide-main: rgba(59, 124, 240, 0.55);
+  --guide-warn: rgba(222, 85, 85, 0.55);
+  --shadow-win: 0 0 0 0.5px rgba(255, 255, 255, 0.10), 0 22px 54px rgba(0, 0, 0, 0.72);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --page: #ebedf2;
+  --page-fg: #1b1c22;
+  --page-fg2: #5e6270;
+  --card: #ffffff;
+  --card-bd: rgba(18, 22, 36, 0.08);
+  --side: #f4f5f8;
+  --side-head: #f4f5f8;
+  --side-fg: rgba(0, 0, 0, 0.85);
+  --side-sel: rgba(0, 0, 0, 0.075);
+  --side-sel-fg: rgba(0, 0, 0, 0.96);
+  --side-sel-sh: inset 0 0 0 0.5px rgba(0, 0, 0, 0.05);
+  --grp-fg: rgba(0, 0, 0, 0.42);
+  --l1: rgba(0, 0, 0, 0.88);
+  --l2: rgba(0, 0, 0, 0.52);
+  --l3: rgba(0, 0, 0, 0.34);
+  --sep: rgba(0, 0, 0, 0.08);
+  --fill: rgba(0, 0, 0, 0.045);
+  --fill2: rgba(0, 0, 0, 0.075);
+  --shine-base: rgba(0, 0, 0, 0.62);
+  --shine-base-sel: rgba(0, 0, 0, 0.74);
+  --shine-peak: #000000;
+  --accent: #3d5bff;
+  --accent-bg: rgba(61, 91, 255, 0.12);
+  --orange: #d0700a;
+  --red: #d7333f;
+  --gh-merge: #7a5ec0;
+  --gh-push: #2f7d4a;
+  --ctl-bg: rgba(0, 0, 0, 0.055);
+  --guide-main: rgba(61, 91, 255, 0.50);
+  --guide-warn: rgba(215, 51, 63, 0.50);
+  --shadow-win: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 18px 46px rgba(10, 20, 50, 0.12), 0 4px 12px rgba(10, 20, 50, 0.05);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: var(--font);
+  background: var(--page);
+  color: var(--page-fg);
+  -webkit-font-smoothing: antialiased;
+  min-height: 100vh;
+  padding: 24px 28px 40px;
+}
+
+.topbar {
+  max-width: 1260px;
+  margin: 0 auto 22px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.title-wrap h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.title-wrap p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--page-fg2);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.seg {
+  display: inline-flex;
+  background: var(--ctl-bg);
+  padding: 3px;
+  border-radius: 9px;
+  gap: 2px;
+}
+.seg button, .chip {
+  border: 0;
+  background: transparent;
+  color: var(--page-fg2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.seg button:hover, .chip:hover { color: var(--page-fg); }
+.seg button.on {
+  background: var(--card);
+  color: var(--page-fg);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+.chip {
+  background: var(--ctl-bg);
+  padding: 7px 11px;
+  border-radius: 9px;
+}
+.chip.on {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+/* Grid of 4 comparison columns */
+.grid {
+  max-width: 1260px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(264px, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 1180px) {
+  .grid { grid-template-columns: repeat(2, minmax(270px, 1fr)); }
+}
+@media (max-width: 620px) {
+  .grid { grid-template-columns: 1fr; }
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.col-head {
+  padding: 0 2px;
+  min-height: 54px;
+}
+.col-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: var(--ctl-bg);
+  color: var(--page-fg2);
+}
+.badge.rec {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.badge.cur {
+  background: rgba(255, 102, 112, 0.14);
+  color: var(--red);
+}
+.col-desc {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--page-fg2);
+}
+
+/* Authentic sidebar card */
+.side-shell {
+  width: 100%;
+  background: var(--side);
+  border-radius: 16px;
+  box-shadow: var(--shadow-win);
+  padding: 12px 10px 14px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Optional alignment guide lines */
+.guide-line {
+  display: none;
+  position: absolute;
+  top: 42px;
+  bottom: 12px;
+  width: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+body.show-guides .guide-line { display: block; }
+.guide-line.primary {
+  left: 20px; /* 10px shell padding + 10px row left padding */
+  border-left: 1px dashed var(--guide-main);
+}
+.guide-line.indented {
+  left: 42px; /* 20px + 16px icon + 6px gap */
+  border-left: 1px dashed var(--guide-warn);
+}
+.guide-line.indented-lg {
+  left: 58px; /* 20px + 30px icon + 8px gap */
+  border-left: 1px dashed var(--guide-warn);
+}
+
+.side-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px 6px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--l2);
+}
+.side-h .ic-btn {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--l2);
+}
+
+.grp { margin-top: 12px; }
+.grp:first-of-type { margin-top: 4px; }
+.grp-h {
+  padding: 2px 10px 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--grp-fg);
+  letter-spacing: 0.01em;
+}
+
+/* Base session row */
+.srow {
+  display: flex;
+  gap: 6px;
+  padding: 6px 9px 6px 10px;
+  border-radius: 8px;
+  align-items: flex-start;
+  width: 100%;
+  text-align: left;
+  font-size: 13.5px;
+  letter-spacing: -0.008em;
+  color: var(--side-fg);
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.1s;
+  position: relative;
+}
+body:not(.meta-on) .srow {
+  padding-top: 5px;
+  padding-bottom: 5px;
+  align-items: center;
+}
+.srow + .srow { margin-top: 1px; }
+.srow:hover { background: var(--fill); }
+.srow.sel {
+  background: var(--side-sel);
+  color: var(--side-sel-fg);
+  box-shadow: var(--side-sel-sh);
+  font-weight: 500;
+}
+
+.slogo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 2px;
+}
+body:not(.meta-on) .slogo { margin-top: 0; }
+.slogo > svg { display: block; width: 100%; height: 100%; }
+
+.smain { min-width: 0; flex: 1; }
+.sl1 {
+  display: flex;
+  align-items: center;
+  line-height: 20px;
+  min-height: 20px;
+}
+.stitle {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Second line metadata */
+.sl2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: color-mix(in srgb, var(--l2) 82%, transparent);
+  margin-top: 2px;
+}
+body:not(.meta-on) .sl2 { display: none; }
+.sl2t {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stime {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--l2) 78%, transparent);
+}
+
+/* Trailing status marks */
+.smeta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  margin-left: 7px;
+}
+.smeta:empty { display: none; }
+
+.run-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 14px;
+}
+.run-dots i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0.4;
+  animation: wave 1.2s ease-in-out infinite;
+}
+.run-dots i:nth-child(2) { animation-delay: 0.16s; }
+.run-dots i:nth-child(3) { animation-delay: 0.32s; }
+@keyframes wave {
+  0%, 80%, 100% { opacity: 0.32; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-1.5px); }
+}
+
+.gmark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gh-merge);
+  opacity: 0.85;
+}
+.gmark svg { width: 13.5px; height: 13.5px; }
+
+/* Tree twist & nested children */
+.twist {
+  flex: none;
+  width: 12px;
+  height: 20px;
+  margin: 0 -2px;
+  display: grid;
+  place-items: center;
+  color: var(--l3);
+}
+.twist svg { width: 11px; height: 11px; }
+.kids {
+  margin-left: 15px;
+  border-left: 1px solid var(--sep);
+  padding-left: 2px;
+  margin-top: 1px;
+  margin-bottom: 3px;
+}
+.kids .srow { padding-top: 4px; padding-bottom: 4px; }
+.kids .stitle { font-size: 13px; }
+
+/* ==========================================================================
+   Variant Overrides
+   ========================================================================== */
+
+/* Variant 1: Inline icon inside title line (.sl1), metadata (.sl2) flush-left */
+.v-inline .sl1-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-right: 6px;
+}
+.v-inline .sl1-icon > svg { width: 100%; height: 100%; display: block; }
+
+/* Variant 2: Micro icon at start of metadata line (.sl2); falls back to .sl1 in compact mode */
+.v-meta-icon .sl1-icon-fallback {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-right: 6px;
+}
+.v-meta-icon .sl1-icon-fallback > svg { width: 100%; height: 100%; display: block; }
+body:not(.meta-on) .v-meta-icon .sl1-icon-fallback { display: inline-flex; }
+
+.v-meta-icon .sl2-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  flex: none;
+  margin-right: -1px;
+}
+.v-meta-icon .sl2-icon > svg { width: 100%; height: 100%; display: block; }
+
+/* Variant 3: Large 2-row tall avatar centered vertically in metadata mode */
+body.meta-on .v-avatar .srow.has-icon {
+  align-items: center;
+  gap: 8px;
+}
+body.meta-on .v-avatar .srow.has-icon .slogo {
+  width: 30px;
+  height: 30px;
+  margin-top: 0;
+}
+body.meta-on .v-avatar .srow.has-icon .twist {
+  align-self: center;
+}
+
+/* Highlight subtle callout box below each panel */
+.pros {
+  background: var(--card);
+  border: 1px solid var(--card-bd);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--page-fg2);
+}
+.pros b { color: var(--page-fg); font-weight: 550; }
+.pros ul { margin: 4px 0 0; padding-left: 15px; }
+.pros li + li { margin-top: 2px; }
+</style>
+</head>
+<body class="meta-on">
+
+<header class="topbar">
+  <div class="title-wrap">
+    <h1>会话列表 · 元数据模式布局对比</h1>
+    <p>对比图标（Her / 飞书）与纯文本任务混排时的对齐与留白表现 · 点击任意行可联动选中</p>
+  </div>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="显示模式">
+      <button class="on" data-meta="1">元数据（双行）</button>
+      <button data-meta="0">仅标题（单行）</button>
+    </div>
+    <button class="chip" id="btn-guides">左对齐参考线</button>
+    <button class="chip" id="btn-nest">显示嵌套子任务</button>
+    <div class="seg" role="group" aria-label="主题">
+      <button class="on" data-theme-btn="dark">深色</button>
+      <button data-theme-btn="black">纯黑</button>
+      <button data-theme-btn="light">浅色</button>
+    </div>
+  </div>
+</header>
+
+<main class="grid" id="grid"></main>
+
+<script>
+// Exact Her avatar from packages/ui/src/agent-logo-data.ts
+const HER_SVG = `<svg viewBox="8 16 104 104" aria-hidden="true">
+  <path d="M30 53L26 25L50 37Z M90 53L94 25L70 37Z" fill="#cbd3fb"/>
+  <path d="M60 30C84 30 100 48 103 72C106 96 92 110 60 110C28 110 14 96 17 72C20 48 36 30 60 30Z" fill="#c3cbf7"/>
+  <path d="M46 47H74C86 47 92 55 92 65.5C92 80 82 88 60 88C38 88 28 80 28 65.5C28 55 34 47 46 47Z" fill="#f1f3ff"/>
+  <path d="M42.3 64a5.2 5.9 0 1 0 10.4 0a5.2 5.9 0 1 0 -10.4 0Z M67.3 64a5.2 5.9 0 1 0 10.4 0a5.2 5.9 0 1 0 -10.4 0Z" fill="#3c2f3a"/>
+</svg>`;
+
+// Feishu blue tile icon matching the screenshot
+const FEISHU_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true">
+  <rect x="0.5" y="0.5" width="23" height="23" rx="6" fill="#3370ff"/>
+  <text x="12" y="16.4" text-anchor="middle" fill="#ffffff" font-size="13.5" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif">飞</text>
+</svg>`;
+
+const SORT_SVG = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.8V3.2M2.4 5.8L5 3.2l2.6 2.6M11 3.2v9.6M8.4 10.2l2.6 2.6 2.6-2.6"/></svg>`;
+const CHEVD_SVG = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.3L8 9.8l3.5-3.5"/></svg>`;
+const GIT_MERGED_SVG = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="3.8" r="1.55"/><circle cx="4.5" cy="12.2" r="1.55"/><circle cx="11.8" cy="8.8" r="1.55"/><path d="M4.5 5.4v5.2M4.5 5.4c0 2.5 2.4 3.4 5.7 3.4"/></svg>`;
+
+const SECTIONS = [
+  {
+    name: "置顶",
+    rows: [
+      { id: "r1", icon: "her", title: "AI Agent 评测方法论译文", place: "HomeBook", placeShort: "HomeBook", time: "12月6日" },
+      {
+        id: "r2", icon: "her", title: "Agent群聊与人机协作产品调研与架构设计", place: "HomeBook", placeShort: "HomeBook", time: "12月3日",
+        kids: [
+          { id: "k1", title: "整理多智能体交互竞品矩阵", place: "hermesh · HomeBook", time: "12月3日", mark: "merged" },
+          { id: "k2", title: "补充飞书群聊路由原型", place: "hermesh · HomeBook", time: "12月3日" },
+        ]
+      },
+      { id: "r3", title: "全球多节点部署及就近路由实现方案讨论", place: "hermesh-cloud · HomeBook", time: "11月30日" },
+    ],
+  },
+  {
+    name: "进行中",
+    rows: [
+      { id: "r4", title: "全端国际化重构", place: "movieclaw · HomeBook", time: "46:57", mark: "running" },
+    ],
+  },
+  {
+    name: "已结束",
+    rows: [
+      { id: "r5", icon: "feishu", title: "HermeshTeam", place: "飞书 · 群 · HomeBook", placeShort: "群 · HomeBook", time: "1 小时前" },
+      { id: "r6", title: "Agy 批准交互阻塞", place: "hermesh · HomeBook", time: "4 小时前", mark: "merged" },
+      { id: "r7", title: "HDMI 音频透传修复", place: "movieclaw · HomeBook", time: "4 小时前", mark: "merged" },
+    ],
+  },
+];
+
+const VARIANTS = [
+  {
+    id: "current",
+    cls: "v-current",
+    title: "现状（外层双列）",
+    badge: { text: "当前", cls: "cur" },
+    desc: "小 icon 占外层左列，导致第二行元数据向右缩进，icon 下方空出一块 L 型留白。",
+    guides: ["primary", "indented"],
+    pros: `<b>痛点</b><ul><li>icon 下方悬空留白明显</li><li>有/无 icon 行元数据左边界跳动</li></ul>`,
+  },
+  {
+    id: "inline",
+    cls: "v-inline",
+    title: "方案 1 · 标题行内联",
+    badge: { text: "推荐", cls: "rec" },
+    desc: "icon 放进第一行标题内，第二行元数据统一顶格左对齐，彻底消除 icon 下方空洞。",
+    guides: ["primary"],
+    pros: `<b>特点</b><ul><li>所有元数据 100% 垂直左对齐，宽度多出 22px</li><li>单/双行切换 icon 位置零跳动，改动最小</li></ul>`,
+  },
+  {
+    id: "meta-icon",
+    cls: "v-meta-icon",
+    title: "方案 2 · 缩微进元数据行",
+    badge: { text: "极简齐平", cls: "" },
+    desc: "双行模式下所有标题纯文本顶格，icon 缩微到 13px 放在第二行来源前缀（单行时回标题行）。",
+    guides: ["primary"],
+    pros: `<b>特点</b><ul><li>标题线 + 元数据线双双 100% 垂直齐平</li><li>飞书行可去重为 <code>[飞] 群 · HomeBook</code>；单/双行切换 icon 会换位</li></ul>`,
+  },
+  {
+    id: "avatar",
+    cls: "v-avatar",
+    title: "方案 3 · 两行等高大头像",
+    badge: { text: "IM 风格", cls: "" },
+    desc: "双行模式下 icon 放大至 30px 垂直居中撑满两行，单行饱满但混排缩进差变大。",
+    guides: ["primary", "indented-lg"],
+    pros: `<b>特点</b><ul><li>有 icon 的行本身最饱满、无悬空留白</li><li>与纯文本任务混排时左边界落差扩大到 38px</li></ul>`,
+  },
+];
+
+let selectedId = "r4";
+let showNest = false;
+
+function iconSvg(kind) {
+  if (kind === "her") return HER_SVG;
+  if (kind === "feishu") return FEISHU_SVG;
+  return "";
+}
+
+function markHtml(mark) {
+  if (mark === "running") return `<span class="smeta"><span class="run-dots"><i></i><i></i><i></i></span></span>`;
+  if (mark === "merged") return `<span class="smeta"><span class="gmark">${GIT_MERGED_SVG}</span></span>`;
+  return `<span class="smeta"></span>`;
+}
+
+function renderRow(row, variantId, isChild = false) {
+  const sel = row.id === selectedId ? "sel" : "";
+  const hasKids = showNest && row.kids && row.kids.length > 0;
+  const hasIcon = Boolean(row.icon);
+  const svg = iconSvg(row.icon);
+  const twist = hasKids ? `<span class="twist">${CHEVD_SVG}</span>` : "";
+
+  let outerLogo = "";
+  let line1Icon = "";
+  let line2Icon = "";
+  let placeText = row.place;
+
+  if (hasIcon) {
+    if (variantId === "current" || variantId === "avatar") {
+      outerLogo = `<span class="slogo">${svg}</span>`;
+    } else if (variantId === "inline") {
+      line1Icon = `<span class="sl1-icon">${svg}</span>`;
+    } else if (variantId === "meta-icon") {
+      line1Icon = `<span class="sl1-icon-fallback">${svg}</span>`;
+      line2Icon = `<span class="sl2-icon">${svg}</span>`;
+      if (row.placeShort) placeText = row.placeShort;
+    }
+  }
+
+  const rowHtml = `
+    <div class="srow ${sel} ${hasIcon ? "has-icon" : ""}" data-id="${row.id}">
+      ${twist}
+      ${outerLogo}
+      <div class="smain">
+        <div class="sl1">
+          ${line1Icon}
+          <span class="stitle">${row.title}</span>
+          ${markHtml(row.mark)}
+        </div>
+        <div class="sl2">
+          ${line2Icon}
+          <span class="sl2t">${placeText}</span>
+          <span class="stime">${row.time}</span>
+        </div>
+      </div>
+    </div>`;
+
+  if (!hasKids) return rowHtml;
+  return `
+    <div class="stree">
+      ${rowHtml}
+      <div class="kids">
+        ${row.kids.map((k) => renderRow(k, variantId, true)).join("")}
+      </div>
+    </div>`;
+}
+
+function render() {
+  const grid = document.getElementById("grid");
+  grid.innerHTML = VARIANTS.map((v) => `
+    <section class="col ${v.cls}">
+      <div class="col-head">
+        <div class="col-title">
+          <span>${v.title}</span>
+          <span class="badge ${v.badge.cls}">${v.badge.text}</span>
+        </div>
+        <p class="col-desc">${v.desc}</p>
+      </div>
+      <div class="side-shell">
+        ${v.guides.map((g) => `<div class="guide-line ${g}"></div>`).join("")}
+        <div class="side-h">
+          <span>任务</span>
+          <span class="ic-btn">${SORT_SVG}</span>
+        </div>
+        ${SECTIONS.map((sec) => `
+          <div class="grp">
+            <div class="grp-h">${sec.name}</div>
+            ${sec.rows.map((r) => renderRow(r, v.id)).join("")}
+          </div>
+        `).join("")}
+      </div>
+      <div class="pros">${v.pros}</div>
+    </section>
+  `).join("");
+}
+
+document.addEventListener("click", (e) => {
+  const row = e.target.closest(".srow[data-id]");
+  if (row) {
+    selectedId = row.dataset.id;
+    render();
+    return;
+  }
+  const metaBtn = e.target.closest("[data-meta]");
+  if (metaBtn) {
+    const on = metaBtn.dataset.meta === "1";
+    document.body.classList.toggle("meta-on", on);
+    document.querySelectorAll("[data-meta]").forEach((b) => b.classList.toggle("on", b === metaBtn));
+    return;
+  }
+  const themeBtn = e.target.closest("[data-theme-btn]");
+  if (themeBtn) {
+    document.documentElement.dataset.theme = themeBtn.dataset.themeBtn;
+    document.querySelectorAll("[data-theme-btn]").forEach((b) => b.classList.toggle("on", b === themeBtn));
+    return;
+  }
+});
+
+document.getElementById("btn-guides").addEventListener("click", (e) => {
+  const on = document.body.classList.toggle("show-guides");
+  e.currentTarget.classList.toggle("on", on);
+});
+
+document.getElementById("btn-nest").addEventListener("click", (e) => {
+  showNest = !showNest;
+  e.currentTarget.classList.toggle("on", showNest);
+  render();
+});
+
+render();
+</script>
+</body>
+</html>

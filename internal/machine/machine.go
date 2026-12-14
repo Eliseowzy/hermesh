@@ -120,9 +120,13 @@ type Machine struct {
 	machineCert   *identityv1.Signed
 	machineName   string
 	revocations   *identityv1.RevocationList
-	grants        []*identityv1.Grant         // the grants that cover this machine (grants.go)
-	health        []*machinev1.MachineProblem // what keeps it from working (health.go)
-	healthAt      time.Time                   // when it was read
+	grants        []*identityv1.Grant          // the grants that cover this machine (grants.go)
+	shares        map[string]*identityv1.Share // the shares of its sessions the relay sent, verified (shares.go)
+	sharesSigned  []*identityv1.Signed         // those shares as signed, to store
+	visitors      map[string]*identity.Trust   // each visitor's own root chain, by their owner id (shares.go)
+	shareSeen     map[string]int64             // when the person of each share last had its session open
+	health        []*machinev1.MachineProblem  // what keeps it from working (health.go)
+	healthAt      time.Time                    // when it was read
 	paused        bool
 	infos         map[string]rt.Info       // what the last check of each coding agent found
 	checked       time.Time                // when the last check of all of them ended
@@ -171,6 +175,8 @@ type Machine struct {
 	tools sessionTools
 	// her runs her while Her is on (her.go); herOn is the owner's setting.
 	her *herhost.Host
+	// channels are the chat channels Her answers on (channels.go), once Run started them.
+	channels *channelRuntime
 	// screen shows this machine's screen to one of the owner's devices (screen.go).
 	screen *screenhost.Host
 	// iceServers are the relay's STUN and TURN servers, kept for it (screen.go).
@@ -327,6 +333,7 @@ func (n *Machine) loadState() error {
 	p, _ := n.st.Get(kPaused)
 	n.paused = string(p) == "1"
 	n.loadGrants()
+	n.loadShares()
 	n.loadHerGrant()
 	return nil
 }
@@ -337,6 +344,7 @@ func (n *Machine) Close() error {
 	n.screen.Stop()
 	n.stopHerLink()
 	n.tools.closePeer()
+	n.stopChannels()
 	n.her.Stop()
 	if n.sessions != nil {
 		_ = n.sessions.Close()
@@ -871,7 +879,7 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 	st.Methods = adminMethods()
 	// What a hermeshd from before Her (TestBeforeHer) can't do, it doesn't say: quotes came after.
 	if !n.cfg.TestBeforeHer {
-		st.Abilities = []string{"session_quotes", "network_proxy", "machine_update", "session_migration"}
+		st.Abilities = []string{"session_quotes", "network_proxy", "machine_update", "session_migration", "project_groups", "project_group_root", "project_group_subset", "project_group_in_place"}
 		if vcs.HasGit() {
 			st.Abilities = append(st.Abilities, "git")
 		}
@@ -902,6 +910,7 @@ func (n *Machine) Run(ctx context.Context) error {
 	go n.serveControl(ctx)
 	n.ensureLocalHerGrant()
 	n.startHer()
+	n.startChannels()
 	n.log.Info("hermeshd machine running", "machine", n.MachineID(), "name", n.Name(), "paired", n.Paired(), "relay", n.RelayURL())
 	for {
 		if n.Paired() {
@@ -1031,10 +1040,15 @@ func (n *Machine) applyRevocations(r *identityv1.RevocationList) {
 		n.mu.Unlock()
 		return
 	}
+	wasCollaborating := n.collaboratingLocked()
 	n.revocations = cur
+	stopped := n.roleChangesLocked(wasCollaborating)
 	var close []*tunnel
 	for t := range n.tunnels {
 		if t.principal.Kind == PrincipalClient && n.grantProblemLocked(t.principal.Grant) != nil {
+			close = append(close, t)
+		}
+		if t.principal.Kind == PrincipalVisitor && n.shareProblemLocked(t.principal.Share) != nil && n.newerHeldLocked(t.principal.Share) == nil {
 			close = append(close, t)
 		}
 	}
@@ -1043,6 +1057,7 @@ func (n *Machine) applyRevocations(r *identityv1.RevocationList) {
 	for _, t := range close {
 		t.conn.Close()
 	}
+	n.endPersonWork(stopped)
 	for _, id := range r.RevokedGrantIds {
 		for _, c := range n.clientsForGrant(id) {
 			if n.sessions != nil {
@@ -1051,7 +1066,8 @@ func (n *Machine) applyRevocations(r *identityv1.RevocationList) {
 		}
 	}
 	n.checkHerGrant()
-	n.audit.Log(AuditRecord{Kind: "revocations", Detail: fmt.Sprintf("grants=%v machines=%v min=%v", cur.RevokedGrantIds, cur.RevokedMachineIds, cur.MinGrantVersions)})
+	n.audit.Log(AuditRecord{Kind: "revocations", Detail: fmt.Sprintf("grants=%v machines=%v min=%v shares=%v min_shares=%v", cur.RevokedGrantIds, cur.RevokedMachineIds, cur.MinGrantVersions, cur.RevokedShareIds, cur.MinShareVersions)})
+	n.changes().kick()
 }
 
 func (n *Machine) clientsForGrant(grantID string) []string {
@@ -1103,6 +1119,15 @@ func mergeRevocations(cur, in *identityv1.RevocationList) {
 	for k, v := range in.MinGrantVersions {
 		if v > cur.MinGrantVersions[k] {
 			cur.MinGrantVersions[k] = v
+		}
+	}
+	add(&cur.RevokedShareIds, in.RevokedShareIds)
+	for k, v := range in.MinShareVersions {
+		if cur.MinShareVersions == nil {
+			cur.MinShareVersions = map[string]uint64{}
+		}
+		if v > cur.MinShareVersions[k] {
+			cur.MinShareVersions[k] = v
 		}
 	}
 }

@@ -119,6 +119,11 @@
 "Reissue the grant of “%@”" = "重新签发「%@」的授权";
 "Remove Her’s connector “%@” from %@" = "从%2$@移除 Her 的连接器「%1$@」";
 "Remove project “%@” from %@" = "从%2$@删除项目「%1$@」";
+"Repositories: %@" = "仓库：%@";
+"Root folder: %@" = "根目录：%@";
+"Left out of new sessions: %@" = "新会话默认不带：%@";
+"Set up project group “%@” on %@" = "在%2$@设置项目组「%1$@」";
+"Once approved, new sessions in this project group work in these repositories together; the repositories themselves are not changed." = "批准后，这个项目组的新会话会同时在这些仓库里工作；仓库本身不会被改动。";
 "Remove trusted device “%@”" = "移除可信设备「%@」";
 "Rename %@ to “%@”" = "把%1$@改名为「%2$@」";
 /* %@ is a program's file name */
@@ -217,3 +222,14 @@
 "Update network proxy for %@ (%@)" = "更新 %1$@ 的网络代理（%2$@）";
 "Update Hermesh on %@" = "升级 %@ 上的 Hermesh";
 "Downloads and installs the latest signed Hermesh release on this environment." = "下载并在该环境上安装最新签名的 Hermesh 版本。";
+"Share a session with “%@”" = "把一个会话共享给“%@”";
+"Role: observer (read only)" = "角色：观察者（只读）";
+"Role: collaborator — each message waits for you to send it" = "角色：协作者 · 需要我确认（每条消息等你发送）";
+"Role: collaborator — messages run at once" = "角色：协作者 · 直接发送（消息立即执行）";
+"Change sharing with “%@”" = "更改与“%@”的共享";
+"Once approved, they can read this session in full, as it goes, and write messages to its agent. Each message waits until you send it; nothing runs before. You can change this or stop sharing at any time." = "批准后，对方能实时看到这个会话的全部内容，并可以给 agent 写消息。每条消息都要等你发送，在此之前什么都不会执行。你可以随时更改或停止共享。";
+"Once approved, they can read this session in full, as it goes, and send messages that your agent runs at once on this machine, with your model account and this machine’s access. They can’t approve permissions or change settings. You can change this or stop sharing at any time." = "批准后，对方能实时看到这个会话的全部内容，并可以发消息，由你的 agent 在这个环境里立即执行，使用你的模型账号和这个环境的权限。对方不能批准权限请求，也不能更改设置。你可以随时更改或停止共享。";
+"Person: %@" = "对方：%@";
+"Session: %@" = "会话：%@";
+"Once approved, they can read this session in full, as it goes: the conversation, command output and code changes. They can’t send messages or change anything. You can stop sharing at any time." = "批准后，对方能实时看到这个会话的全部内容：对话、命令输出和代码改动。对方不能发消息，也不能改动任何东西。你可以随时停止共享。";
+"Approve only if you know this person." = "只有认识对方才批准。";

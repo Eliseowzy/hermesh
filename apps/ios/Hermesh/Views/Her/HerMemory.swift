@@ -72,7 +72,7 @@ struct HerMemoryPage: View {
                                         if opening == p.path { ProgressView() } else if let d = p.modified { Text(d, format: .dateTime.month().day()) }
                                     }
                                 }
-                                .foregroundStyle(.primary)
+                                .tint(.primary)
                             }
                         }
                     }

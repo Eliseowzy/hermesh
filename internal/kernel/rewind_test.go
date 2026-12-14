@@ -168,9 +168,12 @@ func TestRewindFromMessageHotColdCodeOnlyAndFork(t *testing.T) {
 	if forkBase.Session.GetProgress().GetTurnCount() != 0 {
 		t.Fatalf("expected 0 turns on BeforeRunOrdinal=1 fork, got %d", forkBase.Session.GetProgress().GetTurnCount())
 	}
-	baseWt := forkBase.Session.GetWorkspaceStrategy().GetWorktreePath()
-	if _, err := os.Stat(filepath.Join(baseWt, "step1.txt")); !os.IsNotExist(err) {
-		t.Fatalf("BeforeRunOrdinal=1 fork worktree must not contain Turn 1's step1.txt")
+	// A fork copies the conversation only: it works in the source's worktree, its files as they are now.
+	if baseWt := forkBase.Session.GetWorkspaceStrategy().GetWorktreePath(); baseWt != wtPath {
+		t.Fatalf("BeforeRunOrdinal=1 fork works in %q, want the source's %q", baseWt, wtPath)
+	}
+	if _, err := os.Stat(filepath.Join(wtPath, "step1.txt")); err != nil {
+		t.Fatalf("forking must leave Turn 1's step1.txt in the worktree: %v", err)
 	}
 
 	forkTurn1, err := eng.ForkSession(ctx, owner, &sessionv1.ForkSessionRequest{

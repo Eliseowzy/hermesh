@@ -1,6 +1,7 @@
 package owner
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -122,6 +123,9 @@ func (o *Owner) resolveMachineForSession(ctx context.Context, sessionID string) 
 			return lm.Sessions(), lm.MachineID(), nil
 		}
 	}
+	if id := o.shr.machineOf(sessionID); id != "" {
+		return nil, id, nil // another owner's, shared with this one
+	}
 	var cachedMachine string
 	if qErr := o.st.db.QueryRow(`SELECT machine_id FROM sessions_cache WHERE session_id = ?`, sessionID).Scan(&cachedMachine); qErr == nil && cachedMachine != "" {
 		if eng, mid := o.localEngineFor(cachedMachine); eng != nil {
@@ -194,7 +198,8 @@ func isOfflineErr(err error) bool {
 const maxHotProjections = 16
 
 type dirtyProjection struct {
-	proj *sessionv1.SessionProjection
+	proj        *sessionv1.SessionProjection
+	flushHeader bool
 }
 
 func (o *Owner) putHotProjectionLocked(sessionID string, proj *sessionv1.SessionProjection) {
@@ -204,6 +209,9 @@ func (o *Owner) putHotProjectionLocked(sessionID string, proj *sessionv1.Session
 	if o.projCache == nil {
 		o.projCache = make(map[string]*sessionv1.SessionProjection, maxHotProjections)
 	}
+	if o.projCache[sessionID] == proj && len(o.projOrder) > 0 && o.projOrder[len(o.projOrder)-1] == sessionID {
+		return
+	}
 	if idx := slices.Index(o.projOrder, sessionID); idx >= 0 {
 		o.projOrder = slices.Delete(o.projOrder, idx, idx+1)
 	}
@@ -212,6 +220,10 @@ func (o *Owner) putHotProjectionLocked(sessionID string, proj *sessionv1.Session
 	for len(o.projOrder) > maxHotProjections {
 		evict := o.projOrder[0]
 		o.projOrder = o.projOrder[1:]
+		if d, ok := o.projDirty[evict]; ok && d.proj == nil {
+			d.proj = o.projCache[evict]
+			o.projDirty[evict] = d
+		}
 		delete(o.projCache, evict)
 	}
 }
@@ -312,8 +324,24 @@ func (o *Owner) flushDirtyProjections(closing bool) {
 	}
 	batch := o.projDirty
 	o.projDirty = nil
+	for id, d := range batch {
+		cur := o.projCache[id]
+		if d.proj == nil && cur != nil {
+			d.proj = proto.CloneOf(cur)
+			batch[id] = d
+		} else if d.proj != nil && d.proj == cur {
+			// Break aliasing with projCache[id] before unlocking projCacheMu so
+			// concurrent updateHotSessionLocked mutations never race proto.Marshal.
+			d.proj = proto.CloneOf(d.proj)
+			batch[id] = d
+		}
+	}
 	o.projCacheMu.Unlock()
 
+	if len(batch) == 0 {
+		return
+	}
+	tx, txErr := o.st.db.Begin()
 	for id, d := range batch {
 		if d.proj == nil {
 			continue
@@ -322,10 +350,39 @@ func (o *Owner) flushDirtyProjections(closing bool) {
 		if err != nil {
 			continue
 		}
-		_, _ = o.st.db.Exec(
-			`UPDATE sessions_cache SET projection_payload = ? WHERE session_id = ?`,
-			pb, id,
-		)
+		if d.flushHeader && d.proj.GetSession() != nil {
+			sess := d.proj.GetSession()
+			if sb, sErr := proto.Marshal(sess); sErr == nil {
+				archived := 0
+				if sess.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED || sess.ArchivedAt != nil {
+					archived = 1
+				}
+				updatedMs := time.Now().UnixMilli()
+				if sess.UpdatedAt != nil {
+					updatedMs = sess.UpdatedAt.AsTime().UnixMilli()
+				}
+				const q = `INSERT INTO sessions_cache(session_id, machine_id, archived, updated_at, session_payload, projection_payload)
+				 VALUES(?, ?, ?, ?, ?, ?)
+				 ON CONFLICT(session_id) DO UPDATE SET
+				   machine_id=excluded.machine_id, archived=excluded.archived, updated_at=excluded.updated_at,
+				   session_payload=excluded.session_payload, projection_payload=excluded.projection_payload`
+				if txErr == nil {
+					_, _ = tx.Exec(q, id, sess.MachineId, archived, updatedMs, sb, pb)
+				} else {
+					_, _ = o.st.db.Exec(q, id, sess.MachineId, archived, updatedMs, sb, pb)
+				}
+				continue
+			}
+		}
+		const uq = `UPDATE sessions_cache SET projection_payload = ? WHERE session_id = ?`
+		if txErr == nil {
+			_, _ = tx.Exec(uq, pb, id)
+		} else {
+			_, _ = o.st.db.Exec(uq, pb, id)
+		}
+	}
+	if txErr == nil {
+		_ = tx.Commit()
 	}
 }
 
@@ -358,6 +415,100 @@ func (o *Owner) cacheSessionAsync(sess *sessionv1.Session, proj *sessionv1.Sessi
 		})
 	}
 	o.projCacheMu.Unlock()
+}
+
+// cacheListedSessions persists a batch of listed remote sessions in a single
+// SQLite transaction and emits at most one coalesced watcher update for rows
+// whose serialized header actually changed.
+func (o *Owner) cacheListedSessions(sessions []*sessionv1.Session) {
+	if len(sessions) == 0 {
+		return
+	}
+	if o.rep != nil {
+		for _, s := range sessions {
+			if s != nil && s.SessionId != "" {
+				o.rep.sessionWritten(s.SessionId, s, false)
+			}
+		}
+	}
+
+	o.projWriteMu.Lock()
+	if o.projDBClosed {
+		o.projWriteMu.Unlock()
+		return
+	}
+	existing := make(map[string][]byte, len(sessions))
+	if rows, err := o.st.db.Query(`SELECT session_id, session_payload FROM sessions_cache`); err == nil {
+		for rows.Next() {
+			var id string
+			var b []byte
+			if rows.Scan(&id, &b) == nil {
+				existing[id] = append([]byte(nil), b...)
+			}
+		}
+		rows.Close()
+	}
+
+	type encodedRow struct {
+		sess      *sessionv1.Session
+		payload   []byte
+		archived  int
+		updatedMs int64
+	}
+	var changed []encodedRow
+	var changedSessions []*sessionv1.Session
+	nowMs := time.Now().UnixMilli()
+	for _, sess := range sessions {
+		if sess == nil || sess.SessionId == "" {
+			continue
+		}
+		sb, err := proto.Marshal(sess)
+		if err != nil || bytes.Equal(existing[sess.SessionId], sb) {
+			continue
+		}
+		archived := 0
+		if sess.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED || sess.ArchivedAt != nil {
+			archived = 1
+		}
+		updatedMs := nowMs
+		if sess.UpdatedAt != nil {
+			updatedMs = sess.UpdatedAt.AsTime().UnixMilli()
+		}
+		changed = append(changed, encodedRow{sess: sess, payload: sb, archived: archived, updatedMs: updatedMs})
+		changedSessions = append(changedSessions, sess)
+	}
+	if len(changed) == 0 {
+		o.projWriteMu.Unlock()
+		return
+	}
+
+	o.projCacheMu.Lock()
+	for _, s := range changedSessions {
+		o.updateHotSessionLocked(s)
+	}
+	o.projCacheMu.Unlock()
+
+	const upsertHeaderSQL = `INSERT INTO sessions_cache(session_id, machine_id, archived, updated_at, session_payload)
+		 VALUES(?, ?, ?, ?, ?)
+		 ON CONFLICT(session_id) DO UPDATE SET
+		   machine_id=excluded.machine_id, archived=excluded.archived, updated_at=excluded.updated_at,
+		   session_payload=excluded.session_payload`
+	if tx, err := o.st.db.Begin(); err == nil {
+		for _, r := range changed {
+			_, _ = tx.Exec(upsertHeaderSQL, r.sess.SessionId, r.sess.MachineId, r.archived, r.updatedMs, r.payload)
+		}
+		_ = tx.Commit()
+	} else {
+		for _, r := range changed {
+			_, _ = o.st.db.Exec(upsertHeaderSQL, r.sess.SessionId, r.sess.MachineId, r.archived, r.updatedMs, r.payload)
+		}
+	}
+	o.projWriteMu.Unlock()
+
+	if o.rep != nil {
+		o.rep.broadcastLocalSessionChange(machine.BasicSessions(changedSessions), nil)
+	}
+	o.notifySessionSubs(&sessionv1.WatchSessionsResponse{Sessions: changedSessions})
 }
 
 func (o *Owner) cacheSession(sess *sessionv1.Session, proj *sessionv1.SessionProjection) {
@@ -411,6 +562,9 @@ func (o *Owner) cacheSession(sess *sessionv1.Session, proj *sessionv1.SessionPro
 			sess.SessionId, sess.MachineId, archived, updatedMs, sb,
 		)
 	}
+	if o.shr.isShared(sess.MachineId) {
+		return // another owner's: kept to read, never among this owner's sessions
+	}
 	if o.rep != nil {
 		o.rep.sessionWritten(sess.SessionId, sess, false)
 		o.rep.broadcastLocalSessionChange([]*sessionv1.Session{machine.BasicSession(sess)}, nil)
@@ -460,7 +614,7 @@ func (o *Owner) cachedSessions(includeArchived bool) []*sessionv1.Session {
 		var b []byte
 		if rows.Scan(&b) == nil {
 			s := &sessionv1.Session{}
-			if proto.Unmarshal(b, s) == nil {
+			if proto.Unmarshal(b, s) == nil && !o.shr.isShared(s.MachineId) {
 				out = append(out, s)
 			}
 		}
@@ -624,7 +778,52 @@ func (o *Owner) syncBlobsToRemote(ctx context.Context, pm *peer.Machine, refs []
 // whenever connectivity returns. While the outbox is empty it sleeps without a
 // periodic timer; the retry ticker runs only while undelivered rows remain.
 func (o *Owner) flushSessionOutboxLoop(ctx context.Context) {
-	pending := o.flushSessionOutboxOnce(ctx)
+	type doneMsg struct {
+		machineID string
+		remaining bool
+	}
+	inFlight := map[string]bool{}
+	doneCh := make(chan doneMsg, 16)
+	var wg sync.WaitGroup
+	defer wg.Wait()
+
+	dispatch := func() bool {
+		mOutboxPolls.Inc()
+		rows, err := o.st.db.Query(`SELECT seq, command_id, machine_id, session_id, method, req_payload FROM sessions_outbox ORDER BY seq ASC`)
+		if err != nil {
+			return true
+		}
+		byMachine := map[string][]outboxRow{}
+		var total int64
+		for rows.Next() {
+			var r outboxRow
+			if rows.Scan(&r.seq, &r.commandID, &r.machineID, &r.sessionID, &r.method, &r.payload) == nil {
+				byMachine[r.machineID] = append(byMachine[r.machineID], r)
+				total++
+			}
+		}
+		rows.Close()
+		if total == 0 {
+			return len(inFlight) > 0
+		}
+		mOutboxItems.Add(total)
+		for mid, items := range byMachine {
+			if inFlight[mid] {
+				continue
+			}
+			inFlight[mid] = true
+			wg.Go(func() {
+				rem := o.flushMachineOutbox(ctx, mid, items)
+				select {
+				case doneCh <- doneMsg{machineID: mid, remaining: rem}:
+				case <-ctx.Done():
+				}
+			})
+		}
+		return true
+	}
+
+	pending := dispatch()
 	var ticker *time.Ticker
 	var tickC <-chan time.Time
 	defer func() {
@@ -644,9 +843,17 @@ func (o *Owner) flushSessionOutboxLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-o.sessionWake:
+			pending = dispatch()
 		case <-tickC:
+			pending = dispatch()
+		case msg := <-doneCh:
+			delete(inFlight, msg.machineID)
+			if msg.remaining {
+				pending = true
+			} else {
+				pending = dispatch()
+			}
 		}
-		pending = o.flushSessionOutboxOnce(ctx)
 	}
 }
 
@@ -659,38 +866,13 @@ type outboxRow struct {
 	payload   []byte
 }
 
-func (o *Owner) flushSessionOutboxOnce(ctx context.Context) bool {
-	mOutboxPolls.Inc()
-	rows, err := o.st.db.Query(`SELECT seq, command_id, machine_id, session_id, method, req_payload FROM sessions_outbox ORDER BY seq ASC`)
+func (o *Owner) flushMachineOutbox(ctx context.Context, machineID string, items []outboxRow) bool {
+	pm, err := o.dialRemoteSessionMachine(ctx, machineID)
 	if err != nil {
 		return true
 	}
-	var list []outboxRow
-	for rows.Next() {
-		var r outboxRow
-		if rows.Scan(&r.seq, &r.commandID, &r.machineID, &r.sessionID, &r.method, &r.payload) == nil {
-			list = append(list, r)
-		}
-	}
-	rows.Close()
-	if len(list) == 0 {
-		return false
-	}
-	mOutboxItems.Add(int64(len(list)))
-
-	remaining := false
-	skipMachine := map[string]bool{}
-	for _, item := range list {
-		if skipMachine[item.machineID] {
-			remaining = true
-			continue
-		}
-		pm, err := o.dialRemoteSessionMachine(ctx, item.machineID)
-		if err != nil {
-			skipMachine[item.machineID] = true
-			remaining = true
-			continue
-		}
+	rem := false
+	for _, item := range items {
 		if o.st.db.QueryRow(`SELECT session_id, req_payload FROM sessions_outbox WHERE seq = ?`, item.seq).Scan(&item.sessionID, &item.payload) != nil {
 			continue
 		}
@@ -701,14 +883,12 @@ func (o *Owner) flushSessionOutboxOnce(ctx context.Context) bool {
 		}
 		_, _ = o.st.db.Exec(`UPDATE sessions_outbox SET attempts = attempts + 1, last_error = ? WHERE seq = ?`, err.Error(), item.seq)
 		if isOfflineErr(err) {
-			skipMachine[item.machineID] = true
-			remaining = true
-		} else {
-			o.recordOutboxFailure(ctx, pm, item, err)
-			_, _ = o.st.db.Exec(`DELETE FROM sessions_outbox WHERE seq = ?`, item.seq)
+			return true
 		}
+		o.recordOutboxFailure(ctx, pm, item, err)
+		_, _ = o.st.db.Exec(`DELETE FROM sessions_outbox WHERE seq = ?`, item.seq)
 	}
-	return remaining
+	return rem
 }
 
 func (o *Owner) recordOutboxFailure(ctx context.Context, pm *peer.Machine, item outboxRow, err error) {
@@ -1330,17 +1510,34 @@ func (s *ownerSessionService) ListSessions(ctx context.Context, req *sessionv1.L
 			}
 		}
 	}
-	machines, _ := o.ListMachines(ctx)
+	var targetIDs []string
+	if req.MachineId != "" {
+		if _, isLocal := o.localEngineFor(req.MachineId); isLocal == "" {
+			if o.hasWarmTunnel(req.MachineId) {
+				targetIDs = []string{req.MachineId}
+			} else {
+				machines, _ := o.ListMachines(ctx)
+				for _, m := range machines {
+					if m.MachineId == req.MachineId && m.Online {
+						targetIDs = []string{req.MachineId}
+						break
+					}
+				}
+			}
+		}
+	} else {
+		machines, _ := o.ListMachines(ctx)
+		for _, m := range machines {
+			if _, isLocal := o.localEngineFor(m.MachineId); isLocal != "" || !m.Online {
+				continue
+			}
+			targetIDs = append(targetIDs, m.MachineId)
+		}
+	}
 	var mu sync.Mutex
+	var remoteListed []*sessionv1.Session
 	var wg sync.WaitGroup
-	for _, m := range machines {
-		if _, isLocal := o.localEngineFor(m.MachineId); isLocal != "" || !m.Online {
-			continue
-		}
-		if req.MachineId != "" && req.MachineId != m.MachineId {
-			continue
-		}
-		mid := m.MachineId
+	for _, mid := range targetIDs {
 		wg.Go(func() {
 			if pm, err := o.dialRemoteSessionMachine(ctx, mid); err == nil {
 				if rList, lErr := pm.Session.ListSessions(ctx, req); lErr == nil {
@@ -1348,15 +1545,14 @@ func (s *ownerSessionService) ListSessions(ctx context.Context, req *sessionv1.L
 					for _, sess := range rList.Sessions {
 						byID[sess.SessionId] = sess
 					}
+					remoteListed = append(remoteListed, rList.Sessions...)
 					mu.Unlock()
-					for _, sess := range rList.Sessions {
-						o.cacheSession(sess, nil)
-					}
 				}
 			}
 		})
 	}
 	wg.Wait()
+	o.cacheListedSessions(remoteListed)
 	out := make([]*sessionv1.Session, 0, len(byID))
 	for _, sess := range byID {
 		if !incArch && sess.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
@@ -1613,6 +1809,18 @@ func foldSessionEventIntoProjection(proj *sessionv1.SessionProjection, ev *sessi
 	return proj
 }
 
+func isDeltaOnlySessionEvent(ev *sessionv1.SessionEvent) bool {
+	return ev != nil &&
+		ev.TextDelta != "" &&
+		ev.TargetItemId != "" &&
+		ev.Session == nil &&
+		ev.Run == nil &&
+		ev.Item == nil &&
+		ev.Request == nil &&
+		ev.Checkpoint == nil &&
+		ev.BackgroundTask == nil
+}
+
 // cacheWatchedEvent folds an event of a remote session's watch into proj, the projection this
 // device keeps of it, and caches the result; it returns the new projection.
 func (o *Owner) cacheWatchedEvent(sessionID string, proj *sessionv1.SessionProjection, ev *sessionv1.SessionEvent) *sessionv1.SessionProjection {
@@ -1630,9 +1838,41 @@ func (o *Owner) cacheWatchedEvent(sessionID string, proj *sessionv1.SessionProje
 	}
 	proj = foldSessionEventIntoProjection(proj, ev)
 	if proj.GetSession() != nil {
+		if isDeltaOnlySessionEvent(ev) {
+			o.cacheDeltaOnlyEvent(sessionID, proj, ev)
+			return proj
+		}
 		o.cacheSessionAsync(proj.GetSession(), proj)
 	}
 	return proj
+}
+
+// cacheDeltaOnlyEvent folds a pure TextDelta into the hot in-memory projection
+// cache in-place and schedules a 100 ms coalesced SQLite flush, avoiding
+// per-token SQLite transactions, multi-MB projection deep clones, and spurious
+// sidebar WatchSessions broadcasts.
+func (o *Owner) cacheDeltaOnlyEvent(sessionID string, watchProj *sessionv1.SessionProjection, ev *sessionv1.SessionEvent) {
+	o.projCacheMu.Lock()
+	defer o.projCacheMu.Unlock()
+	if o.projCacheClosed {
+		return
+	}
+	cur := o.projCache[sessionID]
+	if cur == nil || cur == watchProj {
+		cur = proto.CloneOf(watchProj)
+	} else {
+		cur = foldSessionEventIntoProjection(cur, ev)
+	}
+	o.putHotProjectionLocked(sessionID, cur)
+	if o.projDirty == nil {
+		o.projDirty = make(map[string]dirtyProjection)
+	}
+	o.projDirty[sessionID] = dirtyProjection{flushHeader: true}
+	if o.projFlushTimer == nil {
+		o.projFlushTimer = time.AfterFunc(100*time.Millisecond, func() {
+			o.flushDirtyProjections(false)
+		})
+	}
 }
 
 // cachedItemCount is how many items the projection this device keeps in memory of a session holds.
@@ -1677,6 +1917,7 @@ func (s *ownerSessionService) SubscribeSession(ctx context.Context, req *session
 		return stream.Send(ev)
 	}
 	curAfter := req.AfterSeq
+	retriedFailover := false
 	for {
 		c, pm, err := o.dialRemoteSessionMachineWithClient(ctx, machineID)
 		if err != nil {
@@ -1735,6 +1976,7 @@ func (s *ownerSessionService) SubscribeSession(ctx context.Context, req *session
 			}
 		})
 
+		var localSendErr error
 		err = func() error {
 			defer func() {
 				cancelSub()
@@ -1747,21 +1989,47 @@ func (s *ownerSessionService) SubscribeSession(ctx context.Context, req *session
 			defer rStream.Close()
 			for rStream.Receive() {
 				sawFirst.Store(true)
+				retriedFailover = false
 				ev := rStream.Msg()
 				if ev.GetSeq() > curAfter {
 					curAfter = ev.GetSeq()
 				}
 				if err := sendEvent(ev); err != nil {
+					localSendErr = err
 					return err
 				}
 			}
 			return rStream.Err()
 		}()
-		if ctx.Err() == nil && hasReplacement() {
-			continue
+		if localSendErr != nil {
+			return localSendErr
+		}
+		if ctx.Err() == nil {
+			if hasReplacement() {
+				retriedFailover = false
+				continue
+			}
+			if !retriedFailover && (!pm.Alive() || (err != nil && !isTerminalSubscribeError(err))) {
+				retriedFailover = true
+				o.forgetMachineConn(c, machineID, pm)
+				continue
+			}
 		}
 		return err
 	}
+}
+
+func isTerminalSubscribeError(err error) bool {
+	switch connect.CodeOf(err) {
+	case connect.CodeNotFound,
+		connect.CodePermissionDenied,
+		connect.CodeUnauthenticated,
+		connect.CodeInvalidArgument,
+		connect.CodeFailedPrecondition,
+		connect.CodeUnimplemented:
+		return true
+	}
+	return false
 }
 
 func (s *ownerSessionService) DispatchMessage(ctx context.Context, req *sessionv1.DispatchMessageRequest) (*sessionv1.DispatchMessageResponse, error) {
@@ -1856,6 +2124,51 @@ func (s *ownerSessionService) InterruptSession(ctx context.Context, req *session
 		return nil, err
 	}
 	res, err := pm.Session.InterruptSession(ctx, req)
+	if err == nil {
+		o.cacheSession(res.GetSession(), nil)
+	}
+	return res, err
+}
+
+// UpdateProposal and ResolveProposal reach the session's machine now or
+// not at all: what waits for the owner lives only there, so neither is
+// queued while it is offline.
+func (s *ownerSessionService) UpdateProposal(ctx context.Context, req *sessionv1.UpdateProposalRequest) (*sessionv1.UpdateProposalResponse, error) {
+	o := s.o()
+	if req.CommandId == "" {
+		req.CommandId = "cmd_" + strings.ToLower(ulid.Make().String())
+	}
+	eng, machineID, err := o.resolveMachineForSession(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	if eng != nil {
+		return eng.UpdateProposal(ctx, o.ownerPrincipal(), req)
+	}
+	pm, err := o.dialRemoteSessionMachine(ctx, machineID)
+	if err != nil {
+		return nil, err
+	}
+	return pm.Session.UpdateProposal(ctx, req)
+}
+
+func (s *ownerSessionService) ResolveProposal(ctx context.Context, req *sessionv1.ResolveProposalRequest) (*sessionv1.ResolveProposalResponse, error) {
+	o := s.o()
+	if req.CommandId == "" {
+		req.CommandId = "cmd_" + strings.ToLower(ulid.Make().String())
+	}
+	eng, machineID, err := o.resolveMachineForSession(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	if eng != nil {
+		return eng.ResolveProposal(ctx, o.ownerPrincipal(), req)
+	}
+	pm, err := o.dialRemoteSessionMachine(ctx, machineID)
+	if err != nil {
+		return nil, err
+	}
+	res, err := pm.Session.ResolveProposal(ctx, req)
 	if err == nil {
 		o.cacheSession(res.GetSession(), nil)
 	}
@@ -2456,6 +2769,8 @@ func (s *ownerSessionService) DeleteSession(ctx context.Context, req *sessionv1.
 	if err != nil {
 		return nil, err
 	}
+	// A deleted session is shared with nobody.
+	defer o.revokeSharesOf(req.SessionId)
 	if eng != nil {
 		if err := eng.DeleteSession(ctx, o.ownerPrincipal(), req.SessionId); err != nil {
 			return nil, err

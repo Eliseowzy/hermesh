@@ -4,7 +4,7 @@
     "requests": [
       {
         "type": "hermesh.identity.v1.Grant",
-        "body": "CgNvX3gYASpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEWI0V43ao4bpQULLJpmsHPiSUng/sVy58oQyECeTAWoXMi2E+1BHBzWm6L1Q/QLcU+8+OZl1oKk9XpOhGKFMwgzIDYm90OgNtXzFCA2FwcEoGY2xhdWRlcgYIwKH32gY="
+        "body": "CgNvX3gYASpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBUdnl7yIsnAOtrOPtLJez517E7yv+AP9h3EzFRtHvqIvHOb1pyWPp/Rf2rdg735zy/1GUwAsOsRHUxr4wJnTeDIDYm90OgNtXzFCA2FwcEoGY2xhdWRlcgYIwKH32gY="
       }
     ],
     "hints": {
@@ -14,7 +14,7 @@
     },
     "cards": [
       {
-        "code": "S0Z7-43FC-5HT2",
+        "code": "SHHJ-VZGS-JYYX",
         "shows": [
           "bot",
           "vps-1",
@@ -29,7 +29,7 @@
     "requests": [
       {
         "type": "hermesh.identity.v1.Grant",
-        "body": "CgNvX3gYASpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEWI0V43ao4bpQULLJpmsHPiSUng/sVy58oQyECeTAWoXMi2E+1BHBzWm6L1Q/QLcU+8+OZl1oKk9XpOhGKFMwgzIDYm90OgNtXzFCA2FwcEoGY2xhdWRlcgYIwKH32gY=",
+        "body": "CgNvX3gYASpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBUdnl7yIsnAOtrOPtLJez517E7yv+AP9h3EzFRtHvqIvHOb1pyWPp/Rf2rdg735zy/1GUwAsOsRHUxr4wJnTeDIDYm90OgNtXzFCA2FwcEoGY2xhdWRlcgYIwKH32gY=",
         "confirmed": true
       }
     ],
@@ -52,13 +52,13 @@
     "requests": [
       {
         "type": "hermesh.identity.v1.MachineCert",
-        "body": "CgNvX3gSA21fMxpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAELZ0mqgigRPwvGTELHgy4vxKBbQwUggipQMx+AmedkhbOKFij+mIHL6zUhdmmJIyUofSWtZWpu3pZOA2RZRK3lQ=="
+        "body": "CgNvX3gSA21fMxpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBvdI3I4e70Kr9GHVCnj1eXI0qtTNTp3GW4Ay3RhQzTKNEiT2xtsBGgtFtM9bvejC7tsKCU9rvUbWpeC9fJydQw=="
       }
     ],
     "hints": {},
     "cards": [
       {
-        "code": "4T7X-5FD1-JVQ5",
+        "code": "3199-BK3D-T0F0",
         "shows": [
           "m_3"
         ]
@@ -70,17 +70,17 @@
     "requests": [
       {
         "type": "hermesh.identity.v1.RootCert",
-        "body": "CgNvX3gaZApbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEGijE9RAA+EPZIzhFJsxG2PpEmf+6HDlhFLUQ5HVv5ETK7T5MzgZMShIxf7+mhmKb6/zHt75XeVBd3p+4kNiW3xIFcGhvbmUaZApbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0wn7Qkq4wA8Jq8/nwRq93HGFU/w+Lji8GL/p9zcelQce6ieQERkIhPf4rZZCbiEUpAHKS+rAEgfMoQngis5LnhIFdnBzLTIgAg=="
+        "body": "CgNvX3gaZApbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEQqo3g5ZxurjgIIxfdKZyPHkiBegQaWiBsNMwm8GAD24Wt1EhOlZE3eO6O3tCr+htSD0y/WPXOLqW5hsR9mFusBIFcGhvbmUaZApbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0GIUZhkygVPm+qrOQf6nY1mENrhV06IGi6KcjiJsXR72n26TWyv+89lBSDbezhYLuRphYxIpAxJwvGz2s7qLXRIFdnBzLTIgAg=="
       }
     ],
     "hints": {
       "devices": {
-        "h6nueuacyogirqcxj4apmddqqr2daracvqv3fnbdvdp4lwufp7qq": "phone"
+        "nlj3os5sxutriczbpagy6v2yjedy7n6ex53vjk55yh43sngxotlq": "phone"
       }
     },
     "cards": [
       {
-        "code": "944N-62PX-F2V8",
+        "code": "QHGZ-ND3G-S51K",
         "shows": [
           "vps-2"
         ]
@@ -92,13 +92,13 @@
     "requests": [
       {
         "type": "hermesh.identity.v1.RootCert",
-        "body": "CgNvX3gaZApbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEGijE9RAA+EPZIzhFJsxG2PpEmf+6HDlhFLUQ5HVv5ETK7T5MzgZMShIxf7+mhmKb6/zHt75XeVBd3p+4kNiW3xIFcGhvbmUaZApbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0wn7Qkq4wA8Jq8/nwRq93HGFU/w+Lji8GL/p9zcelQce6ieQERkIhPf4rZZCbiEUpAHKS+rAEgfMoQngis5LnhIFdnBzLTIgAg==",
+        "body": "CgNvX3gaZApbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEQqo3g5ZxurjgIIxfdKZyPHkiBegQaWiBsNMwm8GAD24Wt1EhOlZE3eO6O3tCr+htSD0y/WPXOLqW5hsR9mFusBIFcGhvbmUaZApbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0GIUZhkygVPm+qrOQf6nY1mENrhV06IGi6KcjiJsXR72n26TWyv+89lBSDbezhYLuRphYxIpAxJwvGz2s7qLXRIFdnBzLTIgAg==",
         "confirmed": true
       }
     ],
     "hints": {
       "devices": {
-        "h6nueuacyogirqcxj4apmddqqr2daracvqv3fnbdvdp4lwufp7qq": "phone"
+        "nlj3os5sxutriczbpagy6v2yjedy7n6ex53vjk55yh43sngxotlq": "phone"
       }
     },
     "cards": [
@@ -114,11 +114,11 @@
     "requests": [
       {
         "type": "hermesh.identity.v1.RootCert",
-        "body": "CgNvX3gaZApbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0wn7Qkq4wA8Jq8/nwRq93HGFU/w+Lji8GL/p9zcelQce6ieQERkIhPf4rZZCbiEUpAHKS+rAEgfMoQngis5LnhIFdnBzLTIgAw=="
+        "body": "CgNvX3gaZApbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0GIUZhkygVPm+qrOQf6nY1mENrhV06IGi6KcjiJsXR72n26TWyv+89lBSDbezhYLuRphYxIpAxJwvGz2s7qLXRIFdnBzLTIgAw=="
       },
       {
         "type": "hermesh.identity.v1.MachineCert",
-        "body": "CgNvX3gSA21fMRpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEGhGNfh1qJdR9Se9ix54kTpbAG7gEddS7qEK2WGTwBzeqBZzRiBSXqt4dUw0e6a0ZnmE1mkLGNmrK9nuyZ8plZA=="
+        "body": "CgNvX3gSA21fMRpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAExYyMR2R9Jsy/u+sEleXdIpZBj/sN89DKwJsytkmgrvybYgMNGZ4kNkr2xVblGoVV+NPOp2Tn9Eal14z6mOj4oA=="
       }
     ],
     "hints": {
@@ -126,8 +126,8 @@
         "m_1": "vps-1"
       },
       "devices": {
-        "h6nueuacyogirqcxj4apmddqqr2daracvqv3fnbdvdp4lwufp7qq": "phone",
-        "kisnhhbxj77rzurzfxsoccabbzuxmn3clf2igtcqdxexhwdxq3ja": "vps-2"
+        "hsfxrgscdbh226nuy5sblwbhh2ejvlspzx327womys6slrne6ndq": "vps-2",
+        "nlj3os5sxutriczbpagy6v2yjedy7n6ex53vjk55yh43sngxotlq": "phone"
       }
     },
     "cards": [
@@ -148,17 +148,17 @@
     "requests": [
       {
         "type": "hermesh.identity.v1.PairingRequest",
-        "body": "CAMSWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABOc7f24wooy/zNry+SclkmBXAiOhb+Umys2x1CLVyexrYGnEFD5xkNgdy8YyKDKN+5zvEUmdpHukW9iFSnzJUmsaAnBjMgNvX3g="
+        "body": "CAMSWzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABAt/Te9WEx1jMh281KAE+w6AMJqwLLk/qOii8UcAFrB2qhQUHxv+VDqOrfTIB6Cseac23tt/52gCGvnoJzu57OQaAnBjMgNvX3g="
       },
       {
         "type": "hermesh.identity.v1.MachineCert",
-        "body": "CgNvX3gSA21fMhpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEiqstXHJPe3uMSCWJh9Nv9zmI5Ka1bmMYqEmoA81yqlC2hGSoxQ1TKi4vseEZloQUfMBTDdvTU8UkCt4aF/khlzIDa18x"
+        "body": "CgNvX3gSA21fMhpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjMuhY72FLS9lhOvIRjL8/AMEr9DzknbPqqEi+Qik79s3zctc9XntUnC5f7+6ruhC0ewMknjWYxyv9BhXXTpgSzIDa18x"
       }
     ],
     "hints": {},
     "cards": [
       {
-        "code": "V806-768D-N3HH",
+        "code": "7A4X-1WK1-ZJ5D",
         "shows": [
           "pc"
         ]
@@ -189,6 +189,32 @@
           "app",
           "vps-1",
           "~/code/app"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a project group set up",
+    "requests": [
+      {
+        "type": "hermesh.identity.v1.AdminCommand",
+        "body": "GgNtXzHiATsKBHNob3ASCgoIc2hvcC1hcGkSCgoIc2hvcC13ZWISDgoKc2hvcC1pbmZyYRABIgt+L2NvZGUvc2hvcA=="
+      }
+    ],
+    "hints": {
+      "machineNames": {
+        "m_1": "vps-1"
+      }
+    },
+    "cards": [
+      {
+        "shows": [
+          "shop",
+          "vps-1",
+          "shop-api",
+          "shop-web",
+          "shop-infra",
+          "~/code/shop"
         ]
       }
     ]
@@ -309,7 +335,7 @@
       },
       {
         "type": "hermesh.identity.v1.Grant",
-        "body": "CgNvX3gYASpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEsIJfLUzZw2ST9Var2uiyfLRcdqM2uv5IXx83EsPEgc8fGWy89NEBO42VtGu+b08dWkN2u5uN9rDWLgicDm71BzIMSGVyIG9uIHZwcy0xOgEqQgEqSgEqWAJyBwj/gtH/rweSAQNtXzE="
+        "body": "CgNvX3gYASpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAENfF7OEyLNu8grBSByF1BLOTWctpefqnaBI4lMw2g3Xa/W9fqHRuNW0Gzn+Wrj5O9gjHZJQWwYibB4HnIA8VUpTIMSGVyIG9uIHZwcy0xOgEqQgEqSgEqWAJyBwj/gtH/rweSAQNtXzE="
       }
     ],
     "hints": {
@@ -328,7 +354,7 @@
         "shows": [
           "Her",
           "vps-1",
-          "7xpy tfkg"
+          "rbxx itcb"
         ]
       }
     ]
@@ -498,11 +524,121 @@
     "refused": true
   },
   {
+    "name": "a session shared with a person",
+    "requests": [
+      {
+        "type": "hermesh.identity.v1.Share",
+        "body": "CgNvX3gSBHNoXzEYASICQm8qA21fMTABQgYIwKH32gZSA29feWIHc19hYmNfMQ=="
+      }
+    ],
+    "hints": {
+      "machineNames": {
+        "m_1": "vps-1"
+      }
+    },
+    "cards": [
+      {
+        "shows": [
+          "Bo",
+          "o_y",
+          "s_abc_1",
+          "vps-1"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a session shared to collaborate, each message waiting",
+    "requests": [
+      {
+        "type": "hermesh.identity.v1.Share",
+        "body": "CgNvX3gSBHNoXzEYASICQm8qA21fMTACQgYIwKH32gZSA29feWIHc19hYmNfMQ=="
+      }
+    ],
+    "hints": {
+      "machineNames": {
+        "m_1": "vps-1"
+      }
+    },
+    "cards": [
+      {
+        "shows": [
+          "Bo",
+          "o_y",
+          "s_abc_1",
+          "vps-1",
+          "collaborator",
+          "waits"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a session shared to collaborate, messages running at once",
+    "requests": [
+      {
+        "type": "hermesh.identity.v1.Share",
+        "body": "CgNvX3gSBHNoXzEYASICQm8qA21fMTADQgYIwKH32gZSA29feWIHc19hYmNfMQ=="
+      }
+    ],
+    "hints": {
+      "machineNames": {
+        "m_1": "vps-1"
+      }
+    },
+    "cards": [
+      {
+        "shows": [
+          "Bo",
+          "o_y",
+          "s_abc_1",
+          "vps-1",
+          "collaborator",
+          "at once"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a share changed to another role",
+    "requests": [
+      {
+        "type": "hermesh.identity.v1.Share",
+        "body": "CgNvX3gSBHNoXzEYAiICQm8qA21fMTABQgYIwKH32gZSA29feWIHc19hYmNfMQ=="
+      }
+    ],
+    "hints": {
+      "machineNames": {
+        "m_1": "vps-1"
+      }
+    },
+    "cards": [
+      {
+        "shows": [
+          "Change sharing",
+          "Bo",
+          "observer"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "refused: a share in a role it doesn't know",
+    "requests": [
+      {
+        "type": "hermesh.identity.v1.Share",
+        "body": "CgNvX3gSBHNoXzEYASICQm8qA21fMTBjQgYIwKH32gZSA29feWIHc19hYmNfMQ=="
+      }
+    ],
+    "hints": {},
+    "refused": true
+  },
+  {
     "name": "refused: what would be signed isn't what is shown",
     "requests": [
       {
         "type": "hermesh.identity.v1.Grant",
-        "body": "CgNvX3gYASpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEWI0V43ao4bpQULLJpmsHPiSUng/sVy58oQyECeTAWoXMi2E+1BHBzWm6L1Q/QLcU+8+OZl1oKk9XpOhGKFMwgzIDYm90OgNtXzFCA2FwcEoGY2xhdWRlcgYIwKH32gY=",
+        "body": "CgNvX3gYASpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBUdnl7yIsnAOtrOPtLJez517E7yv+AP9h3EzFRtHvqIvHOb1pyWPp/Rf2rdg735zy/1GUwAsOsRHUxr4wJnTeDIDYm90OgNtXzFCA2FwcEoGY2xhdWRlcgYIwKH32gY=",
         "message": "aGVybWVzaC1zaWctdjEAaGVybWVzaC5pZGVudGl0eS52MS5HcmFudABvdGhlcg=="
       }
     ],
@@ -514,7 +650,7 @@
     "requests": [
       {
         "type": "hermesh.identity.v1.Grant",
-        "body": "CgNvX3gYASpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEWI0V43ao4bpQULLJpmsHPiSUng/sVy58oQyECeTAWoXMi2E+1BHBzWm6L1Q/QLcU+8+OZl1oKk9XpOhGKFMwgzIDYm90OgNtXzFCA2FwcEoGY2xhdWRlcgYIwKH32ga4PgE="
+        "body": "CgNvX3gYASpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBUdnl7yIsnAOtrOPtLJez517E7yv+AP9h3EzFRtHvqIvHOb1pyWPp/Rf2rdg735zy/1GUwAsOsRHUxr4wJnTeDIDYm90OgNtXzFCA2FwcEoGY2xhdWRlcgYIwKH32ga4PgE="
       }
     ],
     "hints": {},
@@ -536,7 +672,7 @@
     "requests": [
       {
         "type": "hermesh.identity.v1.Grant",
-        "body": "CgNvX3gYASpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEWI0V43ao4bpQULLJpmsHPiSUng/sVy58oQyECeTAWoXMi2E+1BHBzWm6L1Q/QLcU+8+OZl1oKk9XpOhGKFMwgzIDYm90OgNtXzFCA2FwcEoGY2xhdWRlcgYIwKH32gY="
+        "body": "CgNvX3gYASpbMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBUdnl7yIsnAOtrOPtLJez517E7yv+AP9h3EzFRtHvqIvHOb1pyWPp/Rf2rdg735zy/1GUwAsOsRHUxr4wJnTeDIDYm90OgNtXzFCA2FwcEoGY2xhdWRlcgYIwKH32gY="
       },
       {
         "type": "hermesh.identity.v1.RevocationList",

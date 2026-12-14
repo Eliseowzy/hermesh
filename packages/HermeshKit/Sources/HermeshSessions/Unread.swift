@@ -137,7 +137,8 @@ public func unreadCompletedSessionIDs(
     let trees = allTrees ?? herChildren(sessions)
     var out: Set<String> = []
     for s in sessions {
-        guard s.isCleanlyCompleted(children: trees[s.sessionID] ?? []) else { continue }
+        // A chat place's replies went out on its channel, where the owner sees them; they are no news here.
+        guard !s.isChannelPlace, s.isCleanlyCompleted(children: trees[s.sessionID] ?? []) else { continue }
         let turns = s.progress.turnCount
         if let seen = state.seenTurns[s.sessionID] {
             if turns > seen { out.insert(s.sessionID) }

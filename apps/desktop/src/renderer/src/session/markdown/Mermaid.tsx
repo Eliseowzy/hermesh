@@ -1,20 +1,24 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Icon } from "../../icons";
+import { useStoreRef } from "../../store";
 import { CodeBlock } from "../content";
+import { openDiagramLightbox } from "../files/ImageLightbox";
 import { DraftContext, useContentSession } from "../scope";
 import { useRowState } from "../useRowState";
-import { Dialog } from "./Dialog";
+import { DIAGRAM_NODE_CSS } from "./diagramStyle";
 
-function Svg({ svg }: { svg: string }) {
+function Svg({ svg, onOpen }: { svg: string; onOpen: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const root = el.shadowRoot ?? el.attachShadow({ mode: "open" });
     // SVG was produced by Mermaid strict mode from bounded, config-free input.
-    root.innerHTML = `<style>:host{display:block}svg{display:block;max-width:100%;height:auto;margin:auto}.node rect,.node polygon,.node circle,.node path{filter:none!important}.node rect{rx:8px;ry:8px}</style>${svg}`;
+    root.innerHTML = `<style>:host{display:block}svg{display:block;max-width:100%;height:auto;margin:auto}${DIAGRAM_NODE_CSS}</style>${svg}`;
   }, [svg]);
-  return <div ref={ref} className="md-diagram-svg" />;
+  // A click shows it large (as a reply's picture opens), where it zooms and pans.
+  return <div ref={ref} className="md-diagram-svg" onClick={onOpen} />;
 }
 
 function currentDiagramTheme(): "light" | "soft" | "dark" | "black" {
@@ -26,14 +30,14 @@ function currentDiagramTheme(): "light" | "soft" | "dark" | "black" {
 
 export default function MermaidBlock({ text }: { text: string }) {
   const { t } = useTranslation("session");
+  const stRef = useStoreRef();
   const draft = useContext(DraftContext);
   // In a conversation, whether it shows its source outlives its row not being drawn (useRowState).
   const scoped = useContentSession() !== "";
   const [theme, setTheme] = useState(currentDiagramTheme);
   const [result, setResult] = useState<{ text: string; theme: string; svg?: string; error?: boolean }>();
   const [source, setSource] = useRowState(scoped ? `mermaid:${hashText(text)}` : undefined, false);
-  const [expanded, setExpanded] = useState(false);
-  const [copyStatus, setCopyStatus] = useState("");
+  const [copied, setCopied] = useState(false);
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)");
     const update = () => setTheme(currentDiagramTheme());
@@ -54,21 +58,38 @@ export default function MermaidBlock({ text }: { text: string }) {
     return () => { live = false; };
   }, [text, theme, draft]);
   const current = result?.text === text && result.theme === theme ? result : undefined;
-  const copy = () => navigator.clipboard.writeText(text).then(() => setCopyStatus(t("markdown.copied"))).catch(() => setCopyStatus(t("markdown.copyFailed")));
+  const copy = () =>
+    navigator.clipboard.writeText(text).then(
+      () => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      },
+      () => stRef.current.show(t("markdown.copyFailed")),
+    );
   const save = () => {
     if (!current?.svg) return;
     const url = URL.createObjectURL(new Blob([current.svg], { type: "image/svg+xml" }));
     const a = document.createElement("a"); a.href = url; a.download = "hermesh-diagram.svg"; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  const open = () => {
+    if (current?.svg) openDiagramLightbox({ svg: current.svg, name: t("markdown.diagramTitle"), save, copySource: () => void copy() });
+  };
+  // The tools show under the pointer, as a table's do (docs/image-viewer.md §11).
+  const tool = (label: string, icon: string, onClick: () => void, pressed?: boolean) => (
+    <button title={label} aria-label={label} aria-pressed={pressed} onClick={onClick}>
+      <Icon name={icon} />
+    </button>
+  );
   return <div className="md-diagram md-wide">
-    <div className="md-tools"><span>Mermaid</span><button aria-pressed={source} onClick={() => setSource(!source)}>{t(source ? "markdown.diagram" : "markdown.source")}</button>
-      {!draft && <button onClick={() => void copy()}>{t("content.copy")}</button>}
-      {current?.svg && <><button onClick={() => setExpanded(true)}>{t("markdown.expand")}</button><button onClick={save}>{t("markdown.exportSvg")}</button></>}
-      <span role="status">{copyStatus}</span>
+    <div className="md-tools md-diagram-tools"><span>Mermaid</span>
+      <span className="md-diagram-acts">
+        {tool(t(source ? "markdown.diagram" : "markdown.source"), source ? "eye" : "code", () => setSource(!source), source)}
+        {!draft && tool(t("content.copy"), copied ? "check" : "copy", () => void copy())}
+        {current?.svg && <>{tool(t("markdown.expand"), "expand", open)}{tool(t("markdown.exportSvg"), "disk", save)}</>}
+      </span>
     </div>
-    {draft || source || current?.error ? <><CodeBlock lang="mermaid" text={text} />{current?.error && <p className="md-render-note" role="status">{t("markdown.diagramFailed")}</p>}</> : current?.svg ? <Svg svg={current.svg} /> : <div className="md-diagram-loading" role="status">{t("markdown.rendering")}</div>}
-    {expanded && current?.svg && <Dialog label={t("markdown.diagram")} width={1100} className="md-expanded" onClose={() => setExpanded(false)}><div className="md-tools"><button onClick={() => setExpanded(false)}>{t("markdown.close")}</button></div><Svg svg={current.svg} /></Dialog>}
+    {draft || source || current?.error ? <><CodeBlock lang="mermaid" text={text} />{current?.error && <p className="md-render-note" role="status">{t("markdown.diagramFailed")}</p>}</> : current?.svg ? <Svg svg={current.svg} onOpen={open} /> : <div className="md-diagram-loading" role="status">{t("markdown.rendering")}</div>}
   </div>;
 }
 

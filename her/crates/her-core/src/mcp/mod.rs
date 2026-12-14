@@ -691,7 +691,7 @@ pub(crate) fn prompt_section(
     mcp: Option<&Arc<McpManager>>,
     deferred: &crate::deferred::Deferred,
 ) -> Option<String> {
-    let mut groups: Vec<(&str, Option<&str>)> = deferred.groups.iter().map(|g| (g.name, Some(g.summary.as_str()))).collect();
+    let mut groups: Vec<(&str, Option<&str>)> = deferred.groups.iter().map(|g| (g.name.as_ref(), Some(g.summary.as_str()))).collect();
     let servers = mcp.map(|mcp| mcp.deferred_servers()).unwrap_or_default();
     groups.extend(servers.iter().map(|(name, description)| (name.as_str(), description.as_deref())));
     let mut parts = Vec::new();

@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use her_llm::ToolSpec;
 use her_protocol::api::MeshCallResult;
 use her_protocol::api::MeshDescribeResult;
-use her_protocol::api::MeshHostParams;
+use her_protocol::api::MeshHostGroup;
 use her_tools::ApprovalWords;
 use her_tools::Tool;
 use her_tools::ToolCtx;
@@ -15,21 +15,22 @@ use her_tools::ToolError;
 use her_tools::ToolKind;
 use her_tools::ToolOutput;
 use serde_json::Value;
+use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
 use crate::deferred::Group;
 
-pub(crate) const GROUP: &str = "mesh";
+pub const GROUP: &str = "mesh";
 
-/// The service's side of the `mesh` group, for one bot's conversation. Errors are one sentence
-/// for the model.
+/// The service's side of the host-provided deferred tool groups (`mesh` and any scoped groups),
+/// for one bot's conversation. Errors are one sentence for the model.
 #[async_trait]
 pub trait MeshHost: Send + Sync + 'static {
-    /// The group as its host gives it now, none while no host offers tools; with a number that
-    /// changes whenever the group does.
-    fn group(&self) -> (u64, Option<Arc<MeshHostParams>>);
+    /// The groups offered to this conversation now (empty while no host offers matching tools),
+    /// with a generation number that changes whenever the host's offering does.
+    fn groups(&self) -> (u64, Vec<Arc<MeshHostGroup>>);
     /// What a call that writes would do, as `mesh/describe` answers.
     async fn describe(&self, name: &str, arguments: &Value) -> Result<MeshDescribeResult, String>;
     /// Runs one tool, as `mesh/call` does.
@@ -39,7 +40,7 @@ pub trait MeshHost: Send + Sync + 'static {
 /// How a bot's conversation reaches the mesh host, and which of its groups the session has.
 pub(crate) struct MeshLink {
     host: Arc<dyn MeshHost>,
-    /// The number of the group that `group` gave last.
+    /// The number of the groups that `groups` gave last.
     applied: AtomicU64,
     /// A routine's unattended run executes mesh tools without interactive approval prompts.
     routine_run: bool,
@@ -50,34 +51,44 @@ impl MeshLink {
         Self { host, applied: AtomicU64::new(u64::MAX), routine_run }
     }
 
-    /// Whether the host's group is no longer the one `group` gave last.
+    /// Whether the host's groups are no longer the ones `groups` gave last.
     pub(crate) fn changed(&self) -> bool {
-        self.host.group().0 != self.applied.load(Ordering::Acquire)
+        self.host.groups().0 != self.applied.load(Ordering::Acquire)
     }
 
-    /// The host's group now, as a session's deferred tools.
-    pub(crate) fn group(&self) -> Option<Group> {
-        let (number, group) = self.host.group();
+    /// The host's groups now, as a session's deferred tools.
+    pub(crate) fn groups(&self) -> Vec<Group> {
+        let (number, groups) = self.host.groups();
         self.applied.store(number, Ordering::Release);
-        let group = group?;
-        let environment = group
-            .environment
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string);
-        let tools = group
-            .tools
-            .iter()
-            .map(|tool| {
-                Arc::new(MeshTool {
-                    spec: ToolSpec { name: tool.name.clone(), description: tool.description.clone(), parameters: tool.parameters.clone() },
-                    writes: tool.writes && !self.routine_run,
-                    host: self.host.clone(),
-                }) as Arc<dyn Tool>
+        groups
+            .into_iter()
+            .filter(|group| !group.name.trim().is_empty() && !group.tools.is_empty())
+            .map(|group| {
+                let environment = group
+                    .environment
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                let tools = group
+                    .tools
+                    .iter()
+                    .map(|tool| {
+                        Arc::new(MeshTool {
+                            spec: ToolSpec { name: tool.name.clone(), description: tool.description.clone(), parameters: tool.parameters.clone() },
+                            writes: tool.writes && !self.routine_run,
+                            host: self.host.clone(),
+                        }) as Arc<dyn Tool>
+                    })
+                    .collect();
+                let name = if group.name == GROUP {
+                    Cow::Borrowed(GROUP)
+                } else {
+                    Cow::Owned(group.name.clone())
+                };
+                Group { name, summary: group.summary.clone(), environment, guidelines: group.guidelines.clone(), tools }
             })
-            .collect();
-        Some(Group { name: GROUP, summary: group.summary.clone(), environment, guidelines: group.guidelines.clone(), tools })
+            .collect()
     }
 }
 

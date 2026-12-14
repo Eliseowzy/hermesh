@@ -28,12 +28,25 @@ type Mesh interface {
 	Call(ctx context.Context, bot, conversation, callID, name string, args json.RawMessage) (output string, details any, isError bool)
 }
 
-// MeshGroup is the params of `mesh/host`.
-type MeshGroup struct {
+// MeshHostGroup is one additional deferred tool group offered by the host, optionally scoped to
+// conversations carrying at least one matching scope.
+type MeshHostGroup struct {
+	Name        string     `json:"name"`
 	Summary     string     `json:"summary"`
 	Environment string     `json:"environment,omitempty"`
 	Guidelines  []string   `json:"guidelines"`
 	Tools       []MeshTool `json:"tools"`
+	Scopes      []string   `json:"scopes,omitempty"`
+}
+
+// MeshGroup is the params of `mesh/host`.
+type MeshGroup struct {
+	Summary            string              `json:"summary"`
+	Environment        string              `json:"environment,omitempty"`
+	Guidelines         []string            `json:"guidelines"`
+	Tools              []MeshTool          `json:"tools"`
+	ExtraGroups        []MeshHostGroup     `json:"extra_groups,omitempty"`
+	ConversationScopes map[string][]string `json:"conversation_scopes,omitempty"`
 }
 
 type MeshTool struct {

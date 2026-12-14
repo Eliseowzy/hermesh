@@ -54,6 +54,8 @@ private struct HerPageBody: View {
     @State private var browsing: Bool?
     /// Her remembers nothing yet: the Memory card says so, as her settings' row did.
     @State private var memoryEmpty: Bool?
+    /// Her's chat channels, for their card.
+    @State private var channels: HerChannels?
     /// Moves each time the page shows again, back from one of its pages: what the cards say is read again.
     @State private var shown = 0
     @State private var connectors: HerConnectorsState
@@ -114,6 +116,11 @@ private struct HerPageBody: View {
             if herAnswers(machine.her, "web_search/status") != false { searching = (try? await chat.abilities.search())?.enabled }
             if herAnswers(machine.her, "browser/status") != false { browsing = (try? await chat.abilities.browser())?.controlling }
             if chat.envUp, let bot = chat.bot, herAnswers(machine.her, "bots/memory") != false { memoryEmpty = (try? await HerMemory.load(chat, bot: bot.id))?.isEmpty }
+            // The channels again every ten seconds while the tab shows: nothing says when they change.
+            while herAnswers(machine.her, "channels/list") != false, !Task.isCancelled {
+                if let c = try? await chat.channels.list() { channels = c }
+                try? await Task.sleep(for: .seconds(10))
+            }
         }
         // What full access means, before it is turned on (the Mac's AccessSheet).
         .alert("Give “\(chat.bot?.name ?? "Her")” full access?", isPresented: $fullAccess) {
@@ -164,6 +171,15 @@ private struct HerPageBody: View {
                 HerEntryCard(title: "Skills", symbol: "book", id: "her-skills", status: lacksSkills ? .attention(String(localized: "Needs Update")) : nil) { go(.herSkills) }
             }
             HerConnectorTray(state: connectors)
+            if herAnswers(machine.her, "channels/list") != false {
+                let status: HerEntryStatus? = switch channels?.card {
+                case .attention(let n): .attention(String(localized: "\(n) need attention"))
+                case .on(let n): .plain(String(localized: "\(n) connected"))
+                case .empty: .plain(String(localized: "None Yet"))
+                case nil: nil
+                }
+                HerEntryCard(title: "Channels", symbol: "bubble.left.and.text.bubble.right", id: "her-channels", status: status) { go(.herChannels) }
+            }
             HStack(spacing: 10) {
                 HerEntryCard(title: "Web Search", symbol: "magnifyingglass", id: "her-search", status: searching.map { .plain($0 ? String(localized: "her.status.on", defaultValue: "On") : String(localized: "her.status.off", defaultValue: "Off")) }) { go(.herSearch) }
                 HerEntryCard(title: "Browser", symbol: "macwindow", id: "her-browser", status: browsing.map { .plain($0 ? String(localized: "her.status.on", defaultValue: "On") : String(localized: "her.status.off", defaultValue: "Off")) }) { go(.herBrowser) }

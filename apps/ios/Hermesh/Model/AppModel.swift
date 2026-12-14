@@ -52,12 +52,17 @@ enum Route: Hashable {
     case storage(String) // machine id
     case storageProject(String, String) // machine id, project id
     case account // the account and its devices, from Settings
+    case sharing // what this owner shares and what is shared with it (docs/collaboration.md §3.1)
     case appearance
     case herSettings // the environment's Her shown
     case herConnectors // the environment's connectors (docs/her-connectors-v2-demo.html)
     case herConnector(String) // one of them, by name
     case herConnectorTools(String) // the tools of one, by its name
     case herConnectorGroup(String) // the whole of a group the page offers, by its id
+    case herChannels // her chat channels (docs/her-channels.md §4.6)
+    case herChannelAdd(String) // adding one: "feishu", "telegram", "lark" or "feishuByHand"
+    case herChannelAccount(String) // one account, by id
+    case herChannelPlace(String, String) // one place of an account: account id, place key
     case progress // the work Her sent out (docs/her-team.md §15), from her page's top
     case progressAgent(String) // a sub-agent of Her's: its record
     case routines // Her's scheduled tasks, from her page's top
@@ -77,6 +82,17 @@ enum Route: Hashable {
     case herSkill(String) // one of them, by its folder
     case herSearch // web search
     case herBrowser // the browsers she uses
+
+    func isSessionPreview(for sessionID: String) -> Bool {
+        switch self {
+        case .sessionFile(let sid, _, _, _, _),
+             .sessionFolder(let sid, _),
+             .sessionAttachment(let sid, _, _):
+            return sid == sessionID
+        default:
+            return false
+        }
+    }
 }
 
 /// Sheets over everything.
@@ -96,11 +112,18 @@ enum SheetKind: Identifiable, Hashable {
     case scan
     case addDevice
     case addProject(String, forSession: Bool = false) // machine id; from a new session, which takes it
+    /// A new project group on a machine: of the repositories in root, or of its Git projects when root is empty.
+    case addGroup(String, root: String = "", forSession: Bool = false, keeping: String = "")
     case search
     /// Cross-environment session move confirmation & resolver (session id, target machine id).
     case migrateSession(String, String)
     /// An agent's doorbell: see and change it.
     case wake(String, String, Wake) // client id, the agent's name
+    /// Sharing a session with another person (docs/collaboration.md §3): its share panel, by session id; who can
+    /// see a session shared with this owner; an invite link opened here.
+    case share(String)
+    case shareWho(String)
+    case acceptShare(String)
 
     var id: Self { self }
 }
@@ -251,6 +274,10 @@ final class AppModel {
         didSet { searchTextCache.removeAll(keepingCapacity: true) }
     }
     var devices: [Device] = []
+    /// Who this owner shares sessions with, and who shares with it (docs/collaboration.md; Sharing.swift).
+    var sharing = Sharing()
+    /// The shared session this owner is leaving (DropShare): its page goes without saying it was stopped.
+    var droppingShare = ""
     var projects: [Project] = []
     var pairings: [PairingDetails] = []
     /// Today's work counted, for the team panel's head.
@@ -381,6 +408,23 @@ final class AppModel {
         if case .session(let id) = path.last { return id }
         if path.isEmpty, case .session(let id) = root { return id }
         return nil
+    }
+    /// Whether the page currently in front shows a trailing side panel beside its conversation.
+    var trailingPanelOpen: Bool {
+        guard let id = visibleSessionID, session(id)?.isHerConversation != true else { return false }
+        let files = sessionFiles.model(id, api: api)
+        return files.panelOpen || files.backgroundPanelOpen
+    }
+    /// Pops any narrow-screen file, folder or attachment pages of `sessionID` from the top of the stack
+    /// once a wide screen's side panel takes them over.
+    func popSessionPreviews(for sessionID: String) {
+        var trimmed = path
+        while let last = trimmed.last, last.isSessionPreview(for: sessionID) {
+            trimmed.removeLast()
+        }
+        if trimmed != path {
+            path = trimmed
+        }
     }
     var accountPresented = false {
         didSet {
@@ -975,6 +1019,8 @@ final class AppModel {
                 }
             }
             sheet = .pairing(code)
+        } else if let offer = info["shareOffer"] as? String {
+            await openShareNotice(offer: offer)
         } else if !session.isEmpty {
             sheet = nil
             drawerOpen = false
@@ -1183,6 +1229,7 @@ final class AppModel {
         if nextDevices != devices { devices = nextDevices }
         let nextProjects = upsert(r.reset ? [] : projects, r.projects, removed: r.removedProjects.map { "\($0.machineID)/\($0.projectID)" }, key: { "\($0.machineID)/\($0.projectID)" })
         if nextProjects != projects { projects = nextProjects }
+        if r.hasSharing, r.sharing != sharing { sharing = r.sharing }
         for p in r.pairings { lookedUpPairings.removeValue(forKey: p.code) }
         for code in r.removedPairingCodes { lookedUpPairings.removeValue(forKey: code) }
         lookedUpPairings = lookedUpPairings.filter { !$0.value.hasExpiresAt || $0.value.expiresAt.date > Date() }
@@ -1286,7 +1333,8 @@ final class AppModel {
 
     func session(_ id: String) -> Session? {
         _ = sessions
-        return cachedSessionByID[id]
+        // A session another owner shares with this one is not among this owner's: as the machine last told of it.
+        return cachedSessionByID[id] ?? sharedSession(id).flatMap { $0.hasSession ? $0.session : nil }
     }
 
     func grant(id: String) -> Client? { clients.first { $0.grantID == id } }
@@ -1308,7 +1356,8 @@ final class AppModel {
 
     /// Where a session is, wherever it is listed: its project and the machine it runs on; a conversation with Her, which has no project, the machine alone.
     func listLine(_ s: Session) -> String {
-        s.isHerConversation ? machineName(s.machineID) : "\(s.projectID) · \(machineName(s.machineID))"
+        if s.isChannelPlace { return herPlaceLine(s, machine: machineName(s.machineID)) }
+        return s.isHerConversation ? machineName(s.machineID) : "\(s.projectID) · \(machineName(s.machineID))"
     }
 
     /// The work a conversation with Her sent, nested in the list or not: archived with it (docs/her-conversations.md D14).
@@ -1328,7 +1377,11 @@ final class AppModel {
         replace(s)
     }
 
-    func machineName(_ id: String) -> String { machines.first { $0.machineID == id }?.machineName ?? String(id.prefix(12)) }
+    func machineName(_ id: String) -> String {
+        machines.first { $0.machineID == id }?.machineName
+            ?? sharing.sharedWithMe.first { $0.machineID == id && !$0.machineName.isEmpty }?.machineName
+            ?? String(id.prefix(12))
+    }
 
     var attentionCount: Int { sessions.filter { $0.status == .waitingInput }.count + pairings.count }
 
@@ -1387,7 +1440,8 @@ final class AppModel {
     func openSession(_ id: String) {
         hideKeyboard()
         accountPresented = false
-        inspectSessionsGit([id])
+        // A session shared with this owner: its machine answers only what an observer may read.
+        if sharedSession(id) == nil { inspectSessionsGit([id]) }
         if case .session(let cur) = root, cur == id, path.isEmpty {
             reconcileReadState(explicitViewedID: id)
             return
@@ -1763,6 +1817,9 @@ final class AppModel {
     func open(_ url: URL) {
         if phase == .ready, let code = PairingLink.code(url) {
             Task { await openPairingCode(code) }
+        } else if phase == .ready, ShareLinks.isInvite(url) {
+            // Someone's invite to observe a session (docs/collaboration.md §3.2).
+            sheet = .acceptShare(url.absoluteString)
         } else if phase == .ready, InviteLink(url) != nil {
             // A computer's QR, scanned with the Camera once this iPhone joined: nothing to do.
             show(String(localized: "This iPhone has already joined"))
@@ -2093,6 +2150,11 @@ final class AppModel {
     func createFolder(machine: String, parent: String, name: String, gitInit: Bool) async throws {
         signer.expect(.types([SigningPreview.adminCommand]))
         try await api?.createFolder(machine: machine, parent: parent, name: name, gitInit: gitInit)
+    }
+
+    func setProjectGroup(machine: String, group: Hermesh_Identity_V1_SetProjectGroup) async throws {
+        signer.expect(.types([SigningPreview.adminCommand]))
+        try await api?.setProjectGroup(machine: machine, group: group)
     }
 
     func removeProject(machine: String, project: String) async throws {

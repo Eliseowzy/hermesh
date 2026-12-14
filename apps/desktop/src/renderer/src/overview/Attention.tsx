@@ -9,6 +9,8 @@ import { Icon } from "../icons";
 import { placeLine } from "../Sidebar";
 import { useStore, type Store } from "../store";
 import { QuickAnswer, questionWords, useTeam } from "../team";
+import { openSharePanel } from "../commands";
+import { personName } from "../share/model";
 
 const day = 86_400_000;
 
@@ -31,6 +33,7 @@ export function expiringClients(st: Store, now: Date): Client[] {
  */
 export function Attention({ now }: { now: Date }) {
   const { t } = useTranslation("overview");
+  const tsh = useTranslation("share").t;
   const { t: tc } = useTranslation("common");
   const st = useStore();
   const owner = !st.status?.machineOnly;
@@ -42,7 +45,11 @@ export function Attention({ now }: { now: Date }) {
   useEffect(() => {
     if (owner) window.hermesh?.signerUpdate().then(setSigner, () => {});
   }, [owner]);
-  const count = sick.length + team.waiting.length + team.failed.length + st.pairings.length + expiring.length + (signer ? 1 : 0);
+  // Requests to observe a session, on the device that made the link: only it can confirm them (docs/collaboration.md §3.1).
+  const shareAsks = owner ? (st.sharing?.requests ?? []).filter((r) => r.here) : [];
+  // Invites by email to this account's own address (§4.10).
+  const invited = owner ? (st.sharing?.invitesForMe ?? []) : [];
+  const count = sick.length + team.waiting.length + team.failed.length + st.pairings.length + shareAsks.length + invited.length + expiring.length + (signer ? 1 : 0);
   if (count === 0) return null;
   return (
     <section aria-label={t("attention.title")}>
@@ -86,6 +93,20 @@ export function Attention({ now }: { now: Date }) {
             }
           >
             <button className="btn primary" onClick={() => st.set({ sheet: { kind: "pairing", code: p.code } })}>{t(p.confirmed ? "attention.review" : "attention.verify")}</button>
+          </Row>
+        ))}
+        {shareAsks.map((r) => {
+          const s = st.sessions.find((x) => x.sessionId === r.sessionId);
+          const hint = [r.requester?.provider, r.requester?.accountHint].filter(Boolean).join(" · ");
+          return (
+            <Row key={r.offerId} icon="persons" tint="a" title={tsh("attention.asks", { name: personName(r.requester), title: s ? displayTitle(s) : r.sessionId })} detail={hint}>
+              <button className="btn primary" data-testid="attention-share" onClick={() => openSharePanel(st, r.sessionId)}>{tsh("attention.open")}</button>
+            </Row>
+          );
+        })}
+        {invited.map((v) => (
+          <Row key={v.offerId} icon="mail" tint="a" title={tsh("attention.invited", { name: personName(v.sharer) })} detail={tsh("attention.invitedDetail")}>
+            <button className="btn primary" data-testid="attention-invite" onClick={() => st.set({ sheet: { kind: "shareAccept", url: v.link } })}>{tsh("attention.open")}</button>
           </Row>
         ))}
         {team.failed.map((s) => (

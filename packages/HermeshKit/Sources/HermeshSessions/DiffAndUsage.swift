@@ -92,13 +92,16 @@ public struct ChangedFileEntry: Equatable, Sendable, Identifiable, Hashable {
     public var status: String
     public var additions: Int
     public var deletions: Int
+    /// A project group session's: the repository it is in; empty otherwise.
+    public var projectID: String
     public var id: String { path }
 
-    public init(path: String, status: String = "M", additions: Int, deletions: Int) {
+    public init(path: String, status: String = "M", additions: Int, deletions: Int, projectID: String = "") {
         self.path = path
         self.status = status
         self.additions = additions
         self.deletions = deletions
+        self.projectID = projectID
     }
 
     public init(_ file: Hermesh_Session_V1_CheckpointFile) {
@@ -106,6 +109,33 @@ public struct ChangedFileEntry: Equatable, Sendable, Identifiable, Hashable {
         self.status = file.status
         self.additions = Int(file.additions)
         self.deletions = Int(file.deletions)
+        self.projectID = file.projectID
+    }
+}
+
+/// A project group session's changes in one of its repositories, by directory.
+public struct ChangedRepoGroup: Equatable, Sendable, Identifiable {
+    public var projectID: String
+    public var dirs: [ChangedDirGroup]
+    public var additions: Int
+    public var deletions: Int
+    public var id: String { projectID }
+}
+
+/// A project group session's changes under each repository, in the order they first come; nil when
+/// no file says its repository (a project's own session).
+public func groupChangesByRepo(_ files: [ChangedFileEntry], query: String = "") -> [ChangedRepoGroup]? {
+    guard files.contains(where: { !$0.projectID.isEmpty }) else { return nil }
+    var order: [String] = []
+    var byRepo: [String: [ChangedFileEntry]] = [:]
+    for f in files {
+        if byRepo[f.projectID] == nil { order.append(f.projectID) }
+        byRepo[f.projectID, default: []].append(f)
+    }
+    return order.compactMap { id in
+        let dirs = groupChangedFiles(byRepo[id] ?? [], query: query)
+        if dirs.isEmpty { return nil }
+        return ChangedRepoGroup(projectID: id, dirs: dirs, additions: dirs.reduce(0) { $0 + $1.additions }, deletions: dirs.reduce(0) { $0 + $1.deletions })
     }
 }
 

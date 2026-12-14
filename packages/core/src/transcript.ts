@@ -119,8 +119,13 @@ export type WorkspaceRow = { kind: "workspace"; seq: bigint; state: "running" | 
 
 /** Its words, then the part in code: "New branch from main" `hermesh/s_…`, "Switching to branch" `feature/login`. */
 export function workspaceTitle(row: WorkspaceRow): { text: string; code: string } {
-  const { baseRef: base, branch, action } = row.step;
+  const { baseRef: base, branch, action, members } = row.step;
   const st = row.state;
+  // A project group's: a worktree in each repository on one branch, or each in place (docs/project-groups.md §3.5).
+  if (members.length > 0 && st !== "failed") {
+    if (action === WorkspaceAction.KEEP) return { text: t("workspace.groupKept", { count: members.length }), code: "" };
+    if (action === WorkspaceAction.CREATE) return { text: t(st === "running" ? "workspace.groupCreating" : "workspace.groupCreated", { count: members.length }), code: st === "running" ? "" : branch };
+  }
   switch (action) {
     case WorkspaceAction.FETCH:
       return { text: t(st === "running" ? "workspace.fetching" : "workspace.fetchFailed"), code: base };
@@ -146,7 +151,13 @@ export function workspaceDetails(row: WorkspaceRow): { label: string; value: str
     const was = s.action === WorkspaceAction.SWITCH && s.previousBranch;
     out.push({ label: t("workspace.branch"), value: was ? t("workspace.was", { branch: s.branch, previous: s.previousBranch }) : s.branch });
   }
-  if (worktree && s.baseRef) out.push({ label: t("workspace.from"), value: s.baseRef });
+  if (s.members.length > 0) {
+    // Each repository: its folder, where its worktree starts (or the branch it is on), and when it had no such branch.
+    for (const m of s.members) {
+      const value = worktree ? t("workspace.memberFrom", { folder: m.mount, base: m.baseRef }) : t("workspace.memberOn", { folder: m.mount, branch: m.baseRef });
+      out.push({ label: m.projectId, value: m.baseFellBack && s.baseRef ? `${value} · ${t("workspace.memberFellBack", { asked: s.baseRef })}` : value });
+    }
+  } else if (worktree && s.baseRef) out.push({ label: t("workspace.from"), value: s.baseRef });
   if (s.path) out.push({ label: t("workspace.folder"), value: s.path });
   return out;
 }

@@ -428,6 +428,7 @@ private struct SessionImageStageView: View {
     let gallery: [ReplyImageItem]
 
     @Environment(AppModel.self) private var model
+    @Environment(\.conversationScrollBox) private var scrollBox
     @State private var activeIndex = 0
     @State private var scrolledIndex: Int? = 0
     @State private var latchedStrip = false
@@ -517,6 +518,7 @@ private struct SessionImageStageView: View {
                                 let tag = shortImageTag(it.caption, fileName: fileBaseName(it.path))
                                 let selected = idx == safeIndex
                                 Button {
+                                    guard scrollBox?.allowTap() != false else { return }
                                     chipSelectUntil = .now + .milliseconds(450)
                                     withAnimation(.snappy(duration: 0.2)) { activeIndex = idx }
                                 } label: {
@@ -585,6 +587,7 @@ private struct SessionInlineImageCard: View {
     var onActivate: (() -> Void)? = nil
 
     @Environment(AppModel.self) private var model
+    @Environment(\.conversationScrollBox) private var scrollBox
     @State private var sharing: URL?
 
     private var sessionID: String { files.sessionID }
@@ -714,6 +717,7 @@ private struct SessionInlineImageCard: View {
         let borderColor = (mode == .strip && isSelected) ? Color.accentColor : Palette.separator.opacity(0.65)
         let borderWidth: CGFloat = (mode == .strip && isSelected) ? 1.5 : 0.5
         let open = {
+            guard scrollBox?.allowTap() != false else { return }
             onActivate?()
             files.openLightbox(run: run, path: item.path, machineID: machineID, gallery: gallery)
         }

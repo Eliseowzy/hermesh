@@ -25,6 +25,9 @@ describe("sign-in", () => {
     expect(parseAppLink("hermesh://join?owner=")).toBeNull();
     expect(parseAppLink("hermesh://wake?code=abc234")).toEqual({ kind: "wake", code: "abc234" });
     expect(parseAppLink("hermesh://wake")).toBeNull();
+    const share = "hermesh://share?relay=wss%3A%2F%2Fconnect.example&owner=o_a&offer=f1&key=k&name=Lin+Xia";
+    expect(parseAppLink(share)).toEqual({ kind: "share", url: share });
+    expect(parseAppLink("hermesh://share?owner=o_a")).toBeNull();
     expect(parseAppLink("hermesh://other?code=x")).toBeNull();
     expect(parseAppLink("https://link?code=x")).toBeNull();
     expect(parseAppLink("not a url")).toBeNull();

@@ -1,7 +1,7 @@
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
-import { answerMenu, fixture, launch, onWindows, sessionList, snap } from "./app";
+import { answerMenu, fixture, launch, onMac, onWindows, sessionList, snap } from "./app";
 
 // A coding session's files (docs/session-files.md): the files a reply links are tags, each opening a
 // tab of the side panel; a page runs there, offline, reading its own folder from the session's machine
@@ -41,6 +41,181 @@ function pageView(app: ElectronApplication) {
     return null;
   });
 }
+
+/** The size of the PNG picture on the system's clipboard, or null. */
+function pictureOnClipboard(app: ElectronApplication) {
+  return app.evaluate(async ({ clipboard, nativeImage }) => {
+    const item = (await clipboard.read()).find((i) => i.types.includes("image/png"));
+    if (!item) return null;
+    const blob = (await item.getType("image/png")) as Blob;
+    return nativeImage.createFromBuffer(Buffer.from(await blob.arrayBuffer())).getSize();
+  });
+}
+
+// The Lightbox as macOS's Preview (docs/image-viewer.md): before the test below, which takes files-mac away at its end.
+test("the Lightbox fits a long screenshot, zooms at the pointer, pans by wheel, keys and scroller, copies the picture, and strips every picture along its foot", async () => {
+  test.setTimeout(120_000);
+  const { app, page } = await launch();
+  const mod = onMac ? "Meta" : "Control";
+  await open(page, "长图查看");
+  const log = page.getByRole("log", { name: "对话" });
+  const reply = log.locator(".am").filter({ hasText: "长图与横幅：" });
+  const card = reply.locator('[data-testid=session-image][data-path$="long_screenshot.png"]');
+  await expect(card.locator("img")).toBeVisible();
+  await card.click();
+
+  const lb = page.getByTestId("image-lightbox");
+  const stage = lb.getByTestId("lightbox-stage");
+  const image = lb.getByTestId("lightbox-image");
+  const level = lb.getByTestId("lightbox-zoom-level");
+  const title = lb.getByTestId("lightbox-title");
+  await expect(lb.getByTestId("lightbox-meta")).toContainText("1 / 2 · 1206 × 2622");
+  await expect(lb).toHaveAttribute("data-fitted", "true");
+  // A step's 180ms move over, the picture where it lands.
+  const settled = () => expect.poll(() => image.evaluate((el) => el.getAnimations().length)).toBe(0);
+  const box = async () => {
+    await settled();
+    return { s: (await stage.boundingBox())!, i: (await image.boundingBox())! };
+  };
+  const near = (a: number, b: number, eps = 2) => expect(Math.abs(a - b), `${a} vs ${b}`).toBeLessThanOrEqual(eps);
+
+  // Fit: all of it, 20px from the stage's top and bottom, smaller than 100%; − is off; a wheel moves nothing.
+  let { s, i } = await box();
+  near(i.y, s.y + 20);
+  near(i.y + i.height, s.y + s.height - 20);
+  expect(i.height / 2622).toBeLessThan(1);
+  expect(Number(await lb.getAttribute("data-zoom"))).toBeLessThan(100);
+  await expect(lb.getByTestId("lightbox-zoom-out")).toBeDisabled();
+  await expect(lb.getByTestId("lightbox-strip").getByTestId("lightbox-thumb")).toHaveCount(2);
+  await expect(lb.getByTestId("lightbox-thumb").first()).toHaveAttribute("aria-current", "true");
+  await snap(page, "image-viewer-fit");
+  await page.mouse.move(s.x + s.width / 2, s.y + s.height / 2);
+  await page.mouse.wheel(0, 300);
+  await page.waitForTimeout(150);
+  expect((await box()).i).toEqual(i);
+
+  // Double-click a quarter down: 100%, that pixel staying under the pointer.
+  const p = { x: s.x + s.width / 2, y: i.y + i.height / 4 };
+  const before = (p.y - i.y) / (i.height / 2622);
+  await page.mouse.dblclick(p.x, p.y);
+  await expect(level).toHaveText("100%");
+  await expect(lb).toHaveAttribute("data-fitted", "false");
+  ({ s, i } = await box());
+  near(i.height, 2622);
+  near(p.y - i.y, before);
+  await expect(lb.getByTestId("lightbox-scroller-y")).toBeAttached();
+  await snap(page, "image-viewer-100");
+
+  // The wheel pans now; End, Home and Space as a scroll view's; it stops at the edges.
+  const y0 = i.y;
+  await page.mouse.wheel(0, 400);
+  await expect.poll(async () => (await image.boundingBox())!.y).toBeCloseTo(y0 - 400, 0);
+  await page.keyboard.press("End");
+  ({ s, i } = await box());
+  near(i.y + i.height, s.y + s.height);
+  await page.mouse.wheel(0, 500);
+  await page.waitForTimeout(150);
+  near((await box()).i.y, i.y);
+  await page.keyboard.press("Home");
+  ({ s, i } = await box());
+  near(i.y, s.y);
+  await page.keyboard.press("Space");
+  near((await box()).i.y, s.y - s.height * 0.9);
+  await page.keyboard.press("ArrowUp");
+  near((await box()).i.y, s.y - s.height * 0.9 + 40);
+
+  // Dragging the overlay scroller's thumb moves the picture the other way, further than the thumb.
+  await page.keyboard.press("Home");
+  ({ s, i } = await box());
+  const thumb = (await lb.getByTestId("lightbox-scroller-y").locator(".slb-sthumb").boundingBox())!;
+  await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2 + 100, { steps: 4 });
+  await page.mouse.up();
+  expect((await box()).i.y).toBeLessThan(i.y - 100);
+
+  // A pinch (ctrl + wheel) zooms at the pointer.
+  ({ s, i } = await box());
+  const q = { x: s.x + s.width * 0.3, y: s.y + s.height * 0.6 };
+  const qBefore = { x: (q.x - i.x) / i.width, y: (q.y - i.y) / i.height };
+  await page.mouse.move(q.x, q.y);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -40);
+  await page.keyboard.up("Control");
+  await expect.poll(async () => Number(await lb.getAttribute("data-zoom"))).toBeGreaterThan(120);
+  ({ s, i } = await box());
+  near((q.x - i.x) / i.width, qBefore.x, 0.002);
+  near((q.y - i.y) / i.height, qBefore.y, 0.002);
+
+  // Preview's keys: ⌘9 fit, ⌘0 actual size, ⌘+ a step up, ⌘− back down to fit.
+  await page.keyboard.press(`${mod}+9`);
+  await expect(lb).toHaveAttribute("data-fitted", "true");
+  ({ s, i } = await box());
+  near(i.y, s.y + 20);
+  await page.keyboard.press(`${mod}+0`);
+  await expect(level).toHaveText("100%");
+  await page.keyboard.press(`${mod}+9`);
+  const fitPct = Number(await lb.getAttribute("data-zoom"));
+  await page.keyboard.press(`${mod}+=`);
+  await expect.poll(async () => Number(await lb.getAttribute("data-zoom"))).toBeGreaterThan(fitPct);
+  await expect(lb).toHaveAttribute("data-fitted", "false");
+  await page.keyboard.press(`${mod}+-`);
+  await expect(lb).toHaveAttribute("data-fitted", "true");
+
+  // ⌘C: the picture itself on the clipboard.
+  await app.evaluate(({ clipboard }) => clipboard.clear());
+  await page.keyboard.press(`${mod}+c`);
+  await expect.poll(() => pictureOnClipboard(app)).toEqual({ width: 1206, height: 2622 });
+
+  // A resize keeps fit fit, and 100% at 100%.
+  const win = await app.browserWindow(page);
+  const size = await win.evaluate((w) => w.getSize());
+  await win.evaluate((w, [width, height]) => w.setSize(width, height), [size[0]!, size[1]! - 120]);
+  await expect.poll(async () => (await stage.boundingBox())!.height).toBeLessThan(s.height - 60);
+  ({ s, i } = await box());
+  near(i.y + i.height, s.y + s.height - 20);
+  await page.keyboard.press(`${mod}+0`);
+  await expect(level).toHaveText("100%");
+  await win.evaluate((w, [width, height]) => w.setSize(width, height), [size[0]!, size[1]!]);
+  await expect.poll(async () => (await stage.boundingBox())!.height).toBeGreaterThan(s.height + 60);
+  await expect(level).toHaveText("100%");
+
+  // ← → step pictures while the picture's width fits; zoomed wider than the stage, they pan instead.
+  await page.keyboard.press(`${mod}+9`);
+  await page.keyboard.press("ArrowRight");
+  await expect(title).toHaveText("wide_banner.png");
+  await expect(lb.getByTestId("lightbox-meta")).toContainText("2 / 2 · 2400 × 900");
+  await expect(lb).toHaveAttribute("data-fitted", "true");
+  ({ s, i } = await box());
+  near(i.width, s.width - 128);
+  await expect(lb.getByTestId("lightbox-thumb").nth(1)).toHaveAttribute("aria-current", "true");
+  await snap(page, "image-viewer-wide");
+  await page.keyboard.press(`${mod}+0`);
+  await expect(level).toHaveText("100%");
+  ({ s, i } = await box());
+  await page.keyboard.press("ArrowLeft");
+  near((await box()).i.x, i.x + 40);
+  await expect(title).toHaveText("wide_banner.png");
+  await expect(lb.getByTestId("lightbox-scroller-x")).toBeAttached();
+
+  // The filmstrip: a click shows another picture, at fit.
+  await lb.getByTestId("lightbox-thumb").first().click();
+  await expect(title).toHaveText("long_screenshot.png");
+  await expect(lb).toHaveAttribute("data-fitted", "true");
+
+  // The percentage's menu (Actual Size), and ⋯'s Copy Image.
+  await answerMenu(app, "actual");
+  await level.click();
+  await expect(level).toHaveText("100%");
+  await app.evaluate(({ clipboard }) => clipboard.clear());
+  await answerMenu(app, "copy");
+  await lb.getByTestId("lightbox-more").click();
+  await expect.poll(() => pictureOnClipboard(app)).toEqual({ width: 1206, height: 2622 });
+
+  await page.keyboard.press("Escape");
+  await expect(lb).toBeHidden();
+  await app.close();
+});
 
 test("a reply's files are tags opening side panel tabs; a page runs there offline; code at its line, the tree in its own tab or beside it; a turn's file and the current one", async () => {
   test.skip(onWindows, "it stops the other machine by its process group");
@@ -226,7 +401,8 @@ test("a reply's files are tags opening side panel tabs; a page runs there offlin
   await expect(lb).toBeVisible();
   await expect(lb.getByTestId("lightbox-title")).toHaveText("ios_simulator_screenshot.png");
   await expect(lb.getByTestId("lightbox-meta")).toContainText("1 / 3 · 120 × 260");
-  await expect(lb.locator(".slb-actions button")).toHaveCount(2);
+  await expect(lb.locator(".slb-actions > .slb-btn")).toHaveCount(2);
+  await expect(lb.getByTestId("lightbox-zoom")).toBeVisible();
   await expect(lb.getByTestId("lightbox-image")).toBeVisible();
   await snap(page, "files-image-lightbox");
   await page.keyboard.press("ArrowRight");
@@ -340,14 +516,17 @@ test("a reply's files are tags opening side panel tabs; a page runs there offlin
   await expect(lb).toBeHidden();
 
   // Real multi-turn historical scenario (docs/session-changes.md):
-  // Turn 1 (pure Q&A citing existing repo .md) -> 0 deliverables, 0 footnote;
-  // Turn 2 (1 HTML demo) -> HTML <title> shown, 改动 1 个文件 deduplicated;
-  // Turn 3 (spec .md + updated HTML <title> + AGENTS.md) -> 2 deliverables (AGENTS.md filtered), 改动 3 个文件;
-  // Turn 4 (4 code files citing Turn 3's spec .md + #L2 code link) -> 0 deliverables, cardless 改动 4 个文件 + SidePanel 改动 tab.
+  // Per-turn `turn-changes-btn` footnotes are retired in favor of the single concentric workspace capsule
+  // docked above the composer, while per-turn explicit deliverable cards remain intact:
+  // Turn 1 (pure Q&A citing existing repo .md) -> 0 deliverables;
+  // Turn 2 (1 HTML demo) -> HTML <title> deliverable card;
+  // Turn 3 (spec .md + updated HTML <title> + AGENTS.md) -> 2 deliverables (AGENTS.md filtered);
+  // Turn 4 (4 code files citing Turn 3's spec .md + #L2 code link) -> 0 deliverables, Copy on hover.
   await open(page, "历史回放验证");
-  // Top bar stays clean of diff counts; chat stream never prints ordinal turn labels.
+  // Top bar stays clean of diff counts; chat stream never prints ordinal turn labels or per-turn change footnotes.
   await expect(page.locator(".ctool")).not.toContainText("改动");
   await expect(log).not.toContainText(/第\s*\d+\s*轮/);
+  await expect(log.getByTestId("turn-changes-btn")).toHaveCount(0);
 
   const t1 = log.locator(".am").filter({ hasText: "调研结论：" });
   const t2 = log.locator(".am").filter({ hasText: "先做了一版交互原型供预览：" });
@@ -359,19 +538,16 @@ test("a reply's files are tags opening side panel tabs; a page runs there offlin
   await page.mouse.wheel(0, -1200);
   await expect(t1).toBeVisible();
   await expect(t1.getByTestId("reply-deliverable")).toHaveCount(0);
-  await expect(t1.getByTestId("turn-changes-btn")).toHaveCount(0);
 
   await expect(t2).toBeVisible();
   await expect(t2.getByTestId("reply-deliverable")).toHaveCount(1);
   await expect(t2.getByTestId("reply-deliverable")).toContainText("Session 与 Her 分治交互方案 · 双端原型");
-  await expect(t2.getByTestId("turn-changes-btn")).toHaveCount(0);
 
   await expect(t3).toBeVisible();
   await expect(t3.getByTestId("reply-deliverable")).toHaveCount(2);
   await expect(t3.getByTestId("reply-deliverable").nth(0)).toContainText("session-changes.md");
   await expect(t3.getByTestId("reply-deliverable").nth(1)).toContainText("定稿方案原型 · 会话产出与改动视图（Mac & iPhone）");
-  await expect(t3.getByTestId("turn-changes-btn")).toContainText("改动 3 个文件");
-  await t3.getByTestId("turn-changes-btn").scrollIntoViewIfNeeded();
+  await t3.getByTestId("reply-deliverable").nth(1).scrollIntoViewIfNeeded();
   await snap(page, "changes-chat-deliverables");
 
   // Per-turn HTML snapshot & <title> isolation: Turn 2 opens V1, Turn 3 opens V2.
@@ -381,30 +557,73 @@ test("a reply's files are tags opening side panel tabs; a page runs there offlin
   await t3.getByTestId("reply-deliverable").nth(1).click();
   await expect.poll(() => inPage<string>(app, "document.getElementById('ver')?.textContent ?? ''"), { timeout: 20_000 }).toBe("定稿原型 V2");
 
-  // Turn 4: unchanged spec .md reference & #L2 code link do NOT produce deliverable cards; cardless footnote sits on its own row above hover Copy.
+  // Turn 4: unchanged spec .md reference & #L2 code link do NOT produce deliverable cards; hover Copy still works.
   await expect(t4).toBeVisible();
   await expect(t4.getByTestId("reply-deliverable")).toHaveCount(0);
-  const t4FootBtn = t4.getByTestId("turn-changes-btn");
-  await expect(t4FootBtn).toContainText("改动 4 个文件");
   await t4.hover();
   const copyBtn = t4.getByRole("button", { name: "拷贝" });
   await expect(copyBtn).toBeVisible();
-  const footBox = (await t4FootBtn.boundingBox())!;
-  const copyBox = (await copyBtn.boundingBox())!;
-  expect(copyBox.y).toBeGreaterThanOrEqual(footBox.y + footBox.height - 2);
 
-  // Clicking Turn 4's footnote opens SidePanel 改动 tab at 本次 (4) with directory grouping.
-  await t4FootBtn.click();
+  // Concentric workspace capsule docked above composer: left segment opens Branch & Delivery popover, right opens 改动.
+  const capsuleBranch = page.getByTestId("session-git-capsule-branch");
+  const capsuleChanges = page.getByTestId("session-git-capsule-changes");
+  await expect(capsuleBranch).toBeVisible();
+  await expect(capsuleChanges).toBeVisible();
+  // The workspace footer lives in the scrollable conversation tail (not the floating composer dock), with no full-width backdrop beside it.
+  const besideCapsule = await page.evaluate(() => {
+    const capsule = document.querySelector<HTMLElement>('[data-testid="session-git-capsule"]');
+    const track = capsule?.querySelector<HTMLElement>(".gc-track");
+    const dock = document.querySelector<HTMLElement>(".cmp-zone .cmp-dock");
+    if (!capsule || !track || !dock) return null;
+    const tr = track.getBoundingClientRect();
+    const dr = dock.getBoundingClientRect();
+    const hit = document.elementFromPoint(tr.right + 40, tr.top + tr.height / 2);
+    return {
+      inScroll: Boolean(capsule.closest(".cscroll")),
+      inComposerZone: Boolean(capsule.closest(".cmp-zone")),
+      dockBelowCapsule: dr.top >= tr.bottom,
+      hitInScroll: Boolean(hit?.closest(".cscroll")),
+      hitInComposerZone: Boolean(hit?.closest(".cmp-zone")),
+    };
+  });
+  expect(besideCapsule).toEqual({
+    inScroll: true,
+    inComposerZone: false,
+    dockBelowCapsule: true,
+    hitInScroll: true,
+    hitInComposerZone: false,
+  });
+  await capsuleBranch.click();
+  const gitPop = page.getByTestId("session-git-popover");
+  await expect(gitPop).toBeVisible();
+  // Project files are one click away in the side panel the right segment opens, so the popover has no entry for them.
+  await expect(gitPop.getByTestId("session-git-open-files")).toHaveCount(0);
+  // Uncommitted changes: the delivery button goes all the way to a pull request; its menu holds the shorter ways.
+  await expect(gitPop.getByTestId("session-git-action-primary")).toHaveText("提交、推送并创建 PR");
+  await gitPop.getByTestId("session-git-action-more").click();
+  const actionMenu = gitPop.getByTestId("session-git-action-menu");
+  await expect(actionMenu.getByRole("menuitemradio")).toHaveText(["提交、推送并创建 PR", "提交、推送并创建草稿 PR", "提交并推送", "仅提交"]);
+  await expect(actionMenu.getByRole("menuitemradio", { checked: true })).toHaveText("提交、推送并创建 PR");
+  await snap(page, "changes-git-actions-menu");
+  await page.keyboard.press("Escape");
+  await expect(gitPop).toBeHidden();
+
+  // Clicking capsule right segment opens SidePanel 改动 tab at 全部 (7), with 本次 (4) switchable inside.
+  await capsuleChanges.click();
+  await expect(capsuleChanges).toHaveAttribute("aria-pressed", "true");
   await expect(panel.locator(".sfp-tab.on")).toHaveAttribute("data-kind", "changes");
   await expect(panel.getByTestId("changes-scope-turn")).toHaveText("本次 (4)");
   await expect(panel.getByTestId("changes-scope-all")).toHaveText("全部 (7)");
+  await expect(panel.getByTestId("changes-file-row")).toHaveCount(7);
+  await snap(page, "changes-panel-all-list");
+
+  await panel.getByTestId("changes-scope-turn").click();
   await expect(panel.getByTestId("changes-file-row")).toHaveCount(4);
   await snap(page, "changes-panel-turn4-list");
 
-  // Switch to 全部 (7), filter by substring, and collapse a directory group.
+  // Switch back to 全部 (7), filter by substring, and collapse a directory group.
   await panel.getByTestId("changes-scope-all").click();
   await expect(panel.getByTestId("changes-file-row")).toHaveCount(7);
-  await snap(page, "changes-panel-all-list");
   const filterInput = panel.getByTestId("changes-list").locator("input");
   await filterInput.fill("kernel");
   await expect(panel.getByTestId("changes-file-row")).toHaveCount(2);
@@ -415,7 +634,7 @@ test("a reply's files are tags opening side panel tabs; a page runs there offlin
   await panel.locator(".chg-dir").filter({ hasText: "internal/kernel" }).click();
   await expect(panel.getByTestId("changes-file-row")).toHaveCount(7);
 
-  // Single-file Unified Diff + 192px right rail, then live turn switching from Turn 3's footnote.
+  // Single-file Unified Diff + 192px right rail.
   await panel.locator('[data-testid=changes-file-row][data-path="internal/kernel/files.go"]').click();
   await expect(panel.getByTestId("changes-diff")).toContainText("ExtractHTMLTitle");
   await expect(panel.getByTestId("changes-rail")).toBeVisible();
@@ -423,9 +642,15 @@ test("a reply's files are tags opening side panel tabs; a page runs there offlin
   await panel.getByTestId("changes-back-btn").click();
   await expect(panel.getByTestId("changes-list")).toBeVisible();
 
-  await t3.getByTestId("turn-changes-btn").click();
-  await expect(panel.getByTestId("changes-scope-turn")).toHaveText("本次 (3)");
-  await expect(panel.getByTestId("changes-file-row")).toHaveCount(3);
+  // The delivery button asks the agent in an ordinary message of the user's; what is typed in the composer stays.
+  const draftInput = page.getByTestId("thread-composer-input");
+  await draftInput.fill("还没写完的话");
+  await capsuleBranch.click();
+  await gitPop.getByTestId("session-git-action-primary").click();
+  await expect(gitPop).toBeHidden();
+  await expect(log.locator(".um").last()).toContainText("提交并推送当前改动，然后创建 PR");
+  await expect(draftInput).toHaveText("还没写完的话");
+  await draftInput.fill("");
 
   await open(page, "文件预览");
 

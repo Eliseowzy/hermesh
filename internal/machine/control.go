@@ -123,7 +123,7 @@ func (n *Machine) Busy() int {
 
 func (n *Machine) ApplyLocal(ctx context.Context, cmd *identityv1.AdminCommand) (string, error) {
 	switch cmd.Command.(type) {
-	case *identityv1.AdminCommand_AddProject, *identityv1.AdminCommand_RemoveProject:
+	case *identityv1.AdminCommand_AddProject, *identityv1.AdminCommand_RemoveProject, *identityv1.AdminCommand_SetProjectGroup:
 	default:
 		return "", errors.New("only projects can be changed on the machine itself")
 	}

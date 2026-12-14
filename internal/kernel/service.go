@@ -97,6 +97,14 @@ func (s *Service) ManageQueue(ctx context.Context, req *sessionv1.ManageQueueReq
 	return s.engine.ManageQueue(ctx, s.principal(ctx), req)
 }
 
+func (s *Service) UpdateProposal(ctx context.Context, req *sessionv1.UpdateProposalRequest) (*sessionv1.UpdateProposalResponse, error) {
+	return s.engine.UpdateProposal(ctx, s.principal(ctx), req)
+}
+
+func (s *Service) ResolveProposal(ctx context.Context, req *sessionv1.ResolveProposalRequest) (*sessionv1.ResolveProposalResponse, error) {
+	return s.engine.ResolveProposal(ctx, s.principal(ctx), req)
+}
+
 func (s *Service) UpdateSession(ctx context.Context, req *sessionv1.UpdateSessionRequest) (*sessionv1.UpdateSessionResponse, error) {
 	return s.engine.UpdateSession(ctx, s.principal(ctx), req)
 }
@@ -188,7 +196,16 @@ func (s *Service) UploadBlob(ctx context.Context, req *sessionv1.UploadBlobReque
 	if len(req.Data) > 64<<20 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("attachment exceeds 64 MiB limit"))
 	}
+	var p *Principal
+	if s.principal != nil {
+		p = s.principal(ctx)
+	}
+	done, err := s.engine.personUpload(p, len(req.Data))
+	if err != nil {
+		return nil, err
+	}
 	ref, err := s.engine.Store().PutBlob(req.Name, req.MimeType, req.Data)
+	done(ref.GetBlobSha256(), err)
 	if err != nil {
 		return nil, err
 	}
@@ -209,6 +226,10 @@ func (s *Service) DownloadBlob(ctx context.Context, req *sessionv1.DownloadBlobR
 			return nil, err
 		}
 		return &sessionv1.DownloadBlobResponse{Data: data, Name: name, MimeType: mime, SizeBytes: uint64(len(data))}, nil
+	}
+	if p != nil && !s.engine.canReadBlob(p, req.BlobSha256) {
+		// As for content that is not there: no telling what the machine holds.
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("blob not found"))
 	}
 	data, name, mime, err := s.engine.Store().GetBlob(req.BlobSha256)
 	if errors.Is(err, store.ErrNotFound) {

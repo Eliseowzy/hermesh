@@ -54,7 +54,7 @@ pub fn builtin(config: &Config) -> Vec<ToolEntry> {
     for group in &on.groups {
         for tool in &group.tools {
             let needs = (group.name == "doc").then(|| pdf.clone()).flatten();
-            list.push(entry(&**tool, group.name, false, true, needs));
+            list.push(entry(&**tool, group.name.as_ref(), false, true, needs));
         }
     }
     // Those of the groups that are off: the first to name a tool says what it needs.
@@ -124,7 +124,7 @@ pub(crate) fn of_session(session: &crate::session::Session) -> Vec<ToolEntry> {
     for group in &deferred.groups {
         for tool in &group.tools {
             let needs = (group.name == "doc").then(|| pdf.clone()).flatten();
-            list.push(entry(&**tool, group.name, false, true, needs));
+            list.push(entry(&**tool, group.name.as_ref(), false, true, needs));
         }
     }
     if let Some(mcp) = &session.mcp {

@@ -155,6 +155,36 @@ const (
 	// OwnerControlServicePullDeltasProcedure is the fully-qualified name of the OwnerControlService's
 	// PullDeltas RPC.
 	OwnerControlServicePullDeltasProcedure = "/hermesh.relay.v1.OwnerControlService/PullDeltas"
+	// OwnerControlServiceOfferShareProcedure is the fully-qualified name of the OwnerControlService's
+	// OfferShare RPC.
+	OwnerControlServiceOfferShareProcedure = "/hermesh.relay.v1.OwnerControlService/OfferShare"
+	// OwnerControlServiceLookupShareOfferProcedure is the fully-qualified name of the
+	// OwnerControlService's LookupShareOffer RPC.
+	OwnerControlServiceLookupShareOfferProcedure = "/hermesh.relay.v1.OwnerControlService/LookupShareOffer"
+	// OwnerControlServiceRequestShareProcedure is the fully-qualified name of the OwnerControlService's
+	// RequestShare RPC.
+	OwnerControlServiceRequestShareProcedure = "/hermesh.relay.v1.OwnerControlService/RequestShare"
+	// OwnerControlServicePublishShareProcedure is the fully-qualified name of the OwnerControlService's
+	// PublishShare RPC.
+	OwnerControlServicePublishShareProcedure = "/hermesh.relay.v1.OwnerControlService/PublishShare"
+	// OwnerControlServiceDeclineShareRequestProcedure is the fully-qualified name of the
+	// OwnerControlService's DeclineShareRequest RPC.
+	OwnerControlServiceDeclineShareRequestProcedure = "/hermesh.relay.v1.OwnerControlService/DeclineShareRequest"
+	// OwnerControlServiceListSharesProcedure is the fully-qualified name of the OwnerControlService's
+	// ListShares RPC.
+	OwnerControlServiceListSharesProcedure = "/hermesh.relay.v1.OwnerControlService/ListShares"
+	// OwnerControlServiceListSharedWithMeProcedure is the fully-qualified name of the
+	// OwnerControlService's ListSharedWithMe RPC.
+	OwnerControlServiceListSharedWithMeProcedure = "/hermesh.relay.v1.OwnerControlService/ListSharedWithMe"
+	// OwnerControlServiceDropShareProcedure is the fully-qualified name of the OwnerControlService's
+	// DropShare RPC.
+	OwnerControlServiceDropShareProcedure = "/hermesh.relay.v1.OwnerControlService/DropShare"
+	// OwnerControlServiceInviteShareByEmailProcedure is the fully-qualified name of the
+	// OwnerControlService's InviteShareByEmail RPC.
+	OwnerControlServiceInviteShareByEmailProcedure = "/hermesh.relay.v1.OwnerControlService/InviteShareByEmail"
+	// OwnerControlServiceSetAccountNameProcedure is the fully-qualified name of the
+	// OwnerControlService's SetAccountName RPC.
+	OwnerControlServiceSetAccountNameProcedure = "/hermesh.relay.v1.OwnerControlService/SetAccountName"
 	// MessageServiceRegisterProcedure is the fully-qualified name of the MessageService's Register RPC.
 	MessageServiceRegisterProcedure = "/hermesh.relay.v1.MessageService/Register"
 	// MessageServiceContactsProcedure is the fully-qualified name of the MessageService's Contacts RPC.
@@ -812,6 +842,38 @@ type OwnerControlServiceClient interface {
 	// Pulls unseen encrypted deltas from the relay's delta mailbox without
 	// deleting them (each trusted device keeps its own read cursor).
 	PullDeltas(context.Context, *v1.PullDeltasRequest) (*v1.PullDeltasResponse, error)
+	// Sharing a session with another person (docs/collaboration.md). All of
+	// it is unimplemented where GetInfoResponse.sharing is false.
+	//
+	// OfferShare: the sharer registers an invite link's offer id as they make
+	// it. Only a registered offer, unexpired and asked with by nobody else,
+	// takes a RequestShare, so nobody can ask anything of an owner who made
+	// no link for them. LookupShareOffer tells whoever holds a link who made
+	// it, as this relay knows them (the link itself names nobody).
+	//
+	// RequestShare: the person an invite link was given to asks its sharer
+	// for the share. PublishShare: the sharer answers with the share they
+	// signed; the relay verifies it, tells the machine and the other person.
+	// DeclineShareRequest forgets a request instead. ListShares is what the
+	// caller shares and is asked for; ListSharedWithMe what others share with
+	// the caller. A share ends by Revoke (the sharer) or DropShare (the other
+	// person leaving it), which is the same to the machine.
+	OfferShare(context.Context, *v1.OfferShareRequest) (*v1.OfferShareResponse, error)
+	LookupShareOffer(context.Context, *v1.LookupShareOfferRequest) (*v1.LookupShareOfferResponse, error)
+	RequestShare(context.Context, *v1.RequestShareRequest) (*v1.RequestShareResponse, error)
+	PublishShare(context.Context, *v1.PublishShareRequest) (*v1.PublishShareResponse, error)
+	DeclineShareRequest(context.Context, *v1.DeclineShareRequestRequest) (*v1.DeclineShareRequestResponse, error)
+	ListShares(context.Context, *v1.ListSharesRequest) (*v1.ListSharesResponse, error)
+	ListSharedWithMe(context.Context, *v1.ListSharedWithMeRequest) (*v1.ListSharedWithMeResponse, error)
+	DropShare(context.Context, *v1.DropShareRequest) (*v1.DropShareResponse, error)
+	// InviteShareByEmail: the sharer has the relay email the link to an
+	// address (docs/collaboration.md §4.10). It is an offer like OfferShare's,
+	// but its key goes to the relay, which puts the link in the email; who
+	// takes it is whoever received it, and the sharer still approves them.
+	// Unimplemented where GetInfoResponse.share_by_email is false.
+	InviteShareByEmail(context.Context, *v1.InviteShareByEmailRequest) (*v1.InviteShareByEmailResponse, error)
+	// SetAccountName changes the name others see the caller's account by.
+	SetAccountName(context.Context, *v1.SetAccountNameRequest) (*v1.SetAccountNameResponse, error)
 }
 
 // NewOwnerControlServiceClient constructs a client for the hermesh.relay.v1.OwnerControlService
@@ -969,6 +1031,66 @@ func NewOwnerControlServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(ownerControlServiceMethods.ByName("PullDeltas")),
 			connect.WithClientOptions(opts...),
 		),
+		offerShare: connect.NewClient[v1.OfferShareRequest, v1.OfferShareResponse](
+			httpClient,
+			baseURL+OwnerControlServiceOfferShareProcedure,
+			connect.WithSchema(ownerControlServiceMethods.ByName("OfferShare")),
+			connect.WithClientOptions(opts...),
+		),
+		lookupShareOffer: connect.NewClient[v1.LookupShareOfferRequest, v1.LookupShareOfferResponse](
+			httpClient,
+			baseURL+OwnerControlServiceLookupShareOfferProcedure,
+			connect.WithSchema(ownerControlServiceMethods.ByName("LookupShareOffer")),
+			connect.WithClientOptions(opts...),
+		),
+		requestShare: connect.NewClient[v1.RequestShareRequest, v1.RequestShareResponse](
+			httpClient,
+			baseURL+OwnerControlServiceRequestShareProcedure,
+			connect.WithSchema(ownerControlServiceMethods.ByName("RequestShare")),
+			connect.WithClientOptions(opts...),
+		),
+		publishShare: connect.NewClient[v1.PublishShareRequest, v1.PublishShareResponse](
+			httpClient,
+			baseURL+OwnerControlServicePublishShareProcedure,
+			connect.WithSchema(ownerControlServiceMethods.ByName("PublishShare")),
+			connect.WithClientOptions(opts...),
+		),
+		declineShareRequest: connect.NewClient[v1.DeclineShareRequestRequest, v1.DeclineShareRequestResponse](
+			httpClient,
+			baseURL+OwnerControlServiceDeclineShareRequestProcedure,
+			connect.WithSchema(ownerControlServiceMethods.ByName("DeclineShareRequest")),
+			connect.WithClientOptions(opts...),
+		),
+		listShares: connect.NewClient[v1.ListSharesRequest, v1.ListSharesResponse](
+			httpClient,
+			baseURL+OwnerControlServiceListSharesProcedure,
+			connect.WithSchema(ownerControlServiceMethods.ByName("ListShares")),
+			connect.WithClientOptions(opts...),
+		),
+		listSharedWithMe: connect.NewClient[v1.ListSharedWithMeRequest, v1.ListSharedWithMeResponse](
+			httpClient,
+			baseURL+OwnerControlServiceListSharedWithMeProcedure,
+			connect.WithSchema(ownerControlServiceMethods.ByName("ListSharedWithMe")),
+			connect.WithClientOptions(opts...),
+		),
+		dropShare: connect.NewClient[v1.DropShareRequest, v1.DropShareResponse](
+			httpClient,
+			baseURL+OwnerControlServiceDropShareProcedure,
+			connect.WithSchema(ownerControlServiceMethods.ByName("DropShare")),
+			connect.WithClientOptions(opts...),
+		),
+		inviteShareByEmail: connect.NewClient[v1.InviteShareByEmailRequest, v1.InviteShareByEmailResponse](
+			httpClient,
+			baseURL+OwnerControlServiceInviteShareByEmailProcedure,
+			connect.WithSchema(ownerControlServiceMethods.ByName("InviteShareByEmail")),
+			connect.WithClientOptions(opts...),
+		),
+		setAccountName: connect.NewClient[v1.SetAccountNameRequest, v1.SetAccountNameResponse](
+			httpClient,
+			baseURL+OwnerControlServiceSetAccountNameProcedure,
+			connect.WithSchema(ownerControlServiceMethods.ByName("SetAccountName")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -998,6 +1120,16 @@ type ownerControlServiceClient struct {
 	getScreenServers    *connect.Client[v1.GetScreenServersRequest, v1.GetScreenServersResponse]
 	registerSync        *connect.Client[v1.RegisterSyncRequest, v1.RegisterSyncResponse]
 	pullDeltas          *connect.Client[v1.PullDeltasRequest, v1.PullDeltasResponse]
+	offerShare          *connect.Client[v1.OfferShareRequest, v1.OfferShareResponse]
+	lookupShareOffer    *connect.Client[v1.LookupShareOfferRequest, v1.LookupShareOfferResponse]
+	requestShare        *connect.Client[v1.RequestShareRequest, v1.RequestShareResponse]
+	publishShare        *connect.Client[v1.PublishShareRequest, v1.PublishShareResponse]
+	declineShareRequest *connect.Client[v1.DeclineShareRequestRequest, v1.DeclineShareRequestResponse]
+	listShares          *connect.Client[v1.ListSharesRequest, v1.ListSharesResponse]
+	listSharedWithMe    *connect.Client[v1.ListSharedWithMeRequest, v1.ListSharedWithMeResponse]
+	dropShare           *connect.Client[v1.DropShareRequest, v1.DropShareResponse]
+	inviteShareByEmail  *connect.Client[v1.InviteShareByEmailRequest, v1.InviteShareByEmailResponse]
+	setAccountName      *connect.Client[v1.SetAccountNameRequest, v1.SetAccountNameResponse]
 }
 
 // GetPairingRequest calls hermesh.relay.v1.OwnerControlService.GetPairingRequest.
@@ -1212,6 +1344,96 @@ func (c *ownerControlServiceClient) PullDeltas(ctx context.Context, req *v1.Pull
 	return nil, err
 }
 
+// OfferShare calls hermesh.relay.v1.OwnerControlService.OfferShare.
+func (c *ownerControlServiceClient) OfferShare(ctx context.Context, req *v1.OfferShareRequest) (*v1.OfferShareResponse, error) {
+	response, err := c.offerShare.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// LookupShareOffer calls hermesh.relay.v1.OwnerControlService.LookupShareOffer.
+func (c *ownerControlServiceClient) LookupShareOffer(ctx context.Context, req *v1.LookupShareOfferRequest) (*v1.LookupShareOfferResponse, error) {
+	response, err := c.lookupShareOffer.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// RequestShare calls hermesh.relay.v1.OwnerControlService.RequestShare.
+func (c *ownerControlServiceClient) RequestShare(ctx context.Context, req *v1.RequestShareRequest) (*v1.RequestShareResponse, error) {
+	response, err := c.requestShare.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// PublishShare calls hermesh.relay.v1.OwnerControlService.PublishShare.
+func (c *ownerControlServiceClient) PublishShare(ctx context.Context, req *v1.PublishShareRequest) (*v1.PublishShareResponse, error) {
+	response, err := c.publishShare.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// DeclineShareRequest calls hermesh.relay.v1.OwnerControlService.DeclineShareRequest.
+func (c *ownerControlServiceClient) DeclineShareRequest(ctx context.Context, req *v1.DeclineShareRequestRequest) (*v1.DeclineShareRequestResponse, error) {
+	response, err := c.declineShareRequest.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ListShares calls hermesh.relay.v1.OwnerControlService.ListShares.
+func (c *ownerControlServiceClient) ListShares(ctx context.Context, req *v1.ListSharesRequest) (*v1.ListSharesResponse, error) {
+	response, err := c.listShares.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ListSharedWithMe calls hermesh.relay.v1.OwnerControlService.ListSharedWithMe.
+func (c *ownerControlServiceClient) ListSharedWithMe(ctx context.Context, req *v1.ListSharedWithMeRequest) (*v1.ListSharedWithMeResponse, error) {
+	response, err := c.listSharedWithMe.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// DropShare calls hermesh.relay.v1.OwnerControlService.DropShare.
+func (c *ownerControlServiceClient) DropShare(ctx context.Context, req *v1.DropShareRequest) (*v1.DropShareResponse, error) {
+	response, err := c.dropShare.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// InviteShareByEmail calls hermesh.relay.v1.OwnerControlService.InviteShareByEmail.
+func (c *ownerControlServiceClient) InviteShareByEmail(ctx context.Context, req *v1.InviteShareByEmailRequest) (*v1.InviteShareByEmailResponse, error) {
+	response, err := c.inviteShareByEmail.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetAccountName calls hermesh.relay.v1.OwnerControlService.SetAccountName.
+func (c *ownerControlServiceClient) SetAccountName(ctx context.Context, req *v1.SetAccountNameRequest) (*v1.SetAccountNameResponse, error) {
+	response, err := c.setAccountName.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // OwnerControlServiceHandler is an implementation of the hermesh.relay.v1.OwnerControlService
 // service.
 type OwnerControlServiceHandler interface {
@@ -1275,6 +1497,38 @@ type OwnerControlServiceHandler interface {
 	// Pulls unseen encrypted deltas from the relay's delta mailbox without
 	// deleting them (each trusted device keeps its own read cursor).
 	PullDeltas(context.Context, *v1.PullDeltasRequest) (*v1.PullDeltasResponse, error)
+	// Sharing a session with another person (docs/collaboration.md). All of
+	// it is unimplemented where GetInfoResponse.sharing is false.
+	//
+	// OfferShare: the sharer registers an invite link's offer id as they make
+	// it. Only a registered offer, unexpired and asked with by nobody else,
+	// takes a RequestShare, so nobody can ask anything of an owner who made
+	// no link for them. LookupShareOffer tells whoever holds a link who made
+	// it, as this relay knows them (the link itself names nobody).
+	//
+	// RequestShare: the person an invite link was given to asks its sharer
+	// for the share. PublishShare: the sharer answers with the share they
+	// signed; the relay verifies it, tells the machine and the other person.
+	// DeclineShareRequest forgets a request instead. ListShares is what the
+	// caller shares and is asked for; ListSharedWithMe what others share with
+	// the caller. A share ends by Revoke (the sharer) or DropShare (the other
+	// person leaving it), which is the same to the machine.
+	OfferShare(context.Context, *v1.OfferShareRequest) (*v1.OfferShareResponse, error)
+	LookupShareOffer(context.Context, *v1.LookupShareOfferRequest) (*v1.LookupShareOfferResponse, error)
+	RequestShare(context.Context, *v1.RequestShareRequest) (*v1.RequestShareResponse, error)
+	PublishShare(context.Context, *v1.PublishShareRequest) (*v1.PublishShareResponse, error)
+	DeclineShareRequest(context.Context, *v1.DeclineShareRequestRequest) (*v1.DeclineShareRequestResponse, error)
+	ListShares(context.Context, *v1.ListSharesRequest) (*v1.ListSharesResponse, error)
+	ListSharedWithMe(context.Context, *v1.ListSharedWithMeRequest) (*v1.ListSharedWithMeResponse, error)
+	DropShare(context.Context, *v1.DropShareRequest) (*v1.DropShareResponse, error)
+	// InviteShareByEmail: the sharer has the relay email the link to an
+	// address (docs/collaboration.md §4.10). It is an offer like OfferShare's,
+	// but its key goes to the relay, which puts the link in the email; who
+	// takes it is whoever received it, and the sharer still approves them.
+	// Unimplemented where GetInfoResponse.share_by_email is false.
+	InviteShareByEmail(context.Context, *v1.InviteShareByEmailRequest) (*v1.InviteShareByEmailResponse, error)
+	// SetAccountName changes the name others see the caller's account by.
+	SetAccountName(context.Context, *v1.SetAccountNameRequest) (*v1.SetAccountNameResponse, error)
 }
 
 // NewOwnerControlServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -1428,6 +1682,66 @@ func NewOwnerControlServiceHandler(svc OwnerControlServiceHandler, opts ...conne
 		connect.WithSchema(ownerControlServiceMethods.ByName("PullDeltas")),
 		connect.WithHandlerOptions(opts...),
 	)
+	ownerControlServiceOfferShareHandler := connect.NewUnaryHandlerSimple(
+		OwnerControlServiceOfferShareProcedure,
+		svc.OfferShare,
+		connect.WithSchema(ownerControlServiceMethods.ByName("OfferShare")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ownerControlServiceLookupShareOfferHandler := connect.NewUnaryHandlerSimple(
+		OwnerControlServiceLookupShareOfferProcedure,
+		svc.LookupShareOffer,
+		connect.WithSchema(ownerControlServiceMethods.ByName("LookupShareOffer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ownerControlServiceRequestShareHandler := connect.NewUnaryHandlerSimple(
+		OwnerControlServiceRequestShareProcedure,
+		svc.RequestShare,
+		connect.WithSchema(ownerControlServiceMethods.ByName("RequestShare")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ownerControlServicePublishShareHandler := connect.NewUnaryHandlerSimple(
+		OwnerControlServicePublishShareProcedure,
+		svc.PublishShare,
+		connect.WithSchema(ownerControlServiceMethods.ByName("PublishShare")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ownerControlServiceDeclineShareRequestHandler := connect.NewUnaryHandlerSimple(
+		OwnerControlServiceDeclineShareRequestProcedure,
+		svc.DeclineShareRequest,
+		connect.WithSchema(ownerControlServiceMethods.ByName("DeclineShareRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ownerControlServiceListSharesHandler := connect.NewUnaryHandlerSimple(
+		OwnerControlServiceListSharesProcedure,
+		svc.ListShares,
+		connect.WithSchema(ownerControlServiceMethods.ByName("ListShares")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ownerControlServiceListSharedWithMeHandler := connect.NewUnaryHandlerSimple(
+		OwnerControlServiceListSharedWithMeProcedure,
+		svc.ListSharedWithMe,
+		connect.WithSchema(ownerControlServiceMethods.ByName("ListSharedWithMe")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ownerControlServiceDropShareHandler := connect.NewUnaryHandlerSimple(
+		OwnerControlServiceDropShareProcedure,
+		svc.DropShare,
+		connect.WithSchema(ownerControlServiceMethods.ByName("DropShare")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ownerControlServiceInviteShareByEmailHandler := connect.NewUnaryHandlerSimple(
+		OwnerControlServiceInviteShareByEmailProcedure,
+		svc.InviteShareByEmail,
+		connect.WithSchema(ownerControlServiceMethods.ByName("InviteShareByEmail")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ownerControlServiceSetAccountNameHandler := connect.NewUnaryHandlerSimple(
+		OwnerControlServiceSetAccountNameProcedure,
+		svc.SetAccountName,
+		connect.WithSchema(ownerControlServiceMethods.ByName("SetAccountName")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/hermesh.relay.v1.OwnerControlService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case OwnerControlServiceGetPairingRequestProcedure:
@@ -1478,6 +1792,26 @@ func NewOwnerControlServiceHandler(svc OwnerControlServiceHandler, opts ...conne
 			ownerControlServiceRegisterSyncHandler.ServeHTTP(w, r)
 		case OwnerControlServicePullDeltasProcedure:
 			ownerControlServicePullDeltasHandler.ServeHTTP(w, r)
+		case OwnerControlServiceOfferShareProcedure:
+			ownerControlServiceOfferShareHandler.ServeHTTP(w, r)
+		case OwnerControlServiceLookupShareOfferProcedure:
+			ownerControlServiceLookupShareOfferHandler.ServeHTTP(w, r)
+		case OwnerControlServiceRequestShareProcedure:
+			ownerControlServiceRequestShareHandler.ServeHTTP(w, r)
+		case OwnerControlServicePublishShareProcedure:
+			ownerControlServicePublishShareHandler.ServeHTTP(w, r)
+		case OwnerControlServiceDeclineShareRequestProcedure:
+			ownerControlServiceDeclineShareRequestHandler.ServeHTTP(w, r)
+		case OwnerControlServiceListSharesProcedure:
+			ownerControlServiceListSharesHandler.ServeHTTP(w, r)
+		case OwnerControlServiceListSharedWithMeProcedure:
+			ownerControlServiceListSharedWithMeHandler.ServeHTTP(w, r)
+		case OwnerControlServiceDropShareProcedure:
+			ownerControlServiceDropShareHandler.ServeHTTP(w, r)
+		case OwnerControlServiceInviteShareByEmailProcedure:
+			ownerControlServiceInviteShareByEmailHandler.ServeHTTP(w, r)
+		case OwnerControlServiceSetAccountNameProcedure:
+			ownerControlServiceSetAccountNameHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1581,6 +1915,46 @@ func (UnimplementedOwnerControlServiceHandler) RegisterSync(context.Context, *v1
 
 func (UnimplementedOwnerControlServiceHandler) PullDeltas(context.Context, *v1.PullDeltasRequest) (*v1.PullDeltasResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.relay.v1.OwnerControlService.PullDeltas is not implemented"))
+}
+
+func (UnimplementedOwnerControlServiceHandler) OfferShare(context.Context, *v1.OfferShareRequest) (*v1.OfferShareResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.relay.v1.OwnerControlService.OfferShare is not implemented"))
+}
+
+func (UnimplementedOwnerControlServiceHandler) LookupShareOffer(context.Context, *v1.LookupShareOfferRequest) (*v1.LookupShareOfferResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.relay.v1.OwnerControlService.LookupShareOffer is not implemented"))
+}
+
+func (UnimplementedOwnerControlServiceHandler) RequestShare(context.Context, *v1.RequestShareRequest) (*v1.RequestShareResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.relay.v1.OwnerControlService.RequestShare is not implemented"))
+}
+
+func (UnimplementedOwnerControlServiceHandler) PublishShare(context.Context, *v1.PublishShareRequest) (*v1.PublishShareResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.relay.v1.OwnerControlService.PublishShare is not implemented"))
+}
+
+func (UnimplementedOwnerControlServiceHandler) DeclineShareRequest(context.Context, *v1.DeclineShareRequestRequest) (*v1.DeclineShareRequestResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.relay.v1.OwnerControlService.DeclineShareRequest is not implemented"))
+}
+
+func (UnimplementedOwnerControlServiceHandler) ListShares(context.Context, *v1.ListSharesRequest) (*v1.ListSharesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.relay.v1.OwnerControlService.ListShares is not implemented"))
+}
+
+func (UnimplementedOwnerControlServiceHandler) ListSharedWithMe(context.Context, *v1.ListSharedWithMeRequest) (*v1.ListSharedWithMeResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.relay.v1.OwnerControlService.ListSharedWithMe is not implemented"))
+}
+
+func (UnimplementedOwnerControlServiceHandler) DropShare(context.Context, *v1.DropShareRequest) (*v1.DropShareResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.relay.v1.OwnerControlService.DropShare is not implemented"))
+}
+
+func (UnimplementedOwnerControlServiceHandler) InviteShareByEmail(context.Context, *v1.InviteShareByEmailRequest) (*v1.InviteShareByEmailResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.relay.v1.OwnerControlService.InviteShareByEmail is not implemented"))
+}
+
+func (UnimplementedOwnerControlServiceHandler) SetAccountName(context.Context, *v1.SetAccountNameRequest) (*v1.SetAccountNameResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.relay.v1.OwnerControlService.SetAccountName is not implemented"))
 }
 
 // MessageServiceClient is a client for the hermesh.relay.v1.MessageService service.

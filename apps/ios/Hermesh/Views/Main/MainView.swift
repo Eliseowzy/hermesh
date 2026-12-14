@@ -14,7 +14,7 @@ struct MainView: View {
 
     var body: some View {
         @Bindable var model = model
-        SideMenu(model: model, open: $model.drawerOpen, panAnywhere: model.path.isEmpty)
+        SideMenu(model: model, open: $model.drawerOpen, panAnywhere: model.path.isEmpty, trailingPanel: model.trailingPanelOpen)
             .environment(\.screenWidth, screenWidth)
             .ignoresSafeArea(edges: model.isDemo ? [.top, .horizontal] : .all)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { screenWidth = $0 }
@@ -112,12 +112,17 @@ struct SessionOrHerPage: View {
     case .storage(let id): StorageView(id: id)
     case .storageProject(let machine, let project): StorageProjectView(machineID: machine, projectID: project)
     case .account: AccountView()
+    case .sharing: SharingSettingsView()
     case .appearance: AppearanceView()
     case .herSettings: HerSettings()
     case .herConnectors: HerConnectorsPage()
     case .herConnector(let name): HerConnectorPage(name: name)
     case .herConnectorTools(let name): HerConnectorToolsPage(name: name)
     case .herConnectorGroup(let id): HerConnectorGroupPage(id: id)
+    case .herChannels: HerChannelsPage()
+    case .herChannelAdd(let channel): HerChannelAddPage(channel: channel)
+    case .herChannelAccount(let id): HerChannelAccountPage(id: id)
+    case .herChannelPlace(let account, let place): HerChannelPlacePage(account: account, place: place)
     case .progress: ProgressPage()
     case .progressAgent(let id): ProgressAgentPage(agentID: id).id(id)
     case .routines: RoutinesPage()
@@ -171,6 +176,7 @@ private struct SideMenu: UIViewControllerRepresentable {
     let model: AppModel
     @Binding var open: Bool
     let panAnywhere: Bool
+    let trailingPanel: Bool
 
     func makeUIViewController(context: Context) -> DuoTabController {
         let physical = DuoTabController.testPhysicalVerticalBar || windowHasPhysicalVerticalBar()
@@ -195,6 +201,7 @@ private struct SideMenu: UIViewControllerRepresentable {
         c.onWidth = { model.menuWidth = $0 }
         c.set(width: model.menuWidth)
         c.set(rail: model.menuRail)
+        c.set(panel: trailingPanel)
         c.set(open: open)
 
         tbc.onPick = { id in
@@ -445,6 +452,7 @@ final class SideMenuController: UIViewController, UIGestureRecognizerDelegate {
     /// shared, as last worked out.
     private var besideWidth = besideStart
     private var railChosen = false
+    private var panelBeside = false
     private var layout: WideLayout?
     private var verticalBars = false
     private var physicalVerticalBars = false
@@ -611,7 +619,11 @@ final class SideMenuController: UIViewController, UIGestureRecognizerDelegate {
         travel = arrangement == .cover ? b.width + 24 : width
         // The rail keeps its width clear of the screen's leading safe area (the island, on its side).
         let railFull = railWidth + view.safeAreaInsets.left
-        let wide = arrangement == .beside ? wideLayout(width: b.width, menu: besideWidth, expanded: !railChosen) : nil
+        let physical = currentPhysicalVerticalBars
+        let bars = DuoTabController.testDuoTabs || physical
+        let wide = arrangement == .beside
+            ? wideLayout(width: b.width, menu: besideWidth, expanded: !railChosen, panel: panelBeside, fold: bars)
+            : nil
         let railed = wide?.rail == true
         if !railed { peek = false }
         let pageX = wide == nil ? 0 : railed ? railFull : besideWidth
@@ -653,8 +665,6 @@ final class SideMenuController: UIViewController, UIGestureRecognizerDelegate {
         } else {
             menu.view.isHidden = !isOpen && moving == nil
         }
-        let physical = currentPhysicalVerticalBars
-        let bars = DuoTabController.testDuoTabs || physical
         if wide != layout || bars != verticalBars || physical != physicalVerticalBars {
             layout = wide
             verticalBars = bars
@@ -715,6 +725,26 @@ final class SideMenuController: UIViewController, UIGestureRecognizerDelegate {
         hideKeyboard()
         railChosen = rail
         slide()
+    }
+
+    /// Whether the visible page shows a trailing side panel beside its conversation: the menu yields to its rail
+    /// where there isn't room for all three, and expands back once the panel goes (unless the owner shrank it).
+    func set(panel: Bool) {
+        guard panel != panelBeside else { return }
+        let wasRailed = layout?.rail == true
+        panelBeside = panel
+        guard arrangement == .beside else {
+            view.setNeedsLayout()
+            return
+        }
+        let bars = DuoTabController.testDuoTabs || currentPhysicalVerticalBars
+        let next = wideLayout(width: view.bounds.width, menu: besideWidth, expanded: !railChosen, panel: panel, fold: bars)
+        if next.rail != wasRailed {
+            hideKeyboard()
+            slide()
+        } else if next != layout {
+            view.setNeedsLayout()
+        }
     }
 
     /// Beside the page, moves the menu, its rail and the page to where the layout now has them.
@@ -1048,40 +1078,14 @@ extension EnvironmentValues {
     @Entry var screenWidth: CGFloat = 0
 }
 
-/// Beside the expanded menu, in the menu button's place on a root page: the page takes the menu's room, and the menu
-/// shrinks to its rail (whose own button expands it again).
-struct WidenPageButton: View {
-    @Environment(AppModel.self) private var model
-    /// In a page's own bar: a circle of the system's glass, as its other buttons.
-    var glass = false
-
-    var body: some View {
-        Button {
-            model.menuRail = true
-        } label: {
-            if glass {
-                Image(uiImage: sidebarMenuUIImage).frame(width: 44, height: 44)
-                    .glassEffect(.regular.interactive(), in: .circle)
-                    .contentShape(.circle)
-            } else {
-                Image(uiImage: sidebarMenuUIImage)
-            }
-        }
-        .accessibilityLabel("Collapse the menu")
-        .accessibilityIdentifier("menu-hide")
-    }
-}
-
-/// In a root page's bar: the menu button (at the top of the vertical bar on iPhone Duo closed, or top leading
-/// elsewhere); beside the expanded menu, the button that widens the page over it; none beside the menu's rail.
+/// In a root page's bar when the menu is not beside the page (at the top of the vertical bar on iPhone Duo closed,
+/// or top leading elsewhere). Beside the page, the menu and its rail carry their own collapse and expand buttons.
 struct MenuToolbarItem: ToolbarContent {
     @Environment(AppModel.self) private var model
 
     var body: some ToolbarContent {
         if !model.menuBeside {
             ToolbarItem(placement: .topBarLeading) { MenuButton() }
-        } else if model.menuInView {
-            ToolbarItem(placement: .topBarLeading) { WidenPageButton() }
         }
     }
 }

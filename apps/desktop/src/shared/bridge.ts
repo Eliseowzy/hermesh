@@ -10,7 +10,8 @@ export type { Appearance, DarkPalette, LightPalette };
 // the page needs comes from hermeshd through app://hermesh/api.
 
 /** detail: a second line under the label (macOS; elsewhere it follows the label). submenu: the item opens it and is not itself a choice. */
-export type MenuItem = { id: string; label: string; enabled?: boolean; checked?: boolean; detail?: string; submenu?: MenuItem[] } | { separator: true };
+/** accelerator: a key shown beside the item (Electron's syntax), not registered: the page handles the key itself. */
+export type MenuItem = { id: string; label: string; enabled?: boolean; checked?: boolean; detail?: string; accelerator?: string; submenu?: MenuItem[] } | { separator: true };
 
 /** Commands from the app menu and the menu bar, handled by the page. */
 export type Command =
@@ -23,7 +24,11 @@ export type Command =
   /** The Her entry at an environment: `her:<machine id>` (a notification's). */
   | `her:${string}`
   /** Opens Remote Desktop for an environment in the main window: `screen:<machine id>`. */
-  | `screen:${string}`;
+  | `screen:${string}`
+  /** A request to observe a session, answered in its share panel: `share:<session id>` (a notification's, docs/collaboration.md §3.1). */
+  | `share:${string}`
+  /** An email invite to this account, to accept: `shareInvite:<offer id>` (a notification's, §4.10). */
+  | `shareInvite:${string}`;
 
 export type ScreenStreamEvent =
   | { sessionKey: string; kind: "video"; key: boolean; data: Uint8Array }

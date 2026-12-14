@@ -1,6 +1,7 @@
 package io.hermesh.sessions
 
 import hermesh.session.v1.SessionOuterClass.FailureKind
+import hermesh.session.v1.SessionOuterClass.HerSource
 import hermesh.session.v1.SessionOuterClass.SessionStatus
 import java.time.Instant
 import kotlin.test.Test
@@ -33,6 +34,19 @@ class UnreadTest {
         val finished = unreadSession("run", IDLE, 10.0, 1)
         val next = reconcileSessionReadState(boot.state, listOf(oldDone, skewedDone, finished), at(10.0), viewedSessionId = "old", foreground = true)
         assertEquals(setOf("run"), unreadCompletedSessionIds(listOf(oldDone, skewedDone, finished), next.state))
+    }
+
+    @Test fun aChannelPlacesConversationIsNamedAfterThePlaceAndNeverUnread() {
+        val boot = reconcileSessionReadState(null, emptyList(), NOW, foreground = true).state
+        val place = session("place", IDLE, 10.0, agent = HER_AGENT) {
+            title = "Telegram 群「前端组」"
+            progress = progress.toBuilder().setTurnCount(1).build()
+            herSource = HerSource.newBuilder().setChannel("telegram").setPlaceKind("group").setPlaceName("前端组").build()
+        }
+        val done = unreadSession("done", IDLE, 10.0, 1)
+        assertTrue(place.isChannelPlace && !done.isChannelPlace)
+        assertEquals("前端组", place.displayTitle)
+        assertEquals(setOf("done"), unreadCompletedSessionIds(listOf(place, done), boot))
     }
 
     @Test fun respectsForegroundViewingAndClearsOnReturn() {

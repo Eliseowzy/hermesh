@@ -155,6 +155,7 @@ impl AgentTree {
                 mode: PromptMode::Steer,
                 commands: false,
                 id: None,
+                time_budget_ms: None,
             })
             .await;
         let mut round = Round::new();

@@ -45,6 +45,7 @@ type world struct {
 	app       *testApp
 	ownerID   string
 	trust     *identity.Trust
+	root      *identity.SoftwareKey // the owner's root key, which signs shares
 	machines  []*machine.Machine
 	agentKey  *identity.SoftwareKey
 	grant     *identityv1.Signed
@@ -82,7 +83,7 @@ func newWorld(t *testing.T, opts ...func(*machine.Config)) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &world{relay: rs, relayURL: hs.URL, app: app, ownerID: setup.OwnerId}
+	w := &world{relay: rs, relayURL: hs.URL, app: app, ownerID: setup.OwnerId, root: root}
 	addr := setup.ConnectAddress
 	_, ownerID, _ := connaddr.Parse(addr)
 	w.trust = identity.NewTrust(ownerID)
@@ -267,6 +268,33 @@ func TestEvilRelay(t *testing.T) {
 		defer raw.Close()
 		if _, _, err := transport.ClientHandshake(ctx, raw, w.agentKey.CryptoSigner(), w.agentCreds(w.grant), w.trust, alpha.MachineID()); err == nil {
 			t.Fatal("agent accepted the wrong machine")
+		}
+	})
+
+	t.Run("a visitor joined to another machine than its share names detects it", func(t *testing.T) {
+		// Another person, with one trusted device, holding the owner's share of a session on alpha.
+		bRoot, _ := identity.GenerateKey()
+		bOwner := identity.OwnerID(identity.MarshalPublicKey(bRoot.Public()))
+		rc, _ := identity.Sign(&identityv1.RootCert{OwnerId: bOwner, Version: 1, IssuedAt: timestamppb.Now(),
+			RootKeys: []*identityv1.RootKey{{PublicKey: identity.MarshalPublicKey(bRoot.Public())}}}, bRoot)
+		bDevice, _ := identity.GenerateKey()
+		bCert, _ := identity.Sign(&identityv1.OwnerDeviceCert{OwnerId: bOwner, DevicePublicKey: identity.MarshalPublicKey(bDevice.Public()), IssuedAt: timestamppb.Now()}, bRoot)
+		share, _ := identity.Sign(&identityv1.Share{OwnerId: w.ownerID, ShareId: "sh_1", Version: 1, Grantee: &identityv1.Share_PersonOwnerId{PersonOwnerId: bOwner},
+			MachineId: alpha.MachineID(), Resource: &identityv1.Share_SessionId{SessionId: "s_shared"}, Role: identityv1.ShareRole_SHARE_ROLE_OBSERVER, NotBefore: timestamppb.Now()}, w.root)
+		creds := func() *identityv1.Credentials {
+			return &identityv1.Credentials{RootChain: &identityv1.RootChain{Certs: []*identityv1.Signed{rc}},
+				Subject: &identityv1.Credentials_DeviceCert{DeviceCert: bCert}, Share: share}
+		}
+		// The relay joins the tunnel b asked for alpha to beta instead.
+		raw, err := w.relay.RawTunnel(beta.MachineID(), &relayv1.StreamHeader{Kind: relayv1.StreamKind_STREAM_KIND_TUNNEL, MachineId: beta.MachineID(),
+			PrincipalRole: relayv1.Role_ROLE_OWNER, SubjectId: bOwner})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer raw.Close()
+		// b checks the machine against the sharer's chain, as its device does (peer.SharedMachine).
+		if _, _, err := transport.ClientHandshake(ctx, raw, bDevice.CryptoSigner(), creds, w.trust, alpha.MachineID()); err == nil {
+			t.Fatal("the visitor accepted a machine its share does not name")
 		}
 	})
 

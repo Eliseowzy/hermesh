@@ -100,7 +100,7 @@ export function receiveLink(url: string) {
   const l = parseAppLink(url);
   // Any other hermesh: link (hermesh://open) brings the app forward, as opening it would.
   if (!l) return void (app.isReady() && showMain());
-  const p = l.kind === "wake" ? undefined : current();
+  const p = l.kind === "wake" || l.kind === "share" ? undefined : current();
   if (l.kind === "link") {
     if (!p) return; // not ours, or not now
     p.code = l.code;
@@ -108,7 +108,7 @@ export function receiveLink(url: string) {
   }
   const settings = settingsWindow();
   const target =
-    app.isReady() && l.kind !== "wake"
+    app.isReady() && l.kind !== "wake" && l.kind !== "share"
       ? signingIn && !signingIn.isDestroyed()
         ? BrowserWindow.fromWebContents(signingIn)
         : settings && !settings.isDestroyed() && settings.isVisible()

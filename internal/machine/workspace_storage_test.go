@@ -1326,3 +1326,42 @@ func TestWorkspaceSwitchedFeatureBranchAsyncCleanupAndReaper(t *testing.T) {
 		t.Fatalf("expected allow_unverified to remove broken worktree: %+v", allowRes.Results)
 	}
 }
+
+// A session's worktree is not released, by hand or when idle, while a fork of it works there
+// (docs/session-fork.md); once the fork is gone it is.
+func TestReleaseKeepsAForksWorktree(t *testing.T) {
+	h := newHarness(t, DefaultLimits())
+	ctx := context.Background()
+	src := h.start("say ready")
+	h.wait(src, idle)
+	fk, err := h.e.ForkSession(ctx, h.kp(), &sessionv1.ForkSessionRequest{SourceSessionId: src})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := h.n.ReleaseWorkspaces(ctx, []string{src}).Results[0]; r.Released || r.Block != machinev1.WorkspaceBlock_WORKSPACE_BLOCK_BUSY {
+		t.Fatalf("released by hand under its fork: %v", r)
+	}
+	if _, err := h.e.Store().Mutate(func(tx *store.Tx) error {
+		s, err := tx.GetSession(src)
+		if err != nil {
+			return err
+		}
+		s.UpdatedAt = timestamppb.New(time.Now().Add(-autoReleaseAfter - time.Hour))
+		return tx.PutSessionPreserveUpdatedAt(s)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.n.setAutoRelease(true); err != nil {
+		t.Fatal(err)
+	}
+	h.n.autoRelease(ctx, time.Now())
+	if !h.worktreeExists(src) {
+		t.Fatal("released when idle under its fork")
+	}
+	if err := h.e.DeleteSession(ctx, h.kp(), fk.Session.SessionId); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.release(src); err != nil || h.worktreeExists(src) {
+		t.Fatalf("not released once the fork is gone: %v", err)
+	}
+}

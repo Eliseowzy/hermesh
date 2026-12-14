@@ -31,7 +31,7 @@ struct HerConversation: View {
     /// The top is less than two screens away: earlier messages are read before it shows (as on the Mac).
     @State private var nearTop = false
     /// The conversation's scroll view, to keep what is in sight where it is as earlier messages are put above it.
-    @State private var scrollView = HerScrollBox()
+    @State private var scrollView = ConversationScrollBox()
     @Environment(\.accessibilityReduceMotion) private var still
     /// A file Her sent, brought here for Quick Look to preview and save.
     @State private var preview: URL?
@@ -64,6 +64,7 @@ struct HerConversation: View {
                             openDiagnostics: openDiagnostics, machine: machine, marked: marked,
                             topSeen: $topSeen, preview: $preview, page: $page, selecting: $selecting)
                         .equatable()
+                        .environment(\.conversationScrollBox, scrollView)
                         .background(HerScrollFinder(box: scrollView) { scheduleAlign() })
                 }
                 // A page read while the top is still near: the next one.
@@ -320,23 +321,18 @@ private struct HerGrowth: Equatable {
     let height: CGFloat
 }
 
-/// The UIScrollView under a SwiftUI ScrollView, once its content is in it.
-private final class HerScrollBox {
-    weak var view: UIScrollView?
-}
-
-/// Finds the scroll view its content is in, for HerScrollBox.
+/// Finds the scroll view its content is in, for HerConversation.
 private struct HerScrollFinder: UIViewRepresentable {
-    let box: HerScrollBox
+    let box: ConversationScrollBox
     var onWindow: () -> Void = {}
 
     func makeUIView(context: Context) -> Finder { Finder(box: box, onWindow: onWindow) }
     func updateUIView(_ uiView: Finder, context: Context) { uiView.onWindow = onWindow }
 
     final class Finder: UIView {
-        let box: HerScrollBox
+        let box: ConversationScrollBox
         var onWindow: () -> Void
-        init(box: HerScrollBox, onWindow: @escaping () -> Void) {
+        init(box: ConversationScrollBox, onWindow: @escaping () -> Void) {
             self.box = box
             self.onWindow = onWindow
             super.init(frame: .zero)
@@ -346,7 +342,9 @@ private struct HerScrollFinder: UIViewRepresentable {
         private func attachScrollView() {
             var v = superview
             while let view = v, !(view is UIScrollView) { v = view.superview }
-            box.view = v as? UIScrollView
+            let sv = v as? UIScrollView
+            box.view = sv
+            if let sv { ConversationScrollTapGuard.attach(to: sv) }
             if window != nil { onWindow() }
         }
         override func didMoveToSuperview() {
@@ -480,6 +478,7 @@ private struct HerTimeLine: View {
 
 /// A row of the conversation, with a time line before it after a pause.
 private struct HerRow: View {
+    @Environment(\.conversationScrollBox) private var scrollBox
     let chat: HerChat
     let row: HerItem
     let previous: HerItem?
@@ -527,7 +526,7 @@ private struct HerRow: View {
 
     /// One of the owner's files, from where it was uploaded on Her's machine.
     private func open(_ path: String) {
-        guard opening == nil else { return }
+        guard scrollBox?.allowTap() != false, opening == nil else { return }
         opening = path
         Task {
             await openHerFile(chat: chat, path: path, preview: $preview, page: $page)
@@ -564,7 +563,14 @@ private struct HerRow: View {
     @ViewBuilder private var content: some View {
         switch row.kind {
         case .user(let text, let images, let files, let queued):
-            HerBubble(text: text, images: images, files: files, opening: opening, open: open, quotes: quotes).opacity(queued ? 0.62 : 1)
+            // A message a channel brought: who asked and where, the words alone in the bubble.
+            if let m = herChannelMessage(text) {
+                HerChannelBubble(message: m) {
+                    HerBubble(text: m.text, images: images, files: files, opening: opening, open: open, quotes: quotes).opacity(queued ? 0.62 : 1)
+                }
+            } else {
+                HerBubble(text: text, images: images, files: files, opening: opening, open: open, quotes: quotes).opacity(queued ? 0.62 : 1)
+            }
         case .waiting(let id, let text, let files, let error):
             VStack(alignment: .trailing, spacing: 5) {
                 HerBubble(text: text, images: [], files: files, quotes: quotes).opacity(0.62)
@@ -707,6 +713,7 @@ struct HerBubble: View {
     /// What it replies to or marks.
     var quotes: HerBubbleQuotes?
     @State private var lightbox: SessionLightboxPresentation?
+    @Environment(\.conversationScrollBox) private var scrollBox
     @Environment(\.herReplying) private var replying
     @Environment(\.messageMarks) private var marks
     @Environment(\.messageFlash) private var flash
@@ -734,6 +741,7 @@ struct HerBubble: View {
                 HerWrap(spacing: 6) {
                     ForEach(Array(pictures.enumerated()), id: \.offset) { i, picture in
                         Button {
+                            guard scrollBox?.allowTap() != false else { return }
                             hideKeyboard()
                             lightbox = SessionLightboxPresentation(sessionID: "", machineID: "", run: "",
                                                                    items: pictures.map { .picture(String(localized: "Picture"), $0, keep: false) }, initialIndex: i)
@@ -763,14 +771,9 @@ struct HerBubble: View {
                     }
                     // Very long words show their beginning (herBubbleStart); all of them are on the sheet Show All opens.
                     if let start = herBubbleStart(text) {
-                        let _ = typeSize
-                        Text(verbatim: start + "…").lineSpacing(3)
-                            .overlay { SelectableRun(document: plainDocument(start + "…"), whole: false, selecting: selection) }
-                        if let replying {
-                            Button("Show All", action: replying.select)
-                                .buttonStyle(.plain).font(.subheadline.weight(.semibold)).underline()
-                                .frame(minHeight: 32).contentShape(.rect)
-                                .accessibilityIdentifier("her-show-all")
+                        let shown = start + "…"
+                        CollapsibleBubbleText(text: shown, attributed: AttributedString(shown), showAllAction: replying?.select) {
+                            SelectableRun(document: plainDocument(shown), whole: false, selecting: selection)
                         }
                     } else if !text.isEmpty {
                         words
@@ -799,8 +802,9 @@ extension HerBubble {
     /// The owner's words: as text with marked words underlined, and the system's read-only text view over them for native selection.
     fileprivate var words: some View {
         let _ = typeSize
-        return Text(markedWords(text, marks: marks, flash: flash)).lineSpacing(3)
-            .overlay { SelectableRun(document: plainDocument(text), whole: true, selecting: selection) }
+        return CollapsibleBubbleText(text: text, attributed: markedWords(text, marks: marks, flash: flash), flash: flash) {
+            SelectableRun(document: plainDocument(text), whole: true, selecting: selection)
+        }
     }
 
     fileprivate var selection: MessageSelecting {
@@ -874,6 +878,7 @@ private struct FillWhenWrapping: Layout {
 /// the session to answer it there.
 struct HerSessionCard: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.conversationScrollBox) private var scrollBox
     let started: HerStarted
     @State private var sending = false
 
@@ -909,7 +914,10 @@ struct HerSessionCard: View {
                 }
                 .disabled(sending)
             } else {
-                Button { model.openSession(s.sessionID) } label: {
+                Button {
+                    guard scrollBox?.allowTap() != false else { return }
+                    model.openSession(s.sessionID)
+                } label: {
                     HStack(spacing: 3) {
                         Text("Open to Answer")
                         Image(systemName: "chevron.right").font(.caption.weight(.semibold))
@@ -943,7 +951,10 @@ struct HerSessionCard: View {
 
     private func card(_ s: Session?) -> some View {
         let agent = s?.agent ?? started.agent
-        return Button { model.openSession(started.sessionID) } label: {
+        return Button {
+            guard scrollBox?.allowTap() != false else { return }
+            model.openSession(started.sessionID)
+        } label: {
             HStack(alignment: .top, spacing: 10) {
                 AgentLogo(id: agent, size: 30)
                 VStack(alignment: .leading, spacing: 2) {
@@ -1093,6 +1104,7 @@ struct HerChip: View {
 /// What Her sent as files: her pictures, read from the machine, then her other files in one list in her bubble, each
 /// brought here when tapped, to read on a page of the app's (Markdown, code) or for Quick Look to preview and save.
 private struct HerFiles: View {
+    @Environment(\.conversationScrollBox) private var scrollBox
     let chat: HerChat
     let files: [HerFile]
     @Binding var preview: URL?
@@ -1151,6 +1163,7 @@ private struct HerFiles: View {
     }
 
     private func open(_ f: HerFile) {
+        guard scrollBox?.allowTap() != false else { return }
         hideKeyboard()
         // A picture she sent, read here already: large in the app's one picture viewer, with the message's other
         // pictures, Save to Photos and Share… in its menu.

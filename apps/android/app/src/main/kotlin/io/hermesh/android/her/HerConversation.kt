@@ -65,8 +65,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -103,6 +103,7 @@ import io.hermesh.android.session.sceneActive
 import io.hermesh.android.ui.ActivityIndicator
 import io.hermesh.android.ui.AgentLogo
 import io.hermesh.android.ui.Capsule
+import io.hermesh.android.ui.CollapsibleBubbleText
 import io.hermesh.android.ui.Divider
 import io.hermesh.android.ui.GrantAvatar
 import io.hermesh.android.ui.Mark
@@ -460,11 +461,17 @@ private fun HerRowView(
             ) {
                 val quotes = HerBubbleQuotes(row.replies.map(::QuoteDraft), chat.bot?.name ?: "Her") { chat.show(it) }
                 when (val k = row.kind) {
-                    is HerItem.Kind.User -> Box(Modifier.alpha(if (k.queued) 0.62f else 1f)) {
-                        HerBubble(k.text, k.images, k.files, files, opening, ::open, quotes)
+                    is HerItem.Kind.User -> {
+                        // A message a channel brought: who asked and where, the words alone in the bubble.
+                        val m = io.hermesh.her.herChannelMessage(k.text)
+                        if (m != null) {
+                            HerChannelBubble(m) { Box(Modifier.alpha(if (k.queued) 0.62f else 1f)) { HerBubble(m.text, k.images, k.files, files, opening, ::open, quotes, row.key) } }
+                        } else {
+                            Box(Modifier.alpha(if (k.queued) 0.62f else 1f)) { HerBubble(k.text, k.images, k.files, files, opening, ::open, quotes, row.key) }
+                        }
                     }
                     is HerItem.Kind.Waiting -> Column(Modifier.fillMaxWidth().testTag("her-waiting"), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Box(Modifier.alpha(0.62f)) { HerBubble(k.text, emptyList(), k.files, files, quotes = quotes) }
+                        Box(Modifier.alpha(0.62f)) { HerBubble(k.text, emptyList(), k.files, files, quotes = quotes, stateKey = row.key) }
                         // One her keeps refusing holds back those after it, so it can be discarded.
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (k.error.isEmpty() || k.error == "offline") {
@@ -477,7 +484,7 @@ private fun HerRowView(
                         }
                     }
                     is HerItem.Kind.Sending -> Column(Modifier.fillMaxWidth().testTag("her-sending"), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Box(Modifier.alpha(if (k.refused == null) 0.62f else 1f)) { HerBubble(k.text, k.images, k.files, files, quotes = quotes) }
+                        Box(Modifier.alpha(if (k.refused == null) 0.62f else 1f)) { HerBubble(k.text, k.images, k.files, files, quotes = quotes, stateKey = row.key) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             val refused = k.refused
                             if (refused != null) {
@@ -602,6 +609,7 @@ fun HerBubble(
     opening: String? = null,
     open: ((String) -> Unit)? = null,
     quotes: HerBubbleQuotes? = null,
+    stateKey: String? = null,
 ) {
     val p = colors
     val replying = LocalHerReplying.current
@@ -639,15 +647,19 @@ fun HerBubble(
                             // Very long words show their beginning; all of them are on the sheet Show All opens.
                             val start = herBubbleStart(text)
                             if (start != null) {
-                                T("$start…", style = Type.body.copy(lineHeight = 25.sp), color = p.bubbleText)
-                                if (replying != null) {
-                                    T(
-                                        L("Show All"), Modifier.heightIn(min = 32.dp).tap(id = "her-show-all", onClick = replying.select).padding(top = 6.dp),
-                                        style = Type.subheadline.semibold.copy(textDecoration = TextDecoration.Underline), color = p.bubbleText,
-                                    )
-                                }
+                                CollapsibleBubbleText(
+                                    text = AnnotatedString("$start…"),
+                                    color = p.bubbleText,
+                                    stateKey = stateKey,
+                                    showAllAction = replying?.select,
+                                )
                             } else if (text.isNotEmpty()) {
-                                T(markedWords(text, marks, flash, p.mark, p.markLine), style = Type.body.copy(lineHeight = 25.sp), color = p.bubbleText)
+                                CollapsibleBubbleText(
+                                    text = markedWords(text, marks, flash, p.mark, p.markLine),
+                                    color = p.bubbleText,
+                                    stateKey = stateKey,
+                                    flash = flash,
+                                )
                             }
                         }
                     }

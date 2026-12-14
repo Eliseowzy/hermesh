@@ -343,8 +343,9 @@ suspend fun AppAPI.checkAgents(machine: String, limits: Boolean = false) {
 }
 
 /** The git repositories under a machine's home folder. */
-suspend fun AppAPI.repos(machine: String): List<Machine.Repo> =
-    call("ListMachineRepos", Local.ListMachineReposRequest.newBuilder().setMachineId(machine).build(), Local.ListMachineReposResponse.parser(), 30).reposList
+/** A machine's Git repositories, newest first; only those in under when given (a project group's root folder). */
+suspend fun AppAPI.repos(machine: String, under: String = ""): List<Machine.Repo> =
+    call("ListMachineRepos", Local.ListMachineReposRequest.newBuilder().setMachineId(machine).setUnder(under).build(), Local.ListMachineReposResponse.parser(), 30).reposList
 
 /** The folders in one of a machine's folders ("~/code", or a full path). */
 suspend fun AppAPI.folders(machine: String, path: String, hidden: Boolean = false): Machine.ListFoldersResponse =
@@ -400,6 +401,11 @@ suspend fun AppAPI.addProject(r: Local.AddProjectRequest) {
 
 suspend fun AppAPI.removeProject(machine: String, project: String) {
     call("RemoveProject", Local.RemoveProjectRequest.newBuilder().setMachineId(machine).setProjectId(project).build(), Local.RemoveProjectResponse.parser(), signingTimeout)
+}
+
+/** Creates or changes a project group (docs/project-groups.md §4.1.3). */
+suspend fun AppAPI.setProjectGroup(machine: String, group: Identity.SetProjectGroup) {
+    call("SetProjectGroup", Local.SetProjectGroupRequest.newBuilder().setMachineId(machine).setGroup(group).build(), Local.SetProjectGroupResponse.parser(), signingTimeout)
 }
 
 /** eraseHer: Her's data on its own machine is erased first, with the same approval (docs/her-server.md §5.6). */

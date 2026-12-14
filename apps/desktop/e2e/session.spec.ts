@@ -702,7 +702,7 @@ test("a multi-question decision presents one item at a time, auto-advances, and 
   }
 });
 
-/** The owner's own picture in the session's Lightbox: its name, the picture, Close and no menu; not Her's lightbox. */
+/** The owner's own picture in the session's Lightbox: its name, the picture, Close and a menu to copy it; not Her's lightbox. */
 async function expectOwnPicture(page: Page, name: string): Promise<Locator> {
   const lb = page.getByTestId("image-lightbox");
   await expect(lb).toBeVisible();
@@ -710,7 +710,7 @@ async function expectOwnPicture(page: Page, name: string): Promise<Locator> {
   await expect(lb.getByTestId("lightbox-title")).toHaveText(name);
   await expectImageLoaded(lb.getByTestId("lightbox-image"));
   await expect(lb.getByTestId("lightbox-close")).toBeVisible();
-  await expect(lb.getByTestId("lightbox-more")).toHaveCount(0);
+  await expect(lb.getByTestId("lightbox-more")).toBeVisible();
   await expect(page.locator(".lightbox")).toHaveCount(0);
   return lb;
 }
@@ -1308,7 +1308,7 @@ test("an agent's Markdown shows as GitHub shows it, without HTML, images or unsa
 
 test("formulas, diagrams, callouts, folds, footnotes and tables show as the reply means them", async () => {
   const reply = [
-    "公式 \\(x_i^2 + \\frac{a}{b}\\)，金额 $100 和 $200 保持原文。颜色 `#1F6BFF`。",
+    "公式 \\(x_i^2 + \\frac{a}{b}\\)，金额 $100 和 $200 保持原文。",
     "",
     "$$",
     "E = mc^2",
@@ -1338,6 +1338,11 @@ test("formulas, diagrams, callouts, folds, footnotes and tables show as the repl
     "```sh",
     "echo ​hi",
     "```",
+    "",
+    // A long, wide table: 20 rows of 10 columns.
+    `| ${Array.from({ length: 10 }, (_, c) => `列${c + 1}`).join(" | ")} |`,
+    `|${" --- |".repeat(10)}`,
+    ...Array.from({ length: 20 }, (_, r) => `| ${Array.from({ length: 10 }, (_, c) => `r${r + 1}c${c + 1}`).join(" | ")} |`),
   ].join("\\n");
   await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", "富文本", "--prompt", `say ${reply}`, "--wait");
   const { app, page } = await launch();
@@ -1349,7 +1354,6 @@ test("formulas, diagrams, callouts, folds, footnotes and tables show as the repl
   await expect(md).toContainText("$100 和 $200");
   const [sub, base] = await md.locator(".katex").first().evaluate((k) => [parseFloat(getComputedStyle(k.querySelector(".msupsub .mord")!).fontSize), parseFloat(getComputedStyle(k).fontSize)]);
   expect(sub).toBeLessThan(base * 0.8);
-  await expect(md.locator("code .md-color")).toHaveCount(1);
   await expect(md.locator(".md-callout[data-kind=note]")).toContainText("这是提示。");
   // A fold opens and shuts.
   const fold = md.locator("details.md-details");
@@ -1369,8 +1373,21 @@ test("formulas, diagrams, callouts, folds, footnotes and tables show as the repl
   await expect(diagram.locator(".cblock code")).not.toContainText("#lt;");
   await diagram.getByRole("button", { name: "图形" }).click();
   await expect(diagram.locator(".md-diagram-svg")).toBeVisible();
-  // A table's tools show under the pointer: Copy gives a sheet tabs, Expand shows it large until Escape.
-  const table = md.locator(".md-table");
+  // A click shows it in the Lightbox (docs/image-viewer.md §9): a vector, grown to fit; ⌘0 is its own size.
+  await diagram.locator(".md-diagram-svg").click();
+  const lb = page.getByTestId("image-lightbox");
+  await expect(lb).toHaveAttribute("data-source", "diagram");
+  await expect(lb.getByTestId("lightbox-title")).toHaveText("Mermaid 图表");
+  await expect(lb).toHaveAttribute("data-fitted", "true");
+  expect(Number(await lb.getAttribute("data-zoom"))).toBeGreaterThan(100);
+  await expect.poll(() => lb.getByTestId("lightbox-image").evaluate((el) => el.shadowRoot?.textContent ?? "")).toContain("profiles/<id>");
+  await snap(page, "session-diagram-viewer");
+  await page.keyboard.press(`${onMac ? "Meta" : "Control"}+0`);
+  await expect(lb.getByTestId("lightbox-zoom-level")).toHaveText("100%");
+  await page.keyboard.press("Escape");
+  await expect(lb).toBeHidden();
+  // A table's tools show under the pointer: Copy gives a sheet tabs, Expand shows it over the window until Escape.
+  const table = md.locator(".md-table").first();
   const tools = table.locator(".md-table-tools");
   await expect.poll(() => tools.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
   await table.locator("table").hover();
@@ -1379,9 +1396,37 @@ test("formulas, diagrams, callouts, folds, footnotes and tables show as the repl
   // Windows' clipboard ends its lines with CRLF.
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText()).then((text) => text.replace(/\r\n/g, "\n"))).toBe("指标\t本期\t上期\n收入\t123.45\t98.76");
   await tools.getByRole("button", { name: "展开" }).click();
-  await expect(page.locator("dialog[open]")).toBeVisible();
+  const view = page.getByTestId("table-view");
+  await expect(view).toBeVisible();
+  await expect(view.getByTestId("table-view-meta")).toHaveText("1 行 × 3 列");
   await page.keyboard.press("Escape");
-  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(view).toHaveCount(0);
+  // A long table shows its first 12 rows and a way to all 20, with nothing scrolling up and down inside it;
+  // wider than the reply, it fades at the side with more.
+  const long = md.locator(".md-table").nth(1);
+  await expect(long.locator("tbody tr:visible")).toHaveCount(12);
+  await expect(long.getByTestId("table-more")).toHaveText("展开全部 20 行");
+  const box = long.locator(".md-table-box");
+  await expect(box).toHaveAttribute("data-fade-right", "true");
+  await expect(box).not.toHaveAttribute("data-fade-left");
+  expect(await long.locator(".md-table-scroll").evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  await long.locator(".md-table-scroll").evaluate((el) => el.scrollBy(200, 0));
+  await expect(box).toHaveAttribute("data-fade-left", "true");
+  await long.getByTestId("table-more").click();
+  await expect(view).toBeVisible();
+  await expect(view.getByTestId("table-view-meta")).toHaveText("20 行 × 10 列");
+  await expect(view.locator("tbody tr:visible")).toHaveCount(20);
+  await snap(page, "session-table-view");
+  // Its header row stays at the top as it scrolls; ⌘C copies it as a sheet's tabs.
+  const body = view.locator(".mdv-body");
+  await body.evaluate((el) => el.scrollBy(0, 400));
+  const top = (await body.boundingBox())!.y;
+  await expect.poll(async () => Math.round((await view.locator("th").first().boundingBox())!.y - top)).toBe(0);
+  await app.evaluate(({ clipboard }) => clipboard.clear());
+  await page.keyboard.press(`${onMac ? "Meta" : "Control"}+c`);
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText()).then((text) => text.split(/\r?\n/)[0])).toBe(Array.from({ length: 10 }, (_, c) => `列${c + 1}`).join("\t"));
+  await page.keyboard.press("Escape");
+  await expect(view).toHaveCount(0);
   // A shell's block holding a character that does not show says so.
   const sh = md.locator(".cblock").filter({ hasText: "echo" });
   await expect(sh.locator(".cb-lang")).toHaveText("sh");

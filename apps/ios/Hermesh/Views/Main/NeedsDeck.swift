@@ -105,11 +105,34 @@ struct NeedCard: View {
                     act(Text("Verify"), prominent: true, id: "verify-pairing") { model.sheet = .pairing(p.code) }
                 }
             }
+        case .shareRequest(let id):
+            if let r = model.shareRequestsHere.first(where: { $0.offerID == id }) {
+                let title = model.session(r.sessionID)?.displayTitle ?? ""
+                card(label: Text("Sharing"), title: Text("\(personName(r.requester)) accepted your invite to “\(title)” and waits for you to confirm"),
+                     detail: r.email.isEmpty ? nil : Text("Invited by email · \(r.email)"), lines: 2) {
+                    PersonAvatar(person: r.requester, size: 30)
+                } actions: {
+                    act(Text("Review"), prominent: true, id: "share-request-review") { model.sheet = .share(r.sessionID) }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("need-share-request")
+            }
+        case .shareInvite(let id):
+            if let i = model.sharing.invitesForMe.first(where: { $0.offerID == id }) {
+                card(label: Text("Sharing"), title: Text("\(personName(i.sharer)) invited you to observe a session"),
+                     detail: Text("Sent to your email address. They confirm after you accept."), lines: 2) {
+                    PersonAvatar(person: i.sharer, size: 30)
+                } actions: {
+                    act(Text("Review"), prominent: true, id: "share-invite-review") { model.sheet = .acceptShare(i.link) }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("need-share-invite")
+            }
         case .failed(let id):
             if let s = team.failed.first(where: { $0.sessionID == id }) {
                 card(dot: .red, label: Text("Failed"), trailing: Text(listTime(s.updatedDate, now: model.now)), title: Text(s.displayTitle),
                      detail: Text(model.listLine(s))) {
-                    AgentLogo(id: s.agent, size: 30)
+                    SessionLogo(session: s, size: 30)
                 } actions: {
                     act(Text("View"), id: "session-\(s.displayTitle)") { model.openSession(s.sessionID) }
                 }
@@ -178,7 +201,7 @@ struct NeedCard: View {
         let title = item.map { $0.text.isEmpty ? $0.header : $0.text } ?? s.displayTitle
         return card(dot: .orange, label: Text(statusTitle(.waitingInput)), title: Text(title), detail: Text(model.listLine(s)), open: { model.openSession(s.sessionID) },
                     openID: "session-\(s.displayTitle)") {
-            AgentLogo(id: s.agent, size: 30)
+            SessionLogo(session: s, size: 30)
         } actions: {
             if let choice {
                 let answers = ForEach(choice.options.map(\.label), id: \.self) { o in

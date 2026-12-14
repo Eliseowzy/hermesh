@@ -49,6 +49,7 @@
   },
   "sidebar": {
     "label": "边栏",
+    "resize": "调整边栏宽度",
     "search": "搜索",
     "attention_other": "{{count}} 项需要处理",
     "sessions": "任务",
@@ -120,7 +121,10 @@
     "deleteButton": "删除",
     "deleted": "已删除「{{title}}」",
     "stillRunning": "还有任务在进行",
-    "deleteKeepsChildren": "它派出的任务会保留。"
+    "deleteKeepsChildren": "它派出的任务会保留。",
+    "addRepo": "添加仓库",
+    "addRepoIdle": "会话空闲时才能添加仓库",
+    "addedRepo": "已添加 {{name}}，agent 下一轮会收到说明"
   },
   "filter": {
     "grant": "授权",
@@ -340,7 +344,31 @@
     "openCommitOnGitHub": "在 GitHub 查看提交",
     "createPr": "创建 PR",
     "createPrOnGitHub": "在 GitHub 对比并创建 PR",
-    "diffFiles_other": "改动 {{count}} 个文件"
+    "diffFiles_other": "改动 {{count}} 个文件",
+    "noChanges": "无代码改动",
+    "moreActions": "更多操作",
+    "action": {
+      "commitPushPr": "提交、推送并创建 PR",
+      "commitPushDraft": "提交、推送并创建草稿 PR",
+      "commitPush": "提交并推送",
+      "commitOnly": "仅提交",
+      "pushPr": "推送并创建 PR",
+      "pushDraft": "推送并创建草稿 PR",
+      "push": "推送",
+      "createPr": "创建 PR",
+      "createDraft": "创建草稿 PR"
+    },
+    "ask": {
+      "commitPushPr": "提交并推送当前改动，然后创建 PR",
+      "commitPushDraft": "提交并推送当前改动，然后创建草稿 PR",
+      "commitPush": "提交并推送当前改动",
+      "commitOnly": "提交当前改动，先不推送",
+      "pushPr": "推送本地提交，然后创建 PR",
+      "pushDraft": "推送本地提交，然后创建草稿 PR",
+      "push": "推送本地提交",
+      "createPr": "为当前分支创建 PR",
+      "createDraft": "为当前分支创建草稿 PR"
+    }
   },
   "quoting": {
     "reply": "回复",
@@ -391,6 +419,10 @@
     "rowRestoringIn": "正在恢复工作区…",
     "rowCancel": "取消",
     "rowFailed": "迁移失败"
+  },
+  "message": {
+    "expand": "展开",
+    "collapse": "收起"
   },
   "crash": {
     "title": "此窗口因出错而停止显示",

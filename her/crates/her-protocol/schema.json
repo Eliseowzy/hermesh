@@ -116,6 +116,12 @@
       "$ref": "#/definitions/BrowserOpenSetupParams"
     },
     {
+      "$ref": "#/definitions/BrowserPathsParams"
+    },
+    {
+      "$ref": "#/definitions/BrowserPathsResult"
+    },
+    {
       "$ref": "#/definitions/BrowserRequest"
     },
     {
@@ -1769,6 +1775,17 @@
             "null"
           ]
         },
+        "place": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/BotPlaceParams"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The conversation is a place on a chat channel: a group, or someone's direct chat with the bot (docs/her-channels.md §6.3)."
+        },
         "thinking": {
           "anyOf": [
             {
@@ -1974,6 +1991,31 @@
       },
       "required": [
         "bot_id"
+      ],
+      "type": "object"
+    },
+    "BotPlaceParams": {
+      "description": "A place on a chat channel a conversation is.",
+      "properties": {
+        "label": {
+          "description": "What the place is called where a search of the bot's conversations names it, such as 飞书群「前端组」.",
+          "type": "string"
+        },
+        "note": {
+          "description": "What the bot is told of the place, after its system prompt: who is there, who sees what it sends, how messages name who said them.",
+          "type": "string"
+        },
+        "scopes": {
+          "description": "Host tool scopes this place activates (e.g. `[\"channel:feishu:group\"]`).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "label",
+        "note"
       ],
       "type": "object"
     },
@@ -3006,6 +3048,107 @@
       ],
       "type": "object"
     },
+    "BrowserPathsParams": {
+      "description": "List or manage learned browser navigation paths for exact origins.",
+      "oneOf": [
+        {
+          "properties": {
+            "action": {
+              "enum": [
+                "list"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "action"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "enum": [
+                "enable"
+              ],
+              "type": "string"
+            },
+            "origin": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "action",
+            "origin"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "enum": [
+                "pause"
+              ],
+              "type": "string"
+            },
+            "origin": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "action",
+            "origin"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "enum": [
+                "forget"
+              ],
+              "type": "string"
+            },
+            "origin": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "action",
+            "origin"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "enum": [
+                "clear"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "action"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "BrowserPathsResult": {
+      "properties": {
+        "sites": {
+          "items": {
+            "$ref": "#/definitions/BrowserSitePaths"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "sites"
+      ],
+      "type": "object"
+    },
     "BrowserRequest": {
       "description": "What the extension asks of the app (`browser/request`).",
       "oneOf": [
@@ -3133,6 +3276,28 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "BrowserSitePaths": {
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "paths": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "enabled",
+        "origin",
+        "paths"
+      ],
       "type": "object"
     },
     "BrowserStatus": {
@@ -15497,15 +15662,80 @@
       ],
       "type": "object"
     },
-    "MeshHostParams": {
-      "description": "Parameters of `mesh/host`: the `mesh` group as the host gives it.",
+    "MeshHostGroup": {
+      "description": "One additional deferred tool group offered by the host, optionally scoped to conversations matching at least one of `scopes`.",
       "properties": {
+        "environment": {
+          "description": "Stable environment facts shown in the system prompt while the group is offered.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "guidelines": {
+          "default": [],
+          "description": "What the model reads with the group's definitions, a line each.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "The group's name in `<deferred_tools>` and `tool_search(server: ...)`.",
+          "type": "string"
+        },
+        "scopes": {
+          "description": "When non-empty, only conversations carrying at least one matching scope see this group.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "summary": {
+          "description": "The group's line in the catalog of deferred tools.",
+          "type": "string"
+        },
+        "tools": {
+          "default": [],
+          "description": "The group's tools; none removes the group.",
+          "items": {
+            "$ref": "#/definitions/MeshTool"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "summary"
+      ],
+      "type": "object"
+    },
+    "MeshHostParams": {
+      "description": "Parameters of `mesh/host`: the `mesh` group and any additional scoped groups as the host gives them.",
+      "properties": {
+        "conversation_scopes": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Scopes mapped by conversation session id, for conversations created before `place.scopes` existed or whose capabilities changed at runtime.",
+          "type": "object"
+        },
         "environment": {
           "description": "Stable environment facts about what the group reaches, shown in the system prompt while the group is offered.",
           "type": [
             "string",
             "null"
           ]
+        },
+        "extra_groups": {
+          "description": "Additional host-provided deferred tool groups (e.g. channel-specific tools).",
+          "items": {
+            "$ref": "#/definitions/MeshHostGroup"
+          },
+          "type": "array"
         },
         "guidelines": {
           "default": [],
@@ -16193,6 +16423,15 @@
             "mode": {
               "$ref": "#/definitions/PromptMode",
               "default": "steer"
+            },
+            "time_budget_ms": {
+              "description": "Optional wall-clock budget for this prompt. The agent reserves time for a final answer. The caller remains responsible for enforcing a hard timeout.",
+              "format": "uint64",
+              "minimum": 0.0,
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "type": {
               "enum": [
@@ -22818,6 +23057,10 @@
       "params": "BrowserOpenSetupParams",
       "result": "Empty"
     },
+    "browser/paths": {
+      "params": "BrowserPathsParams",
+      "result": "BrowserPathsResult"
+    },
     "browser/reveal": {
       "params": "BrowserRevealParams",
       "result": "Empty"
@@ -23392,6 +23635,7 @@
       "browser/live_start": "experimental",
       "browser/live_stop": "experimental",
       "browser/open_setup": "experimental",
+      "browser/paths": "experimental",
       "browser/reveal": "experimental",
       "browser/site_icon": "experimental",
       "browser/status": "experimental",

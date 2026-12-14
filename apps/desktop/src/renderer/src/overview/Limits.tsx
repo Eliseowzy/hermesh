@@ -13,10 +13,10 @@ import { useStore, type Store } from "../store";
 // answer for their limits.
 
 /** The agents that report their limits (the others never will). */
-const reporting = new Set(["claude", "codex"]);
+const reporting = new Set(["claude", "codex", "antigravity"]);
 
-/** Google harnesses currently have no official compliant quota query API. */
-const googleHarnesses = new Set(["antigravity", "gemini"]);
+/** Harnesses without an official compliant quota query API. */
+const googleHarnesses = new Set(["gemini"]);
 
 /** "5-Hour Window", "Weekly Window". */
 function windowName(minutes: number): string {

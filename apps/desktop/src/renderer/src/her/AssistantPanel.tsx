@@ -9,6 +9,7 @@ import { EnvironmentBadge, Icon } from "../icons";
 import { herAnswers } from "../skew";
 import { useStore } from "../store";
 import { BotAvatar } from "./Avatar";
+import { useChannelsStatus } from "./ChannelPages";
 import { useHer } from "./context";
 import { RunsOn } from "./EnvPlace";
 import { modelTitle, permissionDesc, permissionTitle, thinkingTitle } from "./format";
@@ -42,7 +43,8 @@ function rememberedTab(): HerTab {
 /**
  * Her's page, beside the conversation (docs/her-panel-demo.html): her avatar and name, changed where they are, and
  * three tabs, one kind of thing in each. Work: the files she sent and her scheduled tasks (Progress is a button of her top).
- * Abilities: what she remembers, her skills, the apps and services she is connected to, web search and the browsers.
+ * Abilities: what she remembers, her skills, the apps and services she is connected to, the chat channels people find
+ * her on, web search and the browsers.
  * Settings: her model, what she may do without asking (full access is signed, docs/her-server.md §8), whether she
  * alerts, her environment, and clearing her conversation. Each card is only a way in, with at most a word of how it
  * stands; what it holds is on the page it opens here, beside the conversation, with a way back.
@@ -289,6 +291,7 @@ function AbilityCards({ bot }: { bot: BotSummary }) {
         onOpen={() => her.setPanel({ kind: "skills" })}
       />
       <ConnectorTray />
+      {herAnswers(her.machine, "channels/list") !== false && <ChannelsCard />}
       <Card id="her-search" title={t("hp.search")} icon="search" status={onOff(searching)} onOpen={() => her.setPanel({ kind: "search" })} />
       <Card id="her-browser" title={t("hp.browser")} icon="window" status={onOff(browsing)} onOpen={() => her.setPanel({ kind: "browser" })} />
       {computer.kind === "permissions" && (
@@ -302,6 +305,14 @@ function AbilityCards({ bot }: { bot: BotSummary }) {
       )}
     </Cards>
   );
+}
+
+/** Where people find Her besides this app: Feishu, Lark, Telegram (docs/her-channels.md §4.6), a whole row under the connectors. */
+function ChannelsCard() {
+  const { t } = useTranslation("her");
+  const her = useHer();
+  const status = useChannelsStatus();
+  return <Card id="her-channels" title={t("ch.title")} icon="bubble" wide status={status} onOpen={() => her.setPanel({ kind: "channels" })} />;
 }
 
 /** A connector's two letters, for one without an icon of its own. */

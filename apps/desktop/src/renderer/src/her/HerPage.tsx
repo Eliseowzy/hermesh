@@ -18,6 +18,7 @@ import { Progress } from "./Progress";
 import { environments, envState, pickEnvironment } from "./environments";
 import { takeEntering, useEnvSwitching } from "./envSwitch";
 import { RoutinesPanel } from "./RoutinesPanel";
+import { AccountPage, AddChannelPage, ChannelsPage, PlacePage } from "./ChannelPages";
 import { BrowserPage, ComputerUsePage, EnvironmentPage, ModelPage, ProviderPage, SearchPage, SkillPage, SkillsPage, StoragePage } from "./HerPages";
 import { FirstRun, Setup } from "./Setup";
 import { AccessSheet, ChromeSheet, ComputerSheet, HerDialog } from "./sheets";
@@ -184,8 +185,8 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
   );
   const key = conversation ? `${id}#${conversation}` : id;
   const her = useMemo<Her>(
-    () => ({ machine, conversation: conversation || undefined, key, envs, choose, env, bot, panel, setPanel, sheet, setSheet, call, run, openConsole, openProgress, closeProgress }),
-    [machine, conversation, key, envs, choose, env, bot, panel, sheet, call, run, openConsole, openProgress, closeProgress],
+    () => ({ machine, conversation: conversation || undefined, source: task?.herSource, key, envs, choose, env, bot, panel, setPanel, sheet, setSheet, call, run, openConsole, openProgress, closeProgress }),
+    [machine, conversation, task?.herSource, key, envs, choose, env, bot, panel, sheet, call, run, openConsole, openProgress, closeProgress],
   );
   // Progress (docs/her-team.md §15) is this page too: the same connections, so going from one to the other reads nothing again.
   const sel = st.selection;
@@ -237,6 +238,10 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
         {bot && shown?.kind === "provider" && <ProviderPage key={shown.id} id={shown.id} onBack={() => setPanel({ kind: "model" })} onClose={() => setPanel(null)} />}
         {bot && shown?.kind === "environment" && <EnvironmentPage onBack={home} onClose={() => setPanel(null)} />}
         {bot && shown?.kind === "storage" && <StoragePage onBack={() => setPanel({ kind: "environment" })} onClose={() => setPanel(null)} />}
+        {bot && shown?.kind === "channels" && <ChannelsPage onBack={home} onClose={() => setPanel(null)} />}
+        {bot && shown?.kind === "channelAdd" && <AddChannelPage key={shown.channel} channel={shown.channel} onClose={() => setPanel(null)} />}
+        {bot && shown?.kind === "channelAccount" && <AccountPage key={shown.id} id={shown.id} onClose={() => setPanel(null)} />}
+        {bot && shown?.kind === "channelPlace" && <PlacePage key={shown.place} account={shown.account} placeKey={shown.place} onClose={() => setPanel(null)} />}
         {sheet?.kind === "access" && <AccessSheet bot={sheet.bot} onApproved={sheet.onApproved} />}
         {sheet?.kind === "chrome" && <ChromeSheet recommendFullSites={conv.view?.info.permission_mode === "bypass-permissions"} />}
         {sheet?.kind === "computer" && <ComputerSheet />}

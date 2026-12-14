@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"strings"
 
 	herv1 "github.com/hermeshai/hermesh/gen/go/hermesh/her/v1"
 )
@@ -26,6 +27,10 @@ func (l *Local) HerOpen(ctx context.Context, req *herv1.OpenRequest, send func(*
 func (l *Local) HerCall(ctx context.Context, req *herv1.CallRequest) (*herv1.CallResponse, error) {
 	if req.GetLocale() != "" {
 		l.n.setHerLocale(req.GetLocale())
+	}
+	// The chat channels are hermeshd's own (channels_call.go).
+	if m := req.GetRequest().GetMethod(); strings.HasPrefix(m, "channels/") {
+		return l.n.channelCall(ctx, m, req.GetRequest().GetParams())
 	}
 	h, err := l.n.herHost()
 	if err != nil {

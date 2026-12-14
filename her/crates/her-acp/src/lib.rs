@@ -450,6 +450,7 @@ impl AcpProtocol {
                                 mode: PromptMode::Steer,
                                 commands: true,
                                 id: None,
+                                time_budget_ms: None,
                             };
                             if let Err(err) = server.submit(&session, conn.clone(), op, true, respond).await {
                                 conn.send_error(Some(&id), &err);

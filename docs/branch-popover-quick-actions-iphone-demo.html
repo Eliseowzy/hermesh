@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPhone 分支卡片与快捷提交 · Demo</title>
+<style>
+:root{
+  --sys:-apple-system,"SF Pro Text",system-ui,"PingFang SC",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+/* Git tones: GitPalette in apps/ios/Hermesh/Views/Session/SessionsView.swift */
+[data-theme="dark"]{
+  --page:#0d0e12;--page-fg:#ececf1;--page-fg2:#9a9ca8;--page-card:#15161b;--page-bd:rgba(255,255,255,.08);
+  --bg:#000;--fg:#fff;--fg2:rgba(235,235,245,.6);--fg3:rgba(235,235,245,.3);
+  --fill:rgba(255,255,255,.045);--fill2:rgba(255,255,255,.075);--fill3:rgba(255,255,255,.12);--sep:rgba(255,255,255,.08);
+  --glass:rgba(38,38,42,.72);--glass-bd:rgba(255,255,255,.12);--sheet:rgba(30,30,33,.86);--menu:rgba(44,44,48,.82);
+  --push:#70a365;--merge:#907ec0;--ahead:#749ac9;--dirty:#c09854;--del:#e07a7a;
+  --tint:.095;--bub:#2f71e3;--dim:rgba(0,0,0,.25);
+  color-scheme:dark;
+}
+[data-theme="light"]{
+  --page:#ebedf2;--page-fg:#181920;--page-fg2:#606472;--page-card:#ffffff;--page-bd:rgba(0,0,0,.08);
+  --bg:#fff;--fg:#000;--fg2:rgba(60,60,67,.6);--fg3:rgba(60,60,67,.3);
+  --fill:rgba(0,0,0,.045);--fill2:rgba(0,0,0,.075);--fill3:rgba(0,0,0,.12);--sep:rgba(0,0,0,.08);
+  --glass:rgba(255,255,255,.72);--glass-bd:rgba(0,0,0,.08);--sheet:rgba(250,250,252,.9);--menu:rgba(250,250,252,.86);
+  --push:#2f7d4a;--merge:#6e59a5;--ahead:#3b6ea8;--dirty:#9e6722;--del:#c0392b;
+  --tint:.07;--bub:#2f6fd6;--dim:rgba(0,0,0,.08);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--page-fg);font-family:var(--sys);font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1360px;margin:0 auto;padding:36px 28px 64px}
+header{display:flex;gap:16px;align-items:flex-start;margin-bottom:24px}
+header h1{margin:0 0 6px;font-size:20px;font-weight:600}
+header p{margin:0;color:var(--page-fg2);max-width:820px}
+.theme{margin-left:auto;flex:none;height:28px;padding:0 12px;border-radius:999px;border:0;background:var(--page-card);color:var(--page-fg);box-shadow:0 0 0 .5px var(--page-bd);font:inherit;font-size:12px;cursor:pointer}
+h2{font-size:14px;font-weight:600;margin:36px 0 4px}
+.sub{color:var(--page-fg2);margin:0 0 14px;font-size:12.5px}
+.row{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:10px}
+.cap{font-size:12px;font-weight:600}
+.cap small{font-weight:400;color:var(--page-fg2);margin-left:6px}
+.notes{margin:0;padding-left:16px;font-size:12px;color:var(--page-fg2);max-width:330px}
+.notes li{margin:2px 0}.notes b{color:var(--page-fg);font-weight:550}
+.new{border-bottom:1px dashed rgba(90,140,255,.75)}
+.vs{align-self:center;color:var(--page-fg2);font-size:18px}
+
+/* ---- Phone ---- */
+.phone{position:relative;width:390px;height:760px;border-radius:50px;background:var(--bg);overflow:hidden;box-shadow:0 0 0 9px #1b1b1e,0 0 0 10px #3a3a3e,0 20px 50px rgba(0,0,0,.35);margin:10px;font-family:var(--sys);color:var(--fg)}
+.status{height:50px;display:flex;align-items:center;justify-content:space-between;padding:6px 30px 0 34px;font-size:15px;font-weight:600}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:108px;height:32px;border-radius:20px;background:#000}
+.nav{display:flex;align-items:center;gap:8px;padding:2px 14px 8px}
+.gbtn{width:40px;height:40px;border-radius:50%;background:var(--glass);box-shadow:inset 0 0 0 .5px var(--glass-bd);display:grid;place-items:center;flex:none;color:var(--fg)}
+.gbtn svg{width:17px;height:17px}
+.ttl{flex:1;text-align:center;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv{padding:6px 18px;font-size:15.5px;line-height:1.55;color:var(--fg)}
+.conv p{margin:0 0 12px}
+.conv code{font-family:var(--mono);font-size:13px;background:var(--fill2);padding:1px 5px;border-radius:5px}
+.um{display:flex;justify-content:flex-end;margin:6px 0 14px}
+.bub{background:var(--bub);color:#fff;border-radius:20px;padding:9px 14px;font-size:15.5px;max-width:250px}
+.presence{display:flex;align-items:center;gap:7px;font-size:13.5px;color:var(--fg2)}
+.presence i{width:7px;height:7px;border-radius:50%;background:var(--fg3);animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.bottom{position:absolute;left:0;right:0;bottom:0;padding:0 0 26px;display:flex;flex-direction:column;gap:8px}
+.capsule{margin-left:16px;align-self:flex-start;display:inline-flex;align-items:center;padding:2px;border-radius:999px;background:var(--glass);box-shadow:inset 0 0 0 .5px var(--glass-bd),0 4px 14px rgba(0,0,0,.18);backdrop-filter:blur(20px)}
+.seg{height:26px;padding:0 9px;border-radius:999px;display:inline-flex;align-items:center;gap:5.5px;font-size:12px;color:var(--fg)}
+.seg.on{background:rgba(255,255,255,.055);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.09)}
+[data-theme="light"] .seg.on{background:#fff;box-shadow:0 0 0 .5px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.08)}
+.seg svg{width:13.5px;height:13.5px}
+.seg .br{font-family:var(--mono);font-size:11.5px;max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg .pr{font-family:var(--mono);font-size:12px;font-weight:500}
+.vsep{width:.5px;height:11px;background:var(--sep);margin:0 1px}
+.seg.diff{font-family:var(--mono);font-weight:500;gap:4.5px}
+.add{color:var(--push)}.del{color:var(--del)}
+.dot{width:5.5px;height:5.5px;border-radius:50%}
+.composer{margin:0 12px;border-radius:26px;background:var(--glass);box-shadow:inset 0 0 0 .5px var(--glass-bd);padding:12px 14px 10px;display:flex;flex-direction:column;gap:12px;backdrop-filter:blur(20px)}
+.composer .ph{font-size:16px;color:var(--fg3)}
+.composer .bar{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--fg2)}
+.composer .bar svg{width:17px;height:17px}
+.composer .send{margin-left:auto;width:32px;height:32px;border-radius:50%;background:var(--fill3);display:grid;place-items:center}
+.home{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:130px;height:5px;border-radius:3px;background:var(--fg);opacity:.85;z-index:30}
+
+/* ---- Sheet (floating glass, fits its content) ---- */
+.scrim{position:absolute;inset:0;background:var(--dim);z-index:10}
+.sheet{position:absolute;left:7px;right:7px;bottom:7px;z-index:20;border-radius:40px;background:var(--sheet);backdrop-filter:blur(30px) saturate(1.6);box-shadow:inset 0 0 0 .5px var(--glass-bd),0 -2px 30px rgba(0,0,0,.25);padding:6px 14px 18px}
+.sheet.medium{top:380px}
+.sheet.standalone{position:relative;left:auto;right:auto;bottom:auto;width:376px}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--fg3);margin:0 auto 6px}
+.shead{display:flex;align-items:center;height:44px;margin-bottom:6px}
+.shead .ttl{font-size:17px}
+.shead .sp{width:40px}
+
+/* Delivery card: SessionGitDeliveryBox */
+.card{--c:var(--fg2);border-radius:12px;padding:10px 11px;display:flex;flex-direction:column;gap:7px;background:var(--fill);box-shadow:inset 0 0 0 .5px var(--sep)}
+.card.dirty{--c:var(--dirty)}.card.unpushed{--c:var(--ahead)}.card.pushed{--c:var(--push)}.card.merged{--c:var(--merge)}
+.card:not(.none){background:color-mix(in srgb,var(--c) calc(var(--tint)*100%),transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--c) 16%,transparent)}
+.ctop{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--c)}
+.ctop svg{width:15px;height:15px}
+.cdiff{margin-left:auto;font-family:var(--mono);font-size:11px;font-weight:500;display:flex;gap:4px;align-items:center}
+.sq{width:6px;height:6px;border-radius:1.3px;display:inline-block}
+.crow{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--fg2);min-width:0}
+.crow>svg{width:13px;height:13px;color:var(--fg3);flex:none}
+.pill{font-family:var(--mono);font-size:11.5px;color:var(--fg);background:var(--fill2);border-radius:5px;padding:1px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.arr{color:var(--fg3)}
+.sha{font-family:var(--mono);font-size:11.5px;color:var(--fg2);flex:none}
+.subj{color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.copyb{margin-left:auto;flex:none;width:28px;height:24px;border-radius:7px;display:grid;place-items:center;color:var(--fg2);background:var(--fill2)}
+.copyb svg{width:13px;height:13px}
+.hint{font-size:11.5px;color:var(--fg2)}
+.gone{opacity:.32;text-decoration:line-through;text-decoration-color:#e05a5a}
+
+/* Old rows */
+.orow{height:42px;border-radius:10px;background:var(--fill);display:flex;align-items:center;gap:10px;padding:0 12px;font-size:15px;margin-top:3px}
+.orow svg{width:16px;height:16px;color:var(--fg2)}
+
+/* New action area */
+.acts{display:flex;gap:8px;margin-top:12px}
+.primary{--c:var(--fg2);flex:1;height:50px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:600;color:var(--fg);background:color-mix(in srgb,var(--c) 22%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--c) 34%,transparent),inset 0 1px 0 rgba(255,255,255,.08)}
+.primary svg{width:17px;height:17px;color:var(--c)}
+.more{--c:var(--fg2);width:50px;height:50px;border-radius:50%;display:grid;place-items:center;background:var(--fill2);box-shadow:inset 0 0 0 .5px var(--sep);color:var(--fg)}
+.more svg{width:17px;height:17px}
+.dirty-c{--c:var(--dirty)}.unpushed-c{--c:var(--ahead)}.pushed-c{--c:var(--push)}
+.qnote{margin-top:8px;text-align:center;font-size:12.5px;color:var(--fg2)}
+.link{height:46px;display:flex;align-items:center;gap:10px;padding:0 6px;font-size:15px;margin-top:6px;border-top:.5px solid var(--sep)}
+.link svg{width:16px;height:16px;color:var(--fg2)}
+.link .chev{margin-left:auto;color:var(--fg3);width:13px}
+
+/* Native-style menu */
+.menu{position:absolute;z-index:40;width:262px;border-radius:24px;background:var(--menu);backdrop-filter:blur(30px) saturate(1.6);box-shadow:inset 0 0 0 .5px var(--glass-bd),0 12px 40px rgba(0,0,0,.35);padding:6px 0;font-size:15px}
+.mitem{display:flex;align-items:center;gap:10px;padding:0 16px;height:44px;color:var(--fg)}
+.mitem svg{width:17px;height:17px;flex:none}
+.mitem .lead{width:17px;color:var(--fg)}
+.mitem .lbl{flex:1}
+.mitem .ico{color:var(--fg2)}
+.msep{height:8px;background:var(--fill)}
+.mhead{padding:6px 16px 4px;font-size:12.5px;color:var(--fg2)}
+.lifted{position:absolute;z-index:40;transform:scale(1.06);transform-origin:left center}
+.blur{position:absolute;inset:0;z-index:35;backdrop-filter:blur(8px);background:rgba(0,0,0,.18)}
+[data-theme="light"] .blur{background:rgba(255,255,255,.25)}
+.legend{font-size:12px;color:var(--page-fg2);margin-top:14px}
+
+/* ---- A: popover anchored to the capsule ---- */
+.pop{position:absolute;left:12px;right:12px;bottom:166px;z-index:20;border-radius:28px;background:var(--sheet);backdrop-filter:blur(30px) saturate(1.6);box-shadow:inset 0 0 0 .5px var(--glass-bd),0 10px 40px rgba(0,0,0,.35);padding:12px}
+.pop-arrow{position:absolute;left:92px;bottom:-7px;width:16px;height:16px;transform:rotate(45deg);background:var(--sheet);box-shadow:inset -.5px -.5px 0 var(--glass-bd);border-radius:0 0 3px 0}
+.pop .acts{margin-top:10px}.pop .primary{height:46px;font-size:15.5px}.pop .more{width:46px;height:46px}
+.pop.standalone{position:relative;left:auto;right:auto;bottom:auto;width:366px}
+.anchor{display:flex;flex-direction:column;gap:14px;padding:4px}
+.anchor .capsule{margin-left:16px}
+/* ---- B: capsule morphs into the card ---- */
+.morph{position:absolute;left:12px;right:12px;bottom:122px;z-index:20;border-radius:26px;background:var(--glass);backdrop-filter:blur(30px) saturate(1.6);box-shadow:inset 0 0 0 .5px var(--glass-bd),0 10px 40px rgba(0,0,0,.3);padding:12px 12px 4px}
+.morph .acts{margin-top:10px}.morph .primary{height:46px;font-size:15.5px}.morph .more{width:46px;height:46px}
+.morph-foot{margin:10px -10px 0}
+.morph-foot .capsule{margin-left:0;background:none;box-shadow:none;backdrop-filter:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>iPhone：分支卡片精简 + 快捷提交</h1>
+    <p>轻点分支胶囊，从胶囊上方弹出一张玻璃卡片（A 方案），和 iPad、Mac 是同一张卡片：状态、分支、最近提交，加一个默认一键到 PR 的主按钮，由 Agent 执行。长按胶囊不开卡片，直接出操作菜单。对话、胶囊、输入框始终可见。文案除 <span class="new">虚线标出</span> 的新增项外均为 <code>Localizable.xcstrings</code> 现有字符串。</p>
+  </div>
+  <button class="theme" id="theme">切换浅色</button>
+</header>
+
+<h2>1 · 现状 vs A：胶囊上方弹出卡片（有未提交改动）</h2>
+<p class="sub">现状是固定半屏的底部面板；A 只占内容那么高，箭头指着胶囊。</p>
+<div class="row" id="compare"></div>
+
+<h2>2 · 交互流程</h2>
+<p class="sub">轻点胶囊开卡片，⌄ 选其余操作；长按胶囊直接选；点下去卡片收起，对话里多一条你的消息。</p>
+<div class="row" id="flows"></div>
+
+<h2>3 · 形态对比</h2>
+<p class="sub">同一时刻、同一状态，三种形态并排。</p>
+<div class="row" id="forms"></div>
+
+<h2>4 · 各状态下的卡片（A）</h2>
+<p class="sub">主按钮默认一键走到 PR，缺几步补几步；已同步到 PR、已合并时没有主按钮，只剩 GitHub 入口。</p>
+<div class="row" id="states"></div>
+<p class="legend">新增文案：8 个操作名（与 Mac 版相同）、发出的消息文本。「排到下一轮」「%@ 正在工作」「继续聊…」「拷贝分支名称」「在 GitHub 打开 PR #%lld」「在 GitHub 查看分支」均为现有字符串；「已推送，还没有 PR」的 ⌄ 菜单里保留现有的「在 GitHub 创建 PR」。</p>
+</div>
+
+<script>
+const P={
+  gitDirty:'<rect x="2.4" y="2.4" width="11.2" height="11.2" rx="2.4"/><circle cx="8" cy="8" r="2.1" fill="currentColor" stroke="none"/>',
+  gitUnpushed:'<circle cx="8" cy="11.6" r="1.75"/><path d="M3.2 11.6h3M9.8 11.6h3M8 8.2V2.6M5.5 5.1L8 2.6l2.5 2.5"/>',
+  gitPushed:'<circle cx="4.5" cy="3.8" r="1.55"/><circle cx="4.5" cy="12.2" r="1.55"/><circle cx="11.5" cy="12.2" r="1.55"/><path d="M4.5 5.4v5.2M11.5 10.6V5.6c0-1.1-.9-1.8-2-1.8H8"/><path d="M9.5 2.2L7.8 3.8l1.7 1.6"/>',
+  gitMerged:'<circle cx="4.5" cy="3.8" r="1.55"/><circle cx="4.5" cy="12.2" r="1.55"/><circle cx="11.8" cy="8.8" r="1.55"/><path d="M4.5 5.4v5.2M4.5 5.4c0 2.5 2.4 3.4 5.7 3.4"/>',
+  gitCommit:'<circle cx="8" cy="8" r="2.3"/><path d="M1.8 8h3.9M10.3 8h3.9"/>',
+  branch:'<circle cx="4.8" cy="3.8" r="1.5"/><circle cx="4.8" cy="12.2" r="1.5"/><circle cx="11.2" cy="5.4" r="1.5"/><path d="M4.8 5.3v5.4M11.2 6.9c0 2.4-2.2 3-6.4 3.7"/>',
+  copy:'<rect x="5.2" y="5.2" width="8" height="8" rx="1.6"/><path d="M10.8 5.2V3.8c0-.6-.5-1.1-1.1-1.1H3.9c-.6 0-1.1.5-1.1 1.1v5.8c0 .6.5 1.1 1.1 1.1h1.3"/>',
+  folder:'<path d="M1.8 4.4c0-.7.5-1.2 1.2-1.2h3l1.4 1.5H13c.7 0 1.2.5 1.2 1.2V12c0 .7-.5 1.2-1.2 1.2H3c-.7 0-1.2-.5-1.2-1.2z"/>',
+  arrowUR:'<path d="M5 11L11 5M6.2 5H11v4.8"/>',
+  chevD:'<path d="M4.5 6.3L8 9.8l3.5-3.5"/>',
+  chevR:'<path d="M6.3 4.5L9.8 8l-3.5 3.5"/>',
+  chevL:'<path d="M9.7 4.5L6.2 8l3.5 3.5"/>',
+  check:'<path d="M3.4 8.4l3 3 6.2-6.8"/>',
+  xmark:'<path d="M4 4l8 8M12 4l-8 8"/>',
+  plus:'<path d="M8 3v10M3 8h10"/>',
+  more:'<circle cx="3.5" cy="8" r=".9" fill="currentColor"/><circle cx="8" cy="8" r=".9" fill="currentColor"/><circle cx="12.5" cy="8" r=".9" fill="currentColor"/>',
+  arrowUp:'<path d="M8 13V3M4.2 6.8L8 3l3.8 3.8"/>',
+};
+const ic=(n,c='')=>`<svg class="${c}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
+const BR='hermesh/s_kouddh…8n10v3';
+const BRC='hermesh/s_kouddhy…8n10v3';
+const TONE={dirty:'var(--dirty)',unpushed:'var(--ahead)',pushed:'var(--push)',merged:'var(--merge)'};
+
+const A={
+  commitPushPr:{label:'提交、推送并创建 PR',icon:'gitPushed'},
+  commitPushDraft:{label:'提交、推送并创建草稿 PR',icon:'gitPushed'},
+  commitPush:{label:'提交并推送',icon:'gitUnpushed'},
+  commitOnly:{label:'仅提交',icon:'gitCommit'},
+  pushPr:{label:'推送并创建 PR',icon:'gitPushed'},
+  push:{label:'推送',icon:'gitUnpushed'},
+  createPr:{label:'创建 PR',icon:'gitPushed'},
+};
+
+function capsule({tone='dirty',icon='branch',pr,dot,ins=253,del=21,on=false}={}){
+  return `<div class="capsule"><span class="seg ${on?'on':''}"><span style="color:${TONE[tone]};display:flex">${ic(icon)}</span>${pr?`<span class="pr">#${pr}</span>`:`<span class="br">${BR}</span>`}${dot?`<span class="dot" style="background:var(--${dot})"></span>`:''}</span><span class="vsep"></span><span class="seg diff"><span class="add">+${ins}</span><span class="del">−${del}</span></span></div>`;
+}
+const composer=`<div class="composer"><div class="ph">继续聊…</div><div class="bar">${ic('plus')}<span>Gemini 4 Neon · 高</span>${ic('chevD')}<span class="send">${ic('arrowUp')}</span></div></div>`;
+const conv=`<div class="conv"><p>改好了：Her 工作时，微信里会显示对方正在输入。改动集中在 <code>her/channels/wechat</code>，测试已通过。</p></div>`;
+function phone({conv:extra='',over='',cap={},noCap=false}={}){
+  return `<div class="phone"><div class="island"></div><div class="status"><span>9:41</span><span style="font-size:12px;letter-spacing:1px">●●●● 100%</span></div>
+  <div class="nav"><span class="gbtn">${ic('chevL')}</span><span class="ttl">Her WeChat：显示正在输入</span><span class="gbtn">${ic('more')}</span></div>
+  ${conv}${extra}
+  <div class="bottom">${noCap?'<div style="height:30px"></div>':capsule(cap)}${composer}</div>
+  ${over}<div class="home"></div></div>`;
+}
+
+function card(s,{old=false}={}){
+  const tgt=s.remote?`<span class="arr">→</span><span class="pill">${s.remote}</span>`:s.target?`<span class="arr">→</span><span class="pill">${s.target}</span>`:'';
+  return `<div class="card ${s.tone}">
+    <div class="ctop">${ic(s.icon)}<span>${s.label}</span>${old?`<span class="cdiff gone"><span class="add">+253</span><span class="del">−21</span><i class="sq" style="background:var(--push)"></i><i class="sq" style="background:var(--push)"></i><i class="sq" style="background:var(--push)"></i><i class="sq" style="background:var(--push)"></i><i class="sq" style="background:var(--del)"></i></span>`:''}</div>
+    ${s.prRow?`<div class="crow">${ic('gitPushed')}<span style="color:var(--fg)">${s.prRow}</span></div>`:''}
+    <div class="crow">${ic('branch')}<span class="pill">${BRC}</span>${tgt}${old?'':`<span class="copyb" title="拷贝分支名称">${ic('copy')}</span>`}</div>
+    ${s.commit?`<div class="crow">${ic('gitCommit')}<span class="sha">${s.commit[0]}</span><span class="subj">${s.commit[1]}</span></div>`:''}
+    ${old&&s.hint?`<div class="hint gone">${s.hint}</div>`:''}
+  </div>`;
+}
+function acts(s,{running=false}={}){
+  let h='';
+  if(s.main){
+    const a=A[s.main];
+    h+=`<div class="acts"><span class="primary ${s.tone}-c">${ic(a.icon)}<span class="new">${a.label}</span></span><span class="more">${ic('chevD')}</span></div>`;
+    if(running) h+=`<div class="qnote">Gemini 正在工作 · 排到下一轮</div>`;
+  }
+  if(s.link) h+=`<div class="link" ${s.main?'':'style="border-top:0;margin-top:4px"'}>${ic('arrowUR')}<span>${s.link}</span>${ic('chevR','chev')}</div>`;
+  return h;
+}
+/* A: popover anchored to the capsule */
+function pop(s,{running=false,standalone=false}={}){
+  return `<div class="pop ${standalone?'standalone':''}">${card(s)}${acts(s,{running})}<i class="pop-arrow"></i></div>`;
+}
+
+const S={
+  dirty:{tone:'dirty',icon:'gitDirty',label:'12 个文件改动未提交',target:'main',main:'commitPushPr',more:['commitPushPr','commitPushDraft','commitPush','commitOnly']},
+  unpushed:{tone:'unpushed',icon:'gitUnpushed',label:'2 个本地提交待推送',remote:'origin',commit:['da52b23','Her WeChat: show the bot typing while Her works'],main:'pushPr'},
+  pushed:{tone:'pushed',icon:'gitPushed',label:'已提交并推送',remote:'origin',commit:['da52b23','Her WeChat: show the bot typing while Her works'],main:'createPr',link:'在 GitHub 查看分支'},
+  prDirty:{tone:'dirty',icon:'gitDirty',label:'3 个文件改动未提交',prRow:'PR #213 · 已开启',target:'main',main:'commitPush',link:'在 GitHub 打开 PR #213'},
+  prSynced:{tone:'pushed',icon:'gitPushed',label:'PR #213 · 已开启',remote:'origin',commit:['da52b23','Her WeChat: show the bot typing while Her works'],link:'在 GitHub 打开 PR #213'},
+  merged:{tone:'merged',icon:'gitMerged',label:'PR #212 · 已合并至 main',target:'main',commit:['0114285','Sharing: direct connections, the desktop UI and invites by email, to main'],link:'在 GitHub 打开 PR #212'},
+};
+const caps={
+  dirty:{tone:'dirty'},unpushed:{tone:'unpushed'},pushed:{tone:'pushed'},
+  prDirty:{tone:'pushed',icon:'gitPushed',pr:213,dot:'dirty',ins:261,del:24},
+  prSynced:{tone:'pushed',icon:'gitPushed',pr:213,ins:261,del:24},
+  merged:{tone:'merged',icon:'gitMerged',pr:212,ins:1840,del:312},
+};
+
+function menuHTML(items,cur,{extra='',head=''}={}){
+  return head+items.map((k,i)=>`${i===1?'<div class="msep"></div>':''}<div class="mitem"><span class="lead">${k===cur?ic('check'):''}</span><span class="lbl new">${A[k].label}</span><span class="ico">${ic(A[k].icon)}</span></div>`).join('')+extra;
+}
+const copyItem=`<div class="msep"></div><div class="mitem"><span class="lead"></span><span class="lbl">拷贝分支名称</span><span class="ico">${ic('copy')}</span></div>`;
+
+/* ---------- 1. compare ---------- */
+const oldSheet=`<div class="sheet medium"><div class="grab"></div><div class="shead"><span class="sp"></span><span class="ttl">分支</span><span class="gbtn">${ic('xmark')}</span></div>
+  ${card({...S.dirty,hint:'工作区存在未提交改动'},{old:true})}
+  <div style="margin-top:10px"></div>
+  <div class="orow">${ic('copy')}<span>拷贝分支名称</span></div>
+  <div class="orow gone">${ic('folder')}<span>项目文件</span></div>
+</div>`;
+document.getElementById('compare').innerHTML=`
+  <div class="col"><div class="cap">现状 <small>底部面板，固定半屏</small></div>${phone({over:oldSheet,cap:{on:true}})}
+    <ul class="notes"><li>面板固定占半屏，下面一半是空的；胶囊和输入框被盖住</li><li>划线的 <b>+253 −21</b> 与提示句和胶囊、标题重复</li><li><b>项目文件</b>：右上角 ⋯ 菜单里已有</li><li>能做的只有拷贝和看文件，交付还得自己打字</li></ul></div>
+  <div class="vs">→</div>
+  <div class="col"><div class="cap">A · 胶囊上方弹出卡片</div>${phone({over:pop(S.dirty),cap:{on:true}})}
+    <ul class="notes"><li>和 iPad、Mac 同一张卡片，箭头指着胶囊；点卡片外任意处收起</li><li>对话、胶囊、输入框都还在原处，点完能直接看到胶囊状态变化</li><li>没有标题栏和关闭按钮，拷贝在分支行末尾</li></ul></div>`;
+
+/* ---------- 2. flows ---------- */
+const menuOver=`${pop(S.dirty)}<div class="menu" style="right:18px;bottom:224px">${menuHTML(S.dirty.more,'commitPushPr')}</div>`;
+const longPress=`<div class="blur"></div>
+  <div class="menu" style="left:16px;bottom:166px">${menuHTML(S.dirty.more,'commitPushPr',{extra:copyItem})}</div>
+  <div class="lifted" style="left:16px;bottom:124px">${capsule({on:true})}</div>`;
+const sent=`<div class="um" style="padding:0 18px"><div class="bub">提交并推送当前改动，然后创建 PR</div></div><div class="conv"><div class="presence"><i></i>Gemini 正在工作</div></div>`;
+document.getElementById('flows').innerHTML=`
+  <div class="col"><div class="cap">轻点 ⌄</div>${phone({over:menuOver,cap:{on:true}})}
+    <ul class="notes"><li>系统样式菜单，勾选的是当前默认</li><li>选别的一项直接执行，并成为这个状态下的新默认</li></ul></div>
+  <div class="col"><div class="cap">长按胶囊 <small>不开卡片直接选</small></div>${phone({over:longPress})}
+    <ul class="notes"><li>胶囊浮起，弹出同一份菜单，末尾附「拷贝分支名称」</li><li>松手选中即执行，带一次轻触觉反馈</li><li>没有可交付内容时（已同步、已合并）只有「拷贝分支名称」</li></ul></div>
+  <div class="col"><div class="cap">发出后</div>${phone({conv:sent})}
+    <ul class="notes"><li>卡片收起，对话里多一条你的消息，和手打的一样</li><li>Agent 正在工作时也能点：主按钮下方写「Gemini 正在工作 · 排到下一轮」</li></ul></div>`;
+
+/* ---------- 3. forms ---------- */
+const morph=`<div class="morph">${card(S.dirty)}${acts(S.dirty)}<div class="morph-foot">${capsule({on:true})}</div></div>`;
+const sysMenu=`<div class="menu" style="left:16px;bottom:166px;width:300px">${menuHTML(S.dirty.more,'commitPushPr',{
+  head:`<div class="mhead">12 个文件改动未提交<br><span style="font-family:var(--mono);font-size:11.5px">${BR} → main</span></div><div class="msep"></div>`,
+  extra:copyItem})}</div>`;
+document.getElementById('forms').innerHTML=`
+  <div class="col"><div class="cap">A · 弹出卡片 <small>推荐</small></div>${phone({over:pop(S.dirty),cap:{on:true}})}
+    <ul class="notes"><li><b>好</b>：三端同一张卡片；iPad 已在用，iPhone 改一个开关；信息完整</li><li><b>代价</b>：卡片宽度要从 316 放到接近屏宽；iOS 27 真机上的样式要实测</li></ul></div>
+  <div class="col"><div class="cap">B · 胶囊原地展开</div>${phone({over:morph,noCap:true})}
+    <ul class="notes"><li><b>好</b>：胶囊直接长成卡片，再点缩回，空间连续感最强，最像 iOS 26 起的新交互</li><li><b>代价</b>：要自己写变形动画、处理键盘弹起时的布局，工作量明显更大；可作为 A 之后的动效升级</li></ul></div>
+  <div class="col"><div class="cap">C · 直接出系统菜单</div>${phone({over:sysMenu,cap:{on:true}})}
+    <ul class="notes"><li><b>好</b>：最快、纯系统样式，一层到底</li><li><b>代价</b>：只能放文字，状态颜色、提交行没了；PR、已合并这类状态无事可做时，菜单里几乎是空的</li></ul></div>`;
+
+/* ---------- 4. states ---------- */
+const states=[
+  ['有未提交改动','dirty',{}],
+  ['Agent 正在工作','dirty',{running:true}],
+  ['已提交未推送','unpushed',{}],
+  ['已推送，还没有 PR','pushed',{}],
+  ['PR 已开，又有新改动','prDirty',{}],
+  ['PR 已开，已同步','prSynced',{}],
+  ['已合并','merged',{}],
+];
+document.getElementById('states').innerHTML=states.map(([c,k,o])=>`<div class="col"><div class="cap">${c}</div><div class="anchor">${pop(S[k],{standalone:true,...o})}${capsule({...caps[k],on:true})}</div></div>`).join('');
+
+document.getElementById('theme').onclick=e=>{const h=document.documentElement,d=h.dataset.theme==='dark';h.dataset.theme=d?'light':'dark';e.target.textContent=d?'切换深色':'切换浅色'};
+</script>
+</body>
+</html>

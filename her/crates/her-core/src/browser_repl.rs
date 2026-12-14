@@ -431,8 +431,11 @@ impl BrowserReplHost {
             origin: page.origin.clone(),
         }])
         .await?;
+        if params["visual_sample"] == true {
+            return session.visual_sample(&page).await.map_err(Self::map_browser_err);
+        }
         let (bytes, mime, report) = session
-            .screenshot(tab, full_page, None)
+            .screenshot(Some(&page.tab), full_page, None)
             .await
             .map_err(Self::map_browser_err)?;
         let base64 = base64::engine::general_purpose::STANDARD.encode(bytes);
@@ -515,6 +518,7 @@ impl BrowserReplHost {
                         "value": e.value,
                         "text": e.text,
                         "label": e.label,
+                        "visible": e.visible,
                     })
                 })
                 .collect(),
@@ -547,6 +551,7 @@ impl BrowserReplHost {
                         "value": e.value,
                         "text": e.text,
                         "label": e.label,
+                        "visible": e.visible,
                     })
                 })
                 .collect(),
@@ -628,17 +633,26 @@ impl BrowserReplHost {
                 own: which.own(),
             },
         };
-        self.check(vec![authority]).await?;
-        let report = her_browser::session::brief(session.act_with_settle(&action, &place, &self.ctx.cancel, settle))
-            .await
+        let observe = params["observe"] == true;
+        let mut permissions = vec![authority];
+        if observe {
+            permissions.push(Authority::Observe { origin: target_page.origin.clone() });
+        }
+        self.check(permissions).await?;
+        let run = session.act_with_settle(&action, &place, &self.ctx.cancel, settle);
+        let report = if observe { run.await } else { her_browser::session::brief(run).await }
             .map_err(Self::map_browser_err)?;
-        Ok(json!({
+        let mut result = json!({
             "ok": true,
             "tab": report.tab,
             "url": report.url,
             "title": report.title,
             "ref": reference,
-        }))
+        });
+        if observe {
+            result["observation"] = Value::String(report.text);
+        }
+        Ok(result)
     }
 
     async fn handle_eval(&self, params: &Value) -> Result<Value, HostError> {

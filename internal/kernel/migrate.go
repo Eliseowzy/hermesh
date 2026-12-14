@@ -396,12 +396,41 @@ func (e *Engine) migrationSweepLoop() {
 	}
 }
 
-func (e *Engine) collectSessionBlobsAndHistoryBytes(sessionID string) ([]*sessionv1.MigrationBlobMeta, uint64) {
-	proj, err := e.st.Projection(sessionID)
-	if err != nil || proj == nil {
-		return nil, 0
+// canReadBlob reports whether p may read the stored content digest names.
+// A person a session is shared with reads only what that session refers to:
+// the content store is the whole machine's, and a digest alone says nothing
+// of whose it is.
+func (e *Engine) canReadBlob(p *Principal, digest string) bool {
+	if p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_PERSON {
+		return true
 	}
-	historyBytes := uint64(proto.Size(proj))
+	for _, id := range p.AllowedSessions {
+		proj, err := e.st.Projection(id)
+		if err != nil || proj == nil || !p.canViewSession(proj.Session) {
+			continue
+		}
+		if slices.Contains(e.sessionBlobDigests(proj), digest) || proposalsUse(proj.Proposals, digest) {
+			return true
+		}
+	}
+	return false
+}
+
+// proposalsUse reports whether a message waiting for the owner, which
+// everyone in the session sees, attaches digest.
+func proposalsUse(props []*sessionv1.MessageProposal, digest string) bool {
+	for _, q := range props {
+		for _, a := range q.Attachments {
+			if a.GetBlobSha256() == digest {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// sessionBlobDigests is the stored content a session refers to.
+func (e *Engine) sessionBlobDigests(proj *sessionv1.SessionProjection) []string {
 	seen := map[string]bool{}
 	var digests []string
 	addDigest := func(d string) {
@@ -423,9 +452,19 @@ func (e *Engine) collectSessionBlobsAndHistoryBytes(sessionID string) ([]*sessio
 			addDigest(a.GetBlobSha256())
 		}
 	}
-	for _, d := range e.st.SessionTurnImageDigests(sessionID) {
+	for _, d := range e.st.SessionTurnImageDigests(proj.GetSession().GetSessionId()) {
 		addDigest(d)
 	}
+	return digests
+}
+
+func (e *Engine) collectSessionBlobsAndHistoryBytes(sessionID string) ([]*sessionv1.MigrationBlobMeta, uint64) {
+	proj, err := e.st.Projection(sessionID)
+	if err != nil || proj == nil {
+		return nil, 0
+	}
+	historyBytes := uint64(proto.Size(proj))
+	digests := e.sessionBlobDigests(proj)
 
 	blobs := make([]*sessionv1.MigrationBlobMeta, 0, len(digests))
 	for _, d := range digests {
@@ -491,6 +530,9 @@ func (e *Engine) PrepareMigrationSnapshot(ctx context.Context, p *Principal, req
 
 	if sess.ProjectId == ScratchProjectID {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("only sessions in a git repository can be moved; sessions without a project cannot be moved yet"))
+	}
+	if IsGroupSession(sess) {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("a project group's session cannot be moved to another machine yet"))
 	}
 	repoPath, workdir, isGit, err := e.sessionRepoAndWorkdir(ctx, sess)
 	if err != nil {

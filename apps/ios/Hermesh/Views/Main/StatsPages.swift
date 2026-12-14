@@ -630,7 +630,7 @@ struct LimitsPage: View {
         let cards = agentLimits(model.machines.map { (machineID: $0.machineID, agents: $0.status.agents) }, now: model.now)
         VStack(alignment: .leading, spacing: 10) {
             ForEach(cards) { c in LimitsCard(card: c) }
-            Text("Each provider gives its own limits: each computer asks Claude Code and Codex when it checks its agents, and running a task updates them too. Hermesh only passes them on and doesn’t read your accounts.")
+            Text("Each provider gives its own limits: each computer asks Claude Code, Codex and Antigravity when it checks its agents, and running a task updates them too. Hermesh only passes them on and doesn’t read your accounts.")
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
         }
         .task { await model.refreshLimits() }
@@ -642,9 +642,9 @@ struct LimitsCard: View {
     let card: AgentLimitsCard
 
     /// The agents that report their limits (the others never will).
-    static let reporting: Set<String> = ["claude", "codex"]
-    /// Google harnesses currently have no official compliant quota query API.
-    static let googleHarnesses: Set<String> = ["antigravity", "gemini"]
+    static let reporting: Set<String> = ["claude", "codex", "antigravity"]
+    /// Harnesses without an official compliant quota query API.
+    static let googleHarnesses: Set<String> = ["gemini"]
 
     var body: some View {
         let c = card

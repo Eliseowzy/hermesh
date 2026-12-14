@@ -55,7 +55,6 @@ import io.hermesh.android.Root
 import io.hermesh.android.SessionDropHighlight
 import io.hermesh.android.SheetKind
 import io.hermesh.android.ui.AccountPicture
-import io.hermesh.android.ui.AgentLogo
 import io.hermesh.android.ui.Alert
 import io.hermesh.android.ui.AlertButton
 import io.hermesh.android.ui.BadgeSize
@@ -80,6 +79,7 @@ import io.hermesh.android.ui.colors
 import io.hermesh.android.ui.confirmAnchor
 import io.hermesh.android.ui.glass
 import io.hermesh.android.ui.medium
+import io.hermesh.android.ui.menuGroups
 import io.hermesh.android.ui.pickerItems
 import io.hermesh.android.ui.semibold
 import io.hermesh.android.ui.shimmer
@@ -111,6 +111,7 @@ import io.hermesh.sessions.gitMark
 import io.hermesh.sessions.herChildren
 import io.hermesh.sessions.isActive
 import io.hermesh.sessions.isArchivable
+import io.hermesh.sessions.isChannelPlace
 import io.hermesh.sessions.isFailed
 import io.hermesh.sessions.isHerConversation
 import io.hermesh.sessions.isQueuePaused
@@ -692,7 +693,7 @@ fun SessionListRow(
     SessionDialogs(session, renaming, { renaming = false }, archiving, { archiving = false }, deleting, { deleting = false }, anchor)
 }
 
-/** What a menu row shows: the avatar for Her's conversations, the title and the trailing mark; the metadata line. */
+/** What a menu row shows: Her's avatar beside the title in single-line mode or leading the metadata line in metadata mode, the title and trailing mark, and the metadata line. */
 @Composable
 fun MenuSessionRow(session: Session, metadata: Boolean, selected: Boolean, isChild: Boolean, hasTwist: Boolean, collapsedMark: TreeMark?) {
     val model = LocalModel.current
@@ -702,6 +703,8 @@ fun MenuSessionRow(session: Session, metadata: Boolean, selected: Boolean, isChi
     val mig = model.migrations[session.sessionId]
     val showMig = mig != null && (mig.phase.isActive || mig.phase == io.hermesh.android.SessionMigrationJob.Phase.FAILED)
     val logo = if (isChild) 18.dp else 20.dp
+    val metaLogo = 14.dp
+    val logoInMetadata = session.isHerConversation && metadata
     Row(
         Modifier.fillMaxWidth().heightIn(min = if (isChild) 38.dp else 44.dp)
             .padding(start = if (hasTwist) 4.dp else if (isChild) 12.dp else 16.dp, end = 16.dp)
@@ -710,7 +713,9 @@ fun MenuSessionRow(session: Session, metadata: Boolean, selected: Boolean, isChi
         horizontalArrangement = Arrangement.spacedBy(if (isChild) 8.dp else 9.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        if (session.isHerConversation) Box(Modifier.size(logo, if (isChild) 20.dp else 22.dp), contentAlignment = Alignment.Center) { AgentLogo(session.agent, logo, paused = paused) }
+        if (session.isHerConversation && !logoInMetadata) {
+            Box(Modifier.size(logo, if (isChild) 20.dp else 22.dp), contentAlignment = Alignment.Center) { io.hermesh.android.her.SessionLogo(session, logo, paused = paused) }
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 T(
@@ -723,14 +728,17 @@ fun MenuSessionRow(session: Session, metadata: Boolean, selected: Boolean, isChi
                 RowMark(session, running, paused, selected, collapsedMark, isChild)
             }
             if (metadata || showMig) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    T(
-                        subtitleLine(model, session),
-                        Modifier.weight(1f),
-                        style = Type.footnote,
-                        color = if (mig?.phase == io.hermesh.android.SessionMigrationJob.Phase.FAILED) colors.red else colors.secondaryLabel,
-                        maxLines = 1,
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (logoInMetadata) io.hermesh.android.her.SessionLogo(session, metaLogo, paused = paused)
+                        T(
+                            subtitleLine(model, session),
+                            Modifier.weight(1f),
+                            style = Type.footnote,
+                            color = if (mig?.phase == io.hermesh.android.SessionMigrationJob.Phase.FAILED) colors.red else colors.secondaryLabel,
+                            maxLines = 1,
+                        )
+                    }
                     if (metadata && !showMig) SessionRowTime(session)
                 }
             }
@@ -829,36 +837,17 @@ fun deviceSymbol(kind: MachineDeviceKind) = when (kind) {
     MachineDeviceKind.Linux -> "server.rack"
 }
 
-/** Continue On, Pin, Rename, Archive (or Unarchive), and Delete: a row's long-press menu and the session page's ⋯ menu. */
-fun sessionActions(model: AppModel, s: Session, isChild: Boolean, rename: () -> Unit, archive: () -> Unit, delete: () -> Unit): List<MenuItem> {
+/**
+ * A session's own actions, in every session menu's order: Continue On; pin, rename, archive; delete. A menu with more
+ * that moves the session on (the session's ⋯) puts Continue On among them itself.
+ */
+fun sessionActions(model: AppModel, s: Session, isChild: Boolean, rename: () -> Unit, archive: () -> Unit, delete: () -> Unit, continueOn: Boolean = true): List<MenuItem> {
     val out = mutableListOf<MenuItem>()
-    if (!isChild) {
-        when (val c = evaluateContinueOnMenu(s, model.machines, model.projects)) {
-            ContinueOnMenuState.Hidden -> {}
-            is ContinueOnMenuState.Disabled -> {
-                val why = when (c.reason) {
-                    ContinueOnDisabledReason.ScratchUnsupported -> L("Requires project")
-                    ContinueOnDisabledReason.SourceOffline -> L("Source offline")
-                    ContinueOnDisabledReason.NoOnlineEnvironment -> L("No other environments online")
-                }
-                out += MenuItem.Action(L("Continue On"), "arrow.left.arrow.right", why, enabled = false, id = "session-continue-on-disabled") {}
-                out += MenuItem.Divider
-            }
-            is ContinueOnMenuState.Submenu -> {
-                out += MenuItem.Sub(L("Continue On"), c.targets.map { t ->
-                    val name = t.machine.machineName.ifEmpty { t.machine.machineId }
-                    MenuItem.Action(name, deviceSymbol(machineDeviceKind(t.machine)), model.migrationShortReason(t.preflight), enabled = t.preflight.isAllowed, id = "continue-on-$name") {
-                        model.requestMigrateSession(s, t.machine.machineId)
-                    }
-                }, "arrow.left.arrow.right", id = "session-continue-on")
-                out += MenuItem.Divider
-            }
-        }
-    }
     if (s.status != SessionStatus.SESSION_STATUS_ARCHIVED && !isChild) {
         out += MenuItem.Action(if (s.pinned) L("Unpin") else L("Pin"), if (s.pinned) "pin.slash" else "pin") { model.scope.launch { model.setPinned(s, !s.pinned) } }
     }
-    out += MenuItem.Action(L("Rename"), "pencil", action = rename)
+    // A chat place's conversation is named after the place.
+    if (!s.isChannelPlace) out += MenuItem.Action(L("Rename"), "pencil", action = rename)
     if (s.status == SessionStatus.SESSION_STATUS_ARCHIVED) {
         out += MenuItem.Action(L("Unarchive"), "tray.and.arrow.up") { model.scope.launch { model.setArchived(s, false) } }
     } else {
@@ -873,9 +862,32 @@ fun sessionActions(model: AppModel, s: Session, isChild: Boolean, rename: () -> 
             }
         }
     }
-    out += MenuItem.Divider
-    out += MenuItem.Action(L("Delete…"), "trash", destructive = true, action = delete)
-    return out
+    return menuGroups(
+        if (!isChild && continueOn) continueOnItems(model, s) else emptyList(),
+        out,
+        listOf(MenuItem.Action(L("Delete…"), "trash", destructive = true, action = delete)),
+    )
+}
+
+/** Continue On, its environments in a submenu (or why there are none), when the session can move. */
+fun continueOnItems(model: AppModel, s: Session): List<MenuItem> = when (val c = evaluateContinueOnMenu(s, model.machines, model.projects)) {
+    ContinueOnMenuState.Hidden -> emptyList()
+    is ContinueOnMenuState.Disabled -> {
+        val why = when (c.reason) {
+            ContinueOnDisabledReason.ScratchUnsupported -> L("Requires project")
+            ContinueOnDisabledReason.SourceOffline -> L("Source offline")
+            ContinueOnDisabledReason.NoOnlineEnvironment -> L("No other environments online")
+        }
+        listOf(MenuItem.Action(L("Continue On"), "arrow.left.arrow.right", why, enabled = false, id = "session-continue-on-disabled") {})
+    }
+    is ContinueOnMenuState.Submenu -> listOf(
+        MenuItem.Sub(L("Continue On"), c.targets.map { t ->
+            val name = t.machine.machineName.ifEmpty { t.machine.machineId }
+            MenuItem.Action(name, deviceSymbol(machineDeviceKind(t.machine)), model.migrationShortReason(t.preflight), enabled = t.preflight.isAllowed, id = "continue-on-$name") {
+                model.requestMigrateSession(s, t.machine.machineId)
+            }
+        }, "arrow.left.arrow.right", id = "session-continue-on"),
+    )
 }
 
 /** The rename field and the archive and delete confirmations the actions ask for. */
@@ -911,7 +923,15 @@ fun SessionDialogs(
             from = from,
         )
     }
-    if (deleting) {
+    if (deleting && s.isChannelPlace) {
+        // Deleting a chat place's conversation is clearing it: Her stays there, and the next message starts anew.
+        val kind = io.hermesh.her.HerChannelKind.of(s.herSource.channel)
+        Alert(
+            L("Clear the conversation in “%@”?", s.displayTitle), kind?.let { io.hermesh.android.her.herClearNote(s.herSource.placeKind == "group", it) }, dismiss = endDelete,
+            buttons = listOf(AlertButton(L("Clear Conversation"), AlertButton.Role.DESTRUCTIVE, "delete-confirm") { model.scope.launch { model.delete(s) } }, AlertButton(L("Cancel"), AlertButton.Role.CANCEL)),
+            from = from,
+        )
+    } else if (deleting) {
         val parts = mutableListOf(
             if (s.branch.isEmpty()) L("Its record and conversation are deleted for good.")
             else L("Its record, conversation and worktree are deleted for good. The agent’s changes stay on the branch %@.", s.branch),

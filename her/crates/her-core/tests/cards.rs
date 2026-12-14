@@ -136,7 +136,7 @@ async fn her() -> Harness {
         project_root: None,
         trusted: false,
         interactive_approvals: false,
-        bot: Some(BotIdentity { id: "b1".into(), name: "Her".into() }),
+        bot: Some(BotIdentity { id: "b1".into(), name: "Her".into(), place: None }),
     };
     let kernel = Kernel::start(options, deps(&api, &folder, &home)).await.unwrap();
     Harness { kernel, api, home, folder, _dir: dir }
@@ -478,7 +478,7 @@ async fn site_login_card_enforces_isolation_observation_blocking_target_binding_
         project_root: None,
         trusted: true,
         interactive_approvals: false,
-        bot: Some(BotIdentity { id: "b1".into(), name: "Her".into() }),
+        bot: Some(BotIdentity { id: "b1".into(), name: "Her".into(), place: None }),
     };
     let mut kernel = Kernel::start(options, d).await.unwrap();
 
@@ -769,7 +769,7 @@ async fn subagent_prepares_site_login_card_and_main_conversation_shows_and_fills
         project_root: None,
         trusted: true,
         interactive_approvals: false,
-        bot: Some(BotIdentity { id: "b_sub".into(), name: "Her".into() }),
+        bot: Some(BotIdentity { id: "b_sub".into(), name: "Her".into(), place: None }),
     };
     let mut kernel = Kernel::start(options, d).await.unwrap();
 

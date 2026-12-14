@@ -1,5 +1,5 @@
 // Copies the iOS app's images into the Android app's resources, so both show the same pictures from one source:
-// the agents' logos and the connectors' (PNG as they are, SVG as vector drawables) and the wordmark.
+// the agents' logos, the connectors' and the chat channels' (PNG as they are, SVG as vector drawables) and the wordmark.
 // Run from anywhere: node apps/android/scripts/sync-assets.mjs
 import fs from 'node:fs'
 import path from 'node:path'
@@ -61,7 +61,7 @@ function toVector(svg) {
 }
 
 let n = 0
-for (const [dir, prefix] of [['Logos', 'logo'], ['Connectors', 'connector'], ['.', 'brand']]) {
+for (const [dir, prefix] of [['Logos', 'logo'], ['Connectors', 'connector'], ['Channels', 'channel'], ['.', 'brand']]) {
   for (const set of fs.readdirSync(path.join(ios, dir)).filter((d) => d.endsWith('.imageset'))) {
     const setDir = path.join(ios, dir, set)
     for (const file of fs.readdirSync(setDir).filter((f) => !f.endsWith('.json'))) {

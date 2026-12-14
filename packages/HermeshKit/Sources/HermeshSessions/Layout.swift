@@ -15,11 +15,16 @@ public struct WideLayout: Equatable, Sendable {
 
     /// The least the page keeps (pt).
     public static let pageMin = 400.0
+    /// The least a trailing side panel beside a conversation keeps (pt).
+    public static let panelMin = 380.0
 }
 
 /// The layout at a width. menu: the width of the expanded menu, the screen's leading safe area included.
-/// expanded: the owner's choice.
-public func wideLayout(width: Double, menu: Double, expanded: Bool) -> WideLayout {
-    let menuFits = width >= menu + WideLayout.pageMin
+/// expanded: the owner's choice. panel: whether a trailing side panel stands beside the conversation.
+/// fold: whether a center fold claims the trailing half of the screen for that panel (iPhone Duo).
+public func wideLayout(width: Double, menu: Double, expanded: Bool, panel: Bool = false, fold: Bool = false) -> WideLayout {
+    let menuFits = panel && fold
+        ? width / 2 >= menu + WideLayout.pageMin
+        : width >= menu + WideLayout.pageMin + (panel ? WideLayout.panelMin : 0)
     return WideLayout(rail: !(expanded && menuFits), menuFits: menuFits)
 }

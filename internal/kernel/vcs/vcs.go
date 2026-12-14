@@ -344,7 +344,15 @@ func (m *Manager) PrepareWorktree(ctx context.Context, repoPath, sessionID, base
 	if !IsGitRepo(ctx, repoPath) {
 		return "", "", false, fmt.Errorf("project directory %q is not a git repository", repoPath)
 	}
-	wtPath := m.ResolveWorktreePath(repoPath, sessionID)
+	return m.PrepareWorktreeAt(ctx, repoPath, m.ResolveWorktreePath(repoPath, sessionID), sessionID, baseRef, branch)
+}
+
+// PrepareWorktreeAt is PrepareWorktree with the worktree at wtPath: a project group's member
+// in its session's workspace (docs/project-groups.md §4.3.5).
+func (m *Manager) PrepareWorktreeAt(ctx context.Context, repoPath, wtPath, sessionID, baseRef, branch string) (worktreePath, resolvedBranch string, created bool, err error) {
+	if !IsGitRepo(ctx, repoPath) {
+		return "", "", false, fmt.Errorf("project directory %q is not a git repository", repoPath)
+	}
 	if err := os.MkdirAll(filepath.Dir(wtPath), 0o755); err != nil {
 		return "", "", false, err
 	}
@@ -492,6 +500,15 @@ func validRefs(ctx context.Context, repo string, names ...string) bool {
 		}
 	}
 	return true
+}
+
+// IsCommit: ref resolves to a commit in repo.
+func IsCommit(ctx context.Context, repo, ref string) bool { return isCommit(ctx, repo, ref) }
+
+// DeleteBranch deletes a local branch, merged or not: one a failed setup made.
+func (m *Manager) DeleteBranch(ctx context.Context, repo, branch string) error {
+	_, err := runGit(ctx, repo, nil, "branch", "-D", "--end-of-options", branch)
+	return err
 }
 
 func isCommit(ctx context.Context, repo, ref string) bool {

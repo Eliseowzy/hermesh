@@ -269,7 +269,12 @@ final class PerfStressUITests: XCTestCase {
                         maxBtn.tap()
                         Thread.sleep(forTimeInterval: 0.35)
                     }
-                    sideBtn.tap()
+                    let hideBtn = element("side-panel-hide")
+                    if hideBtn.exists && hideBtn.isHittable {
+                        hideBtn.tap()
+                    } else {
+                        sideBtn.tap()
+                    }
                     Thread.sleep(forTimeInterval: 0.45)
                 }
             }

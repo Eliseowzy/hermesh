@@ -95,6 +95,13 @@ impl EmbeddedHost for Host {
                     "Page.getFrameTree" => {
                         reply["result"] = json!({"frameTree": {"frame": frame(navigated)}});
                     }
+                    // Enter inspects the focused control in an isolated world before dispatch.
+                    "Page.createIsolatedWorld" if navigate_while_reporting => {
+                        reply["result"] = json!({"executionContextId": 1});
+                    }
+                    "Runtime.evaluate" if navigate_while_reporting && c["params"]["contextId"] == 1 => {
+                        reply["result"] = json!({"result": {"type": "object", "value": {}}});
+                    }
                     "Input.dispatchKeyEvent" if navigate_while_reporting => submitted = true,
                     "Accessibility.getFullAXTree" => {
                         // The submit commits during the post-action snapshot, after an earlier

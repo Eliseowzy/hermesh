@@ -79,7 +79,14 @@ struct ComposerTextView: UIViewRepresentable {
             if !uiView.isFirstResponder {
                 if uiView.window != nil {
                     uiView.pendingFocus = false
-                    uiView.becomeFirstResponder()
+                    DispatchQueue.main.async { [weak uiView, weak coordinator = context.coordinator] in
+                        guard let uiView, let coordinator,
+                              coordinator.parent.isFocused,
+                              uiView.isEditable,
+                              uiView.window != nil,
+                              !uiView.isFirstResponder else { return }
+                        uiView.becomeFirstResponder()
+                    }
                 } else {
                     uiView.pendingFocus = true
                 }
@@ -87,7 +94,14 @@ struct ComposerTextView: UIViewRepresentable {
         } else {
             uiView.pendingFocus = false
             if uiView.isFirstResponder {
-                uiView.resignFirstResponder()
+                // Defer resignFirstResponder out of SwiftUI's updateUIView pass so keyboard
+                // dismissal never re-enters layout/sheet presentation in the same transaction.
+                DispatchQueue.main.async { [weak uiView, weak coordinator = context.coordinator] in
+                    guard let uiView, let coordinator,
+                          !(coordinator.parent.isFocused && uiView.isEditable),
+                          uiView.isFirstResponder else { return }
+                    uiView.resignFirstResponder()
+                }
             }
         }
     }
@@ -139,7 +153,10 @@ struct ComposerTextView: UIViewRepresentable {
 
         func textViewDidEndEditing(_ textView: UITextView) {
             if parent.isFocused {
-                parent.isFocused = false
+                DispatchQueue.main.async { [weak self, weak textView] in
+                    guard let self, let textView, !textView.isFirstResponder, self.parent.isFocused else { return }
+                    self.parent.isFocused = false
+                }
             }
         }
 

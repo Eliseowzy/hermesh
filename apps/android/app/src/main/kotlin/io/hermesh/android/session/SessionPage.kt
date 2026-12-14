@@ -75,16 +75,21 @@ import hermesh.session.v1.SessionOuterClass.DispatchIntent
 import hermesh.session.v1.SessionOuterClass.FailureKind
 import hermesh.session.v1.SessionOuterClass.ForkSessionRequest
 import hermesh.session.v1.SessionOuterClass.SessionStatus
+import hermesh.session.v1.SessionOuterClass.UpdateSessionRequest
 import io.hermesh.android.AppModel
+import io.hermesh.android.GroupAbility
 import io.hermesh.android.Haptic
 import io.hermesh.android.LocalModel
 import io.hermesh.android.Route
 import io.hermesh.android.SheetKind
+import io.hermesh.android.can
+import io.hermesh.android.defaultMembers
 import io.hermesh.android.forkSession
 import io.hermesh.android.hideKeyboard
 import io.hermesh.android.links.hasRemoteDesktop
 import io.hermesh.android.main.MenuButton
 import io.hermesh.android.main.SessionDialogs
+import io.hermesh.android.main.continueOnItems
 import io.hermesh.android.main.sessionActions
 import io.hermesh.android.quotesSendAlone
 import io.hermesh.android.runCommand
@@ -115,10 +120,12 @@ import io.hermesh.android.ui.confirmAnchor
 import io.hermesh.android.ui.environmentState
 import io.hermesh.android.ui.glass
 import io.hermesh.android.ui.medium
+import io.hermesh.android.ui.menuGroups
 import io.hermesh.android.ui.monospaced
 import io.hermesh.android.ui.reduceMotion
 import io.hermesh.android.ui.semibold
 import io.hermesh.android.ui.tap
+import io.hermesh.android.updateSession
 import io.hermesh.kit.L
 import io.hermesh.sessions.EnvironmentConnectionState
 import io.hermesh.sessions.HER_AGENT
@@ -179,6 +186,10 @@ private fun SessionPageHost(sessionID: String, isRoot: Boolean, askedTarget: Sec
     val agentsKey = st.machine?.status?.agentsList?.joinToString(",") { "${it.name}:${it.available}:${it.loggedIn}:${it.disabled}" } ?: ""
     LaunchedEffect(st.effectiveMachineID, st.effectiveProjectID, agentsKey) { st.loadProviders() }
     LaunchedEffect(st.machineID, st.projectID, st.isNew) { st.loadBranches() }
+    LaunchedEffect(st.groupKey) {
+        st.groupRepos = st.groupProject?.defaultMembers ?: emptyList()
+        st.loadGroupBranches()
+    }
     LaunchedEffect(model.projects) {
         io.hermesh.android.SessionChoices.keepProjects(model.projects, model.machines)
         if (st.isNew) {
@@ -371,16 +382,12 @@ private fun TitleCapsule(title: String, place: String, machine: Local.Machine?, 
 @Suppress("UNUSED_PARAMETER", "FunctionName")
 private fun st_sync(model: io.hermesh.android.AppModel) = false
 
-/** What a session's ⋯ opens. */
+/** What a session's ⋯ opens: what to look at; what moves the session on; pin, rename, archive; delete. */
 private fun sessionMore(st: SessionPageState, session: Session, rename: () -> Unit, archive: () -> Unit, delete: () -> Unit): List<MenuItem> {
     val model = st.model
-    val out = mutableListOf<MenuItem>()
     val machine = model.machines.firstOrNull { it.machineId == session.machineId }
-    if (machine != null && !machine.local && machine.online && machine.hasRemoteDesktop) {
-        out += MenuItem.Action(L("Remote Desktop"), "display", id = "session-remote-desktop") { model.openRemoteDesktop(machine) }
-        out += MenuItem.Divider
-    }
-    out += MenuItem.Action(L("Project Files"), "folder", id = "session-files") {
+    val look = mutableListOf<MenuItem>()
+    look += MenuItem.Action(L("Project Files"), "folder", id = "session-files") {
         if (model.wide != null) {
             model.sessionFiles.model(session.sessionId, model.api).showProjectFiles()
             model.menuRail = true
@@ -390,12 +397,13 @@ private fun sessionMore(st: SessionPageState, session: Session, rename: () -> Un
     }
     if (st.allBgTasks.isNotEmpty()) {
         val running = st.activeBgTasks.size
-        out += MenuItem.Action(L("Background Tasks"), "square.stack.3d.up", if (running > 0) L("%lld running", running) else null, id = "session-background-tasks") {
+        look += MenuItem.Action(L("Background Tasks"), "square.stack.3d.up", if (running > 0) L("%lld running", running) else null, id = "session-background-tasks") {
             st.presentBackgroundTasks()
         }
     }
+    val moves = mutableListOf<MenuItem>()
     if (!session.isHerConversation && session.progress.turnCount > 0) {
-        out += MenuItem.Action(L("Fork Session"), "arrow.triangle.branch", enabled = machine?.let { it.online || it.local } ?: true, id = "session-fork") {
+        moves += MenuItem.Action(L("Fork Session"), "arrow.triangle.branch", enabled = machine?.let { it.online || it.local } ?: true, id = "session-fork") {
             model.scope.launch {
                 val api = model.api ?: return@launch
                 try {
@@ -412,8 +420,47 @@ private fun sessionMore(st: SessionPageState, session: Session, rename: () -> Un
             }
         }
     }
-    out += sessionActions(model, session, isChild = false, rename = rename, archive = archive, delete = delete)
-    return out
+    moves += continueOnItems(model, session)
+    moves += addRepository(model, session, machine)
+    if (machine != null && !machine.local && machine.online && machine.hasRemoteDesktop) {
+        moves += MenuItem.Action(L("Remote Desktop"), "display", id = "session-remote-desktop") { model.openRemoteDesktop(machine) }
+    }
+    return menuGroups(look, moves, sessionActions(model, session, isChild = false, rename = rename, archive = archive, delete = delete, continueOn = false))
+}
+
+/** A project group session's: another of the group's repositories, added while it is idle (docs/project-groups.md §4.3.7). */
+private fun addRepository(model: io.hermesh.android.AppModel, session: Session, machine: hermesh.local.v1.Local.Machine?): List<MenuItem> {
+    val have = session.workspaceStrategy.membersList
+    val group = if (have.isEmpty()) null else model.projects.firstOrNull { it.machineId == session.machineId && it.projectId == session.projectId }
+    val addable = if (session.status != SessionStatus.SESSION_STATUS_ARCHIVED && machine?.can(GroupAbility.Subset) == true) {
+        group?.membersList?.map { it.projectId }?.filter { id -> have.none { it.projectId == id } }.orEmpty()
+    } else {
+        emptyList()
+    }
+    if (addable.isEmpty()) return emptyList()
+    val busy = session.status in setOf(SessionStatus.SESSION_STATUS_PREPARING, SessionStatus.SESSION_STATUS_RUNNING, SessionStatus.SESSION_STATUS_WAITING_INPUT)
+    val reachable = machine?.let { it.online || it.local } ?: false
+    if (busy || !reachable) {
+        return listOf(MenuItem.Action(L("Add Repository"), "folder.badge.plus", if (busy) L("Once the session is idle") else null, enabled = false, id = "session-add-repo") {})
+    }
+    val items = addable.map { id ->
+        MenuItem.Action(id) {
+            model.scope.launch {
+                try {
+                    model.api?.updateSession(
+                        UpdateSessionRequest.newBuilder().setCommandId(java.util.UUID.randomUUID().toString()).setMachineId(session.machineId)
+                            .setSessionId(session.sessionId).addAddMemberProjectIds(id).build(),
+                    )
+                    model.show(L("Added %@; the agent hears of it on the next turn", id))
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    model.report(e)
+                }
+            }
+        }
+    }
+    return listOf(MenuItem.Sub(L("Add Repository"), items, "folder.badge.plus", id = "session-add-repo"))
 }
 
 // A session under way
@@ -473,6 +520,7 @@ private fun SessionConversation(st: SessionPageState, s: Session) {
         if (was in busy && (s.status == SessionStatus.SESSION_STATUS_IDLE || s.status == SessionStatus.SESSION_STATUS_CRASHED)) {
             val cur = st.currentSession ?: return@LaunchedEffect
             files.refreshLive()
+            model.inspectSessionsGit(listOf(s.sessionId), force = true)
             if (cur.isFailed) Haptic.ERROR.play() else if (!cur.progress.hasLastFailure()) Haptic.SUCCESS.play()
         }
     }
@@ -567,6 +615,8 @@ private fun SessionConversation(st: SessionPageState, s: Session) {
 
     val listState = rememberLazyListState()
     SessionScaffold(st, s, bottom = if (archived) null else ({
+        val showGitCapsule = !s.isHerConversation && !turnRunning && !st.sending && pendingReq == null && fallbackQuestion == null && !inlineTyping
+        val projectPath = model.projects.firstOrNull { it.machineId == s.machineId && it.projectId == s.projectId }?.path.orEmpty()
         ToEndArea(st, listState, rows.size, waitingAgent = if (hasInlinePrompt && !st.questionTyping) s.agent else null, waitingPlan = hasInlinePlan, todoSummary = todoEnd, queuedCount = queued.size)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (pendingReq != null && !hasInlinePrompt) {
@@ -574,7 +624,16 @@ private fun SessionConversation(st: SessionPageState, s: Session) {
                     SessionRequestPanel(s, pendingReq, st.mode, st.ceiling, { m -> st.setModeNow(m) }) { build -> st.respondNow(pendingReq, build) }
                 }
             }
-            if (!inlineTyping) SessionComposer(st)
+            if (!inlineTyping) {
+                AnimatedVisibility(
+                    showGitCapsule,
+                    enter = fadeIn(tween(160)) + slideInVertically(tween(160)) { it / 4 },
+                    exit = fadeOut(tween(140)) + slideOutVertically(tween(140)) { it / 4 },
+                ) {
+                    SessionGitCapsule(s, projectPath, files)
+                }
+                SessionComposer(st)
+            }
         }
     })) { pad ->
         val systemLinks = LocalUriHandler.current

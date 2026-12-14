@@ -1064,7 +1064,7 @@ impl App {
         }
         self.dirty = true;
         let input = vec![UserContent::Text { text: text.to_string() }];
-        let _ = self.kernel.submit(Op::Prompt { input, mode, commands: true, id: None }).await;
+        let _ = self.kernel.submit(Op::Prompt { input, mode, commands: true, id: None, time_budget_ms: None }).await;
     }
 
     async fn on_tab(&mut self) {

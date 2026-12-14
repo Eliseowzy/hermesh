@@ -58,6 +58,16 @@ struct AccountSheet: View {
                         }
                     }
                     .accessibilityIdentifier("account-grants")
+                    if model.canShare {
+                        NavigationLink(value: Route.sharing) {
+                            LabeledContent {
+                                Text("\(model.sharing.shares.count + model.sharing.sharedWithMe.count)")
+                            } label: {
+                                Label { Text("Sharing") } icon: { SettingsIcon(symbol: "person.2.fill", color: .blue) }
+                            }
+                        }
+                        .accessibilityIdentifier("account-sharing")
+                    }
                     NavigationLink {
                         NetworkDiagnosticsView()
                     } label: {

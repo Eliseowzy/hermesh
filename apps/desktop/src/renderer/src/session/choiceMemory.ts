@@ -138,11 +138,11 @@ export function rememberedProjectMachine(projectId: string, store = defaultStore
   return remembered(store).byProject?.[projectId] || undefined;
 }
 
-/** Immediately remembers the chosen machine and project for New Session. */
+/** Immediately remembers the chosen machine and project for New Session (only the machine, given no project). */
 export function rememberTarget(machineId: string, projectId: string, store = defaultStore()) {
-  if (!machineId || !projectId) return;
+  if (!machineId) return;
   const r = remembered(store);
-  withTarget(r, machineId, projectId);
+  withTarget(r, machineId, projectId || undefined);
   writeRemembered(r, store);
 }
 

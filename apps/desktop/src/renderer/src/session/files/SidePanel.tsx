@@ -31,11 +31,14 @@ export function SidePanel({
   running,
   ready = true,
   checkpoints,
+  changesOnly = false,
 }: {
   home: FilesHome;
   running: boolean;
   ready?: boolean;
   checkpoints?: readonly Checkpoint[];
+  /** Only the session's changes: someone observing another's session can't browse its files (docs/collaboration.md §3.2). */
+  changesOnly?: boolean;
 }) {
   const { t } = useTranslation("session");
   const p = usePanel(home.session);
@@ -135,9 +138,11 @@ export function SidePanel({
             );
           })}
         </div>
-        <button ref={add} className="tb sfp-add" aria-label={t("panel.newTab")} title={t("panel.newTab")} onClick={() => void newTab()} data-testid="side-panel-new">
-          <Icon name="plus" />
-        </button>
+        {!changesOnly && (
+          <button ref={add} className="tb sfp-add" aria-label={t("panel.newTab")} title={t("panel.newTab")} onClick={() => void newTab()} data-testid="side-panel-new">
+            <Icon name="plus" />
+          </button>
+        )}
         <span className="sfp-fill" />
         <button className="tb" aria-label={p.max ? t("files.restore") : t("files.maximize")} title={p.max ? t("files.restore") : t("files.maximize")} onClick={() => setMax(p, !p.max)}>
           <Icon name={p.max ? "shrink" : "expand"} />

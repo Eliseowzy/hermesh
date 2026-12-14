@@ -552,7 +552,8 @@ function MarkdownSource({ srcSet, media }: { srcSet?: string; media?: string }) 
 
 function Table({ children, sourceStart, sourceEnd }: { children: ReactNode; sourceStart?: number; sourceEnd?: number }) {
   const source = useContext(SourceContext);
-  return <MarkdownTable source={source.slice(sourceStart, sourceEnd)}>{children}</MarkdownTable>;
+  const mode = useContext(ModeContext);
+  return <MarkdownTable source={source.slice(sourceStart, sourceEnd)} clip={mode === "chat"}>{children}</MarkdownTable>;
 }
 
 function Disclosure({ title, hasSummary, open, children }: { title: string; hasSummary: boolean; open: boolean; children: ReactNode }) {

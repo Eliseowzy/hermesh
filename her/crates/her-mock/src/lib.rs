@@ -37,7 +37,7 @@
 //! | `mcp_env:SERVER:VAR` | `call_tool` on `mcp__SERVER__env` for VAR (the server's environment), then `mcp done: <its result>`, the same way |
 //! | `send[:TEXT]` | a bot's `send_to_user` of TEXT (else the prompt) with `end_turn` |
 //! | `attach:PATH[,PATH…]` | a bot's `send_to_user` of those files with `end_turn` |
-//! | `ask:QUESTION\|A\|B…` | a bot's `send_to_user` of that question and its answers |
+//! | `ask:QUESTION\|A\|B…` | a bot's `send_to_user` of that question and its answers; an answer without a directive (a tapped option) gets `回复：<it>` |
 //! | `relay[:LABEL]` | a bot's `spawn_agent` (described LABEL) with "在查了。" sent and `end_turn`; when the report wakes it, `查到了：<the report>` sent with `end_turn` |
 //! | `web_search:QUERY[\|allowed=A,B][\|blocked=C][\|recency=week]` | `tool_search` for the search tool, `call_tool` on `web_search`, then `search done: <its result>` |
 //! | `confirm[:CMD]` | a bot's "要执行命令，确认一下。" sent with a bash call running CMD in the same reply, then `做完了：<its result>` sent with `end_turn` |
@@ -55,6 +55,8 @@
 //! | `routine_file:NAME\|SCHEDULE\|FILE` | as `routine`, with a run that writes FILE in its folder (`write`), and each report that wakes it passed on with FILE attached, as a model sends what a routine made |
 //! | `connect:NAME[\|URL]` | Her's `call_tool` on `connector_connect` (`name` NAME, `url` URL); then `send_to_user` of the card it prepared (`type` card); when how the card ended wakes her: if it is done, `call_tool` on the connector's `echo` (`mcp__NAME__echo`); then `转告：<its note>`, with what `echo` said on a line of its own, sent with `end_turn` |
 //! | `say:TEXT` | TEXT, as it is |
+//! | `reply_to:NUM\|TEXT` | a bot's `send_to_user` of TEXT answering message NUM of a chat channel's place (`reply_to`), with `end_turn` |
+//! | `search:QUERY` | a bot's `search_conversations` for QUERY, then `查到：<its result>` sent with `end_turn` |
 //! | `remember:LINE` | a bot noting LINE in its memory, the `MEMORY.md` its system prompt gives in `<memory path="…">`: a `write` of LINE when nothing is there yet, else an `edit` that puts LINE after the last line; then `记下了。` sent with `end_turn` |
 //! | `recall` | `记得：<what the system prompt's <memory> holds>` sent with `end_turn`, or `什么都不记得。` when it holds nothing |
 //!
@@ -998,6 +1000,8 @@ fn plan(shared: &Shared, messages: &[Value], name: &str, arg: &str, prompt: &str
                 let options: Vec<_> = parts.map(|label| json!({ "label": label })).collect();
                 Plan::Step(Step::calls(vec![("send_to_user", json!({ "type": "question", "text": question, "options": options }))]))
             }
+            // The answer, as a tapped option arrives: words without a directive.
+            _ if !last_user_text(messages).contains("[[mock:") => last_words(bot, format!("回复：{}", last_user_text(messages))),
             _ => done("ask"),
         },
         // Commands for sub-agents, one each, which the user may have to approve.
@@ -1227,6 +1231,23 @@ fn plan(shared: &Shared, messages: &[Value], name: &str, arg: &str, prompt: &str
         },
         // A bot that never sends, reminded or not (bot-design §3.11).
         "mute" => Plan::Step(Step::text("写了字，没有发。".to_string())),
+        // In a place on a chat channel: an answer to an earlier message than the latest, by its
+        // number (docs/her-channels.md §6.3).
+        "reply_to" => match step {
+            0 => {
+                let (number, text) = arg.split_once('|').unwrap_or((arg, "回复"));
+                Plan::Step(Step::calls(vec![("send_to_user", json!({ "text": text, "reply_to": number, "end_turn": true }))]))
+            }
+            _ => done("reply_to"),
+        },
+        // A bot looking up its other conversations, then passing on what it found.
+        "search" => match step {
+            0 => Plan::Step(Step::calls(vec![("search_conversations", json!({ "query": arg }))])),
+            _ => Plan::Step(Step::calls(vec![(
+                "send_to_user",
+                json!({ "text": format!("查到：{}", last_tool_result(messages)), "end_turn": true }),
+            )])),
+        },
         "confirm" => match step {
             0 => Plan::Step(Step::calls(vec![
                 ("send_to_user", json!({ "text": "要执行命令，确认一下。" })),

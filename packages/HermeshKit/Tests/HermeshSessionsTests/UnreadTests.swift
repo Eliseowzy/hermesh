@@ -106,3 +106,18 @@ private func makeSession(
     let waitingChild = makeSession("c4", .waitingInput, updated: 10, turns: 1, parent: "h")
     #expect(treeMark(parent, children: [doneChild, failedChild, waitingChild], unreadIDs: unreadSettled) == .waiting)
 }
+
+@Test func aChannelPlacesConversationIsNamedAfterThePlaceAndNeverUnread() {
+    let boot = reconcileSessionReadState(nil, sessions: [], now: now, foreground: true).state
+    var place = makeSession("place", .idle, updated: 10, turns: 1, agent: herAgent)
+    place.title = "Telegram 群「前端组」"
+    var src = Hermesh_Session_V1_HerSource()
+    src.channel = "telegram"
+    src.placeKind = "group"
+    src.placeName = "前端组"
+    place.herSource = src
+    let done = makeSession("done", .idle, updated: 10, turns: 1)
+    #expect(place.isChannelPlace && !done.isChannelPlace)
+    #expect(place.displayTitle == "前端组")
+    #expect(unreadCompletedSessionIDs([place, done], state: boot) == ["done"])
+}

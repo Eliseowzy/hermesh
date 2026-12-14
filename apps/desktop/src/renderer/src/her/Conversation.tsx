@@ -7,6 +7,7 @@ import { agoText, language } from "@hermesh/core";
 import { local } from "../api";
 import { Icon } from "../icons";
 import { HEAVY_ROWS, releaseAfterLeaving } from "../memory";
+import { BubbleText } from "../session/BubbleText";
 import { Markdown } from "../session/Markdown";
 import { ContentScope } from "../session/scope";
 import { useVirtualRows, type VirtualRow } from "../session/useVirtualRows";
@@ -20,6 +21,7 @@ import { ConnectionGlyph, ConnectionWords, useConnectionNotice } from "../Connec
 import { retrying, type ConnectionNotice } from "../connection";
 import { Composer, Tile } from "./Composer";
 import type { Conversation as Conv } from "./connection";
+import { channelMessage } from "./channels";
 import { useHer } from "./context";
 import { useMachineTitle } from "../computer";
 import { envState, type EnvState } from "./environments";
@@ -550,7 +552,7 @@ function BotChat({ bot, conv, op, state, waiting, onWaiting }: {
   return (
     <Replying.Provider value={replying}>
       <div className="cscroll" ref={scrollRef} onScroll={onScroll} onWheel={touch} onTouchMove={touch} onKeyDown={touch} onPointerDown={hold}>
-        <div className="dbody" ref={body} style={{ paddingBottom: dock + 40 }}>
+        <div className="dbody" ref={body} style={{ paddingBottom: dock + 40, "--dock": `${dock}px` } as CSSProperties}>
           {view?.before && (
             <div className="tdiv earlier">
               {paging ? <span className="mini-spin" aria-label={t("chat.loadingEarlier")} /> : <button className="link" onClick={earlier}>{t("chat.earlier")}</button>}
@@ -628,42 +630,62 @@ function UserBubble({ item, fresh, line, scope }: { item: Extract<BotItem, { kin
   // A PDF or Markdown sent opens over the window, from where it was uploaded on the assistant's machine.
   const [shown, setShown] = useState<string | null>(null);
   // A message hermeshd delivered names its files after its words.
-  const said = item.files.length === 0 ? splitAttached(item.text) : { text: item.text, files: item.files };
+  const raw = item.files.length === 0 ? splitAttached(item.text) : { text: item.text, files: item.files };
+  // One a chat channel brought says where and who first, and may end with the group's talk before it (docs/her-channels.md §6.8).
+  const from = channelMessage(raw.text);
+  const said = from ? { ...raw, text: from.text } : raw;
+  // The time and buttons go beside the bubble, or beside the files of a message with no words.
+  const bubble = said.text !== "" || (item.replies?.length ?? 0) > 0;
+  const attached = (item.images.length > 0 || said.files.length > 0) && (
+    <div className="um-att">
+      {item.images.map((im, i) => (
+        <Tile key={i} name={t("chat.image")} src={`data:${im.mime_type};base64,${im.data}`} />
+      ))}
+      {said.files.map((f) => (
+        <Tile key={f} name={baseName(f)} views={previews(f)} onOpen={previews(f) ? () => setShown(f) : undefined} />
+      ))}
+    </div>
+  );
   return (
     <>
       {line}
       <div className={`um ${fresh ? "add-anim" : ""} ${item.queued ? "queued" : ""}`} title={item.queued ? t("chat.queued") : undefined} data-reply-key={said.text !== "" ? item.key : undefined} data-reply-own="">
-        {(item.images.length > 0 || said.files.length > 0) && (
-          <div className="um-att">
-            {item.images.map((im, i) => (
-              <Tile key={i} name={t("chat.image")} src={`data:${im.mime_type};base64,${im.data}`} />
-            ))}
-            {said.files.map((f) => (
-              <Tile key={f} name={baseName(f)} views={previews(f)} onOpen={previews(f) ? () => setShown(f) : undefined} />
-            ))}
+        {from && (
+          <div className="um-from" data-testid="her-asker">
+            <b>{from.from}</b>
+            <span>{from.where}</span>
           </div>
         )}
+        {bubble && attached}
         {shown && <FilePreview scope={scope} path={shown} name={baseName(shown)} onSave={() => void save(shown, baseName(shown))} onClose={() => setShown(null)} />}
-        <OwnBubble text={said.text} replies={item.replies} />
-        <div className="msg-act">
-          <span className="msg-meta">
-            <MessageTime at={item.ts} />
-          </span>
-          {said.text !== "" && <ReplyButton quote={() => quoteOf(item.key, true, said.text)} />}
-          <CopyButton text={said.text} />
+        <div className="uline">
+          {bubble ? <OwnBubble text={said.text} replies={item.replies} stateId={item.key} /> : attached}
+          <div className="msg-act">
+            <div className="msg-in">
+              <MessageTime at={item.ts} />
+              {said.text !== "" && <ReplyButton quote={() => quoteOf(item.key, true, said.text)} />}
+              <CopyButton text={said.text} />
+            </div>
+          </div>
         </div>
+        {from?.background && (
+          <details className="um-bg">
+            <summary>{t("ch.earlier")}</summary>
+            <div className="um-bg-t sel-text">{from.background}</div>
+          </details>
+        )}
       </div>
     </>
   );
 }
 
 /** The owner's words in their bubble, under what they reply to. */
-function OwnBubble({ text, replies }: { text: string; replies?: ReplyQuote[] }) {
+function OwnBubble({ text, replies, stateId }: { text: string; replies?: ReplyQuote[]; stateId?: string }) {
   if (text === "" && !replies?.length) return null;
   return (
     <div className="bub sel-text">
       {replies?.map((r, i) => <QuoteCard key={i} reply={r} />)}
-      {text !== "" && <span className="bub-t">{text}</span>}
+      {text !== "" && <BubbleText text={text} stateId={stateId} />}
     </div>
   );
 }
@@ -692,7 +714,7 @@ function SendingBubble({ item, line }: { item: SendingItem; line: ReactNode }) {
             ))}
           </div>
         )}
-        <OwnBubble text={item.text} replies={item.replies} />
+        <OwnBubble text={item.text} replies={item.replies} stateId={item.id} />
         <div className={`um-wait ${item.refused !== null ? "warn" : ""}`} role="status">
           {item.refused === null ? (
             <span>{t("waiting.sending")}</span>
@@ -749,7 +771,7 @@ function WaitingBubble({ item, line, onDiscarded }: { item: WaitingItem; line: R
             ))}
           </div>
         )}
-        <OwnBubble text={item.text} replies={item.replies} />
+        <OwnBubble text={item.text} replies={item.replies} stateId={item.id} />
         <div className={`um-wait ${refused ? "warn" : ""}`} role="status">
           <Icon name={refused ? "alert" : "clock"} className="sm" />
           <span title={refused ? item.error : undefined}>{refused ? t("waiting.failed", { error: item.error }) : t("waiting.until", { name })}</span>
@@ -792,7 +814,7 @@ function CopyButton({ text }: { text: string }) {
 
 type SentItem = Extract<BotItem, { kind: "bot" | "attachment" | "question" | "card" }>;
 
-/** A message from the assistant: what it sent, with its time and buttons beside it on hover; `after`, under it. */
+/** A message from the assistant: what it sent, with its time and buttons on its right on hover; `after`, under it. */
 function BotMessage({ item, fresh, line, copy, after, children }: { item: SentItem; fresh: boolean; line: ReactNode; copy?: string; after?: ReactNode; children: ReactNode }) {
   const { t } = useTranslation("her");
   const her = useHer();
@@ -805,21 +827,21 @@ function BotMessage({ item, fresh, line, copy, after, children }: { item: SentIt
           <div className="bline">
             {children}
             <div className="msg-act">
-              <span className="msg-meta">
+              <div className="msg-in">
                 <MessageTime at={item.ts} />
-              </span>
-              {copy && <ReplyButton quote={() => quoteOf(item.key, false, copy)} />}
-              {copy !== undefined && <CopyButton text={copy} />}
-              {source && (
-                <button
-                  className="tb"
-                  aria-label={t("routines.fromRoutine", { name: source.name })}
-                  title={t("routines.fromRoutine", { name: source.name })}
-                  onClick={() => her.setPanel({ kind: "routines", route: { routine: source.routine_id, run: source.run_id } })}
-                >
-                  <Icon name="clock" className="sm" />
-                </button>
-              )}
+                {copy && <ReplyButton quote={() => quoteOf(item.key, false, copy)} />}
+                {copy !== undefined && <CopyButton text={copy} />}
+                {source && (
+                  <button
+                    className="tb"
+                    aria-label={t("routines.fromRoutine", { name: source.name })}
+                    title={t("routines.fromRoutine", { name: source.name })}
+                    onClick={() => her.setPanel({ kind: "routines", route: { routine: source.routine_id, run: source.run_id } })}
+                  >
+                    <Icon name="clock" className="sm" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
           {after}
@@ -1029,7 +1051,13 @@ function Dock({ bot, conv, op, state, scroller, onWaiting, onHeight, onSpoken }:
       onUnquote={quotes.length > 0 && !quotesAreMarks(quotes) ? () => change({ text: draft.text, attachments: draft.attachments }) : undefined}
       onSend={send}
       canSend={!noModel}
-      placeholder={noModel ? t("onboard.placeholder") : t("chat.placeholder", { name: bot.name })}
+      placeholder={
+        noModel
+          ? t("onboard.placeholder")
+          : her.source
+            ? t(her.source.placeKind === "group" ? "ch.toGroup" : "ch.toPerson", { name: her.source.placeName })
+            : t("chat.placeholder", { name: bot.name })
+      }
     />
   );
 }

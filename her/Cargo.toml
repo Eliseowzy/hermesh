@@ -84,6 +84,7 @@ memchr = "2"
 # Time zones for schedules. No `perf-inline` or `tz-fat`: a schedule is worked out a few times a minute.
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo", "tzdb-concatenated"] }
 parking_lot = "0.12"
+jpeg-decoder = { version = "0.3", default-features = false }
 png = "0.18"
 quick-xml = "0.42"
 rand = "0.9"

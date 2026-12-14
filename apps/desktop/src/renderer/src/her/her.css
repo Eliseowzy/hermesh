@@ -193,7 +193,10 @@ html.blurred .her-id-n{color:var(--l2)}
 .bpn-end:last-child{border-bottom-left-radius:inherit;border-bottom-right-radius:inherit}
 .bpn-end:hover{background:var(--fill)}
 /* A row that opens a page of the settings: the whole row, its value and chevron on the right. */
-.bpn-go{width:100%;border:0;background:none;font:inherit;text-align:left;color:inherit;border-radius:inherit}
+/* A row that opens something: a hairline between rows, the group's corners only on its first and last. */
+.bpn-go{width:100%;border-width:0;border-top:.5px solid var(--sep);background:none;font:inherit;text-align:left;color:inherit;border-radius:0}
+.bpn-go:first-child{border-top:0;border-top-left-radius:inherit;border-top-right-radius:inherit}
+.bpn-go:last-child{border-bottom-left-radius:inherit;border-bottom-right-radius:inherit}
 .bpn-go:hover{background:var(--fill)}
 .bpn-go .ic{width:14px;height:14px;color:var(--l3)}
 
@@ -209,15 +212,26 @@ html.blurred .her-id-n{color:var(--l2)}
 
 /* The conversation: bubbles on both sides; a message shows whole once sent. The owner's bubble is a session page's;
    the assistant's sits on the left, a shade off the window, with no avatar, so a run of them reads as one. Two in a row
-   from the same side sit close (6); a change of side puts them apart (21). On hover, the time and buttons go beside
-   the bubble, taking no room under it. */
+   from the same side sit close (6); a change of side puts them apart (21). On hover of its row, a message's time and
+   buttons show in its bubble's line, on the outer side and level with its foot: the assistant's on the right, the owner's
+   on the left, from the bubble out time, Reply, Copy, its routine. The bubble narrows to leave them room, so they never
+   cover its words; past the view's foot, they stay at the foot, above the composer (--dock). */
 .tr.bots{--bub:var(--bot-user);--bub-fg:var(--bot-user-fg);--bub-sh:var(--bot-user-sh)}
 .tr.bots .um{margin-bottom:var(--sp-1)}
 .tr.bots .um .bub{cursor:text}
 .tr.bots .um .bub::selection,.tr.bots .um .bub *::selection{background:rgba(255,255,255,.28);color:#fff}
 .tr.bots .vrow.join-next>.um{margin-bottom:0}
 .tr.bots .vrow.join-prev>.um{margin-top:-7px}
-.tr.bots .um .msg-act{top:auto;bottom:0;right:100%;padding:0 6px 0 0}
+.bline,.tr.bots .uline{display:flex;align-items:flex-end;gap:6px;max-width:100%}
+.tr.bots .uline{flex-direction:row-reverse}
+:is(.bline,.tr.bots .uline)>:not(.msg-act){min-width:0}
+.tr.bots .uline>.um-att{margin-bottom:0}
+.tr.bots .msg-act{position:static;flex:none;align-self:stretch;align-items:flex-end;padding:0}
+.tr.bots .msg-in{position:sticky;bottom:calc(var(--dock,0px) + 10px);display:flex;align-items:center;gap:2px}
+.tr.bots .um .msg-in{flex-direction:row-reverse}
+.tr.bots .msg-time{padding:0 4px 0 2px}
+.tr.bots .um .msg-time{padding:0 2px 0 4px}
+.tr.bots .vrow:hover .msg-act{opacity:1}
 .tr.bots .um.queued .bub,.tr.bots .um.waiting .bub{opacity:.72}
 .um-att{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-bottom:8px}
 /* Waiting on this Mac until its machine is back: a quiet line under the bubble, with a way to drop it. */
@@ -229,8 +243,6 @@ html.blurred .her-id-n{color:var(--l2)}
 .bm{border-radius:var(--r-md)}
 .tr.bots .vrow.join-prev>.bm,.tr.bots .vrow.side-bm+.bm{margin-top:-7px}
 .bm-b{position:relative;min-width:0;display:flex;flex-direction:column;align-items:flex-start}
-.bline{anchor-scope:--bline;display:flex;align-items:flex-end;gap:6px;max-width:100%}
-.bline>:first-child{anchor-name:--bline}
 .bbub{min-width:0;max-width:min(640px,100%);padding:9px 15px;border-radius:var(--r-xl);background:var(--bot-reply);box-shadow:var(--bot-reply-sh,inset 0 0 0 .5px var(--sep));color:var(--msg);font-size:var(--chat-size);line-height:1.625;overflow-wrap:anywhere;cursor:text}
 :where(.bbub,.tr.bots .um .bub) :is(button,summary){cursor:default}
 .bbub .md>*+*{margin-top:8px}
@@ -238,10 +250,6 @@ html.blurred .her-id-n{color:var(--l2)}
 .md-img{display:block;max-width:min(480px,100%);padding:0;border:0;background:none;border-radius:var(--r-md);overflow:hidden;box-shadow:0 0 0 .5px var(--sep);cursor:zoom-in}
 .md-img img{display:block;max-width:100%;height:auto;max-height:420px;object-fit:contain}
 .md-img:hover img{opacity:.88}
-.bline .msg-act{position:absolute;position-anchor:--bline;top:auto;left:anchor(right);bottom:anchor(bottom);margin-left:6px;position-try-fallbacks:--bline-inside;padding:2px 4px;background:var(--win);border-radius:var(--r-md);z-index:1;pointer-events:none}
-@position-try --bline-inside{left:auto;right:anchor(right);margin-left:0}
-.bm:hover .bline .msg-act,.bline .msg-act:focus-within{pointer-events:auto}
-.bm:hover .msg-act,.bline .msg-act:focus-within{opacity:1}
 
 /* A message of files: its pictures together, then its files, a run's distance apart. */
 .batt{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;max-width:100%}
@@ -780,7 +788,12 @@ button.hp-card:active{transform:scale(.985)}
 .hpp .frow .ft{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:left}
 .hpp .frow .fn{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--l1)}
 .hpp .frow .fdesc.warn,.hpp .set-note.warn{color:var(--orange)}
-.hpp .frow>.fl{flex:1;width:auto}
+/* The label takes the room left, so a switch, a button or a value sits at the row's right edge. */
+.hpp .frow>.fl{flex:1;width:auto;max-width:none}
+/* A row led by a mark or an avatar keeps it close to its words. */
+.hpp .frow:has(>.ch-mark,>.ch-ava,>.hp-mark){gap:12px}
+/* A note of the page's own lines up with the notes under its groups. */
+.hpp .form>.set-note{margin-left:4px;margin-right:4px}
 .hpp .frow>.fv{display:flex;align-items:center;gap:6px}
 .hpp .frow>.ic{width:12px;height:12px;color:var(--l3);flex:none}
 .hpp .badge{font-size:10.5px;font-weight:600;padding:0 6px;border-radius:7px;background:var(--fill2);color:var(--l2)}
@@ -1010,3 +1023,38 @@ button.hp-card:active{transform:scale(.985)}
 .live-browser-msg.warn {
   color: var(--warn, #f59e0b);
 }
+/* Her's chat channels (docs/her-channels.md §4.6): the pages, and who asked in a conversation */
+.ch-mark{display:block;flex:none;box-shadow:0 0 0 .5px var(--sep)}
+.ch-lead{margin:0 4px}
+.ch-steps{margin:0;padding:0 4px 0 24px;display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.5;color:var(--l1)}
+.ch-qr{align-self:center;width:188px;height:188px;padding:8px;border-radius:12px;background:white;display:grid;place-items:center;box-shadow:0 0 0 .5px var(--sep)}
+.ch-qr svg{width:100%;height:100%;display:block}
+.ch-title{margin:0;text-align:center;font-size:15px;font-weight:600;color:var(--l1)}
+.her .set-note.ch-c,.ch-c{text-align:center;margin-top:0}
+.ch-btns{display:flex;justify-content:center;gap:10px}
+.ch-center{padding-top:40px}
+.ch-ok{align-self:center;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--accent-bg);color:var(--accent-t)}
+.ch-ok.wait{background:var(--fill2);color:var(--orange)}
+.ch-ok .ic{width:26px;height:26px}
+.ch-send{font-size:13px;color:var(--l1)}
+.ch-code{align-self:center;display:inline-flex;align-items:center;gap:10px;padding:10px 18px;border:0;border-radius:10px;background:var(--fill2);font:600 20px/1.2 var(--mono);letter-spacing:.04em;color:var(--l1);cursor:pointer;user-select:text}
+.ch-code .ic{width:14px;height:14px;color:var(--l3)}
+.ch-code:hover{background:var(--fill)}
+.ch-digits{align-self:center;width:180px;padding:10px 14px;border:0;border-radius:10px;background:var(--fill2);font:600 22px/1.2 var(--mono);letter-spacing:.3em;text-align:center;color:var(--l1);outline:none}
+.ch-digits:focus{box-shadow:0 0 0 2px var(--accent)}
+.her .set-note.ch-err{margin-top:6px}
+.ch-in{flex:1;min-width:0;max-width:210px;margin-left:auto}
+.ch-ava{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--fill2);color:var(--l2)}
+.ch-ava .ic{width:14px;height:14px}
+.hpp .ch-alone{border-top:0;border-radius:var(--r-ctl);justify-content:center}
+.hpp .frow.ch-alone>.fl{flex:none}
+.badge.ch-blocked{margin-left:8px;font-size:10.5px;font-weight:600;padding:0 6px;border-radius:7px;background:var(--fill2);color:var(--orange)}
+.um-from{display:flex;justify-content:flex-end;align-items:baseline;gap:6px;margin:0 4px 4px;font-size:11.5px;color:var(--l2)}
+.um-from b{font-weight:600;color:var(--l1)}
+.um-from span{color:var(--l3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.um-bg{align-self:flex-end;margin:4px 4px 0;font-size:12px;color:var(--l2);max-width:80%}
+.um-bg summary{cursor:default;list-style:none;text-align:right;color:var(--l3)}
+.um-bg summary::-webkit-details-marker{display:none}
+.um-bg summary::before{content:"›";display:inline-block;margin-right:4px;transition:transform .15s}
+.um-bg[open] summary::before{transform:rotate(90deg)}
+.um-bg-t{margin-top:4px;padding:8px 10px;border-radius:10px;background:var(--fill);white-space:pre-wrap;line-height:1.5}

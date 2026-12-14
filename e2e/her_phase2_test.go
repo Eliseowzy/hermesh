@@ -36,7 +36,9 @@ import (
 
 // herEnvironment is Her on one of the owner's machines other than this Mac:
 // a second hermeshd on this computer standing in for the cloud machine, or
-// with HERMESH_DOCKER=1 a Linux machine in Docker (startLinuxHer).
+// with HERMESH_DOCKER=1 a Linux machine in Docker (startLinuxHer). With
+// HERMESH_HER_ON_MAC=1 it is Her on the owner Mac itself instead, for what
+// should work wherever she runs (the chat channels).
 type herEnvironment struct {
 	w         *ownerMac
 	c         localv1connect.LocalServiceClient
@@ -71,10 +73,23 @@ func newHerEnvironmentWithCodingAgents(t *testing.T, codingEnv []string, herVars
 	mock := startHerMock(t, mockBin)
 	// The scripted coding agents, never the ones installed here: the
 	// sessions Her starts follow their scripts (sleep, ask, say).
-	w := newOwnerMac(t, codingEnv, &localv1.GrantSpec{})
+	daemonEnv, macHome := codingEnv, ""
+	onMac := os.Getenv("HERMESH_HER_ON_MAC") == "1"
+	if onMac {
+		home, err := filepath.EvalSymlinks(herHome(t, mock.models))
+		if err != nil {
+			t.Fatal(err)
+		}
+		macHome = home
+		daemonEnv = append(append(append([]string{}, codingEnv...), herEnv(her, herConsole(t), home, mock.base)...), herVars...)
+	}
+	w := newOwnerMac(t, daemonEnv, &localv1.GrantSpec{})
 	env := &herEnvironment{w: w, c: w.app.client, mac: "127.0.0.1"}
 	ctx := context.Background()
-	if docker {
+	if onMac {
+		t.Cleanup(w.owner.stop) // stopped as a service is, so that it stops her
+		env.machine, env.home = localMachine(t, env.c), macHome
+	} else if docker {
 		// With her-mcp-server, when there is a Linux one beside her, for
 		// connectors started as commands.
 		var args []string
@@ -84,7 +99,8 @@ func newHerEnvironmentWithCodingAgents(t *testing.T, codingEnv []string, herVars
 			args = []string{"-v", p + ":" + env.mcpServer + ":ro"}
 		}
 		for _, v := range herVars {
-			args = append(args, "-e", v)
+			// What runs on this computer, the container reaches as host.docker.internal (a fake channel's API).
+			args = append(args, "-e", strings.ReplaceAll(v, "127.0.0.1", "host.docker.internal"))
 		}
 		env.machine, env.container = startLinuxHer(t, w, herLinux, mock, herConsole(t), args...)
 		env.home, env.mac = "/data/her", "host.docker.internal"

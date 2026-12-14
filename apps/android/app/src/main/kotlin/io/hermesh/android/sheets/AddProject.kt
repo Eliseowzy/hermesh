@@ -32,8 +32,11 @@ import hermesh.local.v1.Local
 import hermesh.machine.v1.Machine
 import io.hermesh.android.AddedProject
 import io.hermesh.android.AppPrefs
+import io.hermesh.android.GroupAbility
 import io.hermesh.android.LocalModel
 import io.hermesh.android.SessionChoices
+import io.hermesh.android.SheetKind
+import io.hermesh.android.can
 import io.hermesh.android.folders
 import io.hermesh.android.repos
 import io.hermesh.android.ui.ActivityIndicator
@@ -100,6 +103,8 @@ fun AddProjectSheet(machineID: String, forSession: Boolean) {
     // The folders browsed over this form, one screen each.
     var browsing by remember { mutableStateOf(listOf<String>()) }
     var homeFullPath by remember { mutableStateOf("") }
+    // A chosen folder that is no repository: how many repositories are in it (a project group's root, §3.2).
+    var reposInside by remember { mutableStateOf(0) }
 
     val machine = model.machines.firstOrNull { it.machineId == machineID }
     val online = machine?.online ?: false
@@ -131,6 +136,12 @@ fun AddProjectSheet(machineID: String, forSession: Boolean) {
     fun describe(listing: Machine.ListFoldersResponse) {
         folder = listing
         inPlace = !listing.repo
+        if (listing.repo || machine?.can(GroupAbility.Root) != true) return
+        val at = listing.path
+        scope.launch {
+            val r = runCatching { model.api?.repos(machineID, listing.fullPath.ifEmpty { at }) }.getOrNull()
+            if (r != null && path == at) reposInside = r.size
+        }
     }
 
     // Takes a folder, with what its machine said of it, or asks.
@@ -140,6 +151,7 @@ fun AddProjectSheet(machineID: String, forSession: Boolean) {
         folder = null
         inPlace = false
         baseRef = ""
+        reposInside = 0
         browsing = emptyList()
         if (listing != null) return describe(listing)
         scope.launch {
@@ -231,6 +243,11 @@ fun AddProjectSheet(machineID: String, forSession: Boolean) {
                             Spacer(Modifier.weight(1f))
                             Chevron()
                         }
+                        if (machine?.can(GroupAbility.Groups) == true) {
+                            ListRow(id = "add-group", onClick = { model.sheet = SheetKind.AddGroup(machineID, forSession = forSession) }) {
+                                FolderRowLabel(L("New Project Group…"), symbol = "square.stack.3d.up")
+                            }
+                        }
                     }
                 }
                 else -> {
@@ -261,6 +278,16 @@ fun AddProjectSheet(machineID: String, forSession: Boolean) {
                         ListRow(id = "chosen-folder", onClick = { browsing = listOf(parentFolder(path)) }) {
                             Box(Modifier.weight(1f)) { FolderLabel(folderName(path), path, repo = isRepo == true, large = true) }
                             Chevron()
+                        }
+                    }
+                    if (isRepo == false && existing == null && reposInside >= 2) {
+                        // A folder holding several repositories, offered as a project group of them.
+                        section("make-group", footer = L("It holds %lld Git repositories: as a project group, a session works in them together.", reposInside.toLong())) {
+                            ListRow(id = "add-project-make-group", onClick = {
+                                model.sheet = SheetKind.AddGroup(machineID, folder?.fullPath?.takeIf { it.isNotEmpty() } ?: path, forSession)
+                            }) {
+                                FolderRowLabel(L("Make It a Project Group…"), symbol = "square.stack.3d.up")
+                            }
                         }
                     }
                     if (isRepo != false && existing == null) {
@@ -300,9 +327,9 @@ private fun Chevron() = Sym("chevron.right", 13.dp, color = colors.tertiaryLabel
 
 /** A row's folder icon and title, in the accent's colour (a Label with "folder"). */
 @Composable
-private fun FolderRowLabel(title: String, dim: Boolean = false) {
+private fun FolderRowLabel(title: String, dim: Boolean = false, symbol: String = "folder") {
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Sym("folder", 20.dp, color = if (dim) colors.secondaryLabel else colors.accent)
+        Sym(symbol, 20.dp, color = if (dim) colors.secondaryLabel else colors.accent)
         T(title, color = if (dim) colors.secondaryLabel else colors.accent)
     }
 }

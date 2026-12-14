@@ -25,6 +25,7 @@ struct SessionRowInteractionOverlay: UIViewRepresentable {
     let onRename: () -> Void
     let onConfirmArchiveTree: () -> Void
     let onDelete: () -> Void
+    var excludedTopTrailingSize: CGSize = .zero
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -34,6 +35,7 @@ struct SessionRowInteractionOverlay: UIViewRepresentable {
         let view = TouchOverlayView()
         view.backgroundColor = .clear
         view.isAccessibilityElement = false
+        view.excludedTopTrailingSize = excludedTopTrailingSize
         let coordinator = context.coordinator
         view.onPressChanged = { pressed in coordinator.parent.onPressChanged(pressed) }
 
@@ -57,11 +59,27 @@ struct SessionRowInteractionOverlay: UIViewRepresentable {
     func updateUIView(_ uiView: TouchOverlayView, context: Context) {
         context.coordinator.parent = self
         uiView.dragInteraction?.isEnabled = canDrag
+        uiView.excludedTopTrailingSize = excludedTopTrailingSize
     }
 
     final class TouchOverlayView: UIView {
         weak var dragInteraction: UIDragInteraction?
         var onPressChanged: ((Bool) -> Void)?
+        var excludedTopTrailingSize: CGSize = .zero
+
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            guard super.point(inside: point, with: event) else { return false }
+            if excludedTopTrailingSize.width > 0 && excludedTopTrailingSize.height > 0 {
+                let excluded = CGRect(
+                    x: bounds.maxX - excludedTopTrailingSize.width,
+                    y: bounds.minY,
+                    width: excludedTopTrailingSize.width,
+                    height: excludedTopTrailingSize.height
+                )
+                if excluded.contains(point) { return false }
+            }
+            return true
+        }
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
             super.touchesBegan(touches, with: event)
@@ -339,9 +357,12 @@ struct SessionRowInteractionOverlay: UIViewRepresentable {
                     Task { await model.setPinned(session, !session.pinned) }
                 })
             }
-            mainItems.append(UIAction(title: String(localized: "Rename"), image: UIImage(systemName: "pencil")) { _ in
-                p.onRename()
-            })
+            // A chat place's conversation is named after the place.
+            if !session.isChannelPlace {
+                mainItems.append(UIAction(title: String(localized: "Rename"), image: UIImage(systemName: "pencil")) { _ in
+                    p.onRename()
+                })
+            }
 
             if session.status == .archived {
                 mainItems.append(UIAction(title: String(localized: "Unarchive"), image: UIImage(systemName: "tray.and.arrow.up")) { _ in
@@ -896,6 +917,7 @@ struct MigrateSessionSheet: View {
                             }
                         }
                     }
+                    .tint(.primary)
                     Button {
                         runningPolicy = .interruptNow
                     } label: {
@@ -915,6 +937,7 @@ struct MigrateSessionSheet: View {
                             }
                         }
                     }
+                    .tint(.primary)
                 }
             }
 
@@ -936,6 +959,7 @@ struct MigrateSessionSheet: View {
                                 }
                             }
                         }
+                        .tint(.primary)
                     }
                 } header: {
                     Text("Agent")
@@ -1093,7 +1117,7 @@ struct EnvironmentMigrationDivider: View {
                     Text("Moved from “\(fromName)” to “\(toName)”")
                         .foregroundStyle(.secondary)
                     if switchedAgent {
-                        Text("· \(agentTitle(row.info.toAgent))")
+                        Text(verbatim: "· \(agentTitle(row.info.toAgent))")
                             .foregroundStyle(.secondary)
                     }
                 }

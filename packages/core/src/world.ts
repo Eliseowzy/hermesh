@@ -1,4 +1,4 @@
-import type { Client, Device, GetStatusResponse, Machine, PairingDetails, Project, Unreachable, WatchResponse } from "@hermesh/proto/local";
+import type { Client, Device, GetStatusResponse, Machine, PairingDetails, Project, Sharing, Unreachable, WatchResponse } from "@hermesh/proto/local";
 import { SessionStatus, type Session, type SessionCursor } from "@hermesh/proto/session";
 import { mergeSessions, relistedCursor } from "./sessions";
 
@@ -22,6 +22,8 @@ export type World = {
   next?: SessionCursor;
   /** Moves when the counts of work changed: ask QueryWork again. */
   workVersion: number;
+  /** What this owner shares and is shared (docs/collaboration.md), sent whole when it changes; undefined until it comes. */
+  sharing?: Sharing;
 };
 
 export const emptyWorld: World = { machines: [], clients: [], devices: [], projects: [], pairings: [], sessions: [], loaded: false, workVersion: 0 };
@@ -48,11 +50,12 @@ const projectKey = (p: { machineId: string; projectId: string }) => `${p.machine
 
 /** The world with a Watch message applied (w itself when it changed nothing). */
 export function applyWatch(w: World, m: WatchResponse): World {
-  const base: World = m.reset ? { ...emptyWorld, sessions: w.sessions, next: w.next, loaded: w.loaded, status: w.status, workVersion: w.workVersion } : w;
+  const base: World = m.reset ? { ...emptyWorld, sessions: w.sessions, next: w.next, loaded: w.loaded, status: w.status, workVersion: w.workVersion, sharing: w.sharing } : w;
   const next: World = {
     ...base,
     status: m.status ?? base.status,
     workVersion: m.workVersion ? Number(m.workVersion) : base.workVersion,
+    sharing: m.sharing ?? base.sharing,
     machines: upsert(base.machines, m.machines, m.removedMachineIds, (x) => x.machineId),
     clients: upsert(base.clients, m.clients, m.removedGrantIds, (x) => x.grantId),
     devices: upsert(base.devices, m.devices, m.removedDeviceKeyIds, (x) => x.keyId),

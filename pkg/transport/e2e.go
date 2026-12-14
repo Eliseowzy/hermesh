@@ -39,10 +39,43 @@ func VerifyPeer(trust *identity.Trust, rawCerts [][]byte) (*identity.Subject, er
 	return sub, nil
 }
 
+// verifyPeerOrVisitor is VerifyPeer, and with visitor set, for a peer whose
+// credentials carry a share, the check of a visitor instead.
+func verifyPeerOrVisitor(trust *identity.Trust, visitor func(ownerID string) *identity.Trust, rawCerts [][]byte) (*identity.Subject, error) {
+	if visitor == nil {
+		return VerifyPeer(trust, rawCerts)
+	}
+	pub, creds, err := identity.PeerCredentials(rawCerts)
+	if err != nil {
+		return nil, err
+	}
+	if creds.GetShare() == nil {
+		return VerifyPeer(trust, rawCerts)
+	}
+	sub, err := trust.VerifyVisitor(creds, time.Now(), visitor)
+	if err != nil {
+		return nil, err
+	}
+	if !identity.SubjectPublicKeyMatches(sub, pub) {
+		return nil, errors.New("certificate key does not match credentials")
+	}
+	return sub, nil
+}
+
 // ServerHandshake runs the machine side of the E2E handshake. accept decides
 // whether a verified subject may connect at all.
 func ServerHandshake(ctx context.Context, raw net.Conn, key crypto.Signer, creds CredentialsFunc,
 	trust *identity.Trust, accept func(*identity.Subject) error) (*tls.Conn, *identity.Subject, error) {
+	return ServerHandshakeVisitors(ctx, raw, key, creds, trust, nil, accept)
+}
+
+// ServerHandshakeVisitors is ServerHandshake on a door that also lets in a
+// person the owner shared a session with (docs/collaboration.md): a peer
+// whose credentials carry a share is verified as a visitor
+// (identity.Trust.VerifyVisitor), against the Trust visitor returns for
+// that person. With visitor nil such a peer is refused, as by ServerHandshake.
+func ServerHandshakeVisitors(ctx context.Context, raw net.Conn, key crypto.Signer, creds CredentialsFunc,
+	trust *identity.Trust, visitor func(ownerID string) *identity.Trust, accept func(*identity.Subject) error) (*tls.Conn, *identity.Subject, error) {
 	cert, err := identity.TLSCertificate(key, creds())
 	if err != nil {
 		return nil, nil, err
@@ -54,7 +87,7 @@ func ServerHandshake(ctx context.Context, raw net.Conn, key crypto.Signer, creds
 		ClientAuth:   tls.RequireAnyClientCert,
 		NextProtos:   []string{"h2"},
 		VerifyPeerCertificate: func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
-			s, err := VerifyPeer(trust, rawCerts)
+			s, err := verifyPeerOrVisitor(trust, visitor, rawCerts)
 			if err != nil {
 				return err
 			}

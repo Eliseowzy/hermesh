@@ -49,11 +49,13 @@ final class WideUITests: XCTestCase {
         sleep(1)
         XCTAssertEqual(app.buttons.matching(identifier: "session-info").count, 1, "in the first's place, not over it")
 
-        // The page's own button widens it over the menu, which shrinks to its rail: Her, the overview, search, and
-        // the agents at work.
-        XCTAssertFalse(drawer.buttons["menu-hide"].exists, "not a button of the menu's")
-        XCTAssertLessThan(abs(element("menu-hide").frame.midY - app.buttons["session-info"].frame.midY), 4, "in the page's bar")
-        XCTAssertGreaterThan(element("menu-hide").frame.minX, drawer.frame.maxX, "at the page's leading edge")
+        // The menu's own collapse button sits to the right of search in its top bar and shrinks it to its rail:
+        // Her, the overview, search, and the agents at work.
+        let search = drawer.buttons["search"], hide = drawer.buttons["menu-hide"]
+        XCTAssertTrue(hide.exists, "collapse button belongs to the menu's own top bar")
+        XCTAssertLessThan(abs(hide.frame.midY - search.frame.midY), 4, "on the same row as search")
+        XCTAssertGreaterThan(hide.frame.minX, search.frame.maxX, "to the right of search")
+        XCTAssertLessThanOrEqual(hide.frame.maxX, drawer.frame.maxX, "inside the menu, not on the page")
         tap("menu-hide")
         XCTAssertTrue(rail.waitForExistence(timeout: 5), "the rail")
         XCTAssertTrue(drawer.waitForNonExistence(timeout: 5), "in the menu's place")
@@ -130,6 +132,11 @@ final class WideUITests: XCTestCase {
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "scrolling beside sidebar dismisses keyboard")
 
         // 2. Tapping the already-open session row or sidebar controls dismisses the keyboard.
+        if (rows.allElementsBoundByIndex.first { $0.isHittable }?.frame.minY ?? 300) > 150 {
+            let s = drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
+            let e = drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.30))
+            s.press(forDuration: 0.05, thenDragTo: e, withVelocity: .slow, thenHoldForDuration: 0.15)
+        }
         composer.tap()
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "keyboard up before tapping sidebar")
         visibleRow(rows).tap()
@@ -172,11 +179,11 @@ final class WideUITests: XCTestCase {
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "sending dismisses keyboard on wide screen")
     }
 
-    /// On iPhone Duo unfolded (`barsOnTheSide == true`), window and file tools belong in the system vertical bar,
-    /// so `SessionSidePanel` hosted inside `WideSidePanelController` must NOT render duplicate top-strip buttons,
-    /// while non-Duo wide screens (`barsOnTheSide == false`) still show them in the top strip.
-    func testDuoUnfoldedSidePanelOmitsDuplicateTopStripButtons() throws {
-        // 1. Duo unfolded (`barsOnTheSide == true`): top strip keeps only tabs, no duplicate window/file tools.
+    /// On iPhone Duo unfolded (`barsOnTheSide == true`), an open side panel owns its own top-right strip
+    /// (`+`, Enlarge/Shrink, Hide, and file tools — matching iPad, Pro Max landscape, and Mac), while the system
+    /// vertical bar stays page-level (`session-side-panel` appears only when the panel is closed, alongside pure `⋯`).
+    func testDuoUnfoldedSidePanelPlacesControlsInTopStrip() throws {
+        // 1. Duo unfolded (`barsOnTheSide == true`): top strip carries panel controls; vertical bar hides `session-side-panel` while open.
         XCUIDevice.shared.orientation = .portrait
         app.launchArguments = ["-HermeshTestTurns", "YES", "-HermeshTestDuoTabs", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
@@ -191,19 +198,27 @@ final class WideUITests: XCTestCase {
         rows.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["session-info"].waitForExistence(timeout: 10))
 
-        if app.buttons["session-side-panel"].exists {
-            tap("session-side-panel")
-        } else {
-            tap("session-more")
-            tap("session-files")
-        }
+        XCTAssertTrue(app.buttons["session-side-panel"].waitForExistence(timeout: 5),
+                      "vertical bar offers Show Side Panel while panel is closed")
+        tap("session-side-panel")
         let panel = element("side-panel")
         XCTAssertTrue(panel.waitForExistence(timeout: 5), "side panel opens on Duo unfolded")
         XCTAssertTrue(panel.descendants(matching: .any)["side-panel-tab"].waitForExistence(timeout: 5), "tab chip shown")
-        for duplicateID in ["side-panel-new", "side-panel-max", "side-panel-hide", "file-source", "file-more"] {
-            XCTAssertFalse(panel.descendants(matching: .any)[duplicateID].exists,
-                           "\(duplicateID) must not duplicate inside side-panel top strip when bars are on the side")
+        for inlineID in ["side-panel-new", "side-panel-max", "side-panel-hide"] {
+            XCTAssertTrue(panel.descendants(matching: .any)[inlineID].exists,
+                          "\(inlineID) sits in side-panel top-right strip on Duo unfolded")
         }
+        XCTAssertTrue(app.buttons["session-side-panel"].waitForNonExistence(timeout: 5),
+                      "vertical bar hides duplicate Show/Hide button while side panel is open")
+        XCTAssertTrue(app.buttons["session-more"].exists, "session More remains in vertical bar")
+
+        tap("side-panel-max")
+        let covered = expectation(for: NSPredicate(format: "isHittable == false"), evaluatedWith: app.buttons["session-info"])
+        XCTAssertEqual(XCTWaiter.wait(for: [covered], timeout: 5), .completed, "enlarge from top-right strip covers conversation")
+        tap("side-panel-hide")
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "hide from top-right strip closes enlarged panel")
+        XCTAssertTrue(app.buttons["session-side-panel"].waitForExistence(timeout: 5),
+                      "Show Side Panel returns to vertical bar once panel closes")
 
         // 2. Non-Duo wide screen (`barsOnTheSide == false`): inline top-strip controls remain visible.
         app.terminate()
@@ -298,13 +313,22 @@ final class WideUITests: XCTestCase {
         let bgLine = app.buttons["thread-background-bar"].firstMatch
         XCTAssertTrue(bgLine.waitForExistence(timeout: 5), "inline background line visible at conversation end")
         XCTAssertTrue(bgLine.label.contains("2 background tasks running"), "inline line shows running count, got: \(bgLine.label)")
-        // In short landscape viewports with queued messages below, ensure the inline line is clear of the top session bar before tapping.
-        let topBarMaxY = app.buttons["session-info"].firstMatch.frame.maxY
-        if bgLine.frame.minY < topBarMaxY + 8 {
-            let scroll = app.scrollViews.allElementsBoundByIndex.max(by: { $0.frame.width < $1.frame.width })
-            let from = scroll?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
-            let to = scroll?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.80))
-            from?.press(forDuration: 0.02, thenDragTo: to!)
+        // In short landscape viewports with queued messages below, ensure the inline line is clear of both top and bottom bars before tapping.
+        let scroll = app.scrollViews.allElementsBoundByIndex.max(by: { $0.frame.width < $1.frame.width })
+        for _ in 0..<3 {
+            let topBarMaxY = app.buttons["session-info"].firstMatch.frame.maxY
+            let composerMinY = element("thread-composer").frame.minY
+            if bgLine.frame.minY < topBarMaxY + 8 {
+                let from = scroll?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+                let to = scroll?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+                from?.press(forDuration: 0.05, thenDragTo: to!, withVelocity: .slow, thenHoldForDuration: 0.15)
+            } else if composerMinY > 0 && bgLine.frame.maxY > composerMinY - 8 {
+                let from = scroll?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+                let to = scroll?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+                from?.press(forDuration: 0.05, thenDragTo: to!, withVelocity: .slow, thenHoldForDuration: 0.15)
+            } else {
+                break
+            }
         }
         bgLine.tap()
         XCTAssertTrue(panel.waitForExistence(timeout: 5), "reopened from inline background line")
@@ -337,6 +361,132 @@ final class WideUITests: XCTestCase {
         XCTAssertTrue(menuEntry.waitForExistence(timeout: 5), "Background Tasks remains accessible in portrait More menu")
         menuEntry.tap()
         XCTAssertTrue(panel.waitForExistence(timeout: 5), "portrait sheet opens from More menu")
+    }
+
+    /// On a wide screen, the sidebar elastically yields to its rail whenever a trailing side panel or background-tasks
+    /// panel opens, slides over as a peek overlay when asked from `rail-expand`, re-expands automatically whenever the
+    /// panel closes or the user navigates to a single-column page (unless the user manually collapsed the sidebar),
+    /// and absorbs narrow-screen file and folder views when unfolded/rotated to wide.
+    func testElasticSidebarAndNarrowToWidePreviewAbsorption() throws {
+        XCUIDevice.shared.orientation = .portrait
+        app.launchArguments = [
+            "-HermeshTestTurns", "YES",
+            "-DemoPerfSuite",
+            "-AppleLanguages", "(en)",
+            "-AppleLocale", "en_US",
+        ]
+        app.launch()
+        tap("try-demo")
+
+        // 1. Narrow -> wide file absorption: open Project Files -> docs -> Architecture.md in portrait, then unfold to wide.
+        tap("menu")
+        let megaRow = app.buttons["session-Mega 80-Turn Architecture"].firstMatch
+        XCTAssertTrue(megaRow.waitForExistence(timeout: 15), "mega session in menu")
+        megaRow.tap()
+        XCTAssertTrue(app.buttons["session-info"].waitForExistence(timeout: 15), "mega session opened")
+
+        tap("session-more")
+        tap("session-files")
+        let folderPage = element("session-folder-page")
+        XCTAssertTrue(folderPage.waitForExistence(timeout: 10), "narrow Project Files page")
+        tap("folder-entry-docs")
+        tap("folder-entry-Architecture.md")
+        let filePage = element("session-file-page")
+        XCTAssertTrue(filePage.waitForExistence(timeout: 10), "narrow file page")
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        let drawer = element("drawer"), rail = element("rail"), scrim = element("menu-scrim")
+        let panel = element("side-panel")
+        guard rail.waitForExistence(timeout: 5) || drawer.waitForExistence(timeout: 5) else {
+            throw XCTSkip("no regular width on its side here")
+        }
+
+        XCTAssertTrue(panel.waitForExistence(timeout: 10), "narrow file page absorbed into wide side panel")
+        XCTAssertTrue(filePage.waitForNonExistence(timeout: 5), "narrow file page popped")
+        XCTAssertTrue(folderPage.waitForNonExistence(timeout: 5), "underlying narrow folder pages popped too")
+        XCTAssertTrue(rail.waitForExistence(timeout: 5), "sidebar elastically shrank to rail for side panel")
+        XCTAssertFalse(drawer.exists, "expanded sidebar hidden while side panel claims room")
+        XCTAssertTrue(app.buttons["session-info"].isHittable, "conversation visible beside side panel")
+
+        // 2. Scheme A peek: tapping rail-expand while side panel is open floats drawer over with scrim without closing panel.
+        tap("rail-expand")
+        XCTAssertTrue(drawer.waitForExistence(timeout: 5), "drawer peeks over page")
+        XCTAssertTrue(scrim.isHittable, "scrim shades page under peeking drawer")
+        scrim.tap()
+        XCTAssertTrue(drawer.waitForNonExistence(timeout: 5), "tapping scrim puts peek away")
+        XCTAssertTrue(panel.exists && rail.exists, "side panel and rail remain intact after peek")
+
+        tap("rail-expand")
+        XCTAssertTrue(drawer.waitForExistence(timeout: 5), "rail-expand opens floating peek again")
+        tap("menu-hide")
+        XCTAssertTrue(drawer.waitForNonExistence(timeout: 5), "menu-hide inside peek puts floating peek away without setting manual rail")
+        XCTAssertTrue(panel.exists && rail.exists, "side panel and rail remain intact after menu-hide closes peek")
+
+        // 3. Navigating to Overview (no trailing panel) re-expands sidebar; returning to Mega session yields back to rail.
+        tap("rail-overview")
+        XCTAssertTrue(drawer.waitForExistence(timeout: 5), "sidebar re-expands on Overview")
+        XCTAssertTrue(rail.waitForNonExistence(timeout: 5))
+        let drawerMega = drawer.buttons["session-Mega 80-Turn Architecture"].firstMatch
+        XCTAssertTrue(drawerMega.waitForExistence(timeout: 10))
+        let accountMinY = element("account").frame.minY
+        if !drawerMega.isHittable || (accountMinY > 0 && drawerMega.frame.maxY > accountMinY - 4) {
+            let from = drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+            let to = drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.15)
+        }
+        drawerMega.tap()
+        XCTAssertTrue(panel.waitForExistence(timeout: 5), "session's side panel restored")
+        XCTAssertTrue(rail.waitForExistence(timeout: 5), "sidebar yields back to rail for open side panel")
+
+        // 4. Closing the last tab closes the side panel and elastically re-expands the sidebar.
+        tap("side-panel-close")
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "closing last tab closes side panel")
+        XCTAssertTrue(drawer.waitForExistence(timeout: 5), "sidebar elastically expands once side panel closes")
+        XCTAssertTrue(rail.waitForNonExistence(timeout: 5))
+
+        // 5. Toggling side panel on/off via toolbar button and Background Tasks on/off also shrink and re-expand sidebar.
+        tap("session-side-panel")
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        XCTAssertTrue(rail.waitForExistence(timeout: 5), "sidebar shrinks on side-panel open")
+        tap("side-panel-hide")
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(drawer.waitForExistence(timeout: 5), "sidebar expands on side-panel hide")
+
+        tap("session-more")
+        tap("session-background-tasks")
+        let bgPanel = element("background-tasks-panel")
+        XCTAssertTrue(bgPanel.waitForExistence(timeout: 5))
+        XCTAssertTrue(rail.waitForExistence(timeout: 5), "sidebar shrinks for background tasks panel")
+        tap("background-tasks-close")
+        XCTAssertTrue(bgPanel.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(drawer.waitForExistence(timeout: 5), "sidebar expands when background tasks panel closes")
+
+        // 6. Respect manual collapse: if user explicitly tapped menu-hide, closing side panel keeps rail.
+        tap("menu-hide")
+        XCTAssertTrue(rail.waitForExistence(timeout: 5))
+        tap("session-side-panel")
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        tap("side-panel-hide")
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(rail.exists && !drawer.exists, "manual rail preference respected after side panel closes")
+        tap("rail-expand")
+        XCTAssertTrue(drawer.waitForExistence(timeout: 5), "rail-expand docks drawer again once panel is closed")
+
+        // 7. Narrow -> wide folder absorption: drill into Project Files -> src in portrait, then unfold to wide.
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        tap("session-more")
+        tap("session-files")
+        XCTAssertTrue(folderPage.waitForExistence(timeout: 10))
+        tap("folder-entry-src")
+        XCTAssertTrue(app.buttons["folder-entry-index.ts"].waitForExistence(timeout: 10))
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        XCTAssertTrue(panel.waitForExistence(timeout: 10), "narrow folder page absorbed into wide side panel")
+        XCTAssertTrue(folderPage.waitForNonExistence(timeout: 5), "narrow folder page popped")
+        XCTAssertTrue(panel.buttons["tree-src/index.ts"].waitForExistence(timeout: 10), "tree opened to drilled subfolder")
+        XCTAssertTrue(rail.waitForExistence(timeout: 5), "sidebar yielded to rail")
     }
 
     /// A session row the list shows whole (it scrolls under the menu's top band, and keeps where it was left).

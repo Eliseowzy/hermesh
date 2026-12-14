@@ -84,12 +84,12 @@ import io.hermesh.android.AppAPI
 import io.hermesh.android.LocalModel
 import io.hermesh.android.QuoteDraft
 import io.hermesh.android.Route
-import io.hermesh.android.SheetKind
 import io.hermesh.android.downloadBlob
 import io.hermesh.android.hideKeyboard
 import io.hermesh.android.quotesAreMarks
 import io.hermesh.android.syncMigrationIgnoredFiles
 import io.hermesh.android.ui.AgentLogo
+import io.hermesh.android.ui.CollapsibleBubbleText
 import io.hermesh.android.ui.ContextMenu
 import io.hermesh.android.ui.Delayed
 import io.hermesh.android.ui.GrantAvatar
@@ -136,7 +136,6 @@ import io.hermesh.sessions.isInterruption
 import io.hermesh.sessions.sameImagePath
 import io.hermesh.sessions.scanReplyDeliverables
 import io.hermesh.sessions.settledQuestionRows
-import io.hermesh.sessions.shouldHideChangeFootnote
 import io.hermesh.sessions.switchEndpointLabel
 import io.hermesh.sessions.turnTimeLine
 import io.hermesh.sessions.workspaceSwitchFailureCopy
@@ -303,10 +302,7 @@ private fun StepItem(item: TranscriptItem, session: Session, previousTurn: Insta
             val settled = replyEnd && !live && !session.isHerConversation
             val changedPaths = if (settled) checkpoint?.filesList?.filter { it.status != "D" }?.map { it.path } else null
             val deliverables = if (settled) remember(item.text, changedPaths) { scanReplyDeliverables(item.text, changedPaths) } else emptyList()
-            val hasDeleted = checkpoint?.filesList?.any { it.status == "D" } ?: false
-            val showChanges = settled && checkpoint != null && checkpoint.runOrdinal > 0 &&
-                (hasDeleted || !shouldHideChangeFootnote(checkpoint.filesList.map { it.path }, deliverables.map { it.path }))
-            val extra = (settled && deliverables.isNotEmpty()) || showChanges
+            val extra = settled && deliverables.isNotEmpty()
             CompositionLocalProvider(LocalFilesRun provides item.runId) {
                 Column(
                     Modifier.fillMaxWidth().padding(bottom = if (copyText != null && !live) 2.dp else 8.dp),
@@ -314,7 +310,6 @@ private fun StepItem(item: TranscriptItem, session: Session, previousTurn: Insta
                 ) {
                     AgentWords(item.seq, item.text, live)
                     if (settled && deliverables.isNotEmpty()) ReplyDeliverablesStack(session.sessionId, session.machineId, item.runId, deliverables, changedPaths)
-                    if (showChanges && checkpoint != null) ReplyChangesFootnote(session.sessionId, checkpoint)
                     if (!copyText.isNullOrEmpty() && !live) ReplyCopyButton(copyText)
                 }
             }
@@ -682,14 +677,19 @@ fun PromptBubble(
                                     val q = QuoteDraft(ref = ref ?: return, own = true, text = words, partial = partial, mark = mark)
                                     if (mark) to.mark(q) else to.reply(q)
                                 }
-                                io.hermesh.android.QuotingSelection(
-                                    whole = text,
-                                    reply = ref?.let { { w: String, partial: Boolean -> quote(w, partial, false) } },
-                                    mark = ref?.let { { w: String, partial: Boolean -> quote(w, partial, true) } },
-                                    message = promptWholeMessage(context, model, text, attachments, turn, turnActions),
-                                    tint = if (from == null) Color.White else null,
-                                ) {
-                                    T(markedWords(text, marks, flash, p.mark, p.markLine), style = Type.body.copy(lineHeight = 25.sp), color = ink)
+                                CollapsibleBubbleText(
+                                    text = markedWords(text, marks, flash, p.mark, p.markLine),
+                                    color = ink,
+                                    stateKey = if (seq > 0) "prompt-$seq" else null,
+                                    flash = flash,
+                                ) { inner ->
+                                    io.hermesh.android.QuotingSelection(
+                                        whole = text,
+                                        reply = ref?.let { { w: String, partial: Boolean -> quote(w, partial, false) } },
+                                        mark = ref?.let { { w: String, partial: Boolean -> quote(w, partial, true) } },
+                                        message = promptWholeMessage(context, model, text, attachments, turn, turnActions),
+                                        tint = if (from == null) Color.White else null,
+                                    ) { inner() }
                                 }
                             }
                         }
@@ -1221,39 +1221,6 @@ private fun DeliverableIconWell(kind: DeliverableKind, name: String) {
     }
     Box(Modifier.size(22.dp).background(tint.copy(alpha = if (dark) 0.14f else 0.11f), Rounded(6.dp)), contentAlignment = Alignment.Center) {
         SessionFileIcon(name, size = 14.dp)
-    }
-}
-
-@Composable
-private fun ReplyChangesFootnote(sessionID: String, checkpoint: Checkpoint) {
-    val model = LocalModel.current
-    val files = LocalSessionFiles.current
-    val p = colors
-    val count = checkpoint.filesCount
-    val add = checkpoint.filesList.sumOf { it.additions }
-    val del = checkpoint.filesList.sumOf { it.deletions }
-    val turn = checkpoint.runOrdinal
-    Row(
-        Modifier
-            .tap(id = "turn-changes-btn") {
-                hideKeyboard()
-                if (model.wide != null) {
-                    (files ?: model.sessionFiles.model(sessionID, model.api)).openChanges(turn)
-                    model.menuRail = true
-                } else {
-                    model.sheet = SheetKind.SessionChanges(sessionID, turn)
-                }
-            }
-            .padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        T(if (count == 1) L("Changed 1 file") else L("Changed %lld files", count), style = Type.subheadline, color = p.secondaryLabel)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            T("+$add", style = Type.footnote.monospaced, color = p.green)
-            if (del > 0) T("−$del", style = Type.footnote.monospaced, color = p.red)
-        }
-        Sym("chevron.forward", 10.dp, color = p.tertiaryLabel)
     }
 }
 

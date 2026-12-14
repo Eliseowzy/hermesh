@@ -37,10 +37,24 @@ use crate::store::EntryKind;
 use her_protocol::MailKind;
 
 /// The bot a session is started for: its id, and its name now.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BotIdentity {
     pub id: String,
     pub name: String,
+    /// Where the conversation is, when it is a place on a chat channel (docs/her-channels.md).
+    pub place: Option<Place>,
+}
+
+/// A place on a chat channel a bot's conversation is: a group, or someone's direct chat.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Place {
+    /// What the place is called where a search of her conversations names it (飞书群「前端组」).
+    pub label: String,
+    /// What the bot is told of the place, after its system prompt.
+    pub note: String,
+    /// Host tool scopes activated for this place (e.g. `["channel:feishu:group"]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scopes: Vec<String>,
 }
 
 pub const SEND_TO_USER: &str = "send_to_user";
@@ -48,7 +62,7 @@ pub const SEND_TO_USER: &str = "send_to_user";
 /// The tools a bot's session gets on top of a session's. Its sub-agents have a `send_to_user` of
 /// their own (agent-messaging-design §17).
 pub(crate) fn tools() -> Vec<Arc<dyn Tool>> {
-    vec![Arc::new(Typed::new(SendToUser)), crate::routine::tool()]
+    vec![Arc::new(Typed::new(SendToUser)), crate::routine::tool(), crate::lookup::tool()]
 }
 
 /// What a bot about to end its turn still owes its owner.
@@ -243,6 +257,10 @@ pub(crate) struct SendArgs {
     /// True on your last message, once your work for now is done: the turn ends right after it. Leave it out for a first reply or an update while you keep working.
     #[serde(default)]
     end_turn: bool,
+    /// In a chat channel's place, the number of the message you answer, as its first line gives it (m12), when it is not the latest one. Leave it out elsewhere.
+    #[serde(default)]
+    #[allow(dead_code, reason = "the channel hub reads it from the call's arguments")]
+    reply_to: Option<String>,
 }
 
 /// What the model hears of a card it showed: the owner's answer comes later, as a `<card>` message.

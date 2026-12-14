@@ -11,6 +11,18 @@ enum Access {
   ACCESS_WRITE = 2;
 }
 
+// ShareAccess is the least a person a session is shared with must be to
+// call an RPC of a machine (docs/collaboration.md). Unset: no such person
+// may call it, whatever their share says.
+enum ShareAccess {
+  SHARE_ACCESS_UNSPECIFIED = 0;
+  SHARE_ACCESS_OBSERVER = 1;
+  // A collaborator of the session the request names, either kind; the
+  // kernel checks that session and what the role lets them do there.
+  SHARE_ACCESS_COLLABORATOR = 2;
+}
+
 extend google.protobuf.MethodOptions {
   Access access = 50001;
+  ShareAccess share_access = 50002;
 }

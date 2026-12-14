@@ -52,6 +52,10 @@ pub struct BotRef {
     /// Its name when the session started, which the system prompt gives; later names come as
     /// `bot_name` entries.
     pub name: String,
+    /// The place on a chat channel the conversation is, when it is one: its note follows the
+    /// system prompt whenever the prompt is built again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<crate::bot::Place>,
 }
 
 /// Where a sub-agent's session comes from.

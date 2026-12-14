@@ -104,6 +104,7 @@ async fn bot_on(store: Option<Arc<dyn SessionStore>>, name: &str, mode: Permissi
         bot: Some(BotIdentity {
             id: "b1".into(),
             name: name.into(),
+            place: None,
         }),
     };
     let mut deps = deps(&api, &folder, &home);
@@ -199,7 +200,7 @@ async fn a_bot_talks_through_send_to_user_and_ends_its_turn() {
     assert!(!system.contains("{{"), "every mark is filled in");
     assert!(system.contains("Never make things up:") && system.contains("Acting with care:"));
     let names: Vec<&str> = requests[0].tools.iter().map(|t| t.name.as_str()).collect();
-    assert_eq!(names, ["read", "write", "edit", "bash", "spawn_agent", "send_message", "send_to_user", "manage_routine", "tool_search", "call_tool"]);
+    assert_eq!(names, ["read", "write", "edit", "bash", "spawn_agent", "send_message", "send_to_user", "manage_routine", "search_conversations", "tool_search", "call_tool"]);
     // Its sub-agents always work in the background: there is no waiting to choose
     // (bot-turn-design §5.1).
     for tool in requests[0].tools.iter().filter(|t| t.name == "spawn_agent" || t.name == "send_message") {
@@ -1577,6 +1578,7 @@ async fn cold_wakeup_anchors_context_trim_and_keeps_warm_requests_byte_identical
     header.bot = Some(her_core::store::BotRef {
         id: "b1".into(),
         name: "Her".into(),
+        place: None,
     });
     let created = store.create(&header).unwrap();
     let session_file = created.location.clone();
@@ -1821,6 +1823,7 @@ async fn warm_idle_pre_compaction_uses_bot_handoff_and_cancels_when_busy() {
             bot: Some(BotIdentity {
                 id: "b1".into(),
                 name: "Her".into(),
+                place: None,
             }),
         },
         deps(&api, &folder, &home),
@@ -1860,4 +1863,78 @@ async fn warm_idle_pre_compaction_uses_bot_handoff_and_cancels_when_busy() {
         "bot compaction must use bot_handoff.md: {last_msg}"
     );
     kernel.shutdown().await;
+}
+
+/// A bot's conversation in a place on a chat channel: its note follows the system prompt, also
+/// when a new `bot.md` rebuilds it (docs/her-channels.md §6.3).
+#[tokio::test]
+async fn a_places_note_follows_the_prompt_even_a_rebuilt_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = HerHome::new(dunce::canonicalize(dir.path()).unwrap().join("home"));
+    home.ensure().unwrap();
+    let folder = home.bot_files_dir("b1");
+    std::fs::create_dir_all(&folder).unwrap();
+    let folder = dunce::canonicalize(folder).unwrap();
+    let api = ScriptedApi::new();
+    let note = "<place>\nYou are in the Feishu group 前端组.\n</place>";
+    let start = |place: Option<her_core::BotPlace>| StartOptions {
+        model: "test/scripted".into(),
+        thinking: ThinkingLevel::Off,
+        permission_mode: PermissionMode::Manual,
+        cwd: folder.clone(),
+        home: home.clone(),
+        config: Arc::new(Config::default()),
+        project_root: None,
+        trusted: false,
+        interactive_approvals: false,
+        bot: Some(BotIdentity { id: "b1".into(), name: "Her".into(), place }),
+    };
+
+    // The owner's conversation: what was decided there.
+    api.push(send_last("c1", "好的，周五发版，我记下了。"));
+    let mut main = Kernel::start(start(None), deps(&api, &folder, &home)).await.unwrap();
+    main.run(prompt("这周五发版")).await.unwrap();
+    main.shutdown().await;
+    assert!(!api.requests().last().unwrap().system.contains("<place>"));
+
+    // The group's.
+    let place = her_core::BotPlace { label: "飞书群「前端组」".into(), note: note.into(), scopes: Vec::new() };
+    api.push(Script::tool_call("c2", "search_conversations", json!({ "query": "发版 周五" })));
+    api.push(send_last("c3", "周五发版。"));
+    let mut group = Kernel::start(start(Some(place)), deps(&api, &folder, &home)).await.unwrap();
+    group.run(prompt("[飞书群「前端组」· 来自 小周 · 消息号 m1]\n哪天发版？")).await.unwrap();
+    let id = group.session_id().to_string();
+    group.shutdown().await;
+    let requests = api.requests();
+    let system = &requests.last().unwrap().system;
+    assert!(system.starts_with("You are Her, the user's assistant") && system.contains(note), "{system}");
+    let found = requests.last().unwrap().messages.iter().rev().find_map(|m| match m {
+        Message::ToolResult(r) if r.tool_name == "search_conversations" => Some(r.text_content()),
+        _ => None,
+    });
+    let found = found.expect("the search's result");
+    assert!(found.contains("your conversation with your owner") && found.contains("好的，周五发版，我记下了。") && found.contains("这周五发版"), "{found}");
+    assert!(!found.contains("哪天发版"), "the conversation searching was searched: {found}");
+
+    // A new `bot.md` rebuilds the prompt: the note stays.
+    let file = folder.join("bot-prompt.md");
+    std::fs::write(&file, "You are {{name}}, with new rules.\n").unwrap();
+    api.push(send_last("c4", "在。"));
+    let resume = ResumeOptions {
+        session: SessionRef::Id(id),
+        model: None,
+        thinking: None,
+        permission_mode: None,
+        home: home.clone(),
+        config: Arc::new(Config { bot_prompt_file: Some(file), ..Config::default() }),
+        project_root: None,
+        trusted: false,
+        interactive_approvals: false,
+        bot_name: None,
+    };
+    let mut group = Kernel::resume(resume, deps(&api, &folder, &home)).await.unwrap();
+    group.run(prompt("[飞书群「前端组」· 来自 小周 · 消息号 m2]\n在吗")).await.unwrap();
+    group.shutdown().await;
+    let system = api.requests().last().unwrap().system.clone();
+    assert!(system.starts_with("You are Her, with new rules.") && system.contains(note), "{system}");
 }

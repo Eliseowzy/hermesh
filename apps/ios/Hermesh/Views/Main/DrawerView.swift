@@ -139,9 +139,9 @@ struct DrawerView: View {
     }
 
     private var top: some View {
-        HStack {
+        HStack(spacing: 8) {
             Wordmark()
-            Spacer()
+            Spacer(minLength: 0)
             if !menuOwnsBar {
                 Button {
                     model.sheet = .search
@@ -154,6 +154,22 @@ struct DrawerView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Search")
                 .accessibilityIdentifier("search")
+            }
+            if model.menuBeside {
+                Button {
+                    if model.menuInView {
+                        model.menuRail = true
+                    } else {
+                        model.drawerOpen = false
+                    }
+                } label: {
+                    Image(uiImage: sidebarMenuUIImage).frame(width: button, height: button)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Collapse the menu")
+                .accessibilityIdentifier("menu-hide")
             }
         }
         .frame(minHeight: button)
@@ -234,7 +250,7 @@ struct DrawerView: View {
         HStack {
             Text("Sessions").font(.footnote.weight(.medium)).foregroundStyle(.secondary)
             Spacer()
-            ViewMenu().frame(width: button, height: button)
+            ViewMenu(plain: true).frame(width: button, height: button)
         }
         .frame(minHeight: button)
         .padding(.leading, 26).padding(.trailing, 14)
@@ -489,6 +505,9 @@ struct MenuSessions: View {
                     showMoreButton(section, limit: item.limit, hiddenCount: item.slice.hiddenCount)
                 }
             }
+        }
+        if machineFilter == nil {
+            SharedWithMeList(onOpen: onOpen.map { fn in { id in if let s = model.session(id) { fn(s) } } })
         }
         Group {
             if !model.hasWorld {

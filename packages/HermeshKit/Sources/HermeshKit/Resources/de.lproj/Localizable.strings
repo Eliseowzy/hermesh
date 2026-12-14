@@ -115,6 +115,11 @@
 "Reissue the grant of “%@”" = "Berechtigung für „%@“ neu ausstellen";
 "Remove Her’s connector “%@” from %@" = "Konnektor „%1$@“ von Her aus %2$@ entfernen";
 "Remove project “%@” from %@" = "Projekt „%1$@“ aus %2$@ entfernen";
+"Repositories: %@" = "Repositorys: %@";
+"Root folder: %@" = "Stammordner: %@";
+"Left out of new sessions: %@" = "Neue Sitzungen ohne: %@";
+"Set up project group “%@” on %@" = "Projektgruppe „%1$@“ auf %2$@ einrichten";
+"Once approved, new sessions in this project group work in these repositories together; the repositories themselves are not changed." = "Nach der Freigabe arbeiten neue Sitzungen dieser Projektgruppe in all diesen Repositorys zusammen; die Repositorys selbst bleiben unverändert.";
 "Remove trusted device “%@”" = "Vertrauenswürdiges Gerät „%@“ entfernen";
 "Rename %@ to “%@”" = "%1$@ in „%2$@“ umbenennen";
 "Requested by %@" = "Angefordert von %@";
@@ -206,3 +211,14 @@
 "Update network proxy for %@ (%@)" = "Netzwerk-Proxy für %1$@ aktualisieren (%2$@)";
 "Update Hermesh on %@" = "Hermesh auf %@ aktualisieren";
 "Downloads and installs the latest signed Hermesh release on this environment." = "Lädt die neueste signierte Hermesh-Version herunter und installiert sie auf dieser Umgebung.";
+"Share a session with “%@”" = "Eine Sitzung mit „%@“ teilen";
+"Role: observer (read only)" = "Rolle: Beobachter (nur Lesen)";
+"Role: collaborator — each message waits for you to send it" = "Rolle: Mitarbeiter – jede Nachricht wartet, bis du sie sendest";
+"Role: collaborator — messages run at once" = "Rolle: Mitarbeiter – Nachrichten laufen sofort";
+"Change sharing with “%@”" = "Teilen mit „%@“ ändern";
+"Once approved, they can read this session in full, as it goes, and write messages to its agent. Each message waits until you send it; nothing runs before. You can change this or stop sharing at any time." = "Nach der Genehmigung kann die Person diese Sitzung vollständig und live mitlesen und Nachrichten an den Agenten schreiben. Jede Nachricht wartet, bis du sie sendest; vorher läuft nichts. Du kannst das Teilen jederzeit ändern oder beenden.";
+"Once approved, they can read this session in full, as it goes, and send messages that your agent runs at once on this machine, with your model account and this machine’s access. They can’t approve permissions or change settings. You can change this or stop sharing at any time." = "Nach der Genehmigung kann die Person diese Sitzung vollständig und live mitlesen und Nachrichten senden, die dein Agent sofort in dieser Umgebung ausführt, mit deinem Modellkonto und den Zugriffsrechten dieser Umgebung. Sie kann keine Berechtigungen genehmigen und keine Einstellungen ändern. Du kannst das Teilen jederzeit ändern oder beenden.";
+"Person: %@" = "Person: %@";
+"Session: %@" = "Sitzung: %@";
+"Once approved, they can read this session in full, as it goes: the conversation, command output and code changes. They can’t send messages or change anything. You can stop sharing at any time." = "Nach der Genehmigung kann die Person diese Sitzung vollständig und live mitlesen: die Unterhaltung, Befehlsausgaben und Codeänderungen. Sie kann keine Nachrichten senden und nichts ändern. Du kannst das Teilen jederzeit beenden.";
+"Approve only if you know this person." = "Nur genehmigen, wenn du diese Person kennst.";

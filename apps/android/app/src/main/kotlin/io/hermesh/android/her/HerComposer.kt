@@ -271,7 +271,7 @@ fun HerComposer(chat: HerChat, machine: HerMachine, state: HerEnvState, noModel:
                         Box(Modifier.padding(vertical = 8.dp)) {
                             if (draft.text.isEmpty()) {
                                 T(
-                                    if (noModel) L("I can reply once a model is connected") else L("Message %@", chat.bot?.name ?: "Her"),
+                                    if (noModel) L("I can reply once a model is connected") else herComposerPlaceholder(model, chat),
                                     style = style, color = p.tertiaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                             }
@@ -508,4 +508,15 @@ fun HerApprovalPanel(chat: HerChat, approval: HerApproval, agent: HerAgent?, wai
             )
         }
     }
+}
+
+/** Where the words go: Her, or the group or person of a chat place's conversation, as they go out there. */
+private fun herComposerPlaceholder(model: io.hermesh.android.AppModel, chat: HerChat): String {
+    // A place's conversation is the one this chat is for (her session, the session's provider ref).
+    val s = chat.conversation?.takeIf { it.isNotEmpty() }?.let { ref -> model.sessions.firstOrNull { it.providerSessionRef == ref && it.hasHerSource() } }
+    if (s != null) {
+        val src = s.herSource
+        return if (src.placeKind == "group") L("Message “%@”", src.placeName) else L("Message %@", src.placeName)
+    }
+    return L("Message %@", chat.bot?.name ?: "Her")
 }

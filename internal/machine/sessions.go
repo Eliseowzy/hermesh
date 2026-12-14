@@ -52,6 +52,10 @@ type PrincipalKind int
 const (
 	PrincipalClient PrincipalKind = iota + 1
 	PrincipalOwner
+	// PrincipalVisitor is a trusted device of another person, whom the owner
+	// shared a session with (shares.go). It reaches only the RPCs marked for
+	// it (authInterceptor), and of those only what its shares cover.
+	PrincipalVisitor
 )
 
 // Principal is the verified caller of an RPC.
@@ -59,13 +63,33 @@ type Principal struct {
 	Kind     PrincipalKind
 	ClientID string
 	Grant    *identityv1.Grant
+	// A visitor: the share it presented, and the sessions its person may
+	// see now (Machine.visitorSessions).
+	Share    *identityv1.Share
+	sessions func() map[string]identityv1.ShareRole
 }
 
 func (p *Principal) ID() string {
-	if p.Kind == PrincipalOwner {
+	switch p.Kind {
+	case PrincipalOwner:
 		return "owner"
+	case PrincipalVisitor:
+		return p.Share.GetPersonOwnerId()
 	}
 	return p.ClientID
+}
+
+// visitorSessions is the sessions a visitor may see now (nil for any other caller).
+// sees reports whether p is a visitor one of whose shares is of the session.
+func (p *Principal) sees(sessionID string) bool {
+	return p.visitorSessions()[sessionID] != identityv1.ShareRole_SHARE_ROLE_UNSPECIFIED
+}
+
+func (p *Principal) visitorSessions() map[string]identityv1.ShareRole {
+	if p == nil || p.Kind != PrincipalVisitor || p.sessions == nil {
+		return nil
+	}
+	return p.sessions()
 }
 
 // AgentDiscoverer probes whether a coding agent is installed, logged in, and what models it offers.
@@ -206,6 +230,7 @@ func (n *Machine) openSessions() error {
 		ResolveSelection:      n.resolveModelSelection,
 		ReleaseOnArchive:      n.releaseOnArchive,
 		OnDeliverMessage:      n.deliverMessageRPC,
+		PersonCollaborates:    n.personCollaborates,
 		OnNotice: func(sess *sessionv1.Session, ev *sessionv1.SessionEvent) {
 			n.sessionNotice(sess, ev)
 			n.sessionNews(sess, ev)
@@ -265,6 +290,10 @@ func (n *Machine) openSessions() error {
 	}
 	if projects, pErr := n.st.Projects(); pErr == nil {
 		for _, pr := range projects {
+			if pr.Group() {
+				_ = eng.SyncGroup(pr.ID, pr.Path, pr.Description, pr.Members, pr.Off)
+				continue
+			}
 			_ = eng.SyncWorkspace(pr.ID, pr.Path, pr.DefaultBaseRef, pr.Workspace, pr.Description, nil)
 		}
 	}
@@ -300,6 +329,9 @@ func toKernelPrincipal(p *Principal) *kernel.Principal {
 	}
 	if p.Kind == PrincipalOwner {
 		return kernel.OwnerPrincipal("owner", "Owner")
+	}
+	if p.Kind == PrincipalVisitor {
+		return kernel.VisitorPrincipal(p.Share.GetPersonOwnerId(), p.Share.GetGranteeLabel(), p.visitorSessions())
 	}
 	if p.Grant != nil {
 		return kernel.GrantPrincipal(p.Grant)
@@ -633,7 +665,11 @@ func (n *Machine) ActiveByProject() map[string]uint32 {
 	if n.sessions == nil {
 		return map[string]uint32{}
 	}
-	return n.sessions.SessionSummary().ActiveByProject
+	active := n.sessions.SessionSummary().ActiveByProject
+	for id, c := range n.sessions.ActiveInPlaceMembers(active) {
+		active[id] += c
+	}
+	return active
 }
 
 func (n *Machine) canReadDeleted(p *Principal, projectID, createdBy string) bool {
@@ -642,6 +678,11 @@ func (n *Machine) canReadDeleted(p *Principal, projectID, createdBy string) bool
 	}
 	if p.Kind == PrincipalOwner {
 		return true
+	}
+	if p.Kind == PrincipalVisitor {
+		// A visitor is told only of the sessions shared with them
+		// (deletedSince, deletedFor), whatever their project.
+		return false
 	}
 	kp := toKernelPrincipal(p)
 	if kp == nil {
@@ -682,7 +723,7 @@ func (n *Machine) deletedSince(p *Principal, t time.Time) []string {
 	}
 	var out []string
 	for _, r := range rows {
-		if n.canReadDeleted(p, r.ProjectID, r.CreatedBy) {
+		if n.canReadDeleted(p, r.ProjectID, r.CreatedBy) || p.sees(r.SessionID) {
 			out = append(out, r.SessionID)
 		}
 	}
@@ -700,7 +741,7 @@ func (n *Machine) deletedFor(p *Principal, id string) bool {
 	if err != nil || r == nil {
 		return false
 	}
-	return n.canReadDeleted(p, r.ProjectID, r.CreatedBy)
+	return n.canReadDeleted(p, r.ProjectID, r.CreatedBy) || p.sees(id)
 }
 
 func (n *Machine) Janitor(ctx context.Context) {

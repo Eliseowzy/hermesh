@@ -112,3 +112,55 @@ func TestMeshHost(t *testing.T) {
 		t.Fatalf("news on a closed connection: %v", err)
 	}
 }
+
+func TestMeshHostExtraGroupsAndScopesWireFormat(t *testing.T) {
+	offered := make(chan map[string]any, 2)
+	sock := fakeHer(t, func(req map[string]any, c net.Conn) {
+		if req["method"] == "mesh/host" {
+			offered <- req["params"].(map[string]any)
+			fmt.Fprintf(c, `{"jsonrpc":"2.0","id":%v,"result":{}}`+"\n", req["id"])
+		}
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	c, err := dial(ctx, sock, "test", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	h := New(Config{Mesh: func() Mesh {
+		return fakeMesh{group: &MeshGroup{
+			Guidelines: []string{},
+			Tools:      []MeshTool{},
+			ExtraGroups: []MeshHostGroup{{
+				Name:       "feishu",
+				Summary:    "Feishu group tools",
+				Guidelines: []string{"Bound to group"},
+				Scopes:     []string{"channel:feishu:group"},
+				Tools: []MeshTool{{
+					Name:        "channel_history",
+					Description: "Read history",
+					Parameters:  map[string]any{"type": "object", "additionalProperties": false},
+					Writes:      false,
+				}},
+			}},
+			ConversationScopes: map[string][]string{"s_conv1": {"channel:feishu:group"}},
+		}}
+	}})
+	if err := h.offerMesh(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	g := <-offered
+	extras, ok := g["extra_groups"].([]any)
+	if !ok || len(extras) != 1 {
+		t.Fatalf("extra_groups: %#v", g)
+	}
+	eg := extras[0].(map[string]any)
+	if eg["name"] != "feishu" || fmt.Sprint(eg["scopes"]) != "[channel:feishu:group]" {
+		t.Fatalf("extra group entry: %#v", eg)
+	}
+	cs, ok := g["conversation_scopes"].(map[string]any)
+	if !ok || fmt.Sprint(cs["s_conv1"]) != "[channel:feishu:group]" {
+		t.Fatalf("conversation_scopes: %#v", g["conversation_scopes"])
+	}
+}

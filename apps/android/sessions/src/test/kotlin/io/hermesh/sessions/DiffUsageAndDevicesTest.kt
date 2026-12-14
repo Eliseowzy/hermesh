@@ -73,6 +73,21 @@ class DiffUsageTest {
         assertTrue(groups[1].additions == 446 && groups[1].deletions == 0)
         assertEquals(listOf(1), groupChangedFiles(groups.flatMap { it.files }, "manager").map { it.files.size })
     }
+
+    @Test fun groupChangesByRepoPutsEachRepositoryFirst() {
+        assertEquals(null, groupChangesByRepo(listOf(ChangedFileEntry("a.go", additions = 1, deletions = 0))))
+        val repos = groupChangesByRepo(
+            listOf(
+                ChangedFileEntry("web/form.ts", additions = 3, deletions = 1, projectId = "shop-web"),
+                ChangedFileEntry("api/order.go", additions = 5, deletions = 0, projectId = "shop-api"),
+                ChangedFileEntry("web/a/b.ts", additions = 1, deletions = 0, projectId = "shop-web"),
+            ),
+        )!!
+        assertEquals(listOf("shop-web", "shop-api"), repos.map { it.projectId })
+        assertEquals(listOf("web", "web/a"), repos[0].dirs.map { it.dir })
+        assertTrue(repos[0].additions == 4 && repos[0].deletions == 1)
+        assertEquals(listOf("shop-api"), groupChangesByRepo(repos.flatMap { r -> r.dirs.flatMap { it.files } }, "order")?.map { it.projectId })
+    }
 }
 
 class DeviceKindTest {

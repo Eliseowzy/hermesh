@@ -25,6 +25,10 @@ pub enum Op {
         /// `A-Z a-z 0-9 _ -`; left out, the kernel gives one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<String>,
+        /// Optional wall-clock budget for this prompt. The agent reserves time for a final
+        /// answer. The caller remains responsible for enforcing a hard timeout.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        time_budget_ms: Option<u64>,
     },
     /// Starts again from a message the user sent earlier: the running task stops, the
     /// conversation goes back to just before that message, and `input` takes its place. Nothing
@@ -100,6 +104,7 @@ impl Op {
             mode: PromptMode::Steer,
             commands: true,
             id: None,
+            time_budget_ms: None,
         }
     }
 }

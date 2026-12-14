@@ -268,6 +268,11 @@ final class SidebarUITests: XCTestCase {
             XCTAssertFalse(tabBar.isHittable, "no thumb UITabBar when unfolded beside the page")
             XCTAssertTrue(drawer.buttons["her-place"].exists && drawer.buttons["overview-place"].exists,
                           "Her and Overview return to the left sidebar list when unfolded")
+            let search = drawer.buttons["search"], hide = drawer.buttons["menu-hide"]
+            XCTAssertTrue(search.exists && hide.exists, "Search and Collapse sit in the unfolded sidebar's own top bar")
+            XCTAssertGreaterThan(hide.frame.minX, search.frame.maxX, "Collapse sits to the right of Search in the sidebar header")
+            XCTAssertEqual(hide.frame.midY, search.frame.midY, accuracy: 4, "Collapse aligned horizontally with Search")
+            XCTAssertFalse(app.navigationBars.firstMatch.buttons["menu-hide"].exists, "no Collapse button in Duo's right-edge page navigation bar")
             let account = drawer.buttons["account"]
             let plusNew = drawer.buttons["new-session-place"]
             XCTAssertTrue(account.exists && plusNew.exists, "avatar and Liquid Glass + New sit at the unfolded sidebar's foot")
@@ -789,11 +794,21 @@ final class SidebarUITests: XCTestCase {
             usleep(300_000)
         }
         XCTAssertTrue(showMoreKids.waitForExistence(timeout: 5), "nested Show more button under Her tree")
+        let tree = drawer.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'tree-'")).firstMatch
+        XCTAssertTrue(tree.exists, "nested Her tree row")
+        let twist = tree.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'twist-'")).firstMatch
+        XCTAssertTrue(twist.exists, "nested Her tree chevron")
+        XCTAssertGreaterThan(twist.frame.midX, tree.frame.midX, "tree expand chevron sits on the trailing right side")
         let childRow = drawer.buttons["session-Subtask check 1"]
         XCTAssertTrue(childRow.exists)
         usleep(300_000)
         let drawerBottomShot = XCUIScreen.main.screenshot()
         attach(drawerBottomShot, name: "plan-b-drawer-tree-and-show-more")
+        // Verify tapping the trailing right chevron collapses and re-expands children without opening the session.
+        twist.tap()
+        XCTAssertTrue(childRow.waitForNonExistence(timeout: 5), "tapping trailing chevron collapses children")
+        twist.tap()
+        XCTAssertTrue(childRow.waitForExistence(timeout: 5), "tapping trailing chevron re-expands children")
         // Skip past the 1.5pt vertical tree guide line at ~28pt by scanning from +36pt onward.
         let childInkX = firstInkX(in: drawerBottomShot.image, rectInPoints: CGRect(x: childRow.frame.minX + 36, y: childRow.frame.minY + 4, width: 60, height: max(12, childRow.frame.height - 8)))
         let moreKidsInkX = firstInkX(in: drawerBottomShot.image, rectInPoints: CGRect(x: showMoreKids.frame.minX + 36, y: showMoreKids.frame.minY + 4, width: 60, height: max(12, showMoreKids.frame.height - 8)))
@@ -802,6 +817,69 @@ final class SidebarUITests: XCTestCase {
         if let cx = childInkX, let kx = moreKidsInkX {
             XCTAssertEqual(kx, cx, accuracy: 2.0, "nested Show more label aligns flush with child coding titles (moreKids=\(kx), child=\(cx))")
         }
+    }
+
+    /// Verifies that nested Her tree rows place their expand/collapse chevron on the trailing right side in both
+    /// single-line `DrawerView` and two-line metadata `SessionsHubView`, and that tapping it toggles children
+    /// without opening the session.
+    func testHerTreeTrailingChevronCollapseAndAlignment() {
+        launchDemo(["-HermeshTestDuoTabs", "YES", "-DemoHerOnlySidebar", "YES"])
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
+
+        // 1. Metadata mode in SessionsHubView (`</>` tab)
+        tabBar.buttons["sessions-place"].tap()
+        let hub = app.descendants(matching: .any)["sessions-hub"].firstMatch
+        XCTAssertTrue(hub.waitForExistence(timeout: 10), "SessionsHubView opened")
+        let hubTree = hub.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'tree-'")).firstMatch
+        for _ in 0..<4 where !hubTree.exists || !hubTree.isHittable {
+            let start = hub.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+            let end = hub.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0)
+            usleep(250_000)
+        }
+        XCTAssertTrue(hubTree.waitForExistence(timeout: 5), "Her tree row in SessionsHubView")
+        let hubTwist = hubTree.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'twist-'")).firstMatch
+        XCTAssertTrue(hubTwist.waitForExistence(timeout: 5), "Her tree chevron in SessionsHubView")
+        XCTAssertGreaterThan(hubTwist.frame.midX, hubTree.frame.midX, "metadata-mode chevron sits on trailing right")
+        let hubChild = hub.buttons["session-Subtask check 1"]
+        XCTAssertTrue(hubChild.waitForExistence(timeout: 5), "child visible before collapsing in SessionsHubView")
+        usleep(250_000)
+        attach(XCUIScreen.main.screenshot(), name: "ios-tree-hub-metadata-open")
+
+        hubTwist.tap()
+        XCTAssertTrue(hubChild.waitForNonExistence(timeout: 5), "tapping trailing chevron collapses children in metadata mode")
+        usleep(250_000)
+        attach(XCUIScreen.main.screenshot(), name: "ios-tree-hub-metadata-collapsed")
+        hubTwist.tap()
+        XCTAssertTrue(hubChild.waitForExistence(timeout: 5), "tapping trailing chevron re-expands children in metadata mode")
+
+        // 2. Single-line mode in DrawerView
+        openDrawer()
+        let drawer = app.descendants(matching: .any)["drawer"].firstMatch
+        XCTAssertTrue(drawer.waitForExistence(timeout: 10))
+        let drawerTree = drawer.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'tree-'")).firstMatch
+        for _ in 0..<5 where !drawerTree.exists || !drawerTree.isHittable {
+            let start = drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+            let end = drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0)
+            usleep(250_000)
+        }
+        XCTAssertTrue(drawerTree.waitForExistence(timeout: 5), "Her tree row in DrawerView")
+        let drawerTwist = drawerTree.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'twist-'")).firstMatch
+        XCTAssertTrue(drawerTwist.waitForExistence(timeout: 5), "Her tree chevron in DrawerView")
+        XCTAssertGreaterThan(drawerTwist.frame.midX, drawerTree.frame.midX, "drawer chevron sits on trailing right")
+        let drawerChild = drawer.buttons["session-Subtask check 1"]
+        XCTAssertTrue(drawerChild.waitForExistence(timeout: 5), "child visible in DrawerView")
+        usleep(250_000)
+        attach(XCUIScreen.main.screenshot(), name: "ios-tree-drawer-open")
+
+        drawerTwist.tap()
+        XCTAssertTrue(drawerChild.waitForNonExistence(timeout: 5), "tapping trailing chevron collapses children in DrawerView")
+        usleep(250_000)
+        attach(XCUIScreen.main.screenshot(), name: "ios-tree-drawer-collapsed")
+        drawerTwist.tap()
+        XCTAssertTrue(drawerChild.waitForExistence(timeout: 5), "tapping trailing chevron re-expands children in DrawerView")
     }
 
     func testGitStatusMarksAndLongPressPreviewCard() {

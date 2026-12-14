@@ -2,6 +2,7 @@ import HermeshHer
 import HermeshProto
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 // Selecting a message's words where they are, and quoting them in the next message: replied to, or marked with what
 // the owner wants to say about them (docs/message-select-reply.md). Shared by a coding session's page and Her's.
@@ -215,7 +216,7 @@ struct SelectableRun: UIViewRepresentable {
         let v = host.textView
         let c = context.coordinator
         v.delegate = c
-        let linkTap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.tappedLink(_:)))
+        let linkTap = LinkTapGestureRecognizer(target: c, action: #selector(Coordinator.tappedLink(_:)))
         linkTap.cancelsTouchesInView = false
         linkTap.delegate = c
         v.addGestureRecognizer(linkTap)
@@ -455,7 +456,8 @@ struct SelectableRun: UIViewRepresentable {
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             if gestureRecognizer === linkTap {
-                guard let v = gestureRecognizer.view as? UITextView, v.selectedRange.length == 0 else { return false }
+                guard let v = gestureRecognizer.view as? UITextView, v.selectedRange.length == 0,
+                      !LinkTapGestureRecognizer.shouldSuppressOnTouchBegan(in: v) else { return false }
                 return link(at: touch.location(in: v), in: v) != nil
             }
             if gestureRecognizer === selectAllHold {
@@ -466,6 +468,11 @@ struct SelectableRun: UIViewRepresentable {
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            if gestureRecognizer === linkTap || otherGestureRecognizer === linkTap {
+                if gestureRecognizer is UIPanGestureRecognizer || otherGestureRecognizer is UIPanGestureRecognizer {
+                    return false
+                }
+            }
             if gestureRecognizer === selectAllHold, otherGestureRecognizer.view === gestureRecognizer.view, otherGestureRecognizer is UILongPressGestureRecognizer {
                 return false
             }
@@ -488,11 +495,261 @@ struct SelectableRun: UIViewRepresentable {
             var fraction: CGFloat = 0
             let glyph = lm.glyphIndex(for: point, in: tc, fractionOfDistanceThroughGlyph: &fraction)
             let rect = lm.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: tc)
-            guard rect.insetBy(dx: -4, dy: -6).contains(point) else { return nil }
+            guard rect.insetBy(dx: -2, dy: -2).contains(point) else { return nil }
             let char = lm.characterIndexForGlyph(at: glyph)
             guard char < v.textStorage.length else { return nil }
             return v.textStorage.attribute(.tapLink, at: char, effectiveRange: nil) as? URL
         }
+    }
+}
+
+/// Passive observer attached to a conversation's UIScrollView: records real user scroll motion, deceleration catches,
+/// and swipe travel without delaying or cancelling touches, so file tags, deliverable pills, inline images, and
+/// turn-changes buttons only activate on a clean stationary tap.
+final class ConversationScrollTapGuard: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    private static let maxTapTravel: CGFloat = 10
+    private static let motionCooldown: CFTimeInterval = 0.09
+    private static let postScrollSuppress: CFTimeInterval = 0.16
+
+    private var offsetObservation: NSKeyValueObservation?
+    private var lastUserScrollAt: CFTimeInterval = 0
+    private var suppressedUntil: CFTimeInterval = 0
+    private var activeTouches = 0
+    private weak var trackedTouch: UITouch?
+    private var beganDuringScroll = false
+    private var panBegan = false
+    private var multiTouch = false
+    private var startWindowPoint: CGPoint?
+    private var startOffset: CGPoint = .zero
+    private var maxWindowTravel: CGFloat = 0
+    private var maxOffsetDelta: CGFloat = 0
+
+    @discardableResult
+    static func attach(to scrollView: UIScrollView) -> ConversationScrollTapGuard {
+        if let existing = guardOn(scrollView) {
+            existing.observeOffset(of: scrollView)
+            return existing
+        }
+        let g = ConversationScrollTapGuard(target: nil, action: nil)
+        scrollView.addGestureRecognizer(g)
+        g.observeOffset(of: scrollView)
+        return g
+    }
+
+    static func guardOn(_ scrollView: UIScrollView?) -> ConversationScrollTapGuard? {
+        scrollView?.gestureRecognizers?.lazy.compactMap { $0 as? ConversationScrollTapGuard }.first
+    }
+
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+        delegate = self
+    }
+
+    private func observeOffset(of sv: UIScrollView) {
+        guard offsetObservation == nil else { return }
+        offsetObservation = sv.observe(\.contentOffset, options: [.old, .new]) { [weak self, weak sv] _, change in
+            guard let self, let sv,
+                  let old = change.oldValue, let now = change.newValue,
+                  abs(now.x - old.x) > 0.1 || abs(now.y - old.y) > 0.1 else { return }
+            if sv.isDragging || sv.isDecelerating {
+                self.lastUserScrollAt = CACurrentMediaTime()
+            }
+        }
+    }
+
+    func isCatchingMotion(in sv: UIScrollView) -> Bool {
+        if sv.isDragging || sv.isDecelerating { return true }
+        if activeTouches > 0, beganDuringScroll || panBegan || multiTouch { return true }
+        return (CACurrentMediaTime() - lastUserScrollAt) < Self.motionCooldown
+    }
+
+    func allowTap() -> Bool {
+        let now = CACurrentMediaTime()
+        if let sv = view as? UIScrollView, sv.isDragging || sv.isDecelerating {
+            return false
+        }
+        if activeTouches > 0,
+           beganDuringScroll || panBegan || multiTouch || maxWindowTravel > Self.maxTapTravel || maxOffsetDelta > 1.5 {
+            return false
+        }
+        if now < suppressedUntil {
+            return false
+        }
+        if (now - lastUserScrollAt) < Self.motionCooldown {
+            return false
+        }
+        return true
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        // Called before UIScrollViewPanGestureRecognizer.touchesBegan clears isDecelerating.
+        if let sv = view as? UIScrollView, sv.isDragging || sv.isDecelerating {
+            lastUserScrollAt = CACurrentMediaTime()
+        }
+        return true
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        true
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        let now = CACurrentMediaTime()
+        if let sv = view as? UIScrollView {
+            let catching = sv.isDragging || sv.isDecelerating || (now - lastUserScrollAt) < Self.motionCooldown
+            if activeTouches == 0 {
+                let first = touches.first
+                trackedTouch = first
+                beganDuringScroll = catching
+                panBegan = false
+                multiTouch = touches.count > 1
+                startWindowPoint = first?.location(in: nil)
+                startOffset = sv.contentOffset
+                maxWindowTravel = 0
+                maxOffsetDelta = 0
+                if !catching && !multiTouch {
+                    suppressedUntil = 0
+                }
+            } else {
+                multiTouch = true
+                if catching { beganDuringScroll = true }
+            }
+        }
+        activeTouches += touches.count
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        recordTouchProgress(touches)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        recordTouchProgress(touches)
+        activeTouches = max(0, activeTouches - touches.count)
+        if activeTouches == 0 {
+            let wasScroll = beganDuringScroll || panBegan || multiTouch || maxWindowTravel > Self.maxTapTravel || maxOffsetDelta > 1.5
+            suppressedUntil = wasScroll ? (CACurrentMediaTime() + Self.postScrollSuppress) : 0
+            state = .failed
+        }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        activeTouches = max(0, activeTouches - touches.count)
+        suppressedUntil = CACurrentMediaTime() + Self.postScrollSuppress
+        if activeTouches == 0 {
+            state = .failed
+        }
+    }
+
+    override func reset() {
+        super.reset()
+        activeTouches = 0
+        trackedTouch = nil
+        beganDuringScroll = false
+        panBegan = false
+        multiTouch = false
+        startWindowPoint = nil
+        maxWindowTravel = 0
+        maxOffsetDelta = 0
+    }
+
+    private func recordTouchProgress(_ touches: Set<UITouch>) {
+        if let start = startWindowPoint, let t = trackedTouch, touches.contains(t) {
+            let p = t.location(in: nil)
+            maxWindowTravel = max(maxWindowTravel, hypot(p.x - start.x, p.y - start.y))
+        }
+        if let sv = view as? UIScrollView {
+            let panState = sv.panGestureRecognizer.state
+            if sv.isDragging || sv.isDecelerating || panState == .began || panState == .changed {
+                panBegan = true
+                lastUserScrollAt = CACurrentMediaTime()
+            }
+            maxOffsetDelta = max(maxOffsetDelta, hypot(sv.contentOffset.x - startOffset.x, sv.contentOffset.y - startOffset.y))
+        }
+    }
+}
+
+/// Tap recognizer for inline prose links and file tags: tightens window-space movement tolerance to 8pt (versus
+/// UIKit's default 45pt) and fails immediately when catching scroll deceleration or shifting any enclosing UIScrollView.
+private final class LinkTapGestureRecognizer: UITapGestureRecognizer {
+    private static let maxTravel: CGFloat = 8
+    private weak var trackedTouch: UITouch?
+    private var startWindowPoint: CGPoint?
+    private var scrollOffsets: [(scroll: UIScrollView, offset: CGPoint)] = []
+
+    static func ancestorScrollViews(of view: UIView?) -> [UIScrollView] {
+        var out: [UIScrollView] = []
+        var cur = view?.superview
+        while let v = cur {
+            if let sv = v as? UIScrollView, !(sv is SelectingTextView) {
+                out.append(sv)
+            }
+            cur = v.superview
+        }
+        return out
+    }
+
+    static func shouldSuppressOnTouchBegan(in view: UIView?) -> Bool {
+        for sv in ancestorScrollViews(of: view) {
+            if sv.isDragging || sv.isDecelerating { return true }
+            if ConversationScrollTapGuard.guardOn(sv)?.isCatchingMotion(in: sv) == true { return true }
+        }
+        return false
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if touches.count > 1 || trackedTouch != nil || Self.shouldSuppressOnTouchBegan(in: view) {
+            state = .failed
+            return
+        }
+        let touch = touches.first
+        trackedTouch = touch
+        startWindowPoint = touch?.location(in: nil)
+        scrollOffsets = Self.ancestorScrollViews(of: view).map { ($0, $0.contentOffset) }
+        super.touchesBegan(touches, with: event)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        if exceededTapBounds(touches) {
+            state = .failed
+            return
+        }
+        super.touchesMoved(touches, with: event)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        if exceededTapBounds(touches) {
+            state = .failed
+            return
+        }
+        super.touchesEnded(touches, with: event)
+    }
+
+    override func reset() {
+        super.reset()
+        trackedTouch = nil
+        startWindowPoint = nil
+        scrollOffsets.removeAll(keepingCapacity: true)
+    }
+
+    private func exceededTapBounds(_ touches: Set<UITouch>) -> Bool {
+        if let start = startWindowPoint, let t = trackedTouch, touches.contains(t) {
+            let now = t.location(in: nil)
+            if hypot(now.x - start.x, now.y - start.y) > Self.maxTravel {
+                return true
+            }
+        }
+        for entry in scrollOffsets {
+            let sv = entry.scroll
+            if sv.isDragging || sv.isDecelerating { return true }
+            let cur = sv.contentOffset
+            if hypot(cur.x - entry.offset.x, cur.y - entry.offset.y) > 1.5 {
+                return true
+            }
+        }
+        return false
     }
 }
 

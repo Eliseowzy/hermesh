@@ -247,15 +247,12 @@ func sidePanelHideImage() -> Image {
 
 // MARK: The side panel
 
-/// Beside a session's conversation on a wide screen, as the Mac's side panel: a single slim strip of tabs (with iPhone
-/// Duo's bars on the side, window and contextual tools move into the system's vertical bar; elsewhere a compact glass
-/// capsule on the strip holds ＋, Enlarge/Shrink and Hide), and at a file tab's foot the unified bottom tree drawer.
+/// Beside a session's conversation on a wide screen, as the Mac's side panel: a single slim strip of tabs with file
+/// tools and a compact glass capsule (＋, Enlarge/Shrink and Hide) at its trailing end across every wide layout
+/// (iPhone Duo unfolded, Pro Max landscape, and iPad), and at a file tab's foot the unified bottom tree drawer.
 struct SessionSidePanel: View {
     @Environment(AppModel.self) private var model
     @Bindable var files: SessionFilesModel
-    /// Passed explicitly from `SessionPage` because `WideSidePanelController` hosts this view in a standalone
-    /// `UIHostingController` outside `NavigationStack`, where `@Environment(\.toolbarVerticalEdge)` is `nil`.
-    let sideBars: Bool
 
     private var machineID: String { model.session(files.sessionID)?.machineID ?? "" }
     private var projectID: String { model.session(files.sessionID)?.projectID ?? "" }
@@ -293,43 +290,39 @@ struct SessionSidePanel: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            // On iPhone Duo (`sideBars`), window and file tools sit in the system's right vertical bar. On other wide
-            // screens (e.g. Pro Max on its side), they sit in a compact glass capsule at the trailing end of the strip.
-            if !sideBars {
-                if let i = activeIndex {
-                    inlineTabTools($files.tabs[i])
-                }
-                HStack(spacing: 2) {
-                    Menu {
-                        Button("Changes", systemImage: "plus.forwardslash.minus") { files.openChanges() }
-                        Button("Project Files", systemImage: "list.bullet.indent") { files.openProject() }
-                    } label: {
-                        Image(systemName: "plus").font(.subheadline.weight(.medium)).frame(width: 36, height: 36)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(String(localized: "New Tab"))
-                    .accessibilityIdentifier("side-panel-new")
-                    Button { files.panelMax.toggle() } label: {
-                        Image(systemName: files.panelMax ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                            .font(.subheadline.weight(.medium)).frame(width: 36, height: 36)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(files.panelMax ? String(localized: "Shrink") : String(localized: "Enlarge"))
-                    .accessibilityIdentifier("side-panel-max")
-                    Button {
-                        files.panelOpen = false
-                        files.panelMax = false
-                        files.panelDrawer = false
-                    } label: {
-                        sidePanelHideImage().foregroundStyle(Color.accentColor).frame(width: 36, height: 36)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(String(localized: "Hide Side Panel"))
-                    .accessibilityIdentifier("side-panel-hide")
-                }
-                .padding(.horizontal, 2).frame(height: 38)
-                .glassEffect(.regular, in: .capsule)
+            if let i = activeIndex {
+                inlineTabTools($files.tabs[i])
             }
+            HStack(spacing: 2) {
+                Menu {
+                    Button("Changes", systemImage: "plus.forwardslash.minus") { files.openChanges() }
+                    Button("Project Files", systemImage: "list.bullet.indent") { files.openProject() }
+                } label: {
+                    Image(systemName: "plus").font(.subheadline.weight(.medium)).frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "New Tab"))
+                .accessibilityIdentifier("side-panel-new")
+                Button { files.panelMax.toggle() } label: {
+                    Image(systemName: files.panelMax ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                        .font(.subheadline.weight(.medium)).frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(files.panelMax ? String(localized: "Shrink") : String(localized: "Enlarge"))
+                .accessibilityIdentifier("side-panel-max")
+                Button {
+                    files.panelOpen = false
+                    files.panelMax = false
+                    files.panelDrawer = false
+                } label: {
+                    sidePanelHideImage().foregroundStyle(Color.accentColor).frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "Hide Side Panel"))
+                .accessibilityIdentifier("side-panel-hide")
+            }
+            .padding(.horizontal, 2).frame(height: 38)
+            .glassEffect(.regular, in: .capsule)
         }
         .tint(.primary)
         .padding(.horizontal, 10).padding(.vertical, 6)
@@ -626,6 +619,7 @@ struct SessionAttachmentPage: View {
     @State private var sharing: URL?
     @Environment(AppModel.self) private var model
 
+    private var route: Route { .sessionAttachment(sessionID, machineID, ref) }
     private var titleLabel: String {
         fileView(ref.name) == .page ? pageTabTitle(ref.name, pageTitle: pageTitle) : fileBaseName(ref.name)
     }
@@ -642,7 +636,6 @@ struct SessionAttachmentPage: View {
                     }
                     .lineLimit(1)
                 }
-                if model.menuInView { ToolbarItem(placement: .topBarLeading) { WidenPageButton() } }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button("Share…", systemImage: "square.and.arrow.up") {
@@ -657,8 +650,26 @@ struct SessionAttachmentPage: View {
                 }
             }
             .sheet(item: $sharing) { HerShareSheet(url: $0).presentationDetents([.medium, .large]) }
+            .onChange(of: model.wide != nil, initial: true) { _, isWide in
+                if isWide { absorbIntoSidePanel() }
+            }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("session-attachment-page")
+    }
+
+    private func absorbIntoSidePanel() {
+        guard model.wide != nil, model.path.last == route else { return }
+        let files = model.sessionFiles.model(sessionID, api: model.api)
+        files.openTab(run: "", path: ref.name, pageTitle: pageTitle, attachment: ref)
+        if let url = sharing {
+            files.sharing = url
+            sharing = nil
+        }
+        var tx = Transaction()
+        tx.disablesAnimations = true
+        withTransaction(tx) {
+            model.popSessionPreviews(for: sessionID)
+        }
     }
 }
 
@@ -749,7 +760,6 @@ struct WideSidePanelHost<FilesContent: View, BackgroundContent: View>: UIViewCon
     let reduceMotion: Bool
     let filesKey: ObjectIdentifier
     let bgKey: ObjectIdentifier
-    let sideBars: Bool
     let makeFiles: () -> FilesContent
     let makeBackground: () -> BackgroundContent
     let onSettled: (Bool) -> Void
@@ -768,7 +778,6 @@ struct WideSidePanelHost<FilesContent: View, BackgroundContent: View>: UIViewCon
             reduceMotion: reduceMotion,
             filesKey: filesKey,
             bgKey: bgKey,
-            sideBars: sideBars,
             makeFiles: makeFiles,
             makeBackground: makeBackground,
             onSettled: onSettled,
@@ -792,7 +801,6 @@ final class WideSidePanelController<FilesContent: View, BackgroundContent: View>
     private var bgHost: UIHostingController<BackgroundContent>?
     private var filesKey: ObjectIdentifier?
     private var bgKey: ObjectIdentifier?
-    private var sideBars = false
 
     private var currentKind: WideTrailingPanelKind = .none
     private var shownKind: WideTrailingPanelKind = .files
@@ -929,7 +937,6 @@ final class WideSidePanelController<FilesContent: View, BackgroundContent: View>
         reduceMotion: Bool,
         filesKey: ObjectIdentifier,
         bgKey: ObjectIdentifier,
-        sideBars: Bool,
         makeFiles: () -> FilesContent,
         makeBackground: () -> BackgroundContent,
         onSettled: @escaping (Bool) -> Void,
@@ -944,10 +951,9 @@ final class WideSidePanelController<FilesContent: View, BackgroundContent: View>
         switch kind {
         case .files:
             if let host = filesHost {
-                if self.filesKey != filesKey || self.sideBars != sideBars {
+                if self.filesKey != filesKey {
                     host.rootView = makeFiles()
                     self.filesKey = filesKey
-                    self.sideBars = sideBars
                 }
             } else {
                 let host = UIHostingController(rootView: makeFiles())
@@ -958,7 +964,6 @@ final class WideSidePanelController<FilesContent: View, BackgroundContent: View>
                 host.didMove(toParent: self)
                 filesHost = host
                 self.filesKey = filesKey
-                self.sideBars = sideBars
             }
         case .background:
             if let host = bgHost {

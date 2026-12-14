@@ -236,6 +236,8 @@ export type BotAvatarResult = {
 export type BotConversationNewParams = {
   bot_id: string;
   model?: string | null;
+  /** The conversation is a place on a chat channel: a group, or someone's direct chat with the bot (docs/her-channels.md §6.3). */
+  place?: BotPlaceParams | null;
   thinking?: ThinkingLevel | null;
 };
 
@@ -302,6 +304,16 @@ export type BotOpenParams = {
   resume_epoch?: string | null;
   /** Client's currently held session id for incremental resume. */
   session_id?: string | null;
+};
+
+/** A place on a chat channel a conversation is. */
+export type BotPlaceParams = {
+  /** What the place is called where a search of the bot's conversations names it, such as 飞书群「前端组」. */
+  label: string;
+  /** What the bot is told of the place, after its system prompt: who is there, who sees what it sends, how messages name who said them. */
+  note: string;
+  /** Host tool scopes this place activates (e.g. `["channel:feishu:group"]`). */
+  scopes?: string[];
 };
 
 /** Result of `bots/create` and `bots/update`. */
@@ -577,6 +589,26 @@ export type BrowserOpenSetupParams = {
   what: BrowserSetupPlace;
 };
 
+/** List or manage learned browser navigation paths for exact origins. */
+export type BrowserPathsParams = {
+  action: "list";
+} | {
+  action: "enable";
+  origin: string;
+} | {
+  action: "pause";
+  origin: string;
+} | {
+  action: "forget";
+  origin: string;
+} | {
+  action: "clear";
+};
+
+export type BrowserPathsResult = {
+  sites: BrowserSitePaths[];
+};
+
 /** What the extension asks of the app (`browser/request`). */
 export type BrowserRequest = {
   kind: "open_session";
@@ -615,6 +647,12 @@ export type BrowserSiteIconParams = {
 export type BrowserSiteIconResult = {
   /** A `data:` URI; not set when the site has none to give, or is not an https site. */
   icon?: string | null;
+};
+
+export type BrowserSitePaths = {
+  enabled: boolean;
+  origin: string;
+  paths: string[];
 };
 
 /** The result of `browser/status`, and the parameters of `browser/changed`. */
@@ -3539,10 +3577,30 @@ export type MeshDescribeResult = {
   summary: string;
 };
 
-/** Parameters of `mesh/host`: the `mesh` group as the host gives it. */
+/** One additional deferred tool group offered by the host, optionally scoped to conversations matching at least one of `scopes`. */
+export type MeshHostGroup = {
+  /** Stable environment facts shown in the system prompt while the group is offered. */
+  environment?: string | null;
+  /** What the model reads with the group's definitions, a line each. */
+  guidelines?: string[];
+  /** The group's name in `<deferred_tools>` and `tool_search(server: ...)`. */
+  name: string;
+  /** When non-empty, only conversations carrying at least one matching scope see this group. */
+  scopes?: string[];
+  /** The group's line in the catalog of deferred tools. */
+  summary: string;
+  /** The group's tools; none removes the group. */
+  tools?: MeshTool[];
+};
+
+/** Parameters of `mesh/host`: the `mesh` group and any additional scoped groups as the host gives them. */
 export type MeshHostParams = {
+  /** Scopes mapped by conversation session id, for conversations created before `place.scopes` existed or whose capabilities changed at runtime. */
+  conversation_scopes?: { [key: string]: string[] };
   /** Stable environment facts about what the group reaches, shown in the system prompt while the group is offered. */
   environment?: string | null;
+  /** Additional host-provided deferred tool groups (e.g. channel-specific tools). */
+  extra_groups?: MeshHostGroup[];
   /** What the model reads with the group's definitions, a line each. */
   guidelines?: string[];
   /** The group's line in the catalog of deferred tools. */
@@ -3736,6 +3794,8 @@ export type Op = {
   id?: string | null;
   input: UserContent[];
   mode?: PromptMode;
+  /** Optional wall-clock budget for this prompt. The agent reserves time for a final answer. The caller remains responsible for enforcing a hard timeout. */
+  time_budget_ms?: number | null;
   type: "prompt";
 } | {
   /** As for `Prompt`. */
@@ -5326,6 +5386,7 @@ export interface Methods {
   "browser/live_start": [BrowserLiveStartParams, BrowserLiveStartResult];
   "browser/live_stop": [BrowserLiveStopParams, Empty];
   "browser/open_setup": [BrowserOpenSetupParams, Empty];
+  "browser/paths": [BrowserPathsParams, BrowserPathsResult];
   "browser/reveal": [BrowserRevealParams, Empty];
   "browser/site_icon": [BrowserSiteIconParams, BrowserSiteIconResult];
   "browser/status": [Record<string, never>, BrowserStatus];

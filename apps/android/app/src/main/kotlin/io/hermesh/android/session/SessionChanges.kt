@@ -66,6 +66,7 @@ import io.hermesh.kit.Formats
 import io.hermesh.kit.L
 import io.hermesh.sessions.ChangedDirGroup
 import io.hermesh.sessions.ChangedFileEntry
+import io.hermesh.sessions.ChangedRepoGroup
 import io.hermesh.sessions.DiffFile
 import io.hermesh.sessions.DiffLine
 import io.hermesh.sessions.agentTitle
@@ -74,6 +75,7 @@ import io.hermesh.sessions.displayTitle
 import io.hermesh.sessions.fileAppearance
 import io.hermesh.sessions.fileBaseName
 import io.hermesh.sessions.groupChangedFiles
+import io.hermesh.sessions.groupChangesByRepo
 import io.hermesh.sessions.modelTitle
 import io.hermesh.sessions.parseUnifiedDiff
 
@@ -167,13 +169,15 @@ fun SessionChangesBrowser(
     val turnCount = turnFiles?.size ?: turnCheckpoint?.filesCount ?: 0
     val allCount = allFiles?.size ?: 0
     val groups = files?.let { groupChangedFiles(it, query) }.orEmpty()
+    // A project group session's: under each repository (docs/project-groups.md §3.5).
+    val repos = files?.let { groupChangesByRepo(it, query) }
     val totalAdd = files?.sumOf { it.additions } ?: 0
     val totalDel = files?.sumOf { it.deletions } ?: 0
 
     LaunchedEffect(sessionID, checkpoints.size) {
         val api = model.api ?: return@LaunchedEffect
         try {
-            allFiles = api.diffDetail(sessionID, machineID, statOnly = true).filesList.map { ChangedFileEntry(it.path, it.status, it.additions, it.deletions) }
+            allFiles = api.diffDetail(sessionID, machineID, statOnly = true).filesList.map(::ChangedFileEntry)
             allFailed = false
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -182,7 +186,7 @@ fun SessionChangesBrowser(
         }
         if (effectiveTurn <= 0) return@LaunchedEffect
         try {
-            turnFiles = api.diffDetail(sessionID, machineID, turn = effectiveTurn, statOnly = true).filesList.map { ChangedFileEntry(it.path, it.status, it.additions, it.deletions) }
+            turnFiles = api.diffDetail(sessionID, machineID, turn = effectiveTurn, statOnly = true).filesList.map(::ChangedFileEntry)
             turnFailed = false
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -224,12 +228,22 @@ fun SessionChangesBrowser(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { T(L("No matching files"), style = Type.subheadline, color = p.secondaryLabel) }
             files != null ->
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
-                    for (g in groups) {
-                        val closed = g.dir in closedDirs && query.isBlank()
-                        item(key = "dir:${g.dir}") {
-                            DirHeader(g, closed) { if (g.dir in closedDirs) closedDirs.remove(g.dir) else closedDirs.add(g.dir) }
+                    fun dirs(list: List<ChangedDirGroup>) {
+                        for (g in list) {
+                            val closed = g.dir in closedDirs && query.isBlank()
+                            item(key = "dir:${g.dir}") {
+                                DirHeader(g, closed) { if (g.dir in closedDirs) closedDirs.remove(g.dir) else closedDirs.add(g.dir) }
+                            }
+                            if (!closed) items(g.files, key = { "file:${it.path}" }) { f -> ChangedRow(f) { onPickFile(f.path) } }
                         }
-                        if (!closed) items(g.files, key = { "file:${it.path}" }) { f -> ChangedRow(f) { onPickFile(f.path) } }
+                    }
+                    if (repos != null) {
+                        for (r in repos) {
+                            item(key = "repo:${r.projectId}") { RepoHead(r) }
+                            dirs(r.dirs)
+                        }
+                    } else {
+                        dirs(groups)
                     }
                 }
             failed ->
@@ -245,6 +259,19 @@ private fun Counts(additions: Int, deletions: Int) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         T("+$additions", style = Type.caption.monospaced, color = colors.green)
         if (deletions > 0) T("−$deletions", style = Type.caption.monospaced, color = colors.red)
+    }
+}
+
+@Composable
+private fun RepoHead(r: ChangedRepoGroup) {
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.testTag("changes-repo-${r.projectId}").padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Sym("square.stack.3d.up", 13.dp, color = colors.secondaryLabel)
+        T(r.projectId, Modifier.weight(1f), style = Type.subheadline.semibold, maxLines = 1)
+        Counts(r.additions, r.deletions)
     }
 }
 

@@ -108,6 +108,108 @@ function walkSwift(dir) {
   return out.sort();
 }
 
+function findBalancedBrace(s, openIdx) {
+  let depth = 0;
+  let inStr = false;
+  for (let i = openIdx; i < s.length; i++) {
+    const c = s[i];
+    if (inStr) {
+      if (c === "\\") {
+        i++;
+        continue;
+      }
+      if (c === '"') inStr = false;
+    } else if (c === '"') {
+      inStr = true;
+    } else if (c === "{") {
+      depth++;
+    } else if (c === "}") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function findUntintedListRowButtons(bodySrc, lineOf) {
+  const locs = [];
+  if (!/\b(?:List|Form)\b/.test(bodySrc)) return locs;
+  const re = /\bButton\b/g;
+  let m;
+  while ((m = re.exec(bodySrc)) !== null) {
+    let i = m.index + 6;
+    while (i < bodySrc.length && /\s/.test(bodySrc[i])) i++;
+    let labelStart = -1;
+    if (bodySrc[i] === "{") {
+      const actEnd = findBalancedBrace(bodySrc, i);
+      if (actEnd < 0) continue;
+      const lm = /^\s*label\s*:\s*\{/.exec(bodySrc.slice(actEnd + 1, actEnd + 40));
+      if (!lm) continue;
+      labelStart = actEnd + 1 + lm[0].length - 1;
+    } else if (bodySrc[i] === "(") {
+      let pDepth = 0;
+      let j = i;
+      let inStr = false;
+      for (; j < bodySrc.length; j++) {
+        const c = bodySrc[j];
+        if (inStr) {
+          if (c === "\\") {
+            j++;
+            continue;
+          }
+          if (c === '"') inStr = false;
+        } else if (c === '"') {
+          inStr = true;
+        } else if (c === "(") {
+          pDepth++;
+        } else if (c === ")") {
+          pDepth--;
+          if (pDepth === 0) break;
+        }
+      }
+      if (j >= bodySrc.length) continue;
+      const tm = /^\s*\{/.exec(bodySrc.slice(j + 1, j + 40));
+      if (tm) labelStart = j + 1 + tm[0].length - 1;
+    }
+    if (labelStart < 0) continue;
+    const labelEnd = findBalancedBrace(bodySrc, labelStart);
+    if (labelEnd < 0) continue;
+    const labelBody = bodySrc.slice(labelStart + 1, labelEnd);
+    if (!/\.foregroundStyle\(\s*\.primary\s*\)|\bFolderLabel\s*\(|\bLabeledContent\s*[\(\{]/.test(labelBody)) continue;
+
+    const nl0 = bodySrc.indexOf("\n", labelEnd);
+    let tail = nl0 >= 0 ? `${bodySrc.slice(labelEnd + 1, nl0)}\n` : "";
+    let k = nl0 >= 0 ? nl0 + 1 : bodySrc.length;
+    while (k < bodySrc.length) {
+      const nl = bodySrc.indexOf("\n", k);
+      const line = bodySrc.slice(k, nl < 0 ? bodySrc.length : nl).trim();
+      if (line.startsWith(".")) {
+        tail += `${line}\n`;
+        let pos = k + bodySrc.slice(k).indexOf(".");
+        while (pos < bodySrc.length && bodySrc[pos] !== "\n") {
+          if (bodySrc[pos] === "{") {
+            const end = findBalancedBrace(bodySrc, pos);
+            if (end > pos) {
+              pos = end + 1;
+              continue;
+            }
+          }
+          pos++;
+        }
+        k = pos < bodySrc.length && bodySrc[pos] === "\n" ? pos + 1 : pos;
+      } else if (line.startsWith("//")) {
+        k = nl < 0 ? bodySrc.length : nl + 1;
+      } else {
+        break;
+      }
+    }
+    if (!/\.(?:tint|buttonStyle)\s*\(/.test(tail)) {
+      locs.push(lineOf(m.index));
+    }
+  }
+  return locs;
+}
+
 export function checkSwiftFile(rel, src) {
   const errors = [];
   const offsetLocs = [];
@@ -209,6 +311,14 @@ export function checkSwiftFile(rel, src) {
     for (const loc of iconMenuLocs.slice(allowedIconMenus)) {
       errors.push(
         `${loc}: icon-only Menu lacks .accessibilityLabel(...) (docs/ios-hig-contract.md); prefer a labeled filter pill or attach .accessibilityLabel.`,
+      );
+    }
+
+    // 4. No structured `Button` row in a `List`/`Form` view using `.foregroundStyle(.primary)` / `FolderLabel` / `LabeledContent`
+    //    without `.tint(.primary)` or `.buttonStyle(...)` (List's default cell ButtonStyle tints hierarchical styles blue).
+    for (const loc of findUntintedListRowButtons(bodySrc, lineOf)) {
+      errors.push(
+        `${loc}: List/Form Button row uses hierarchical .primary / FolderLabel / LabeledContent without .tint(.primary) or .buttonStyle(...), tinting row text AccentColor blue (docs/ios-hig-contract.md).`,
       );
     }
   }

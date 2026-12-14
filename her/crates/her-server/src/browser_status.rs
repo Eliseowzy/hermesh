@@ -47,6 +47,27 @@ fn not_connected() -> RpcError {
 }
 
 impl Server {
+    pub(crate) fn browser_paths(&self, params: her_protocol::api::BrowserPathsParams) -> Result<her_protocol::api::BrowserPathsResult, RpcError> {
+        use her_browser::paths;
+        use her_protocol::api::{BrowserPathsParams as Command, BrowserPathsResult, BrowserSitePaths};
+
+        let root = self.0.home.browser_dir();
+        match params {
+            Command::List => Ok(()),
+            Command::Enable { origin } => paths::set(&root, &origin, Some(true)),
+            Command::Pause { origin } => paths::set(&root, &origin, Some(false)),
+            Command::Forget { origin } => paths::set(&root, &origin, None),
+            Command::Clear => paths::clear(&root),
+        }
+        .map_err(|e| RpcError::invalid_request(e.to_string()))?;
+        let sites = paths::list(&root)
+            .map_err(|e| RpcError::internal(e.to_string()))?
+            .into_iter()
+            .map(|(origin, site)| BrowserSitePaths { origin, enabled: site.enabled, paths: site.descriptions() })
+            .collect();
+        Ok(BrowserPathsResult { sites })
+    }
+
     pub(crate) fn browser_status(&self) -> BrowserStatus {
         let pool = &self.0.browser_pool;
         let in_use = pool.extension_in_use();

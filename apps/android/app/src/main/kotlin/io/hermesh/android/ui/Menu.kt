@@ -85,6 +85,10 @@ sealed class MenuItem {
     class Heading(val title: String) : MenuItem()
 }
 
+/** A menu's groups with a gap between them; a group with nothing in it leaves no gap. */
+fun menuGroups(vararg groups: List<MenuItem>): List<MenuItem> =
+    groups.filter { it.isNotEmpty() }.flatMapIndexed { i, g -> if (i > 0) listOf(MenuItem.Divider) + g else g }
+
 /**
  * A button that opens a menu: content draws the button, given open. The menu lays itself under the button, or over it
  * when there is no room under.

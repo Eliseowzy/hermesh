@@ -59,6 +59,50 @@ public nonisolated enum Hermesh_Options_V1_Access: SwiftProtobuf.Enum, Swift.Cas
 
 }
 
+/// ShareAccess is the least a person a session is shared with must be to
+/// call an RPC of a machine (docs/collaboration.md). Unset: no such person
+/// may call it, whatever their share says.
+public nonisolated enum Hermesh_Options_V1_ShareAccess: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case observer // = 1
+
+  /// A collaborator of the session the request names, either kind; the
+  /// kernel checks that session and what the role lets them do there.
+  case collaborator // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .observer
+    case 2: self = .collaborator
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .observer: return 1
+    case .collaborator: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hermesh_Options_V1_ShareAccess] = [
+    .unspecified,
+    .observer,
+    .collaborator,
+  ]
+
+}
+
 // MARK: - Extension support defined in options.proto.
 
 // MARK: - Extension Properties
@@ -85,6 +129,21 @@ nonisolated extension SwiftProtobuf.Google_Protobuf_MethodOptions {
     clearExtensionValue(ext: Hermesh_Options_V1_Extensions_access)
   }
 
+  public var Hermesh_Options_V1_shareAccess: Hermesh_Options_V1_ShareAccess {
+    get {return getExtensionValue(ext: Hermesh_Options_V1_Extensions_share_access) ?? .unspecified}
+    set {setExtensionValue(ext: Hermesh_Options_V1_Extensions_share_access, value: newValue)}
+  }
+  /// Returns true if extension `Hermesh_Options_V1_Extensions_share_access`
+  /// has been explicitly set.
+  public var hasHermesh_Options_V1_shareAccess: Bool {
+    return hasExtensionValue(ext: Hermesh_Options_V1_Extensions_share_access)
+  }
+  /// Clears the value of extension `Hermesh_Options_V1_Extensions_share_access`.
+  /// Subsequent reads from it will return its default value.
+  public mutating func clearHermesh_Options_V1_shareAccess() {
+    clearExtensionValue(ext: Hermesh_Options_V1_Extensions_share_access)
+  }
+
 }
 
 // MARK: - File's ExtensionMap: Hermesh_Options_V1_Options_Extensions
@@ -94,7 +153,8 @@ nonisolated extension SwiftProtobuf.Google_Protobuf_MethodOptions {
 /// in parsing, or it can be combined with other `SwiftProtobuf.SimpleExtensionMap`s to create
 /// a larger `SwiftProtobuf.SimpleExtensionMap`.
 public nonisolated let Hermesh_Options_V1_Options_Extensions: SwiftProtobuf.SimpleExtensionMap = [
-  Hermesh_Options_V1_Extensions_access
+  Hermesh_Options_V1_Extensions_access,
+  Hermesh_Options_V1_Extensions_share_access
 ]
 
 // Extension Objects - The only reason these might be needed is when manually
@@ -106,8 +166,17 @@ public nonisolated let Hermesh_Options_V1_Extensions_access = SwiftProtobuf.Mess
   fieldName: "hermesh.options.v1.access"
 )
 
+public nonisolated let Hermesh_Options_V1_Extensions_share_access = SwiftProtobuf.MessageExtension<SwiftProtobuf.OptionalEnumExtensionField<Hermesh_Options_V1_ShareAccess>, SwiftProtobuf.Google_Protobuf_MethodOptions>(
+  _protobuf_fieldNumber: 50002,
+  fieldName: "hermesh.options.v1.share_access"
+)
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 nonisolated extension Hermesh_Options_V1_Access: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ACCESS_UNSPECIFIED\0\u{1}ACCESS_READ\0\u{1}ACCESS_WRITE\0")
+}
+
+nonisolated extension Hermesh_Options_V1_ShareAccess: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SHARE_ACCESS_UNSPECIFIED\0\u{1}SHARE_ACCESS_OBSERVER\0\u{1}SHARE_ACCESS_COLLABORATOR\0")
 }

@@ -667,7 +667,7 @@ impl Server {
     /// `bots/conversation_new`: another conversation of the bot, as its main one would start now:
     /// the same assistant, memory, tools and settings, but for the model and thinking asked for.
     /// It is loaded and nobody is attached.
-    pub async fn bots_conversation_new(&self, id: &str, model: Option<String>, thinking: Option<ThinkingLevel>) -> Result<BotConversationNewResult, RpcError> {
+    pub async fn bots_conversation_new(&self, id: &str, model: Option<String>, thinking: Option<ThinkingLevel>, place: Option<her_protocol::bot::BotPlaceParams>) -> Result<BotConversationNewResult, RpcError> {
         let registry = self.bots().clone();
         let (main, name, defaults) = {
             let (registry, id) = (registry.clone(), id.to_string());
@@ -683,7 +683,8 @@ impl Server {
         let (main_model, main_thinking, main_mode) = settings.unwrap_or(defaults.clone());
         let permission_mode = registry.permission_mode(id).or(defaults.2).or(main_mode);
         let start = (model.or(main_model), thinking.or(main_thinking), permission_mode);
-        let session = self.start_bot_session(id, name, start, None, false).await?;
+        let place = place.map(|p| her_core::BotPlace { label: p.label, note: p.note, scopes: p.scopes });
+        let session = self.start_bot_session(id, name, start, None, false, place).await?;
         registry.with_bot(id, |bot| bot.file.conversations.push(session.clone()))?;
         let (saving, bot) = (registry.clone(), id.to_string());
         tokio::task::spawn_blocking(move || saving.save(&bot)).await.map_err(|e| RpcError::internal(e.to_string()))??;
@@ -778,7 +779,7 @@ impl Server {
                 return Ok(session);
             }
         }
-        let session = self.start_bot_session(id, name, start, attach, true).await?;
+        let session = self.start_bot_session(id, name, start, attach, true, None).await?;
         registry.with_bot(id, |bot| bot.file.session_id = Some(session.clone()))?;
         let saved = {
             let (registry, id) = (registry.clone(), id.to_string());
@@ -789,7 +790,7 @@ impl Server {
     }
 
     /// Starts a bot's conversation in its folder: its main one, or another.
-    async fn start_bot_session(&self, id: &str, name: String, (model, thinking, permission_mode): (Option<String>, Option<ThinkingLevel>, Option<PermissionMode>), attach: Option<AttachRequest>, main: bool) -> Result<String, RpcError> {
+    async fn start_bot_session(&self, id: &str, name: String, (model, thinking, permission_mode): (Option<String>, Option<ThinkingLevel>, Option<PermissionMode>), attach: Option<AttachRequest>, main: bool, place: Option<her_core::BotPlace>) -> Result<String, RpcError> {
         self.make_room().await?;
         let folder = self.0.home.bot_files_dir(id);
         std::fs::create_dir_all(&folder).map_err(|e| RpcError::internal(format!("cannot create {}: {e}", folder.display())))?;
@@ -805,7 +806,8 @@ impl Server {
         deps.routines = Some(self.0.routines.clone());
         deps.connectors = Some(self.0.connectors.clone());
         let conversation = Arc::new(std::sync::OnceLock::new());
-        deps.mesh = Some(self.bot_mesh(id, conversation.clone()));
+        let place_scopes = place.as_ref().map(|p| p.scopes.clone()).unwrap_or_default();
+        deps.mesh = Some(self.bot_mesh(id, conversation.clone(), place_scopes));
         let default_thinking = match workspace.config.thinking {
             ThinkingLevel::Default => ThinkingLevel::Off,
             configured => configured,
@@ -820,7 +822,7 @@ impl Server {
             trusted: workspace.trusted,
             config: Arc::new(workspace.config),
             interactive_approvals: true,
-            bot: Some(BotIdentity { id: id.to_string(), name }),
+            bot: Some(BotIdentity { id: id.to_string(), name, place }),
         };
         let kernel = her_core::Kernel::start(options, deps).await.map_err(|e| errors::from_kernel(e, "new"))?;
         let _ = conversation.set(kernel.session_id().to_string());

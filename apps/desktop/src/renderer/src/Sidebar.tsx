@@ -3,20 +3,21 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { SessionStatus, type Session } from "@hermesh/proto/session";
 import {
-  bucketTitle, childrenOf, clockText, HER_AGENT, HER_SECTION, herChildren, isHerConversation, isQueuePaused, isTreeArchivable, sliceChildren, treeMark, treeStatus, elapsedSeconds, codingAgentTitle, createdDate, dateOf, displayTitle, hasGitDeliveryBox, isActive, isArchivable, isFailed, listTime, naturalSectionKey, needsAttention,
+  bucketTitle, childrenOf, clockText, HER_AGENT, HER_SECTION, herChildren, isChannelPlace, isHerConversation, isQueuePaused, isTreeArchivable, sliceChildren, treeMark, treeStatus, elapsedSeconds, codingAgentTitle, createdDate, dateOf, displayTitle, hasGitDeliveryBox, isActive, isArchivable, isFailed, listTime, naturalSectionKey, needsAttention,
   SECTION_EXPAND_STEP, SECTION_INITIAL_LIMIT, sectionNewTarget, sessionGitMark, sessionSections, sliceSectionSessions, statusTitle, teamState, updatedDate, type SessionBucket, type SessionSection, type SessionView,
   SCRATCH_PROJECT,
 } from "@hermesh/core";
-import { AgentLogo } from "@hermesh/ui";
 import { i18n } from "../../shared/i18n";
 import { GitDeliveryBox } from "./GitDeliveryBox";
+import { SessionLogo } from "./her/ChannelMark";
 import { createHoverController, type HoverCardState, type HoverController, type Rect } from "./hoverIntent";
 import { buildSessionExcerpt } from "./searchModel";
 import { lastProjects, remembered } from "./session/choices";
 import { UpdateReminder } from "./update";
 import { ImportReminder } from "./importReminder";
 import { sessions as sessionApi } from "./api";
-import { PopMenu, type MenuEntry } from "./components";
+import type { MenuItem as NativeMenuItem } from "../../shared/bridge";
+import { menuGroups, PopMenu, type MenuEntry } from "./components";
 import { AppMenuButton } from "./MainWindow";
 import { EnvironmentBadge, Icon } from "./icons";
 import { setSidebar } from "./layout";
@@ -28,6 +29,9 @@ import { openRemoteDesktop } from "./screen/ScreenPanel";
 import { canShowRemoteDesktopInMenu } from "./screenModel";
 import { continueOnMenuEntry, continueOnNativeMenuItem, isMigrationActivePhase, migrationDropBadgeText, preflightForDesktop, type MigrationJob } from "./migration";
 import { useNow, useStore, type Store } from "./store";
+import { SharedWithMe } from "./share/SharedList";
+import { canShare } from "./share/model";
+import { openSharePanel } from "./commands";
 import { forgetSessionDraft } from "./session/draftMemory";
 import { accountFootModel, type AccountFootModel } from "./accountFoot";
 import { clearStarArchive, noteStarArchive } from "./starModel";
@@ -54,9 +58,15 @@ export function machineName(st: Store, id: string): string {
   return st.machines.find((m) => m.machineId === id)?.machineName ?? id;
 }
 
-/** Where a session is, wherever it is listed: its project and the machine it runs on; a conversation with Her, which has no project, the machine alone. */
+/**
+ * Where a session is, wherever it is listed: its project and the machine it runs on; a conversation with Her, which
+ * has no project, the machine alone, and one that is a place on a chat channel the channel and the kind of place
+ * first ("飞书 · 群", docs/her-channels.md §4.6).
+ */
 export function placeLine(st: Pick<Store, "machines">, s: Session): string {
   const machine = st.machines.find((m) => m.machineId === s.machineId)?.machineName ?? s.machineId;
+  const src = s.herSource;
+  if (src) return `${i18n.t(`her:ch.kind.${src.channel}`, { defaultValue: src.channel })} · ${i18n.t(src.placeKind === "group" ? "her:ch.group" : "her:ch.dm")} · ${machine}`;
   return isHerConversation(s) ? machine : `${s.projectId} · ${machine}`;
 }
 
@@ -192,6 +202,25 @@ export function unarchive(st: Store, s: Session, done?: string) {
 /** Delete, once confirmed: what goes for good, what stays (the branch), and that a turn in progress is interrupted. */
 export function confirmDelete(st: Store, s: Session) {
   const title = displayTitle(s);
+  // A channel place's conversation: deleting it is clearing the place (D15); Her stays there.
+  const src = s.herSource;
+  if (src) {
+    const within = i18n.t(`her:ch.in.${src.channel}`, { defaultValue: src.channel });
+    st.set({
+      sheet: {
+        kind: "confirm",
+        title: i18n.t("her:ch.clearTitle", { name: title }),
+        message: src.placeKind === "group" ? i18n.t("her:ch.clearNoteGroup", { channel: within }) : i18n.t("her:ch.clearNote"),
+        button: i18n.t("her:ch.clear"),
+        run: () => sessionApi.deleteSession({ sessionId: s.sessionId }).then(() => {
+          forgetSessionDraft(s.sessionId);
+          if (st.selection.kind === "session" && st.selection.id === s.sessionId) st.set({ selection: { kind: "overview" } });
+        }),
+        done: i18n.t("her:ch.cleared"),
+      },
+    });
+    return;
+  }
   const message = [
     i18n.t(s.branch ? "common:sessionMenu.deleteMessage" : "common:sessionMenu.deleteMessageNoBranch", { branch: s.branch }),
     isActive(s) ? i18n.t("common:sessionMenu.deleteRunning") : "",
@@ -1020,6 +1049,7 @@ function Sessions({ now }: { now: Date }) {
           </div>
           );
         })}
+        <SharedWithMe />
         {!st.sessionsLoaded ? null : moreSessions ? (
           anyTruncated ? (
             <div className="endrow">
@@ -1246,11 +1276,12 @@ function sideListTrackerFor(scroller: Element): SideListRunTracker {
 
 /**
  * A session in the sidebar (docs/her-team.md §16): Her's avatar when it is a conversation with Her (coding sessions
- * stay text-only), the title (shimmering left to right while it runs), and one trailing mark (an orange dot while it
- * waits for the owner, a red one when it failed, a brand-blue three-dot wave while it runs, a brand-blue dot when
- * freshly completed and unread, or a delivered Git icon when pushed/merged); with metadata, the project and the
- * machine it runs on (a Her conversation, which has no project: the machine alone), a cloud when that machine is not
- * this one, and the time. Quick archive/unarchive (when applicable) and ⋯ in the mark's place on hover;
+ * stay text-only) — inline on the left in single-line mode, or leading the metadata line in metadata mode so every
+ * row's title aligns cleanly — the title (shimmering left to right while it runs), and one trailing mark (an orange
+ * dot while it waits for the owner, a red one when it failed, a brand-blue three-dot wave while it runs, a brand-blue
+ * dot when freshly completed and unread, or a delivered Git icon when pushed/merged); with metadata, the project and
+ * the machine it runs on (a Her conversation, which has no project: the machine alone), a cloud when that machine is
+ * not this one, and the time. Quick archive/unarchive (when applicable) and ⋯ in the mark's place on hover;
  * right-click for the native menu.
  */
 export const SessionRow = memo(function SessionRow({ s, sel, unread, place, remote, meta, renaming, store, hover, child, twist, treeRunning, treeMark, onTwist, migration }: {
@@ -1292,6 +1323,8 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, place, remo
   const shownTitle = pendingTitle ?? displayTitle(s);
   const migActive = isMigrationActivePhase(migration?.phase);
   const migFailed = migration?.phase === "failed";
+  const herConv = isHerConversation(s);
+  const logoInMeta = herConv && meta;
   return (
     <div
       ref={rowElRef}
@@ -1310,7 +1343,8 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, place, remo
       }}
       onDoubleClick={() => {
         hover?.current.dismiss();
-        if (!renaming) store.current.set({ renaming: s.sessionId });
+        // A channel place's title is the place's own.
+        if (!renaming && !isChannelPlace(s)) store.current.set({ renaming: s.sessionId });
       }}
       onKeyDown={(e) => !renaming && e.key === "Enter" && store.current.select(s.sessionId)}
       onContextMenu={(e) => {
@@ -1320,24 +1354,9 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, place, remo
         sessionMenu(store.current, s);
       }}
     >
-      {twist && (
-        <button
-          className={`twist ${twist}`}
-          title={t(twist === "shut" ? "sidebar.expand" : "sidebar.collapse")}
-          aria-label={t(twist === "shut" ? "sidebar.expand" : "sidebar.collapse")}
-          aria-expanded={twist === "open"}
-          onDoubleClick={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-            onTwist?.(s.sessionId);
-          }}
-        >
-          <Icon name="chevD" className="sm" />
-        </button>
-      )}
-      {isHerConversation(s) && (
+      {herConv && !logoInMeta && (
         <span className="slogo" aria-hidden="true">
-          <AgentLogo agent={s.agent} size={16} />
+          <SessionLogo s={s} size={16} />
         </span>
       )}
       <div className="smain">
@@ -1406,10 +1425,30 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, place, remo
               </button>
             </span>
           )}
+          {!renaming && twist && (
+            <button
+              className={`twist ${twist}`}
+              title={t(twist === "shut" ? "sidebar.expand" : "sidebar.collapse")}
+              aria-label={t(twist === "shut" ? "sidebar.expand" : "sidebar.collapse")}
+              aria-expanded={twist === "open"}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onTwist?.(s.sessionId);
+              }}
+            >
+              <Icon name="chevD" className="sm" />
+            </button>
+          )}
           {menu && <RowMenu s={s} at={menu} store={store} onClose={() => setMenu(null)} />}
         </div>
         {(meta || migActive || migFailed) && (
           <div className="sl2">
+            {logoInMeta && (
+              <span className="slogo slogo-meta" aria-hidden="true">
+                <SessionLogo s={s} size={13} />
+              </span>
+            )}
             <span className={`sl2t ${migFailed ? "mig-err" : ""}`}>
               {migActive && migration
                 ? t("migration.rowMovingOut", { name: migration.targetMachineName })
@@ -1430,26 +1469,34 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, place, remo
   );
 });
 
-/** The session's context menu (native): open, Remote Desktop (when remote), pin, rename, archive, copy its id, delete. */
+/** The session's context menu (native): open; invite, continue on, Remote Desktop; pin, rename, archive; copy its id; delete. */
 async function sessionMenu(st: Store, s: Session) {
   const archived = s.status === SessionStatus.ARCHIVED;
   const child = !!st.view.nest && [...childrenOf(st.sessions, st.view).values()].some((kids) => kids.includes(s));
   const m = st.machines.find((x) => x.machineId === s.machineId);
   const canRemote = canShowRemoteDesktopInMenu(m, Boolean(st.status?.initialized) && !st.status?.machineOnly);
   const continueOn = !archived && !child ? continueOnNativeMenuItem(s, st.machines, st.projects) : null;
-  const id = await window.hermesh?.popupMenu([
-    { id: "open", label: i18n.t("common:sessionMenu.open") },
-    ...(canRemote ? [{ id: "remoteDesktop", label: i18n.t("common:sessionMenu.remoteDesktop") }] : []),
-    ...(continueOn ? [{ separator: true as const }, continueOn] : []),
-    { separator: true },
-    ...(!archived && !child ? [{ id: s.pinned ? "unpin" : "pin", label: i18n.t(s.pinned ? "common:sessionMenu.unpin" : "common:sessionMenu.pin") }] : []),
-    { id: "rename", label: i18n.t("common:sessionMenu.rename") },
-    { id: archived ? "unarchive" : "archive", label: archived ? i18n.t("common:sessionMenu.unarchive") : archiveMenuLabel(st, s), enabled: archived || canArchive(st, s) },
-    { separator: true },
-    { id: "copy", label: i18n.t("common:sessionMenu.copyId") },
-    { separator: true },
-    { id: "delete", label: i18n.t("common:sessionMenu.delete") },
-  ]);
+  // The order of the ⋯ menus (RowMenu, the session page's), with Open first and the id to copy before delete.
+  const id = await window.hermesh?.popupMenu(
+    menuGroups<NativeMenuItem>(
+      [
+        [{ id: "open", label: i18n.t("common:sessionMenu.open") }],
+        [
+          canShare(st.sharing) && !isHerConversation(s) && { id: "share", label: i18n.t("share:menu.share") },
+          continueOn,
+          canRemote && { id: "remoteDesktop", label: i18n.t("common:sessionMenu.remoteDesktop") },
+        ],
+        [
+          !archived && !child && { id: s.pinned ? "unpin" : "pin", label: i18n.t(s.pinned ? "common:sessionMenu.unpin" : "common:sessionMenu.pin") },
+          !isChannelPlace(s) && { id: "rename", label: i18n.t("common:sessionMenu.rename") },
+          { id: archived ? "unarchive" : "archive", label: archived ? i18n.t("common:sessionMenu.unarchive") : archiveMenuLabel(st, s), enabled: archived || canArchive(st, s) },
+        ],
+        [{ id: "copy", label: i18n.t("common:sessionMenu.copyId") }],
+        [{ id: "delete", label: i18n.t("common:sessionMenu.delete") }],
+      ],
+      { separator: true },
+    ),
+  );
   switch (id) {
     case "open":
       return st.select(s.sessionId);
@@ -1458,6 +1505,8 @@ async function sessionMenu(st: Store, s: Session) {
     case "pin":
     case "unpin":
       return togglePin(st, s);
+    case "share":
+      return openSharePanel(st, s.sessionId);
     case "rename":
       return st.set({ renaming: s.sessionId });
     case "archive":
@@ -1476,8 +1525,8 @@ async function sessionMenu(st: Store, s: Session) {
 }
 
 /**
- * A row's ⋯ menu: pin, rename, archive (or unarchive), and delete after a
- * separator. Drawn like the view menu, right-aligned under its button;
+ * A row's ⋯ menu: invite, continue on, Remote Desktop; pin, rename, archive
+ * (or unarchive); and delete after a separator. Drawn like the view menu, right-aligned under its button;
  * clicks stay in the menu, not the row.
  */
 function RowMenu({ s, at, store, onClose }: { s: Session; at: { anchor: HTMLElement; key: boolean }; store: RefObject<Store>; onClose: () => void }) {
@@ -1492,17 +1541,25 @@ function RowMenu({ s, at, store, onClose }: { s: Session; at: { anchor: HTMLElem
   const continueOn = !archived && !child
     ? continueOnMenuEntry(s, st.machines, st.projects, (targetId) => store.current.requestMigrateSession(s, targetId))
     : null;
-  const items: (MenuEntry | null)[] = [
-    ...(canRemote ? [{ id: "remoteDesktop", label: t("sessionMenu.remoteDesktop"), icon: "display", run: () => openRemoteDesktop(store.current, s.machineId) }, null] : []),
-    ...(continueOn ? [continueOn, null] : []),
-    ...(!archived && !child ? [{ id: s.pinned ? "unpin" : "pin", label: t(s.pinned ? "sessionMenu.unpin" : "sessionMenu.pin"), run: () => togglePin(store.current, s) }] : []),
-    { id: "rename", label: t("sessionMenu.rename"), run: () => store.current.set({ renaming: s.sessionId }) },
-    archived
-      ? { id: "unarchive", label: t("sessionMenu.unarchive"), run: () => unarchive(store.current, s) }
-      : { id: "archive", label: archiveMenuLabel(st, s), run: () => archive(store.current, s), disabled: !canArchive(st, s), title: waits ? t("sessionMenu.stillRunning") : undefined },
+  // What moves the session on, then what tidies the list, then delete (the session page's ⋯ in the same order).
+  const items = menuGroups<MenuEntry | null>(
+    [
+      [
+        canShare(st.sharing) && !isHerConversation(s) && { id: "share", label: i18n.t("share:menu.share"), icon: "persons", run: () => openSharePanel(store.current, s.sessionId) },
+        continueOn,
+        canRemote && { id: "remoteDesktop", label: t("sessionMenu.remoteDesktop"), icon: "display", run: () => openRemoteDesktop(store.current, s.machineId) },
+      ],
+      [
+        !archived && !child && { id: s.pinned ? "unpin" : "pin", label: t(s.pinned ? "sessionMenu.unpin" : "sessionMenu.pin"), icon: "pin", run: () => togglePin(store.current, s) },
+        !isChannelPlace(s) && { id: "rename", label: t("sessionMenu.rename"), icon: "edit", run: () => store.current.set({ renaming: s.sessionId }) },
+        archived
+          ? { id: "unarchive", label: t("sessionMenu.unarchive"), icon: "unarchive", run: () => unarchive(store.current, s) }
+          : { id: "archive", label: archiveMenuLabel(st, s), icon: "archive", run: () => archive(store.current, s), disabled: !canArchive(st, s), title: waits ? t("sessionMenu.stillRunning") : undefined },
+      ],
+      [{ id: "delete", label: t("sessionMenu.delete"), icon: "trash", run: () => confirmDelete(store.current, s), danger: true }],
+    ],
     null,
-    { id: "delete", label: t("sessionMenu.delete"), run: () => confirmDelete(store.current, s), danger: true },
-  ];
+  );
   return (
     <PopMenu
       label={t("sessionMenu.more")}
@@ -1705,7 +1762,7 @@ function SessionHoverCard({ s, place, now, anchor, onMeasure, onOpen, onMouseEnt
           }
         }}
       >
-        <span className="shover-logo"><AgentLogo agent={s.agent} size={18} /></span>
+        <span className="shover-logo"><SessionLogo s={s} size={18} /></span>
         <div className="shover-hmain">
           <div className="shover-title">{title}</div>
           <div className="shover-sub">{subParts.join(" · ")}</div>

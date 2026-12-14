@@ -41,7 +41,8 @@ struct OverviewView: View {
         let limitCards = agentLimits(model.machines.map { (machineID: $0.machineID, agents: $0.status.agents) }, now: model.now)
         let hasUnseenLow = hasUnseenLowLimits(limitCards, seen: model.stats.seenLowLimits, now: model.now)
         let showLimitDot = model.stats.segment != .limits && hasUnseenLow
-        let list = needs(team: team, pairings: model.pairings.map(\.code), expiring: model.expiringClients.map(\.grantID), guide: step != nil,
+        let list = needs(team: team, pairings: model.pairings.map(\.code), shareRequests: model.shareRequestsHere.map(\.offerID),
+                         shareInvites: model.sharing.invitesForMe.map(\.offerID), expiring: model.expiringClients.map(\.grantID), guide: step != nil,
                          herOff: herEnvironments(model.machines).isEmpty, notificationsOff: notificationsOff, secondDevice: onlyDevice)
         let map = linkMap(senders: model.clients.filter { !$0.revoked }.map { MapSender(clientID: $0.clientID, title: model.senderName($0.clientID)) },
                           environments: model.machines.map { m in
@@ -324,7 +325,7 @@ struct RunningTiles: View {
     private func tile(_ s: Session, alone: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                AgentLogo(id: s.agent, size: 22, paused: paused)
+                SessionLogo(session: s, size: 22, paused: paused)
                 Spacer()
                 if let start = s.turnStartedDate { Text(start, style: .timer).font(.footnote).foregroundStyle(.secondary).monospacedDigit() }
             }

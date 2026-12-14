@@ -1,4 +1,4 @@
-import { hourMinute, isYesterday, modelName, monthDay, sameDay, weekday, withinWeek, workSummary, type ToolView, type WorkItem } from "@hermesh/her-client";
+import { callTarget, toolObject, hourMinute, isYesterday, modelName, monthDay, sameDay, weekday, withinWeek, workSummary, type ToolView, type WorkItem } from "@hermesh/her-client";
 import type { ModelSummary, ModelsListResult, PermissionMode, ThinkingLevel } from "@hermesh/her-protocol";
 import { i18n } from "../../../shared/i18n";
 
@@ -51,12 +51,52 @@ export function durationText(ms: number): string {
   return pair(part("days", Math.trunc(s / 86400)), part("hours", Math.trunc(s / 3600) % 24), Math.trunc(s / 3600) % 24);
 }
 
-/** The verb for a step: "Read", "Running"; a refused one is "Denied". */
+/** Keep raw browser arguments and element ids out of the progress summary. */
+export function stepObject(tool: ToolView): string {
+  const target = callTarget(tool.name, tool.args);
+  switch (target.name) {
+    case "browser_navigate": {
+      try {
+        const url = new URL(String(target.args.url));
+        if (url.protocol === "https:" || url.protocol === "http:") return url.host;
+      } catch { /* history and reload have no URL */ }
+      return t("steps.browser.navigation");
+    }
+    case "browser_snapshot": return t("steps.browser.read");
+    case "browser_screenshot": return t("steps.browser.capture");
+    case "browser_tabs": return t("steps.browser.tabs");
+    case "browser_wait": return t(target.args.user ? "steps.browser.takeover" : "steps.browser.wait");
+    case "browser_act":
+      switch (target.args.action) {
+        case "fill": case "type": return t("steps.browser.fill");
+        case "click": case "dblclick": case "double_click": return t("steps.browser.click");
+        case "ask_owner": return t("steps.browser.takeover");
+        case "upload": return t("steps.browser.upload");
+        default: return t("steps.browser.action");
+      }
+    case "browser_batch": {
+      const steps = target.args.steps;
+      const label = t("steps.browser.workflow");
+      if (!Array.isArray(steps) || !steps.length) return label;
+      const progress = tool.progress?.trimEnd().split("\n").at(-1)?.match(/^Step (\d+) of (\d+) \(browser_\w+\)$/);
+      if (tool.state === "running" && progress && Number(progress[2]) === steps.length && Number(progress[1]) <= steps.length) {
+        return label + " " + progress[1] + "/" + steps.length;
+      }
+      return tool.state === "done" ? label + " " + steps.length + "/" + steps.length : label;
+    }
+    case "browser_eval": case "browser_js": return t("steps.browser.workflow");
+    default: return toolObject(tool);
+  }
+}
+
 export function toolVerb(tool: ToolView): string {
   if (tool.state === "denied") return t("steps.denied.done");
   if (tool.state === "cancelled") return t("steps.cancelled");
   if (tool.state === "awaiting_approval") return t("steps.awaiting");
   const live = tool.state === "running" || tool.state === "pending" || tool.state === "streaming";
+  if (callTarget(tool.name, tool.args).name.startsWith("browser_")) {
+    return t(tool.state === "failed" ? "steps.browser.failed" : live ? "steps.browser.doing" : "steps.browser.done");
+  }
   return t(`steps.${tool.category}.${live ? "doing" : "done"}`);
 }
 

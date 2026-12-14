@@ -120,16 +120,14 @@ func (c *H2Client) MarkRetired() {
 	}
 }
 
-// Retire drains active HTTP/2 streams up to ctx's deadline and then closes c.
-// If no streams are active, it closes c immediately.
+// Retire keeps c usable for already-handed-out callers until ctx expires (while
+// Alive already reports false so no new lookups select c), then drains/closes c.
 func (c *H2Client) Retire(ctx context.Context) error {
 	if c == nil {
 		return nil
 	}
 	c.closed.Store(true)
-	if c.cc.State().StreamsActive > 0 {
-		_ = c.cc.Shutdown(ctx)
-	}
+	<-ctx.Done()
 	return c.Close()
 }
 

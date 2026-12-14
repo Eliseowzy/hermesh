@@ -44,6 +44,10 @@ fun RoutePage(route: Route) {
         Route.Progress -> io.hermesh.android.her.ProgressPage()
         Route.Routines -> io.hermesh.android.her.RoutinesPage()
         Route.HerConnectors -> io.hermesh.android.her.HerConnectorsPage()
+        Route.HerChannels -> io.hermesh.android.her.HerChannelsPage()
+        is Route.HerChannelAdd -> androidx.compose.runtime.key(route.channel) { io.hermesh.android.her.HerChannelAddPage(route.channel) }
+        is Route.HerChannelAccount -> androidx.compose.runtime.key(route.id) { io.hermesh.android.her.HerChannelAccountPage(route.id) }
+        is Route.HerChannelPlace -> androidx.compose.runtime.key(route.account, route.place) { io.hermesh.android.her.HerChannelPlacePage(route.account, route.place) }
         Route.HerMemory -> io.hermesh.android.her.HerMemoryRoute()
         Route.HerSettings -> io.hermesh.android.her.HerSettings()
         Route.HerModel -> io.hermesh.android.her.HerModelPage()

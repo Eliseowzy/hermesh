@@ -210,6 +210,17 @@ func main() {
 			return
 		}
 	}
+	if len(os.Args) > 1 && os.Args[1] == "usage" {
+		if fakeSetting("FAKE_ACP_USAGE_LEGACY", "fakeacp.usage_legacy") != "" {
+			fmt.Fprintln(os.Stderr, `Error: unexpected argument "usage".`)
+			os.Exit(2)
+		}
+		if usage := fakeSetting("FAKE_ACP_USAGE", "fakeacp.usage"); usage != "" {
+			fmt.Println(usage)
+			return
+		}
+		os.Exit(2)
+	}
 	if len(os.Args) > 2 && os.Args[1] == "-p" && os.Args[2] == "/usage" {
 		if usage := fakeSetting("FAKE_ACP_USAGE", "fakeacp.usage"); usage != "" {
 			fmt.Println(usage)

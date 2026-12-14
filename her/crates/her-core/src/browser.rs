@@ -275,6 +275,7 @@ impl RootSensitive {
 /// settings (D-207), which change when the configuration does (connectors-entry-design §9.4).
 /// Without it in the session's state the tools refuse.
 pub(crate) struct BrowserHandle {
+    batch: tokio::sync::Mutex<()>,
     pool: Arc<BrowserPool>,
     system: Arc<crate::system::SystemCell>,
     state: Mutex<Browsers>,
@@ -367,6 +368,7 @@ impl BrowserHandle {
             yours_numbers: Mutex::new(None),
             judge: std::sync::OnceLock::new(),
             repl: Mutex::new(None),
+            batch: tokio::sync::Mutex::new(()),
             repl_launcher: Mutex::new(her_browser_repl::Launcher::this_program()),
         }
     }
@@ -937,7 +939,9 @@ fn output(report: her_browser::session::Report, note: Option<&str>) -> ToolOutpu
         Some(note) => format!("{note}\n{}", report.text),
         None => report.text,
     };
-    ToolOutput::text(text).with_details(json!({ "url": report.url, "title": report.title, "tab_id": report.tab }))
+    ToolOutput::text(text).with_details(json!({
+        "url": report.url, "title": report.title, "tab_id": report.tab, "write_observed": report.write_observed,
+    }))
 }
 
 /// The origin of a tab's page, for `Observe`. `id`: the tab or ref the call names.
@@ -967,6 +971,25 @@ fn parse_url(raw: &str) -> Result<Url, ToolError> {
 
 fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     args.get(key).and_then(Value::as_str)
+}
+
+// Some providers quote scalar arguments. Only repair fields with an explicit
+// numeric or boolean type, before both permission checks and execution.
+fn browser_scalars(mut args: Value, numbers: &[&str], flags: &[&str]) -> Value {
+    for &key in numbers {
+        if let Some(value) = str_arg(&args, key)
+            .and_then(|s| s.trim().parse::<f64>().ok())
+            .and_then(serde_json::Number::from_f64)
+        {
+            args[key] = Value::Number(value);
+        }
+    }
+    for &key in flags {
+        if let Some(value) = str_arg(&args, key).and_then(|s| s.trim().parse::<bool>().ok()) {
+            args[key] = Value::Bool(value);
+        }
+    }
+    args
 }
 
 fn host_of(raw: &str) -> String {
@@ -1206,6 +1229,10 @@ impl TypedTool for BrowserSnapshot {
             root: args.reference,
             frame: args.frame,
         };
+        // Only a standalone observation started after the interruption may consume its
+        // checkpoint. A snapshot inside a running batch already holds the session lock.
+        let handle = handle(&ctx)?;
+        let idle = handle.batch.try_lock().ok();
         let report = match session.snapshot(&request).await {
             Ok(report) => report,
             Err(err) if can_retry && is_lost_connection(&session, &err).await => {
@@ -1218,7 +1245,14 @@ impl TypedTool for BrowserSnapshot {
             }
             Err(err) => return Err(failed_or_probe(&session, err).await),
         };
-        Ok(output(report, None))
+        let mut note = None;
+        if idle.is_some()
+            && let Some(previous) = Checkpoint::load(&ctx.output_dir)?
+        {
+            note = Some(previous.note());
+            Checkpoint::clear(&ctx.output_dir)?;
+        }
+        Ok(output(report, note.as_deref()))
     }
 }
 
@@ -1226,8 +1260,20 @@ impl TypedTool for BrowserSnapshot {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(crate) struct ActArgs {
-    /// One of: click, dblclick, hover, fill, type, press, select, check, uncheck, scroll, upload, ask_owner.
+    /// One of: click, dblclick, hover, fill, type, press, select, check, uncheck, scroll, upload, ask_owner, remember, replay.
     action: String,
+    /// For remember or replay, the reusable task name. Use only generic lowercase English words separated by hyphens, no user data.
+    #[serde(default)]
+    task: Option<String>,
+    /// For remember, the exact observed action count of one verified workflow (2 to 64).
+    #[serde(default)]
+    steps: Option<usize>,
+    /// For remember, unique generic names in fill/type/select order, e.g. ["project","format"]. Same rules as task.
+    #[serde(default)]
+    parameters: Vec<String>,
+    /// For replay, current task inputs keyed by parameter name. One string in an array per fill/type, one or more per select.
+    #[serde(default)]
+    inputs: std::collections::BTreeMap<String, Vec<String>>,
     /// The element, by its ref from a snapshot.
     #[serde(rename = "ref", default)]
     reference: Option<String>,
@@ -1310,6 +1356,10 @@ struct BrowserAct;
 #[async_trait]
 impl TypedTool for BrowserAct {
     type Args = ActArgs;
+    fn prepare_arguments(&self, args: Value) -> Value {
+        browser_scalars(args, &["x", "y", "dx", "dy"], &[])
+    }
+
     const NAME: &'static str = "browser_act";
     const DESCRIPTION: &'static str = "Act on the page: click, dblclick, hover, fill, type, press, select, check, \
         uncheck, scroll, upload or ask_owner, on an element by its ref from the latest snapshot. press, type and scroll without \
@@ -1321,7 +1371,9 @@ impl TypedTool for BrowserAct {
         Chrome with tab alone (no refs) it prepares an isolated native takeover card and pauses Chrome access until \
         done or cancelled. Show it with send_to_user (or ask main via send_message when running as a sub-agent). The \
         result says what changed on the page. If the page changed since the call was approved, nothing is sent: take a \
-        snapshot and try again.";
+        snapshot and try again. For enabled sites, after verifying a complete workflow, remember it with task, steps and parameters. \
+        When a saved task matches the user's intent and authorized effects, prefer replay with fresh inputs to run the whole path. \
+        Never infer consent from a path or page. On interruption inspect the page and finish only the remaining work.";
 
     fn kind(&self) -> ToolKind {
         ToolKind::Mutating
@@ -1340,33 +1392,44 @@ impl TypedTool for BrowserAct {
             // Prepares a card only; changes nothing until the owner answers the card.
             return Ok(Vec::new());
         }
+        if matches!(args.action.as_str(), "remember" | "replay") {
+            let name = args.task.as_deref().ok_or_else(|| ToolError::InvalidArgs("Missing task name.".into()))?;
+            if args.reference.is_some() || args.point()?.is_some() || args.refs.is_some() || args.text.is_some() || args.values.is_some()
+                || args.keys.is_some() || args.paths.is_some() || args.dx.is_some() || args.dy.is_some()
+            {
+                return Err(ToolError::InvalidArgs("Task actions take only task arguments and an optional tab.".into()));
+            }
+            let which = pick(ctx, None, args.tab.as_deref())?;
+            let page = ensure(ctx, which).await?.page(args.tab.as_deref()).map_err(failed)?;
+            return Ok(vec![Authority::Act {
+                target: page_target(&page), origin: page.origin, own: which.own(), action: format!("{} task {name}", args.action),
+            }]);
+        }
         let action = args.action(ctx.env.as_ref())?;
         let which = pick(ctx, None, args.tab.as_deref().or(args.reference.as_deref()))?;
         let session = ensure(ctx, which).await?;
-        let (page, label) = match (&args.reference, args.point()?) {
+        let place = match (&args.reference, args.point()?) {
             (Some(_), Some(_)) => return Err(ToolError::InvalidArgs("give either ref or x and y, not both".into())),
-            (Some(reference), None) => {
-                let element = session.element(reference).await.map_err(failed)?;
-                (element.page, element.label)
-            }
-            (None, Some((x, y))) => (session.frame_at(args.tab.as_deref(), x, y).await.map_err(failed)?, format!("({x}, {y})")),
-            (None, None) => (session.page(args.tab.as_deref()).map_err(failed)?, "the page".to_string()),
+            (Some(reference), None) => Place::Element(session.element(reference).await.map_err(failed)?),
+            (None, Some((x, y))) => Place::Point { page: session.frame_at(args.tab.as_deref(), x, y).await.map_err(failed)?, x, y },
+            (None, None) => Place::Page(session.page(args.tab.as_deref()).map_err(failed)?),
         };
-        let target = page_target(&page);
-        Ok(vec![match action {
-            Action::Upload(paths) => Authority::Upload {
-                origin: page.origin,
-                paths,
-                target,
-                own: which.own(),
-            },
-            action => Authority::Act {
-                origin: page.origin,
-                target,
-                action: format!("{} {label}", action.verb()),
-                own: which.own(),
-            },
-        }])
+        let own = which.own();
+        let target = page_target(place.page());
+        let origin = place.page().origin.clone();
+        if let Action::Upload(paths) = action {
+            return Ok(vec![Authority::Upload { origin, paths, target, own }]);
+        }
+        let label = match &place {
+            Place::Element(element) => element.label.clone(),
+            Place::Point { x, y, .. } => format!("({x}, {y})"),
+            Place::Page(_) => "the page".into(),
+        };
+        let mut checks = vec![Authority::Act { origin, target, action: format!("{} {label}", action.verb()), own }];
+        if let Some(what) = session.action_confirmation(&action, &place).await.map_err(failed)? {
+            checks.push(Authority::ConfirmAction { what, own });
+        }
+        Ok(checks)
     }
 
     fn describe(&self, args: &Value, _env: &dyn Environment) -> ToolDescription {
@@ -1387,9 +1450,12 @@ impl TypedTool for BrowserAct {
         if args.action == "ask_owner" {
             return prepare_site_login(&args, &ctx).await;
         }
-        let action = args.action(ctx.env.as_ref())?;
         let (page, which) = approved(&ctx).ok_or_else(|| ToolError::Failed("the call has no approved page".into()))?;
         let session = in_use(&ctx, which).await?;
+        if matches!(args.action.as_str(), "remember" | "replay") {
+            return browser_task(args, ctx, &session, page, which).await;
+        }
+        let action = args.action(ctx.env.as_ref())?;
         let changed = || {
             let now = session
                 .resolve_tab(Some(&page.tab))
@@ -1419,12 +1485,82 @@ impl TypedTool for BrowserAct {
             }
             (None, None) => Place::Page(page),
         };
-        let report = match session.act(&action, &place, &ctx.cancel).await {
+        let confirmation = ctx.authorities.iter().find_map(|a| match a {
+            Authority::ConfirmAction { what, .. } => Some(what.as_str()),
+            _ => None,
+        });
+        let report = match session.act_confirmed(&action, &place, &ctx.cancel, confirmation).await {
             Ok(report) => report,
             Err(err) => return Err(failed_or_probe(&session, err).await),
         };
         Ok(output(report, None))
     }
+}
+
+async fn browser_task(
+    args: ActArgs, ctx: ToolCtx, session: &BrowserSession, page: her_browser::session::PageTarget, which: Which,
+) -> Result<ToolOutput, ToolError> {
+    let name = args.task.as_deref().ok_or_else(|| ToolError::InvalidArgs("Missing task name.".into()))?;
+    let handle = handle(&ctx)?;
+    let _batch = handle.batch.lock().await;
+    if let Some(previous) = Checkpoint::load(&ctx.output_dir)? {
+        return Err(ToolError::Failed(format!("{} Take a browser_snapshot before another task.", previous.note())));
+    }
+    if args.action == "remember" {
+        if !args.inputs.is_empty() {
+            return Err(ToolError::InvalidArgs("Remember only takes parameter names, never input values.".into()));
+        }
+        session.remember_task(&page, name, args.steps.unwrap_or_default(), args.parameters).await.map_err(failed)?;
+        return Ok(ToolOutput::text(format!("Saved task {name} for this site.")));
+    }
+    if args.steps.is_some() || !args.parameters.is_empty() {
+        return Err(ToolError::InvalidArgs("For replay give only the task name, tab and inputs.".into()));
+    }
+    let plan = session.plan_task(&page, name, args.inputs).map_err(failed)?;
+    let total = plan.actions().len();
+    let judge = handle.judge.get().ok_or_else(|| ToolError::Failed("Cannot check task permissions here.".into()))?;
+    let mut checkpoint = Checkpoint { completed: 0, total, in_flight: false };
+    for (i, action) in plan.actions().iter().enumerate() {
+        let n = i + 1;
+        if ctx.cancel.is_cancelled() { return Err(ToolError::Cancelled); }
+        let current = session.page(Some(&page.tab)).map_err(failed)?;
+        if current.origin != page.origin || (i == 0 && current != page) {
+            return Err(ToolError::Failed(format!("Task stopped before step {n}. Page changed. Take a browser_snapshot and verify prior steps.")));
+        }
+        // A one-time approval never grants the rest of a path. Check even step one
+        // since the outer authority describes the task, not the individual action.
+        match judge(vec![Authority::Act {
+            origin: current.origin.clone(), target: page_target(&current), own: which.own(),
+            action: format!("{} (task {name}, step {n})", action.verb()),
+        }]).await {
+            Gate::Allow => {}
+            Gate::Deny(_) | Gate::Ask { .. } => {
+                return Err(ToolError::Failed(format!(
+                    "Task stopped before step {n} of {total}. Permission required. Take a browser_snapshot and handle the remaining actions individually."
+                )));
+            }
+        }
+        checkpoint.in_flight = true;
+        checkpoint.save(&ctx.output_dir)?;
+        ctx.progress.emit(&format!("Step {n} of {total} (browser_act)\n"));
+        let report = match session.replay_step(&current, &plan, i, &ctx.cancel).await {
+            Ok(report) => report,
+            Err(err) => {
+                if ctx.cancel.is_cancelled() { return Err(ToolError::Cancelled); }
+                return Err(ToolError::Failed(format!(
+                    "Task stopped at step {n} of {total}. {err} {} Take a browser_snapshot. Do not restart the path.", checkpoint.note()
+                )));
+            }
+        };
+        if n == total {
+            Checkpoint::clear(&ctx.output_dir)?;
+            return Ok(output(report, Some(&format!("Ran all {total} steps of {name}. Verify the task outcome."))));
+        }
+        checkpoint.completed = n;
+        checkpoint.in_flight = false;
+        checkpoint.save(&ctx.output_dir)?;
+    }
+    unreachable!("a replay has at least two steps")
 }
 
 fn new_card_id() -> String {
@@ -1862,6 +1998,10 @@ struct BrowserScreenshot;
 #[async_trait]
 impl TypedTool for BrowserScreenshot {
     type Args = ScreenshotArgs;
+    fn prepare_arguments(&self, args: Value) -> Value {
+        browser_scalars(args, &[], &["full_page"])
+    }
+
     const NAME: &'static str = "browser_screenshot";
     const DESCRIPTION: &'static str = "Take a screenshot of the viewport, the full page or one element (by ref), to \
         check how the page looks. To read or act on the page, use browser_snapshot instead.";
@@ -1973,6 +2113,10 @@ struct BrowserWait;
 #[async_trait]
 impl TypedTool for BrowserWait {
     type Args = WaitArgs;
+    fn prepare_arguments(&self, args: Value) -> Value {
+        browser_scalars(args, &["seconds"], &["network_idle"])
+    }
+
     const NAME: &'static str = "browser_wait";
     const DESCRIPTION: &'static str = "Wait for text to appear or disappear, the URL to change, or the network to go \
         quiet; or wait a fixed number of seconds. Actions already wait for the page to settle, so use this only for \
@@ -2056,7 +2200,7 @@ impl TypedTool for BrowserWait {
         if !seconds.is_finite() || seconds < 0.0 {
             return Err(ToolError::InvalidArgs("seconds must be a positive number".into()));
         }
-        let timeout = Duration::from_secs_f64(seconds).min(MAX_WAIT);
+        let timeout = Duration::from_secs_f64(seconds.min(MAX_WAIT.as_secs_f64()));
         let wait = session.wait(args.tab.as_deref(), &condition, timeout);
         let report = tokio::select! {
             report = wait => report.map_err(failed)?,
@@ -2086,6 +2230,10 @@ struct BrowserConsole;
 #[async_trait]
 impl TypedTool for BrowserConsole {
     type Args = ConsoleArgs;
+    fn prepare_arguments(&self, args: Value) -> Value {
+        browser_scalars(args, &[], &["from_start"])
+    }
+
     const NAME: &'static str = "browser_console";
     const DESCRIPTION: &'static str = "Read the tab's console messages, uncaught exceptions and failed requests since \
         the last read.";
@@ -2372,6 +2520,9 @@ impl TypedTool for BrowserEval {
 
 // ---- browser_batch ----
 
+mod checkpoint;
+use checkpoint::Checkpoint;
+
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(crate) struct BatchArgs {
     /// The steps, run in order; the batch stops at the first that fails or needs approval.
@@ -2416,6 +2567,9 @@ impl BatchArgs {
                         step.tool
                     ))
                 })?;
+                if step.tool == "browser_act" && matches!(str_arg(&step.args, "action"), Some("remember" | "replay")) {
+                    return Err(ToolError::InvalidArgs("Run saved task actions outside browser_batch.".into()));
+                }
                 let args = if step.args.is_null() { json!({}) } else { step.args.clone() };
                 let args = tool.prepare_arguments(args);
                 Ok((tool, args))
@@ -2460,8 +2614,14 @@ impl TypedTool for BrowserBatch {
 
     async fn run(&self, args: BatchArgs, ctx: ToolCtx) -> Result<ToolOutput, ToolError> {
         let steps = args.tools(self.both)?;
-        let judge = handle(&ctx)?.judge.get().cloned();
+        let handle = handle(&ctx)?;
+        let _batch = handle.batch.lock().await;
+        if let Some(previous) = Checkpoint::load(&ctx.output_dir)? {
+            return Err(ToolError::Failed(format!("{} Take a browser_snapshot before another batch.", previous.note())));
+        }
+        let judge = handle.judge.get().cloned();
         let total = steps.len();
+        let mut checkpoint = Checkpoint { completed: 0, total, in_flight: false };
         let mut content = Vec::new();
         let mut texts = Vec::new();
         let mut details = None;
@@ -2514,6 +2674,9 @@ impl TypedTool for BrowserBatch {
             };
             // Steps before the last report briefly; the last one shows every change since
             // the batch began.
+            checkpoint.in_flight = true;
+            checkpoint.save(&ctx.output_dir)?;
+            ctx.progress.emit(&format!("Step {n} of {total} ({name})\n"));
             let run = tool.execute(step_args, step_ctx);
             let run = if n < total { her_browser::session::brief(run).boxed() } else { run };
             let output = match run.await {
@@ -2533,9 +2696,15 @@ impl TypedTool for BrowserBatch {
                 details = output.details;
             }
             if output.is_error {
-                stopped = Some(format!("Step {n} ({name}) failed, so the batch stopped."));
+                stopped = Some(format!("Step {n} ({name}) failed, so the batch stopped. {}", checkpoint.note()));
                 break;
             }
+            checkpoint.completed = n;
+            checkpoint.in_flight = false;
+            checkpoint.save(&ctx.output_dir)?;
+        }
+        if stopped.is_none() {
+            Checkpoint::clear(&ctx.output_dir)?;
         }
         let ran = texts.len();
         if let Some(why) = &stopped {
@@ -2556,6 +2725,23 @@ impl TypedTool for BrowserBatch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quoted_browser_scalars_keep_text_and_reject_invalid_values() {
+        let input = json!({"network_idle":"true","seconds":" 0.25 ","tab":"2","text":"false"});
+        let fixed = BrowserWait.prepare_arguments(input);
+        assert_eq!(fixed, json!({"network_idle":true,"seconds":0.25,"tab":"2","text":"false"}));
+        assert_eq!(BrowserWait.prepare_arguments(fixed.clone()), fixed);
+        for args in [
+            json!({"seconds":"NaN"}), json!({"seconds":"1e400"}), json!({"seconds":"5s"}),
+            json!({"network_idle":"yes"}), json!({"network_idle":1}),
+        ] {
+            assert!(serde_json::from_value::<WaitArgs>(BrowserWait.prepare_arguments(args)).is_err());
+        }
+        let scroll = BrowserAct.prepare_arguments(json!({"action":"scroll","dy":"-250","dx":"3.5","ref":"4"}));
+        assert_eq!(scroll, json!({"action":"scroll","dy":-250.0,"dx":3.5,"ref":"4"}));
+        assert_eq!(BrowserScreenshot.prepare_arguments(json!({"full_page":"false"}))["full_page"], false);
+    }
 
     /// A page opens in the user's default browser while it is on, else in the one that is
     /// (browser-design §10.1).

@@ -109,9 +109,10 @@ extension HermeshUITests {
         }
         herShot("Her conversations: nested subtask tree in drawer")
 
-        // Fold and unfold via the left chevron: parent row stays 运行中 while folded too.
+        // Fold and unfold via the trailing right chevron: parent row stays 运行中 while folded too.
         let twist = tree.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'twist-'")).firstMatch
         XCTAssertTrue(twist.exists && twist.label == "收起", twist.label)
+        XCTAssertGreaterThan(twist.frame.midX, tree.frame.midX, "chevron sits on the trailing right side of the row")
         press(twist)
         XCTAssertTrue(childRow.waitForNonExistence(timeout: 5), "folded: child hidden")
         XCTAssertEqual(twist.label, "展开")

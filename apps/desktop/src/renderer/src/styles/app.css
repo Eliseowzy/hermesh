@@ -275,8 +275,15 @@ button{font:inherit;color:inherit}
 .sdot.a{box-shadow:inset 0 0 0 1.5px var(--l4)}
 @keyframes spin{to{transform:rotate(360deg)}}
 /* main window */
-.mainwrap{position:relative;display:grid;grid-template-columns:272px minmax(0,1fr);height:100%;transition:grid-template-columns .3s cubic-bezier(.2,0,0,1)}
+.mainwrap{--side-w:288px;position:relative;display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);height:100%;transition:grid-template-columns .3s cubic-bezier(.2,0,0,1)}
 .mainwrap.noside{grid-template-columns:0 minmax(0,1fr)}
+.mainwrap.resizing{transition:none;user-select:none}
+/* Drag handle on the docked sidebar's right edge: a narrow hit strip that lights up as a crisp accent line on hover or drag. */
+.side-grip{position:absolute;top:0;bottom:0;left:calc(var(--side-w) - 3px);width:7px;z-index:8;cursor:col-resize;outline:none;touch-action:none;-webkit-app-region:no-drag}
+.side-grip::after{content:"";position:absolute;top:0;bottom:0;left:2px;width:2px;background:var(--accent);opacity:0;pointer-events:none;transition:opacity .12s .08s}
+.side-grip:hover::after,.side-grip:focus-visible::after,.mainwrap.resizing .side-grip::after{opacity:1}
+.side-grip:focus-visible::after,.mainwrap.resizing .side-grip::after{transition-delay:0s}
+@media (prefers-reduced-motion:reduce){.side-grip::after{transition:none}}
 /* Hidden, the sidebar leaves its toggle where it was, over the page's toolbar, which makes room for it. */
 .side-float{position:absolute;top:0;left:0;z-index:6;height:44px;display:flex;align-items:center;gap:2px;padding-left:79px}
 .side-float-tb{position:relative}
@@ -286,7 +293,7 @@ button{font:inherit;color:inherit}
 .side{background:var(--side);border-right:.5px solid var(--sep);display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .mainwrap>.content{grid-column:2}
 /* No room for the sidebar beside the conversation, but asked for: over it, opaque, until a click beside it (layout.ts). */
-.mainwrap.peek .side{position:absolute;top:0;left:0;bottom:0;z-index:20;width:272px;opacity:1;pointer-events:auto;background:var(--side);
+.mainwrap.peek .side{position:absolute;top:0;left:0;bottom:0;z-index:20;width:min(var(--side-w),calc(100% - 48px));opacity:1;pointer-events:auto;background:var(--side);
   box-shadow:10px 0 30px rgba(0,0,0,.14);animation:peek-in .22s cubic-bezier(.2,0,0,1)}
 .peek-scrim{position:absolute;inset:0;z-index:19;background:rgba(0,0,0,.08);-webkit-app-region:no-drag;animation:scrim-in .2s}
 @keyframes scrim-in{from{opacity:0}}
@@ -368,22 +375,25 @@ html.vibrant .grp-hrow{position:static;background:transparent}
 .srow{display:flex;gap:6px;padding:5px 9px 5px 10px;border-radius:8px;align-items:flex-start;border:0;background:none;width:100%;text-align:left;font-size:14px;letter-spacing:-.008em;color:var(--side-fg)}
 .slogo{display:flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none;margin-top:2px}
 .slogo>*{border-radius:4.1px}
+.slogo.slogo-meta{width:13px;height:13px;margin-top:0;margin-right:-3px}
+.slogo.slogo-meta>*{border-radius:3.2px}
 .srow:hover{background:var(--fill)}
 .srow.sel{background:var(--side-sel);color:var(--side-sel-fg);font-weight:500}
 .srow.arch .stitle{color:var(--l2)}
 .srow.dragging-src{opacity:.28;background:var(--fill)}
 .stree.dragging-src{opacity:.28}
 .stree.drag-ghost .srow.dragging-src{opacity:1}
-/* A conversation with Her and the work it sent (docs/her-conversations.md §3.4): inline disclosure chevron, work indented under a line. */
+/* A conversation with Her and the work it sent (docs/her-conversations.md §3.4): trailing disclosure chevron, work indented under a line. */
 .srow.tree{position:relative}
-.twist{flex:none;width:12px;height:20px;margin:0 -2px;border:0;padding:0;background:none;color:var(--l3);display:grid;place-items:center}
-.twist:hover{color:var(--l1)}
+.twist{flex:none;width:24px;height:24px;margin:-2px -5px -2px 2px;border:0;border-radius:var(--r-sm);padding:0;background:none;color:var(--l3);display:grid;place-items:center}
+.twist:hover{background:var(--fill2);color:var(--l1)}
 .twist .ic{width:12px;height:12px;transition:transform .14s var(--ease-out)}
 .twist.shut .ic{transform:rotate(-90deg)}
 .kids{margin-left:15px;border-left:1px solid var(--sep);padding-left:2px}
 .kids .srow{padding-top:4px;padding-bottom:4px}
 .kids .stitle{font-size:13.5px}
 .rowacts{display:none;align-items:center;gap:2px;flex:none;margin:-2px -5px -2px 6px}
+.srow.tree .rowacts{margin-right:0}
 .rowact{display:inline-flex;border:0;background:none;width:24px;height:24px;border-radius:var(--r-sm);align-items:center;justify-content:center;color:var(--l2);padding:0;flex:none}
 .rowact .ic{stroke-width:1.35}
 .rowact:hover{background:var(--fill2);color:var(--l1)}
@@ -423,7 +433,6 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .stitle .shine-txt{position:absolute;top:0;left:0;width:100cqi;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--shine-peak);will-change:transform;animation:stitle-glint-back var(--shimmer-dur) var(--shimmer-ease) infinite}
 .stitle .shine-txt::before{content:attr(data-t)}
 .srow:has(>.slogo) .stitle{--shine-x:22px}
-.srow.tree:has(>.slogo) .stitle{--shine-x:36px}
 .kids .stitle{--shine-x:18px}
 @keyframes stitle-glint-go{0%{transform:translate3d(calc(-106px - var(--shine-x,0px)),0,0)}76%,100%{transform:translate3d(calc(var(--shine-track,240px) - var(--shine-x,0px)),0,0)}}
 @keyframes stitle-glint-back{0%{transform:translate3d(calc(106px + var(--shine-x,0px)),0,0)}76%,100%{transform:translate3d(calc(var(--shine-x,0px) - var(--shine-track,240px)),0,0)}}
@@ -467,6 +476,18 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .shover-git.merged{--git-c:var(--gh-merge);background:var(--gh-merge-bg);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-merge) 16%,transparent)}
 .shover-git.unpushed{--git-c:var(--gh-ahead);background:var(--gh-ahead-bg);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-ahead) 16%,transparent)}
 .shover-git.dirty{--git-c:var(--gh-dirty);background:var(--gh-dirty-bg);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-dirty) 16%,transparent)}
+/* A project group session's: its repositories on a plain ground, only each state line coloured (GitDeliveryBox.tsx). */
+.shover-git.shover-group{background:var(--fill);box-shadow:inset 0 0 0 .5px var(--sep)}
+.shover-repos{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:6px}
+.shover-repo{--git-c:var(--l3);display:flex;flex-direction:column;gap:1px;min-width:0}
+.shover-repo.pushed{--git-c:var(--gh-push)}
+.shover-repo.merged{--git-c:var(--gh-merge)}
+.shover-repo.unpushed{--git-c:var(--gh-ahead)}
+.shover-repo.dirty{--git-c:var(--gh-dirty)}
+.shover-repo-name{font-size:12px;font-weight:var(--font-weight-medium);color:var(--l1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shover-repo-state{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--git-c);min-width:0}
+.shover-repo-state a{color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:3px}
+.shover-repo-state a:hover{text-decoration:underline}
 .shover-git-top{display:flex;align-items:center;gap:6px;min-width:0}
 .shover-git-top>.ic{width:14px;height:14px;stroke-width:1.4;color:var(--git-c);flex:none}
 .shover-state{font-size:12px;font-weight:var(--font-weight-semibold);color:var(--git-c);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -518,7 +539,7 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .shover-action-link{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:2.5px;font-size:11px;font-weight:var(--font-weight-medium);line-height:1.35;color:var(--git-c);text-decoration:none;cursor:pointer;white-space:nowrap;border-radius:4px;padding:0 3px;margin-right:-3px;transition:background .12s}
 .shover-action-link:hover{background:color-mix(in srgb,var(--git-c) 12%,transparent);text-decoration:underline;text-underline-offset:2px}
 .shover-action-link:hover .shover-ext{opacity:1;transform:translate(.5px,-.5px)}
-.sl2{display:flex;align-items:baseline;gap:8px;font-size:12px;line-height:16px;color:color-mix(in srgb,var(--l2) 78%,transparent);margin-top:2px}
+.sl2{display:flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:color-mix(in srgb,var(--l2) 78%,transparent);margin-top:2px}
 .sl2t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stime{flex:none;font-size:12px;font-variant-numeric:tabular-nums}
 /* The machine is not this one: a cloud just before the time. */
@@ -579,7 +600,7 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .vmenu .mi>.ic{color:var(--l2)}
 .vmenu .ck{width:14px;display:flex;flex:none;color:var(--accent-t)}
 .vmenu .msep{height:.5px;background:var(--sep);margin:5px 9px}
-.vmenu .mi.danger{color:var(--red)}
+.vmenu .mi.danger,.vmenu .mi.danger>.ic{color:var(--red)}
 .vmenu .mi:disabled{color:var(--l3)}
 .content{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--win)}
 .ctool{height:44px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px 0 22px}
@@ -800,6 +821,14 @@ html.blurred .ctitle h2,html.blurred .set-top h1,html.blurred .update-title{colo
 /* The one who started the session speaks in a quiet raised bubble on the right; the agent writes plain text across the page. */
 .um{position:relative;align-self:flex-end;max-width:80%;margin-top:var(--sp-1)}
 .um .bub{background:var(--bub);color:var(--bub-fg);box-shadow:var(--bub-sh,none);border-radius:var(--r-xl);padding:9px 15px;font-size:var(--chat-size);line-height:1.625;white-space:pre-wrap;overflow-wrap:anywhere}
+.um .bub-t{display:block}
+.um .bub-t.clamped{max-height:calc(var(--bub-lines,6) * 1.625em);overflow:hidden;-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 2.2em),transparent 100%);mask-image:linear-gradient(to bottom,#000 calc(100% - 2.2em),transparent 100%)}
+.um .bub-fold{display:inline-flex;align-items:center;gap:3px;margin:4px 0 -2px -6px;padding:2px 7px;border:0;border-radius:var(--r-sm);background:none;font:500 12px/1.4 var(--font);color:inherit;opacity:.78;user-select:none;cursor:default;transition:opacity .12s,background .12s}
+.um .bub-fold:hover{opacity:1;background:color-mix(in srgb,currentColor 10%,transparent)}
+.um .bub-fold:active{background:color-mix(in srgb,currentColor 16%,transparent)}
+.um .bub-fold .ic{width:12px;height:12px;transition:transform .15s}
+.um .bub-fold[aria-expanded="true"] .ic{transform:rotate(180deg)}
+@media (prefers-reduced-motion:reduce){.um .bub-fold,.um .bub-fold .ic{transition:none}}
 /* Work another of the owner's agents sent in (Her, a granted one): a quiet bubble, its sender's face on the corner, ringed by the page. */
 .um.from{margin-top:calc(var(--sp-1) + 8px)}
 .um.from .bub{background:var(--fill2);color:var(--msg);box-shadow:none}
@@ -1279,12 +1308,21 @@ html[data-platform=win] .pal{border-radius:10px}
 .pj-row{display:flex;align-items:center;gap:9px;width:100%;min-height:36px;padding:0 12px;border:0;background:none;text-align:left;font:inherit;font-size:13px;color:var(--l1)}
 .pj-row+.pj-row{box-shadow:inset 0 .5px 0 var(--sep)}
 .pj-row:hover{background:var(--fill)}
+button.pj-row:focus-visible{background:var(--fill2);outline:none}
 .pj-row>.ic{color:var(--l2);flex:none}
 .pj-row.ask{background:var(--fill)}
 .pj-path{font-family:var(--mono);font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pj-val{margin-left:auto;padding-left:10px;display:inline-flex;align-items:center;gap:5px;color:var(--l2);font-size:12px;white-space:nowrap}
 .pj-val .ic{color:var(--l3)}
 .pj-empty{padding:12px;color:var(--l3);font-size:12.5px}
+/* Add a Project as a project group: its repositories, ticked (sheets/AddGroup.tsx). */
+.pj-split{display:flex;justify-content:space-between}
+.pg-list{max-height:248px;overflow-y:auto}
+.pg-row{min-height:44px;cursor:default}
+.pg-row>input{flex:none;margin:0}
+.pg-name{display:flex;flex-direction:column;min-width:0;gap:1px}
+.pg-name>.pj-path{color:var(--l3);font-size:11.5px}
+.pg-new{font-size:11px;color:var(--l2);background:var(--fill2);border-radius:999px;padding:1px 7px}
 .pj-list{height:260px;overflow-y:auto}
 .pj-crumbs{display:flex;align-items:center;gap:2px;min-height:30px;margin:12px 0 8px;font-size:13px;flex-wrap:wrap}
 .pj-crumbs .field{flex:1}
@@ -1300,6 +1338,69 @@ html[data-platform=win] .pal{border-radius:10px}
 .pj-make>.ic{color:var(--l2);flex:none}
 .pj-make .field{flex:1;min-width:0}
 .pj-git{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:var(--l2);white-space:nowrap}
+/* Add a Project in two steps: the folder, then what it becomes (sheets/AddProject.tsx). */
+.pj-head{display:flex;align-items:flex-start;gap:8px;margin-bottom:14px}
+.pj-head>.tt{flex:1;min-width:0}
+.pj-head .sub{margin:0}
+.pj-head.one{align-items:center;min-height:26px}
+.pj-head.one h3{margin:0}
+.pj-back{width:24px;height:24px;margin-left:-6px;padding:0;border:0;border-radius:var(--r-sm);background:none;color:var(--l2);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.pj-back:hover{background:var(--fill2);color:var(--l1)}
+.pj-env{height:26px;max-width:210px;padding:0 9px 0 8px;border:0;border-radius:999px;background:var(--btn);box-shadow:var(--btn-sh);display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12.5px;color:var(--l1);flex:none;white-space:nowrap}
+.pj-env>span{overflow:hidden;text-overflow:ellipsis}
+.pj-env>.ic.sm{color:var(--l3)}
+.pj-env.ro{background:var(--fill);box-shadow:none;color:var(--l2)}
+.pj-find{display:flex;align-items:center;gap:8px;height:34px;padding:0 5px 0 11px;border-radius:var(--r-box);background:var(--field);box-shadow:inset 0 0 0 1px var(--field-bd);transition:box-shadow .14s}
+.pj-find:focus-within{box-shadow:inset 0 0 0 1px var(--accent),0 0 0 3px var(--accent-bg)}
+.pj-find>.ic{color:var(--l3);flex:none}
+.pj-find input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:none;background:none;font:inherit;font-size:var(--fs-text);color:var(--l1)}
+.pj-find input::placeholder{color:var(--l3)}
+.pj-gap{margin-top:10px}
+.pj-repo{min-height:44px}
+.pj-what{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;line-height:1.35}
+.pj-what>.pj-path{font-size:11px;color:var(--l2)}
+.pj-key{font:11px/16px var(--font);color:var(--l3);border-radius:4px;box-shadow:inset 0 0 0 1px var(--l4);padding:0 5px}
+.pj-place{display:flex;align-items:center;gap:11px;padding:10px 14px;min-height:56px}
+.pj-tile{--pj-sage:#7b9384;--pj-blue:#6f7f9e;width:30px;height:30px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;flex:none;color:#fff;background:var(--l3);transition:background .2s}
+@media (prefers-color-scheme:dark){.pj-tile{--pj-sage:#5a6e62;--pj-blue:#56627c}}
+.pj-tile.repo{background:var(--pj-sage)}
+.pj-tile.several,.pj-tile.group{background:var(--pj-blue)}
+.pj-tile .ic{width:16px;height:16px}
+.pj-place .pj-what{gap:2px}
+.pj-name{display:flex;align-items:center;gap:8px;min-width:0;font-weight:var(--font-weight-semibold);font-size:var(--fs-text-l)}
+.pj-tag{display:inline-flex;align-items:center;gap:4px;font-weight:var(--font-weight-normal);font-size:11.5px;color:var(--l2);white-space:nowrap}
+.pj-tag .ic{color:var(--l3)}
+.pj-place .pj-path.none{font-family:inherit;font-size:12px;color:var(--l3)}
+.pj-change{font-size:12.5px;flex:none}
+/* A name that stays as it is (an upgrade, a project already there): read, not typed. */
+.pj-step .field:disabled{background:transparent;box-shadow:none;padding:0;text-align:right;color:var(--l2);cursor:default}
+.pj-note{margin:10px 2px 0;font-size:12px;line-height:1.55;color:var(--l2)}
+.pj-note.err{color:var(--red)}
+.pj-opts{display:flex;flex-direction:column;gap:8px}
+.pj-opt{border-radius:var(--r-card);background:var(--win2);box-shadow:inset 0 0 0 1px transparent;transition:box-shadow .14s}
+.pj-opt:not(.on):not(.only):hover{box-shadow:inset 0 0 0 1px var(--l4)}
+.pj-opt.on{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.pj-opt-h{display:flex;align-items:flex-start;gap:10px;width:100%;padding:10px 12px;border:0;border-radius:inherit;background:none;font:inherit;color:var(--l1);text-align:left}
+button.pj-opt-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.pj-opt.on>button.pj-opt-h{cursor:default}
+.pj-radio{width:15px;height:15px;margin-top:1.5px;border-radius:50%;border:1.4px solid var(--l3);background:var(--field);flex:none;position:relative;transition:border-color .14s,background .14s}
+.pj-opt.on .pj-radio{border-color:var(--accent);background:var(--accent)}
+.pj-opt.on .pj-radio::after{content:"";position:absolute;inset:3.5px;border-radius:50%;background:#fff}
+.pj-opt-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pj-opt-t>b{font-weight:var(--font-weight-medium);font-size:var(--fs-text)}
+.pj-opt-t>span{font-size:12px;line-height:1.5;color:var(--l2)}
+.pj-opt-x{padding:0 12px 12px 37px;animation:pj-in .2s cubic-bezier(.2,0,0,1)}
+@keyframes pj-in{from{opacity:0;transform:translateY(-3px)}}
+.pj-opt-x .pj-box{background:var(--win);box-shadow:0 0 0 .5px var(--sep)}
+.pj-opt-x .pj-sec{padding-top:2px}
+.pj-opt-x .pj-note{margin-top:7px}
+.pj-base{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--l1)}
+.pj-base .psel{width:auto;min-width:180px;max-width:260px;background-color:var(--win)}
+.pj-reach{display:flex;gap:6px;margin:12px 2px 0;font-size:12px;line-height:1.55;color:var(--l2)}
+.pj-reach>.ic{color:var(--l3);margin-top:2.5px;flex:none}
+.pg-one{min-height:36px}
+.pg-id{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pg-where{color:var(--l3);font-size:11.5px}
 
 /* Unified Official Environment Badge & Status Dot */
 .ic.dev-ic{stroke:none;fill:none;overflow:visible}
@@ -1329,3 +1430,8 @@ html[data-platform=win] .pal{border-radius:10px}
 .mi:has(.env-badge.is-unlit)>span:not(.ck):not(.env-badge):not(.bbadge):not(.val){color:var(--l2)}
 .row-off{display:inline-flex;align-items:center;color:var(--l3)}
 .row-off .ic{width:13px;height:13px}
+/* A project group's settings (sheets/ProjectGroup.tsx). */
+.pg-root{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--l2)}
+.pg-base{display:inline-flex;align-items:center;gap:3px;margin-left:8px;color:var(--l3);font-size:11.5px}
+.pg-pick{padding-left:36px}
+.pg-row .pj-val{gap:10px}

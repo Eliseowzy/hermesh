@@ -212,6 +212,15 @@
     "was": "{{branch}} (was {{previous}})",
     "from": "From",
     "folder": "Folder",
-    "stopped": "Stopped before it was done"
+    "stopped": "Stopped before it was done",
+    "groupCreating_one": "Making a worktree in {{count}} repository",
+    "groupCreating_other": "Making worktrees in {{count}} repositories",
+    "groupCreated_one": "New branch in {{count}} repository",
+    "groupCreated_other": "New branch in {{count}} repositories",
+    "groupKept_one": "Working in place in {{count}} repository",
+    "groupKept_other": "Working in place in {{count}} repositories",
+    "memberFrom": "{{folder}} · from {{base}}",
+    "memberOn": "{{folder}} · on {{branch}}",
+    "memberFellBack": "{{asked}} isn’t in it: its own default base branch"
   }
 }

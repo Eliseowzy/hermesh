@@ -32,7 +32,7 @@ export function addQuote(list: Quote[], q: Quote): Quote[] {
 
 /** A message's own words: its bubble, or a reply's Markdown (`[data-quote-words]`); not what it quotes, nor its buttons. */
 const WORDS = ".bub-t, .bbub, .bub, [data-quote-words]";
-const NOT_WORDS = ".rq, .mq, .msg-act, .reply-foot, .att-stack, .bq-opts, .copy";
+const NOT_WORDS = ".rq, .mq, .msg-act, .reply-foot, .att-stack, .bq-opts, .copy, .bub-fold";
 
 /** What is selected, when it is words of one message of `root` (`[data-reply-key]`), and where. */
 function selected(root: HTMLElement): { quote: Quote; range: Range; x: number; top: number; bottom: number } | null {
@@ -381,6 +381,14 @@ export function MarkedWords({ root, quotes }: { root: HTMLElement | null; quotes
 export function showQuoted(root: ParentNode | null, q: Quote): boolean {
   const el = root && messageOf(root, q.ref);
   if (!(el instanceof HTMLElement)) return false;
+  if (q.partial) {
+    const toggle = el.querySelector<HTMLButtonElement>('.bub-fold[aria-expanded="false"]');
+    const body = el.querySelector<HTMLElement>(".bub-t.clamped");
+    if (toggle && body) {
+      const hidden = rangesOf(el, q.text).some((r) => r.getBoundingClientRect().bottom > body.getBoundingClientRect().bottom + 1);
+      if (hidden) toggle.click();
+    }
+  }
   el.scrollIntoView({ block: "center", behavior: "smooth" });
   if (!q.partial || !flashWords(el, q.text)) {
     el.classList.add("rtn-flash");

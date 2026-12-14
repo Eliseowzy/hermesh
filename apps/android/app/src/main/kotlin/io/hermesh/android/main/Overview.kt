@@ -44,7 +44,6 @@ import io.hermesh.android.Notifications
 import io.hermesh.android.Root
 import io.hermesh.android.Route
 import io.hermesh.android.StatsModel
-import io.hermesh.android.ui.AgentLogo
 import io.hermesh.android.ui.Capsule
 import io.hermesh.android.ui.Page
 import io.hermesh.android.ui.PageLoader
@@ -368,7 +367,7 @@ private fun Tile(s: Session, alone: Boolean, paused: Boolean, open: () -> Unit) 
             .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AgentLogo(s.agent, 22.dp, paused = paused)
+            io.hermesh.android.her.SessionLogo(s, 22.dp, paused = paused)
             Spacer(Modifier.weight(1f))
             val start = s.turnStartedDate
             if (start != null) {

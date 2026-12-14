@@ -66,6 +66,8 @@ func antigravityReady(info runtime.Info) bool {
 	return info.Available && info.LoggedIn && info.ModelsState != runtime.ModelsError
 }
 
+const agyUsageCooldown = time.Minute
+
 func (p *Provider) discoverAntigravity(ctx context.Context) runtime.Info {
 	candidates := p.antigravityCandidates(ctx)
 	env := p.probeEnv()
@@ -73,11 +75,75 @@ func (p *Provider) discoverAntigravity(ctx context.Context) runtime.Info {
 	return info
 }
 
-// ReadLimits returns nil: programmatic `agy -p /usage --output-format json`
-// queries are temporarily disabled until Google offers an official compliant
-// quota query API.
-func (p *Provider) ReadLimits(context.Context) *runtime.Limits {
-	return nil
+func (p *Provider) usageNow() time.Time {
+	if p.now != nil {
+		return p.now()
+	}
+	return time.Now()
+}
+
+func (p *Provider) usageWait() time.Duration {
+	if p.usageCooldown > 0 {
+		return p.usageCooldown
+	}
+	return agyUsageCooldown
+}
+
+// ReadLimits asks the official unmodified agy CLI for its account's quota
+// (`agy usage --json`, falling back to `agy -p /usage --output-format json` on
+// older CLI versions), only when the owner opens Limits. Concurrent calls
+// serialize and repeated calls within agyUsageCooldown return nil so the
+// machine keeps its recent snapshot without re-running the CLI. Non-Antigravity
+// agents and the standalone ACP archive return nil.
+func (p *Provider) ReadLimits(ctx context.Context) *runtime.Limits {
+	if p.Name() != "antigravity" {
+		return nil
+	}
+	env := p.probeEnv()
+	chosen := p.resolveAntigravityStart(ctx, env)
+	if chosen.mode != antigravityCLI || chosen.bin == "" || chosen.probeErr != nil {
+		return nil
+	}
+	probeEnv := append(env[:len(env):len(env)], chosen.env...)
+	key := modelContext(chosen.bin, probeEnv)
+
+	p.usageMu.Lock()
+	defer p.usageMu.Unlock()
+	if p.usageKey == key && !p.usageAt.IsZero() && p.usageNow().Sub(p.usageAt) < p.usageWait() {
+		return nil
+	}
+	lim := agyUsage(ctx, probeEnv, chosen.bin)
+	if ctx.Err() == nil {
+		p.usageKey = key
+		p.usageAt = p.usageNow()
+	}
+	return lim
+}
+
+// agyUsage asks the official agy CLI for its account's quota without starting
+// a conversation (`agy usage --json`, added in agy 1.5.22; falling back to
+// `agy -p /usage --output-format json` when an older CLI rejects the `usage`
+// subcommand); nil when it says none (an API key: exits 2) or fails.
+func agyUsage(ctx context.Context, env []string, bin string) *runtime.Limits {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	out, problem, detail := runtime.Probe(ctx, env, bin, "usage", "--json")
+	if problem == runtime.ProblemNone {
+		return usageFrom(out)
+	}
+	if !isUnknownSubcommand(detail) {
+		return nil
+	}
+	out, problem, _ = runtime.Probe(ctx, env, bin, "-p", "/usage", "--output-format", "json")
+	if problem != runtime.ProblemNone {
+		return nil
+	}
+	return usageFrom(out)
+}
+
+func isUnknownSubcommand(detail string) bool {
+	lower := strings.ToLower(detail)
+	return strings.Contains(lower, "unexpected argument") || strings.Contains(lower, "unknown command")
 }
 
 // usageWindows are the windows /usage names, by their length; one it names
@@ -112,10 +178,18 @@ func usageFrom(out []byte) *runtime.Limits {
 		var ws []runtime.LimitWindow
 		for _, b := range g.Buckets {
 			m, ok := usageWindows[b.Window]
-			at, err := time.Parse(time.RFC3339, b.ResetTime)
-			if ok && err == nil && b.RemainingFraction != nil {
-				ws = append(ws, runtime.LimitWindow{Minutes: m, UsedPercent: uint32(min(100, max(0, math.Round((1-*b.RemainingFraction)*100)))), ResetsAt: at, Group: g.Name})
+			if !ok || b.RemainingFraction == nil {
+				continue
 			}
+			var at time.Time
+			if b.ResetTime != "" {
+				var err error
+				at, err = time.Parse(time.RFC3339, b.ResetTime)
+				if err != nil {
+					continue
+				}
+			}
+			ws = append(ws, runtime.LimitWindow{Minutes: m, UsedPercent: uint32(min(100, max(0, math.Round((1-*b.RemainingFraction)*100)))), ResetsAt: at, Group: g.Name})
 		}
 		slices.SortFunc(ws, func(a, b runtime.LimitWindow) int { return cmp.Compare(a.Minutes, b.Minutes) })
 		lim.Windows = append(lim.Windows, ws...)
@@ -210,6 +284,10 @@ func (p *Provider) clearChosen() {
 	p.chosenStamp = ""
 	p.chosenLaunch = launch{}
 	p.acpMu.Unlock()
+	p.usageMu.Lock()
+	p.usageKey = ""
+	p.usageAt = time.Time{}
+	p.usageMu.Unlock()
 }
 
 // ResetCache clears cached ACP model lists and Antigravity binary selection so

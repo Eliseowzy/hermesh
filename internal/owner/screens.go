@@ -308,7 +308,8 @@ func watchResponseEmpty(r *localv1.WatchResponse) bool {
 		len(r.Projects) == 0 &&
 		len(r.RemovedProjects) == 0 &&
 		len(r.Pairings) == 0 &&
-		len(r.RemovedPairingCodes) == 0)
+		len(r.RemovedPairingCodes) == 0 &&
+		r.Sharing == nil)
 }
 
 // shown is what a screen was last sent, but its sessions.
@@ -319,6 +320,7 @@ type shown struct {
 	devices  kept[*localv1.Device]
 	projects kept[*localv1.Project]
 	pairings kept[*localv1.PairingDetails]
+	sharing  *localv1.Sharing
 	work     uint64
 	herKept  uint64
 }
@@ -420,6 +422,9 @@ func (w *shown) diff(ctx context.Context, l *localService, o *Owner, mode string
 			if r, err := l.ListPairingRequests(ctx, &localv1.ListPairingRequestsRequest{}); err == nil {
 				out.Pairings, out.RemovedPairingCodes = w.pairings.diff(r.Pairings, func(p *localv1.PairingDetails) string { return p.Code })
 			}
+		}
+		if sh := o.shr.state(); !proto.Equal(sh, w.sharing) {
+			w.sharing, out.Sharing = sh, sh
 		}
 	}
 	return out

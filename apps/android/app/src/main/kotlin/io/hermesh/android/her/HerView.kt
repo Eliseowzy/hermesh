@@ -62,6 +62,7 @@ import io.hermesh.android.hideKeyboard
 import io.hermesh.android.links.hasRemoteDesktop
 import io.hermesh.android.main.MenuButton
 import io.hermesh.android.main.SessionDialogs
+import io.hermesh.android.main.continueOnItems
 import io.hermesh.android.main.sessionActions
 import io.hermesh.android.session.ArchivedNote
 import io.hermesh.android.session.ConnectionLine
@@ -94,6 +95,7 @@ import io.hermesh.android.ui.confirmAnchor
 import io.hermesh.android.ui.environmentState
 import io.hermesh.android.ui.glass
 import io.hermesh.android.ui.medium
+import io.hermesh.android.ui.menuGroups
 import io.hermesh.android.ui.reduceMotion
 import io.hermesh.android.ui.tap
 import io.hermesh.her.HerEnvState
@@ -388,12 +390,12 @@ fun HerConversationPage(sessionID: String, isRoot: Boolean) {
         ) {
             if (chat.bot != null && convID.isNotEmpty()) HerProgressButton(herProgressMarks(chat))
             PullDownMenu({
-                val out = mutableListOf<MenuItem>()
+                // The order of every session menu: what moves it on; pin, rename, archive; delete. Then Her's own.
+                val moves = continueOnItems(model, session).toMutableList()
                 if (!machine.local && machine.online && machine.hasRemoteDesktop) {
-                    out += MenuItem.Action(L("Remote Desktop"), "display", id = "session-remote-desktop") { model.openRemoteDesktop(machine) }
-                    out += MenuItem.Divider
+                    moves += MenuItem.Action(L("Remote Desktop"), "display", id = "session-remote-desktop") { model.openRemoteDesktop(machine) }
                 }
-                out += sessionActions(model, session, isChild = false, rename = { renaming = true }, archive = { archiving = true }, delete = { deleting = true })
+                val out = menuGroups(moves, sessionActions(model, session, isChild = false, rename = { renaming = true }, archive = { archiving = true }, delete = { deleting = true }, continueOn = false)).toMutableList()
                 out += MenuItem.Divider
                 out += MenuItem.Action(L("Her’s Settings"), "gearshape", id = "her-conversation-settings") {
                     model.her.machine = machine.machineId

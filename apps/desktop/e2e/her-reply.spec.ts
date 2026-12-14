@@ -165,5 +165,38 @@ test("Her: a reply from a message's buttons, from words selected in it, and what
   await expect(heardMarks).toContainText("A note on this earlier message of yours, quoted in part:", { timeout: 60_000 });
   await expect(heardMarks).toContainText("My note: 离晚餐的地方远吗");
   await expect.poll(() => page.evaluate(() => CSS.highlights.get("hm-mark")?.size ?? 0)).toBe(0);
+
+  // A message's time and buttons show on hover beside its bubble, outside it and level with its foot: right of Her's,
+  // left of the owner's, however wide the bubble is (they never fall back over its words).
+  const long = "第一天去园区开会，第二天去西湖边走走，".repeat(12);
+  await send(`[[mock:send:${long}]] hi`);
+  const longHers = log.locator(".bm").filter({ hasText: long }).last();
+  await expect(longHers).toBeVisible({ timeout: 60_000 });
+  // Her's turn over, so nothing more arrives to take the conversation back to its end.
+  await expect(log.locator(".wb-sweep")).toHaveCount(0, { timeout: 60_000 });
+  // Measured in one frame: the conversation may still move under the pointer. They hold their room hidden too.
+  const beside = async (message: Locator, side: "right" | "left") => {
+    await message.locator(side === "right" ? ".bbub" : ".bub").evaluate((el) => el.scrollIntoView({ block: "center" }));
+    // Shown on hover (pointed at again if the conversation moved away under it).
+    await expect.poll(async () => {
+      await message.hover();
+      return message.locator(".msg-act").evaluate((el) => getComputedStyle(el).opacity);
+    }, { intervals: [300] }).toBe("1");
+    const at = await message.evaluate((el, side) => {
+      const bubble = el.querySelector(side === "right" ? ".bbub" : ".bub")!.getBoundingClientRect();
+      const acts = el.querySelector(".msg-in")!.getBoundingClientRect();
+      const view = el.closest(".cscroll")!.getBoundingClientRect();
+      const dock = parseFloat(getComputedStyle(el.closest(".dbody")!).getPropertyValue("--dock")) || 0;
+      // Level with the bubble's foot; with the foot under the composer, at the view's foot above it.
+      const foot = Math.max(bubble.top + acts.height, Math.min(bubble.bottom, view.bottom - dock - 10));
+      return { gap: side === "right" ? acts.left - bubble.right : bubble.left - acts.right, off: Math.abs(acts.bottom - foot) };
+    }, side);
+    expect(at.gap).toBeGreaterThanOrEqual(4);
+    expect(at.gap).toBeLessThan(10);
+    expect(at.off).toBeLessThan(1);
+  };
+  await beside(longHers, "right");
+  await beside(log.locator(".um").filter({ hasText: long }).last(), "left");
+  await snap(page, "her-message-actions");
   await app.close();
 });

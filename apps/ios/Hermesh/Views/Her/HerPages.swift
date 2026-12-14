@@ -170,6 +170,7 @@ private struct HerModelList: View {
                                     }
                                 }
                             }
+                            .tint(.primary)
                             .accessibilityIdentifier("her-plan-add")
                         }
                     }
@@ -483,6 +484,7 @@ struct HerKeySheet: View {
                                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                                     }
                                 }
+                                .tint(.primary)
                                 .accessibilityIdentifier("her-key-choice-\(p.id)")
                             }
                         } footer: {
@@ -599,7 +601,7 @@ struct HerEnvironmentRow: View {
                     .lineLimit(1)
                 Spacer()
                 if environment.her.unread > 0 {
-                    Text("\(environment.her.unread)")
+                    Text(verbatim: "\(environment.her.unread)")
                         .font(.caption2.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(.white)
@@ -611,6 +613,7 @@ struct HerEnvironmentRow: View {
             }
             .contentShape(.rect)
         }
+        .tint(.primary)
         .accessibilityLabel(Text(verbatim: "\(environment.machineName), \(herEnvironmentDetail(environment))"))
         .accessibilityAddTraits(current ? .isSelected : [])
         .accessibilityIdentifier("her-env-\(environment.machineName)")

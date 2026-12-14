@@ -119,6 +119,7 @@ pub(super) async fn drive(tree: Arc<AgentTree>, id: String, mut kernel: Kernel, 
                                 // Only the user's own input holds commands.
                                 commands: false,
                                 id: None,
+                                time_budget_ms: None,
                             })
                             .await;
                     }

@@ -58,8 +58,8 @@ final class HerReviewUITests: XCTestCase {
         tap("session-info")
         XCTAssertTrue(words("Linux Studio").waitForExistence(timeout: 10), "Her's Mac delegated to the sample Linux computer")
         tap("close")
-        let changesBtn = app.buttons["turn-changes-btn"].firstMatch
-        XCTAssertTrue(changesBtn.waitForExistence(timeout: 10), "inline changes footnote")
+        let changesBtn = app.buttons["session-git-capsule-changes"].firstMatch
+        XCTAssertTrue(changesBtn.waitForExistence(timeout: 10), "workspace capsule changes segment")
         changesBtn.tap()
         let file = app.buttons["changes-row-src/welcome.ts"].firstMatch
         XCTAssertTrue(file.waitForExistence(timeout: 10), "src/welcome.ts")

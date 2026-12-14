@@ -85,7 +85,7 @@ export function SignInFlow({ way, link, close, done }: { way: Way; link?: string
 
   const handleLink = (url: string) => {
     const l = parseAppLink(url);
-    if (!l || l.kind === "wake") return;
+    if (!l || l.kind === "wake" || l.kind === "share") return;
     setError("");
     setTrouble(null);
     if (l.kind === "link") {

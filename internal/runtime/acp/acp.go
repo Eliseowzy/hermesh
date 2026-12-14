@@ -59,20 +59,25 @@ type App struct {
 
 type Provider struct {
 	Agent
-	PathEnv      string
-	Binary       string
-	BaseEnv      func() []string
-	drv          *Driver
-	modelsMu     sync.Mutex
-	list         *modelList
-	authKey      string
-	authKnown    bool
-	authRequired bool
-	acpMu        sync.Mutex
-	acpProbe     map[string]bool
-	chosenStamp  string
-	chosenLaunch launch
-	startSem     chan struct{}
+	PathEnv       string
+	Binary        string
+	BaseEnv       func() []string
+	drv           *Driver
+	modelsMu      sync.Mutex
+	list          *modelList
+	authKey       string
+	authKnown     bool
+	authRequired  bool
+	acpMu         sync.Mutex
+	acpProbe      map[string]bool
+	chosenStamp   string
+	chosenLaunch  launch
+	startSem      chan struct{}
+	usageMu       sync.Mutex
+	usageKey      string
+	usageAt       time.Time
+	usageCooldown time.Duration
+	now           func() time.Time
 }
 
 func (p *Provider) probeEnv() []string {

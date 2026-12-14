@@ -25,9 +25,11 @@ service SessionService {
   }
   rpc GetSession(GetSessionRequest) returns (GetSessionResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_OBSERVER;
   }
   rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_OBSERVER;
   }
   rpc SearchSessions(SearchSessionsRequest) returns (SearchSessionsResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
@@ -37,10 +39,12 @@ service SessionService {
   }
   rpc SubscribeSession(SubscribeSessionRequest) returns (stream SessionEvent) {
     option (hermesh.options.v1.access) = ACCESS_READ;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_OBSERVER;
   }
 
   rpc DispatchMessage(DispatchMessageRequest) returns (DispatchMessageResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_COLLABORATOR;
   }
   // DeliverMessage delivers a cryptographically signed inbox.v1.Message from
   // another agent of the owner into the session.
@@ -49,11 +53,25 @@ service SessionService {
   }
   rpc InterruptSession(InterruptSessionRequest) returns (InterruptSessionResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_COLLABORATOR;
   }
   rpc StopBackgroundTask(StopBackgroundTaskRequest) returns (StopBackgroundTaskResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_COLLABORATOR;
   }
   rpc ManageQueue(ManageQueueRequest) returns (ManageQueueResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_COLLABORATOR;
+  }
+  // A collaborator edits, withdraws or acknowledges their own message
+  // waiting for the owner.
+  rpc UpdateProposal(UpdateProposalRequest) returns (UpdateProposalResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_COLLABORATOR;
+  }
+  // The owner sends or declines a collaborator's message. Never open to the
+  // people a session is shared with.
+  rpc ResolveProposal(ResolveProposalRequest) returns (ResolveProposalResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
   }
   rpc UpdateSession(UpdateSessionRequest) returns (UpdateSessionResponse) {
@@ -61,16 +79,19 @@ service SessionService {
   }
   rpc RespondRuntimeRequest(RespondRuntimeRequestRequest) returns (RespondRuntimeRequestResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_COLLABORATOR;
   }
 
   rpc ListCheckpoints(ListCheckpointsRequest) returns (ListCheckpointsResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_OBSERVER;
   }
   rpc RollbackCheckpoint(RollbackCheckpointRequest) returns (RollbackCheckpointResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
   }
   rpc GetDiff(GetDiffRequest) returns (GetDiffResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_OBSERVER;
   }
   rpc ForkSession(ForkSessionRequest) returns (ForkSessionResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
@@ -102,11 +123,15 @@ service SessionService {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
   }
 
+  // Open to collaborators for their messages' attachments, within a limit
+  // (docs/collaboration-collaborator.md §5.8).
   rpc UploadBlob(UploadBlobRequest) returns (UploadBlobResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_COLLABORATOR;
   }
   rpc DownloadBlob(DownloadBlobRequest) returns (DownloadBlobResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_OBSERVER;
   }
   rpc ListOutbox(ListOutboxRequest) returns (ListOutboxResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
@@ -226,6 +251,9 @@ enum ActorKind {
   ACTOR_KIND_EXTERNAL_AGENT = 3;
   ACTOR_KIND_SUBAGENT = 4;
   ACTOR_KIND_SYSTEM = 5;
+  // Another person the owner shared a session with (docs/collaboration.md):
+  // id is that person's owner id, label the name the share carries.
+  ACTOR_KIND_PERSON = 6;
 }
 
 message Actor {
@@ -368,6 +396,22 @@ message WorkspaceStrategy {
   bool from_remote = 5;
   bool archive_cleanup_pending = 6;
   bool worktree_kept = 7;
+  // A project group's session (docs/project-groups.md §4.1.3): one worktree
+  // per member, side by side in worktree_path, all on branch. Written before
+  // they are checked out, so a crash halfway can be cleaned up.
+  repeated MemberWorktree members = 8;
+}
+
+message MemberWorktree {
+  // The member project.
+  string project_id = 1;
+  // Its folder in the session's workspace, relative to it, "/"-separated.
+  string mount = 2;
+  // What its worktree started from.
+  string base_ref = 3;
+  // The session's base ref is not in this member: it started from its own
+  // default base ref instead.
+  bool base_fell_back = 4;
 }
 
 message SessionLineage {
@@ -411,7 +455,10 @@ message Usage {
 // What a trusted device is told on its lock screen, sealed to its notice key.
 message Notice {
   // "question", "session_request", "failure", "turn_done", "session_started",
-  // "pairing", "her", "machine_updated" or "machine_update_failed".
+  // "pairing", "her", "machine_updated", "machine_update_failed",
+  // "share_request" (someone accepted the owner's invite and waits for them
+  // to confirm), "share_invite" (someone invited the owner by email) or
+  // "share_ready" (the sharer confirmed: the owner can watch).
   string kind = 1;
   google.protobuf.Timestamp at = 2;
   string session_id = 3;
@@ -438,6 +485,10 @@ message Notice {
   string request_kind = 23;
   // For "turn_done": what the owner sent for this turn (empty when someone else sent it).
   string prompt = 24;
+  // For the share kinds: the other person's name, as their center has it.
+  string person = 25;
+  // For "share_request" and "share_invite": the invite it is about.
+  string offer_id = 26;
 }
 
 message Question {
@@ -539,6 +590,8 @@ message GitStatus {
   PullRequestState pr_state = 10;
   string repo_url = 11;
   string pr_title = 12;
+  // A project group's session: each member's own; the fields above roll them up.
+  repeated MemberGitStatus members = 13;
 }
 
 // Session is the unified coding-agent session record across all initiators
@@ -589,9 +642,38 @@ message Session {
   bool title_generating = 41;
   TitleState title_state = 42;
   uint64 title_seq = 43;
+  // In a project group's session, the members' statuses rolled up
+  // (docs/project-groups.md §4.6); its members has each.
   GitStatus git_status = 44;
   // Imported from a conversation the agent kept itself (docs/session-import.md).
   ImportedFrom imported_from = 45;
+  // A conversation of Her's that is a place on a chat channel: a group, or someone's direct chat
+  // with her bot (docs/her-channels.md §4.6).
+  HerSource her_source = 46;
+  // Messages from collaborators waiting for the owner to send them
+  // (MessageProposal), and the names of who sent them, the earliest first,
+  // at most three: for the session's row and "needs you" without opening it.
+  uint32 pending_proposals = 47;
+  repeated string pending_proposal_authors = 48;
+}
+
+// Where a conversation of Her's is when it is a place on a chat channel (docs/her-channels.md):
+// the people there talk with her, and the owner reads along and may write too.
+message HerSource {
+  // The channel: "feishu", "lark", "telegram".
+  string channel = 1;
+  // "group", or "dm" for someone's direct chat with the bot.
+  string place_kind = 2;
+  // The group's name, or the person's.
+  string place_name = 3;
+  // The account and the place, as the machine's channels name them.
+  string account_id = 4;
+  string place_id = 5;
+}
+
+message MemberGitStatus {
+  string project_id = 1;
+  GitStatus status = 2;
 }
 
 message ImportedFrom {
@@ -711,6 +793,12 @@ message Run {
   string native_last_item_id = 27;
   // What its prompt quotes or marks, written after it for the agent.
   repeated MessageQuote quotes = 28;
+  // The owner, when the message that made this turn was a collaborator's
+  // they confirmed (MessageProposal).
+  Actor approved_by = 29;
+  // Who interrupted it, with their name; error_message keeps the text
+  // "interrupted by <id>" older apps read.
+  Actor interrupted_by = 30;
 }
 
 enum RuntimeRequestKind {
@@ -877,6 +965,8 @@ message TurnItem {
   string code = 43;
   // Cross-environment migration divider payload (when kind == TURN_ITEM_KIND_ENVIRONMENT_MIGRATION).
   EnvironmentMigrationInfo migration = 44;
+  // The owner, when this message was a collaborator's they confirmed.
+  Actor approved_by = 45;
 }
 
 message EnvironmentMigrationInfo {
@@ -908,6 +998,8 @@ message WorkspaceStep {
   string previous_branch = 5;
   // The folder the agent works in.
   string path = 6;
+  // A project group's session: each member's worktree.
+  repeated MemberWorktree members = 7;
 }
 
 enum WorkspaceAction {
@@ -960,10 +1052,14 @@ message ErrorEvent {
 }
 
 message CheckpointFile {
+  // In a project group's session, relative to the session's workspace: it
+  // starts with the member's mount.
   string path = 1;
   string status = 2;
   uint32 additions = 3;
   uint32 deletions = 4;
+  // A project group's session: the member the file is in.
+  string project_id = 5;
 }
 
 message Checkpoint {
@@ -971,10 +1067,19 @@ message Checkpoint {
   string session_id = 2;
   string run_id = 3;
   uint32 run_ordinal = 4;
+  // Empty in a project group's session: see members.
   string git_tree_oid = 5;
   string head_oid = 6;
   repeated CheckpointFile files = 7;
   google.protobuf.Timestamp created_at = 8;
+  // A project group's session: each member's snapshot.
+  repeated MemberCheckpoint members = 9;
+}
+
+message MemberCheckpoint {
+  string project_id = 1;
+  string git_tree_oid = 2;
+  string head_oid = 3;
 }
 
 enum BackgroundTaskKind {
@@ -1031,6 +1136,8 @@ message SessionEvent {
   string target_item_id = 10;
   google.protobuf.Timestamp occurred_at = 11;
   BackgroundTask background_task = 12;
+  // proposal.updated: a message waiting for the owner, or what became of it.
+  MessageProposal proposal = 13;
 }
 
 message SessionProjection {
@@ -1043,6 +1150,52 @@ message SessionProjection {
   repeated BackgroundTask background_tasks = 7;
   // True when earlier TurnItems exist on the session before items[0].seq.
   bool has_earlier_items = 8;
+  // Messages waiting for the owner, and those the owner declined that their
+  // sender has not yet acknowledged.
+  repeated MessageProposal proposals = 9;
+}
+
+enum ProposalStatus {
+  PROPOSAL_STATUS_UNSPECIFIED = 0;
+  PROPOSAL_STATUS_PENDING = 1;
+  PROPOSAL_STATUS_SENT = 2;
+  PROPOSAL_STATUS_DECLINED = 3;
+  PROPOSAL_STATUS_WITHDRAWN = 4;
+  // No longer possible to send: its sender may no longer work in the
+  // session, or the question it answers is gone.
+  PROPOSAL_STATUS_VOIDED = 5;
+}
+
+// MessageProposal is a collaborator's message waiting for the session's
+// owner to send it (docs/collaboration-collaborator.md §5.3): it runs
+// nothing until then, and is not part of the conversation.
+message MessageProposal {
+  string proposal_id = 1;
+  string session_id = 2;
+  // One more each time its sender edits it; the owner sends the one they saw.
+  uint32 revision = 3;
+  Actor author = 4;
+  string text = 5;
+  repeated AttachmentRef attachments = 6;
+  repeated MessageQuote quotes = 7;
+  DispatchIntent intent = 8;
+  // Unset: the session's.
+  ModelSelection model_selection = 9;
+  InteractionMode interaction_mode = 10;
+  // An answer to the agent's question or plan, rather than a message.
+  string request_id = 11;
+  map<string, QuestionAnswer> answers = 12;
+  bool approve_plan = 13;
+  ProposalStatus status = 14;
+  Actor resolved_by = 15;
+  // Once sent: the turn it made or steered, and the message it became.
+  string run_id = 16;
+  string item_id = 17;
+  google.protobuf.Timestamp created_at = 18;
+  google.protobuf.Timestamp updated_at = 19;
+  google.protobuf.Timestamp resolved_at = 20;
+  // Declined, and its sender has seen that.
+  bool acknowledged = 21;
 }
 
 // ---------------------------------------------------------------------------
@@ -1093,6 +1246,10 @@ message StartSessionRequest {
   // How the session relates to parent_session_id: empty, a sub-agent of it; "her", work that Her
   // sent from that conversation of hers (docs/her-conversations.md), which may be on another machine.
   string parent_relationship = 15;
+  // A project group's members this session works in; empty: those not off by
+  // default (docs/project-groups.md §4.3.5). Machines with
+  // "project_group_subset".
+  repeated string member_project_ids = 16;
 }
 
 message StartSessionResponse {
@@ -1204,6 +1361,8 @@ message DispatchMessageResponse {
   Run run = 2;
   bool steered_active_run = 3;
   bool queued_offline = 4;
+  // From a collaborator whose messages wait for the owner: what it became.
+  MessageProposal proposal = 5;
 }
 
 message DeliverMessageRequest {
@@ -1290,6 +1449,10 @@ message UpdateSessionRequest {
   // For in_place sessions, adopt a new tracked branch (e.g. stay on the
   // working tree's current branch after a failed branch switch).
   string workspace_branch = 15;
+  // A project group's session, idle, takes these members of the group too:
+  // a worktree of each on the session's branch (docs/project-groups.md
+  // §4.3.7). Machines with "project_group_subset".
+  repeated string add_member_project_ids = 16;
 }
 
 message UpdateSessionResponse {
@@ -1314,6 +1477,50 @@ message RespondRuntimeRequestResponse {
   Session session = 1;
   RuntimeRequest request = 2;
   bool queued_offline = 3;
+  // From a collaborator whose answers wait for the owner: what it became.
+  MessageProposal proposal = 4;
+}
+
+message UpdateProposalRequest {
+  string command_id = 1;
+  string machine_id = 2;
+  string session_id = 3;
+  string proposal_id = 4;
+  // The revision the sender is editing; refused if it changed meanwhile.
+  uint32 revision = 5;
+  oneof change {
+    MessageEdit edit = 6;
+    bool withdraw = 7;
+    // A declined one, seen.
+    bool acknowledge = 8;
+  }
+}
+
+message MessageEdit {
+  string text = 1;
+  repeated AttachmentRef attachments = 2;
+  repeated MessageQuote quotes = 3;
+}
+
+message UpdateProposalResponse {
+  MessageProposal proposal = 1;
+}
+
+message ResolveProposalRequest {
+  string command_id = 1;
+  string machine_id = 2;
+  string session_id = 3;
+  string proposal_id = 4;
+  // The revision the owner saw; refused if it changed meanwhile.
+  uint32 revision = 5;
+  // Send it; else decline it.
+  bool send = 6;
+}
+
+message ResolveProposalResponse {
+  Session session = 1;
+  MessageProposal proposal = 2;
+  Run run = 3;
 }
 
 message ListCheckpointsRequest {
@@ -1357,6 +1564,8 @@ message GetDiffRequest {
   uint64 offset = 6;
   // Optional workspace-relative path filter for single-file unified diff.
   string path = 7;
+  // A project group's session: only this member's changes.
+  string project_id = 8;
 }
 
 message GetDiffResponse {
@@ -1656,6 +1865,9 @@ message FileEntry {
   bool link = 3;
   // In bytes; 0 for a folder.
   uint64 size = 4;
+  // This session's own copy of a file (or folder) in its project group's root folder
+  // (docs/project-groups.md §4.3.2): in no repository, its changes kept nowhere.
+  bool copy = 5;
 }
 
 message ListFilesResponse {

@@ -134,6 +134,10 @@ struct SessionPage: View {
     @State private var worktreeTurns: Double = 0
     @State private var branches: SessionBranches?
     @State private var pickingBranch = false
+    /// A project group's new session: the repositories it works in (docs/project-groups.md §3.3), and the branches
+    /// they have to start from (§3.4).
+    @State private var groupRepos: [String] = []
+    @State private var groupBranchList: [GroupBranch]?
     @State private var selection = Hermesh_Session_V1_ModelSelection()
     @State private var mode: Hermesh_Identity_V1_RuntimeMode = .auto
     @State private var plan = false
@@ -178,6 +182,10 @@ struct SessionPage: View {
     private static let initialStepWindow = 24
     private static let earlierStepChunk = 24
     @State private var renaming = false
+    /// Whose session this is while another owner shares it with this one, and the same once they stopped sharing
+    /// it (docs/collaboration.md §3.2).
+    @State private var sharer: String?
+    @State private var sharerGone: String?
     @State private var deleting = false
     @State private var showingBackgroundTasks = false
     @State private var bgPanelState = BackgroundTasksPanelState()
@@ -279,6 +287,18 @@ struct SessionPage: View {
         return .agent
     }
     private var listedSession: Session? { isNew ? nil : model.session(sessionID) }
+    /// Whose session this is, while another owner shares it with this one.
+    private var sharerNow: String? { isNew ? nil : model.sharedSession(sessionID).map { personName($0.sharer) } }
+
+    private func sharerChanged(_ was: String?, _ now: String?) {
+        bgPanelState.canStop = now == nil
+        if let now {
+            sharer = now
+        } else if was != nil, model.droppingShare != sessionID {
+            // Its owner stopped sharing it while it was open; leaving it here is no news (SharedGoneView).
+            sharerGone = was
+        }
+    }
     private var activeProjection: Hermesh_Session_V1_SessionProjection? {
         if let p = projection, p.session.sessionID == sessionID { return p }
         guard !isNew else { return nil }
@@ -406,7 +426,10 @@ struct SessionPage: View {
 
     var body: some View {
         Group {
-            if isNew, let starting {
+            if let gone = sharerGone {
+                SharedGoneView(name: gone) { model.leaveSession(sessionID) }
+                    .sessionBar(nil, isRoot: isRoot, renaming: $renaming, deleting: $deleting)
+            } else if isNew, let starting {
                 startingPage(starting)
             } else if isNew {
                 newSession.navigationTitle(String(localized: "New Session")).rootToolbar(sync: false)
@@ -418,7 +441,10 @@ struct SessionPage: View {
                     .onChange(of: s.status) { was, now in
                         guard [.queued, .preparing, .running, .waitingInput].contains(was), now == .idle || now == .crashed,
                               let cur = currentSession else { return }
-                        model.sessionFiles.model(s.sessionID, api: model.api).refreshLive()
+                        if model.sharedSession(s.sessionID) == nil {
+                            model.sessionFiles.model(s.sessionID, api: model.api).refreshLive()
+                            model.inspectSessionsGit([s.sessionID], force: true)
+                        }
                         if cur.isFailed { Haptic.error.play() } else if !cur.progress.hasLastFailure { Haptic.success.play() }
                     }
             } else {
@@ -426,6 +452,7 @@ struct SessionPage: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: sharerNow, initial: true, sharerChanged)
         .onAppear {
             loadDraftIfNeeded(for: draftKey)
             bgPanelState.onClose = closeBackgroundTasks
@@ -438,6 +465,9 @@ struct SessionPage: View {
         }
         .onChange(of: showingBackgroundTasks && !allBgTasks.isEmpty, initial: true) { _, visible in
             bgPanelState.isVisible = visible
+            if !isNew {
+                model.sessionFiles.model(sessionID, api: model.api).backgroundPanelOpen = visible
+            }
         }
         .fullScreenCover(item: $boxLightbox) { SessionImageLightbox(presentation: $0) }
         .task(id: sessionID) { await start() }
@@ -482,7 +512,12 @@ struct SessionPage: View {
             }
             model.addedProject = nil
         }
-        .onDisappear { if !isNew, let projection, projection.session.sessionID == sessionID { model.conversations.keep(sessionID, projection) } }
+        .onDisappear {
+            if !isNew {
+                model.sessionFiles.model(sessionID, api: model.api).backgroundPanelOpen = false
+                if let projection, projection.session.sessionID == sessionID { model.conversations.keep(sessionID, projection) }
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background, !isNew, let projection, projection.session.sessionID == sessionID {
                 model.conversations.keep(sessionID, projection)
@@ -601,6 +636,10 @@ struct SessionPage: View {
         // A new session's project's branches, read from its folder (only the owner's devices can): again as the page
         // opens or the project changes, since a branch switched on the machine isn't sent here.
         .task(id: "\(machineID)/\(projectID)/\(isNew)") { await loadBranches() }
+        .task(id: groupKey) {
+            groupRepos = groupProject?.defaultMembers ?? []
+            await loadGroupBranches()
+        }
         .onChange(of: inPlaceSwitchLocked) { _, locked in
             guard isNew, locked, !place.on.isEmpty, place.on != branches?.current else { return }
             place.on = ""
@@ -876,13 +915,14 @@ struct SessionPage: View {
                 Section(stale ? String(localized: "Projects on \(targetMachine?.machineName ?? "") · last known") : String(localized: "Projects on \(targetMachine?.machineName ?? "")")) {
                     ForEach(here, id: \.projectID) { p in
                         Button { selectProject(p.projectID) } label: {
-                            Label { Text(p.projectID); Text(p.path) } icon: { if p.projectID == targetProjectID { Image(systemName: "checkmark") } }
+                            Label { Text(p.projectID); Text(p.isGroup ? String(localized: "Project group of \(p.members.count) repositories") : p.path) } icon: { if p.projectID == targetProjectID { Image(systemName: "checkmark") } }
                         }
                         .accessibilityIdentifier("project-\(p.projectID)")
                     }
                     Button { selectProject(scratchProject) } label: {
                         Label { Text("Temporary Workspace") } icon: { if targetProjectID == scratchProject { Image(systemName: "checkmark") } }
                     }
+                    .accessibilityIdentifier(isActive ? "project-scratch" : "")
                 }
                 Button("Add Project…", systemImage: "plus") { model.sheet = .addProject(targetMachineID, forSession: true) }
                     .disabled(!targetOnline)
@@ -894,7 +934,6 @@ struct SessionPage: View {
             .accessibilityIdentifier(isActive ? "thread-project" : "")
             Text("What should we build in · end")
         }
-        .accessibilityIdentifier(isActive ? "project-scratch" : "")
         return VStack(spacing: 18) {
             VStack(spacing: 2) {
                 if projectFirst {
@@ -1117,6 +1156,10 @@ struct SessionPage: View {
         let checkpointsByRun = memo.checkpointsByRun
         let files = model.sessionFiles.model(s.sessionID, api: model.api)
         let codeActions = codeActions(for: s)
+        // Another owner's session shared with this one: watched only, its files not readable (docs/collaboration.md §3.2).
+        let shared = model.sharedSession(s.sessionID)
+        let observing = shared != nil
+        let owner = personName(shared?.sharer)
         let pendingReq = s.status == .archived ? nil : pendingRequest(of: activeProj)
         let fallbackQuestion: Question? = if pendingReq == nil, s.status != .archived, let q = s.pendingQuestion,
             activeProj?.requests.contains(where: { $0.requestID == q.questionID && $0.status != .pending }) != true {
@@ -1151,7 +1194,9 @@ struct SessionPage: View {
         let visibleSteps = Array(steps.enumerated())[visibleStart...]
         let firstVisibleStepID = visibleSteps.first?.element.id
         let lastVisibleStepID = visibleSteps.last?.element.id
-        let contentVersion = "\(steps.count):\(visibleStart):\(lastVisibleStepID ?? 0):\(queued.count):\(activeBgTasks.count)"
+        let showGitCapsule = !observing && !s.isHerConversation && !turnRunning && !sending && pendingReq == nil && fallbackQuestion == nil && !steps.isEmpty
+        let sessionProjectPath = projects(on: s.machineID).list.first { $0.projectID == s.projectID }?.path ?? ""
+        let contentVersion = "\(steps.count):\(visibleStart):\(lastVisibleStepID ?? 0):\(queued.count):\(activeBgTasks.count):\(showGitCapsule)"
         // What the rows act with: given to rowActions, whose own values the rows keep (SessionRowActions).
         rowActions.code = codeActions
         rowActions.openBackgroundTasks = { reason in presentBackgroundTasks(focus: reason) }
@@ -1160,12 +1205,14 @@ struct SessionPage: View {
             fork: { turn, text, atts in forkFromTurn(turn: turn, text: text, attachments: atts) }
         )
         rowActions.openURL = { url in
+            guard scrollBox.allowTap() else { return .handled }
             guard let route = FileRefLink.route(url, session: s.sessionID) else { return .systemAction }
+            if observing { return .handled }
             if case .sessionFile(_, let r, let p, let line, _) = route, isSessionImage(p, line: line > 0 ? line : nil) {
                 files.openLightbox(run: r, path: p, machineID: s.machineID)
                 return .handled
             }
-            // A wide screen: a tab of the side panel, the menu shrinking to its rail to give it room.
+            // A wide screen: a tab of the side panel, the menu elastically yielding to its rail as needed.
             if model.wide != nil {
                 switch route {
                 case .sessionFile(_, let r, let p, let line, let end):
@@ -1175,7 +1222,6 @@ struct SessionPage: View {
                     files.openProject()
                 default: model.path.append(route)
                 }
-                model.menuRail = true
                 return .handled
             }
             model.path.append(route)
@@ -1188,6 +1234,15 @@ struct SessionPage: View {
         ZStack(alignment: .trailing) {
         ScrollView {
             VStack(alignment: .leading, spacing: 13) {
+                if let shared, !shared.online {
+                    Label {
+                        Text("\(owner)’s \(model.machineName(shared.machineID)) is offline. This is what was last read.")
+                    } icon: {
+                        Image(systemName: "wifi.slash")
+                    }
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("observer-offline")
+                }
                 if let mig = model.migrations[s.sessionID], mig.phase.isActive || mig.phase == .failed {
                     SessionMigrationBanner(job: mig)
                 }
@@ -1211,11 +1266,23 @@ struct SessionPage: View {
                 .environment(\.sessionCodeActions, rowActions.codeActions)
                 .environment(\.openBackgroundTasks, rowActions.backgroundTasks)
                 .environment(\.sessionQuoting, quoting)
-                .environment(\.promptTurnActions, (!s.isHerConversation && s.status != .archived && !s.offlineQueued && online)
+                .environment(\.promptTurnActions, (!s.isHerConversation && s.status != .archived && !s.offlineQueued && online && !observing)
                     ? rowActions.turnActions
                     : nil)
                 .environment(\.openURL, rowActions.url)
-                if let req = pendingReq, req.kind == .userInput {
+                if observing, let req = pendingReq, req.kind == .userInput || req.kind == .planReview {
+                    ObserverRequest(name: owner) {
+                        if req.kind == .userInput {
+                            inlineQuestionPanel(req, s)
+                        } else {
+                            PlanReviewPanel(session: s, request: req, isTyping: .constant(false)) { _ in }
+                        }
+                    }
+                } else if observing, let q = fallbackQuestion {
+                    ObserverRequest(name: owner) {
+                        QuestionPanel(session: s, question: q, isTyping: .constant(false)) { _, _ in }
+                    }
+                } else if let req = pendingReq, req.kind == .userInput {
                     inlineQuestionPanel(req, s)
                 } else if let req = pendingReq, req.kind == .planReview {
                     PlanReviewPanel(session: s, request: req, isTyping: $questionTyping) { build in
@@ -1241,18 +1308,28 @@ struct SessionPage: View {
                     FailedView(session: s, failure: f, grant: grant,
                                agentID: quotaRun?.modelSelection.instanceID ?? (!fSel.instanceID.isEmpty ? fSel.instanceID : nil),
                                quotaRun: quotaRun,
-                               retry: canRetryFailure ? { continueFailedTurn() } : nil,
+                               retry: canRetryFailure && !observing ? { continueFailedTurn() } : nil,
                                retrying: retryingTurn,
                                chooseProviderLabel: f.kind == .quota ? "Try another Agent" : "Try another model",
-                               chooseProvider: recoveryProviders.isEmpty ? nil : {
-                                   focused = false
-                                   pickingContinuation = true
-                                   pickingModel = true
+                               chooseProvider: recoveryProviders.isEmpty || observing ? nil : {
+                                   presentSheetAfterKeyboard {
+                                       pickingContinuation = true
+                                       pickingModel = true
+                                   }
                                },
                                switchFail: swFail,
-                               stayOnBranch: (swFail != nil && swFail?.busy == false && canRecoverHere)
+                               stayOnBranch: (swFail != nil && swFail?.busy == false && canRecoverHere && !observing)
                                    ? { continueFailedTurn(stayOnBranch: swFail?.currentBranch) }
                                    : nil)
+                }
+                if showGitCapsule {
+                    SessionGitCapsule(
+                        session: s,
+                        projectPath: sessionProjectPath,
+                        files: files,
+                        onAsk: s.status == .archived ? nil : { askAgent($0) }
+                    )
+                    .transition(.opacity)
                 }
                 if !queued.isEmpty {
                     QueuedStreamView(
@@ -1273,12 +1350,14 @@ struct SessionPage: View {
                         onSteerAll: { steerAllQueuedRuns(queued) },
                         onResume: { resumeHeldQueue() }
                     )
+                    .disabled(observing)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
             .padding(.top, 13).padding(.bottom, 21)
             .readingColumn(ReadingWidth.column)
+            .environment(\.conversationScrollBox, scrollBox)
             .background(ConversationScrollFinder(box: scrollBox))
         }
         // Reveal earlier chunks smoothly two screen heights before the top when the user scrolls up, or top up once
@@ -1325,7 +1404,8 @@ struct SessionPage: View {
                 sv.contentOffset.y += now.height - was.height
             }
         }
-        .onChange(of: sessionID) { _, _ in
+        .onChange(of: sessionID) { oldID, _ in
+            if !oldID.isEmpty { model.sessionFiles.model(oldID, api: model.api).backgroundPanelOpen = false }
             windowStart = nil
             loadingEarlierItems = false
             earlierBlockedOffline = false
@@ -1358,7 +1438,18 @@ struct SessionPage: View {
                     waitingAgent: hasInlinePrompt && !questionTyping ? s.agent : nil,
                     waitingPlan: hasInlinePlan,
                     todoSummary: todoEndSummary, queuedCount: queued.count, atEnd: $atEnd, position: $position, scrollBox: scrollBox) {
-            if s.status != .archived {
+            if observing {
+                VStack(spacing: 6) {
+                    if let req = pendingReq, req.kind != .userInput, req.kind != .planReview {
+                        ObserverRequest(name: owner) {
+                            SessionRequestPanel(session: s, request: req, mode: clamped, ceiling: ceiling, modeTitle: modeTitle,
+                                                modeHint: modeHint, setMode: { _ in false }) { _ in }
+                        }
+                    }
+                    ObserverBar(sessionID: s.sessionID, name: owner)
+                }
+                .padding(.bottom, 4)
+            } else if s.status != .archived {
                 VStack(spacing: 6) {
                     if let req = pendingReq, req.kind != .userInput, req.kind != .planReview {
                         SessionRequestPanel(
@@ -1480,7 +1571,6 @@ struct SessionPage: View {
             reduceMotion: still,
             filesKey: ObjectIdentifier(files),
             bgKey: ObjectIdentifier(bgPanelState),
-            sideBars: sideBars,
             makeFiles: { wideFilesRoot(for: s, files: files) },
             makeBackground: { wideBackgroundRoot() },
             onSettled: { settled in
@@ -1501,7 +1591,7 @@ struct SessionPage: View {
     }
 
     private func wideFilesRoot(for s: Session, files: SessionFilesModel) -> some View {
-        SessionSidePanel(files: files, sideBars: sideBars)
+        SessionSidePanel(files: files)
             .environment(model)
             .environment(\.openURL, OpenURLAction { url in
                 guard let route = FileRefLink.route(url, session: s.sessionID) else { return .systemAction }
@@ -1546,7 +1636,6 @@ struct SessionPage: View {
             files.panelOpen = false
             files.panelMax = false
             files.panelDrawer = false
-            model.menuRail = true
             showingBackgroundTasks = true
         } else {
             withAnimation(.snappy(duration: 0.26)) { showingBackgroundTasks = true }
@@ -2034,10 +2123,25 @@ struct SessionPage: View {
         }
     }
 
+    /// Dismisses the composer keyboard outside SwiftUI's view update before presenting a sheet,
+    /// avoiding iOS keyboard/sheet presentation deadlocks when triggered from inside `safeAreaBar`.
+    private func presentSheetAfterKeyboard(_ present: @escaping () -> Void) {
+        let keyboardActive = focused || (UIResponder.herFirst is UIKeyInput)
+        focused = false
+        hideKeyboard()
+        guard keyboardActive else {
+            present()
+            return
+        }
+        Task { @MainActor in
+            await Task.yield()
+            present()
+        }
+    }
+
     private var plusButton: some View {
         Button {
-            focused = false
-            attaching = true
+            presentSheetAfterKeyboard { attaching = true }
         } label: {
             Image(systemName: "plus").font(.body.weight(.medium)).frame(width: 36, height: 36)
                 .background(Palette.fill2, in: .circle)
@@ -2083,8 +2187,7 @@ struct SessionPage: View {
             let reasoning = reasoningOf(providers, selection)
             let effortText = reasoning.map { r in levelTitle(r.value, r.choices.first { $0.id == r.value }?.label ?? r.value) }
             Button {
-                focused = false
-                pickingModel = true
+                presentSheetAfterKeyboard { pickingModel = true }
             } label: {
                 HStack(spacing: 6) {
                     if let inst = providerInstance(providers, selection.instanceID) {
@@ -2109,7 +2212,9 @@ struct SessionPage: View {
 
     @ViewBuilder private var placeRow: some View {
         let project = projects(on: machineID).list.first { $0.projectID == projectID }
-        if project?.repo == true || project?.workspace == .worktree {
+        if let g = groupProject {
+            groupPlaceRow(g)
+        } else if project?.repo == true || project?.workspace == .worktree {
             HStack(spacing: 6) {
                 Button {
                     setWorktree(!place.worktree)
@@ -2144,8 +2249,7 @@ struct SessionPage: View {
                 if let branches {
                     let name = place.chosen(branches, switchLocked: inPlaceSwitchLocked)
                     Button {
-                        focused = false
-                        pickingBranch = true
+                        presentSheetAfterKeyboard { pickingBranch = true }
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
@@ -2177,6 +2281,132 @@ struct SessionPage: View {
             }
             .padding(.horizontal, 18)
         }
+    }
+
+    // MARK: Project groups
+
+    /// The project group a new session is for, if it is one.
+    private var groupProject: Project? {
+        isNew ? projects(on: machineID).list.first { $0.projectID == projectID && $0.isGroup } : nil
+    }
+    private var groupCanPick: Bool { groupProject != nil && machine?.can(.subset) == true }
+    /// In place, in its root folder as it is (§4.7): only a group with one, on a machine that can.
+    private var groupCanInPlace: Bool { groupProject?.path.isEmpty == false && machine?.can(.inPlace) == true }
+    private var groupInPlace: Bool { groupCanInPlace && !place.worktree }
+    /// The repositories a new session takes: those chosen, or the group's defaults where they can't be chosen.
+    private var groupTaken: [String] { groupCanPick ? groupRepos : groupProject?.defaultMembers ?? [] }
+    private var groupKey: String {
+        guard let g = groupProject else { return "" }
+        return "\(machineID)/\(g.projectID)/" + g.members.map { $0.projectID + ($0.offByDefault ? "-" : "") }.joined(separator: ",")
+    }
+
+    /// The branches of the repositories taken, read from each one's folder.
+    private func loadGroupBranches() async {
+        groupBranchList = nil
+        guard let g = groupProject, online, let api = model.api else { return }
+        let mid = machineID, list = projects(on: mid).list
+        var got: [(projectID: String, branches: [String])] = []
+        for id in groupTaken {
+            guard let path = list.first(where: { $0.projectID == id })?.path,
+                  let r = try? await api.folders(machine: mid, path: path), r.repo else {
+                got.append((id, []))
+                continue
+            }
+            got.append((id, ([r.branch, r.defaultBranch] + r.branches).filter { !$0.isEmpty }))
+        }
+        if groupProject?.projectID == g.projectID, machineID == mid { groupBranchList = groupBranches(got) }
+    }
+
+    /// A group's: how (worktrees, or in place where it can), which repositories, and the one base they start from.
+    private func groupPlaceRow(_ g: Project) -> some View {
+        let total = g.members.count
+        let taken = groupTaken
+        return HStack(spacing: 6) {
+            Button {
+                if groupCanInPlace { setWorktree(!place.worktree) }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: place.worktree || !groupCanInPlace ? "arrow.triangle.branch" : "folder")
+                    Text(verbatim: place.worktree || !groupCanInPlace ? String(localized: "Separate worktree") : String(localized: "Current checkout")).lineLimit(1)
+                    if groupCanInPlace {
+                        Image(systemName: "arrow.left.arrow.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                            .rotationEffect(.degrees(worktreeTurns * 180))
+                    }
+                }
+                .font(.footnote).foregroundStyle(.primary)
+                .padding(.horizontal, 10).frame(height: 32)
+                .background(Palette.fill2, in: Capsule())
+            }
+            .tint(.primary)
+            .disabled(!groupCanInPlace)
+            .accessibilityIdentifier("thread-worktree")
+            if groupCanPick {
+                Menu {
+                    Section("Repositories in This Session") {
+                        ForEach(g.members, id: \.projectID) { m in
+                            let on = groupRepos.contains(m.projectID)
+                            Button {
+                                groupRepos = on ? groupRepos.filter { $0 != m.projectID } : g.members.map(\.projectID).filter { $0 == m.projectID || groupRepos.contains($0) }
+                                Task { await loadGroupBranches() }
+                            } label: {
+                                Label { Text(verbatim: m.projectID) } icon: { if on { Image(systemName: "checkmark") } }
+                            }
+                            // At least one stays.
+                            .disabled(on && groupRepos.count <= 1)
+                            .accessibilityIdentifier("group-repo-\(m.projectID)")
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "square.stack.3d.up")
+                        Text("Repositories \(groupRepos.count)/\(total)").lineLimit(1)
+                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .padding(.horizontal, 10).frame(height: 30)
+                    .background(Palette.fill, in: Capsule())
+                }
+                .tint(.primary)
+                .accessibilityIdentifier("group-repos")
+            }
+            if place.worktree || !groupCanInPlace {
+                Menu {
+                    Toggle("Start from Remote", isOn: Binding(get: { place.fromRemote }, set: { place.fromRemote = $0 }))
+                    Section {
+                        Button { place.base = "" } label: {
+                            Label { Text("Default Branch"); Text("Each repository from its own default base branch") } icon: { if place.base.isEmpty { Image(systemName: "checkmark") } }
+                        }
+                        ForEach(groupBranchList ?? [], id: \.name) { b in
+                            Button { place.base = b.name } label: {
+                                Label {
+                                    Text(verbatim: b.name)
+                                    if b.has.count < taken.count { Text("Only in \(SigningPreview.list(b.has))") }
+                                } icon: { if place.base == b.name { Image(systemName: "checkmark") } }
+                            }
+                        }
+                    } header: {
+                        Text("A repository without the branch starts from its own default base branch.")
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                        if place.base.isEmpty {
+                            Text("From default branch").lineLimit(1)
+                        } else {
+                            Text("From \(Text(verbatim: (place.fromRemote ? "origin/" : "") + place.base).font(.footnote.monospaced()).foregroundStyle(.primary))").lineLimit(1)
+                        }
+                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .padding(.horizontal, 10).frame(height: 30)
+                    .background(Palette.fill, in: Capsule())
+                }
+                .tint(.primary)
+                .accessibilityIdentifier("thread-branch")
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 18)
     }
 
     private var clamped: Hermesh_Identity_V1_RuntimeMode { clampRuntimeMode(mode, ceiling: ceiling) }
@@ -2597,7 +2827,8 @@ struct SessionPage: View {
                     try await Task.sleep(for: Self.streamPace)
                 }
             } catch let e as APIError where e.code == "not_found" {
-                if !Task.isCancelled {
+                // A shared session that went: its page says so (sharerGone).
+                if !Task.isCancelled, sharer == nil {
                     model.path.removeAll { $0 == .session(sessionID) }
                     if case .session(let id) = model.root, id == sessionID { model.root = .overview }
                 }
@@ -2790,7 +3021,12 @@ struct SessionPage: View {
                 if !selection.instanceID.isEmpty { r.modelSelection = selection }
                 r.runtimeMode = clamped
                 r.interactionMode = plan ? .plan : .code
-                r.workspace = projectID == scratchProject ? .with { $0.mode = .inPlace } : place.workspace(branches, switchLocked: inPlaceSwitchLocked)
+                if groupProject != nil {
+                    r.workspace = groupInPlace ? .with { $0.mode = .inPlace } : .with { $0.mode = .worktree; $0.baseRef = place.base; $0.fromRemote = place.fromRemote }
+                    if groupCanPick { r.memberProjectIds = groupRepos }
+                } else {
+                    r.workspace = projectID == scratchProject ? .with { $0.mode = .inPlace } : place.workspace(branches, switchLocked: inPlaceSwitchLocked)
+                }
                 let st = Starting(request: r, files: files)
                 model.drafts.clear(ComposerDraftStore.newSessionKey)
                 loadedDraftKey = "starting:\(st.request.commandID)"
@@ -2898,6 +3134,41 @@ struct SessionPage: View {
         r.text = bodyText
         r.locale = AppLocale.current
         r.intent = .queue
+        if !selection.instanceID.isEmpty { r.modelSelection = selection }
+        r.runtimeMode = clamped
+        r.interactionMode = plan ? .plan : .code
+        let before = lastSend
+        lastSend = Task {
+            await before?.value
+            do {
+                let res = try await api.dispatchMessage(r)
+                if sid == sessionID, res.queuedOffline || (res.hasRun && res.run.status == .queued) {
+                    var next = projection ?? .init()
+                    if res.hasSession { next.session = res.session }
+                    if res.hasRun, !next.runs.contains(where: { $0.runID == res.run.runID }) {
+                        next.runs.append(res.run)
+                    }
+                    projection = next
+                    spoken += 1
+                }
+            } catch {
+                model.report(error)
+            }
+        }
+    }
+
+    /// The branch card's delivery actions: the agent gets the text as an ordinary message; the draft stays as it is.
+    private func askAgent(_ text: String) {
+        guard !isNew, currentSession?.status != .archived, let api = model.api else { return }
+        let sid = sessionID
+        spoken += 1
+        var r = Hermesh_Session_V1_DispatchMessageRequest()
+        r.commandID = UUID().uuidString
+        r.sessionID = sid
+        r.text = text
+        r.locale = AppLocale.current
+        // AUTO tries live steering on the machine and queues if the active provider cannot accept it.
+        r.intent = online ? .auto : .queue
         if !selection.instanceID.isEmpty { r.modelSelection = selection }
         r.runtimeMode = clamped
         r.interactionMode = plan ? .plan : .code
@@ -3713,7 +3984,7 @@ private struct BranchSheet: View {
                                     }
                                 }
                                 Spacer(minLength: 0)
-                                if n == chosen { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                                if n == chosen { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
                             }
                         }
                         .tint(.primary)
@@ -3880,10 +4151,10 @@ private struct ModelSheet: View {
                 if p.instanceID == herAgent && m.isDefault {
                     Text("Default").font(.caption2).foregroundStyle(.secondary)
                 } else if !m.badge.isEmpty {
-                    Text("New").font(.caption2).foregroundStyle(.tint)
+                    Text("New").font(.caption2).foregroundStyle(Color.accentColor)
                 }
                 Spacer()
-                if selection.instanceID == p.instanceID && selection.model == m.slug { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                if selection.instanceID == p.instanceID && selection.model == m.slug { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
             }
             .contentShape(Rectangle())
         }
@@ -3910,16 +4181,16 @@ private struct ThinkingSlider: View {
             }
             .font(.subheadline)
             GeometryReader { g in
-                let column = (g.size.width - pad * 2) / CGFloat(levels.count)
+                let column = max(1, (g.size.width - pad * 2) / CGFloat(max(1, levels.count)))
                 let x = dragged ?? CGFloat(chosen) * column
-                let shown = min(max(Int((x / column).rounded()), 0), last)
-                let along = { (px: CGFloat) in min(max(px - pad - column / 2, 0), column * CGFloat(last)) }
+                let shown = min(max(Int((x / column).rounded()), 0), max(0, last))
+                let along = { (px: CGFloat) in min(max(px - pad - column / 2, 0), column * CGFloat(max(0, last))) }
                 ZStack(alignment: .leading) {
                     Capsule().fill(Palette.fill2)
                     Capsule().fill(.clear)
                         .glassEffect(.regular.tint(.white.opacity(scheme == .dark ? 0.16 : 0.85)), in: Capsule())
                         .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
-                        .frame(width: column, height: g.size.height - pad * 2)
+                        .frame(width: column, height: max(1, g.size.height - pad * 2))
                         .scaleEffect(x: dragged == nil ? 1 : 1.14, y: dragged == nil ? 1 : 1.22)
                         .offset(x: pad + x)
                     HStack(spacing: 0) {
@@ -4053,6 +4324,8 @@ private final class BackgroundTasksPanelState {
     var isVisible = false
     var onClose: () -> Void = {}
     var onStop: (String) -> Void = { _ in }
+    /// An observer of a shared session watches its tasks only (docs/collaboration.md §3.2).
+    var canStop = true
 }
 
 /// Interactive background tasks panel used both as a sheet on slab iPhones and as a side column on wide screens.
@@ -4112,7 +4385,8 @@ private struct BackgroundTasksPanel: View {
                         }
                     },
                     onClose: state.onClose,
-                    onStop: state.onStop
+                    onStop: state.onStop,
+                    canStop: state.canStop
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .id(bt.taskID)
@@ -4186,7 +4460,7 @@ private struct BackgroundTasksPanel: View {
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.primary)
             Spacer(minLength: 4)
-            if runningTasks.count > 1 {
+            if state.canStop && runningTasks.count > 1 {
                 Button {
                     if confirmStopAll {
                         confirmStopAll = false
@@ -4308,7 +4582,7 @@ private struct BackgroundTasksPanel: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("bg-task-\(bt.taskID)")
 
-            if isRunning {
+            if isRunning && state.canStop {
                 BackgroundStopRingButton {
                     confirmStopAll = false
                     state.onStop(bt.taskID)
@@ -4411,6 +4685,7 @@ private struct BackgroundTaskDetailView: View {
     let onBack: () -> Void
     let onClose: () -> Void
     let onStop: (String) -> Void
+    var canStop = true
 
     @State private var commandFolded = false
     @State private var copied = false
@@ -4445,7 +4720,7 @@ private struct BackgroundTaskDetailView: View {
 
             Spacer(minLength: 4)
 
-            if task.status == .running {
+            if task.status == .running && canStop {
                 Button {
                     onStop(task.taskID)
                 } label: {
@@ -5215,10 +5490,11 @@ private struct RewindSessionSheet: View {
                                     Text(verbatim: label).lineLimit(1).foregroundStyle(.primary)
                                     Spacer()
                                     if opt.turn == activeOption.turn {
-                                        Image(systemName: "checkmark").foregroundStyle(.tint)
+                                        Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                                     }
                                 }
                             }
+                            .tint(.primary)
                         }
                     }
                 } else if !previewText.isEmpty {
@@ -5329,6 +5605,7 @@ private struct RewindSessionSheet: View {
                 }
             }
         }
+        .tint(.primary)
         .disabled(busy)
     }
 

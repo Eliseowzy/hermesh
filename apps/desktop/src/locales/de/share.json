@@ -1,0 +1,140 @@
+{
+  "menu": {
+    "share": "Zur Zusammenarbeit einladen …",
+    "remove": "Diese Freigabe entfernen …"
+  },
+  "role": {
+    "owner": "Besitzer",
+    "observer": "Beobachter"
+  },
+  "you": "{{name}} (du)",
+  "online": "Online",
+  "lastSeen": "Zuletzt angesehen: {{when}}",
+  "notOpened": "Noch nicht geöffnet",
+  "presence": {
+    "some": "{{count}} online",
+    "none": "Niemand online"
+  },
+  "panel": {
+    "title": "Zur Zusammenarbeit an „{{title}}“ einladen",
+    "sub": "Die Person kann nur zusehen, keine Nachrichten senden und nichts ausführen.",
+    "remove": "Entfernen",
+    "requests": "Zu bestätigen",
+    "asks": "{{name}} hat deine Einladung angenommen und wartet auf deine Bestätigung",
+    "confirm": "Bestätigen …",
+    "decline": "Ablehnen",
+    "invite": "Einladungslink kopieren",
+    "link": "Einladungslink",
+    "copy": "Link kopieren",
+    "copied": "Kopiert",
+    "qr": "QR-Code",
+    "hideQr": "QR-Code ausblenden",
+    "waiting_one": "Nur für eine Person · {{count}} Tag gültig",
+    "waiting_other": "Nur für eine Person · {{count}} Tage gültig",
+    "signing": "Bestätige im Fenster „Hermesh-Autorisierung“.",
+    "approved": "Für {{name}} freigegeben",
+    "declined": "Anfrage von {{name}} abgelehnt",
+    "outdated": "Hermesh auf „{{machine}}“ ist zu alt, um beobachtet zu werden. Aktualisiere es, um diese Sitzung zu teilen."
+  },
+  "nick": {
+    "title": "Andere sehen deinen Spitznamen",
+    "placeholder": "Spitzname",
+    "continue": "Weiter"
+  },
+  "revoke": {
+    "title": "Freigabe für „{{name}}“ beenden?",
+    "body": "Die Person kann diese Sitzung nicht mehr sehen, und was ihre Geräte davon gespeichert haben, wird gelöscht.",
+    "button": "Freigabe beenden",
+    "done": "Freigabe für {{name}} beendet"
+  },
+  "accept": {
+    "title": "{{name}} lädt dich ein, eine Sitzung zu beobachten",
+    "fromCenter": "Name und Bild stammen aus dem Hermesh-Konto der Person.",
+    "body": "Wenn du annimmst, bestätigt {{name}} auf dem eigenen Gerät. Bis dahin siehst du nichts. Beim Zusehen sehen alle, die diese Sitzung sehen können, deinen Spitznamen, dein Bild und ob du online bist.",
+    "seen": "Andere sehen",
+    "nickNote": "Du kannst deinen Spitznamen ändern. Andere sehen außerdem dein Bild, wie du dich anmeldest, und deine E-Mail-Adresse, teilweise verdeckt.",
+    "later": "Später",
+    "button": "Annehmen",
+    "waitingTitle": "Warten auf die Bestätigung von {{name}}",
+    "waitingBody": "Nach der Bestätigung erscheint die Sitzung in der Seitenleiste unter „Mit mir geteilt“.",
+    "ok": "OK",
+    "loading": "Link wird geprüft …",
+    "failedTitle": "Diese Einladung lässt sich nicht öffnen",
+    "gone": "Dieser Link wurde von jemand anderem verwendet, zurückgezogen oder ist abgelaufen. Bitte um einen neuen.",
+    "ownLink": "Das ist dein eigener Einladungslink. Schick ihn der Person, mit der du teilen möchtest; sie öffnet ihn auf ihrem Gerät.",
+    "otherServer": "Dieser Link stammt von einem anderen Server. Melde dich dort an, um ihn zu öffnen.",
+    "badLink": "Das ist kein Hermesh-Einladungslink. Prüfe, ob er vollständig kopiert wurde."
+  },
+  "sidebar": {
+    "group": "Mit mir geteilt",
+    "pendingTitle": "Sitzung von {{name}}",
+    "pendingSub": "Warten auf die Bestätigung von {{name}}",
+    "offline": "Offline"
+  },
+  "who": {
+    "title": "Wer ist da",
+    "sub": "Die Personen, die diese Sitzung sehen können, und wer sie gerade geöffnet hat.",
+    "foot": "Alle in dieser Liste sehen dieselbe Sitzung."
+  },
+  "observer": {
+    "chip": "Nur beobachten",
+    "bar": "Nur beobachten",
+    "barText": "Das ist die Sitzung von {{name}}. Du kannst keine Nachrichten senden.",
+    "offline": "{{machine}} von {{name}} ist offline. Das ist der zuletzt gelesene Stand.",
+    "goneTitle": "{{name}} hat die Freigabe dieser Sitzung beendet",
+    "goneBody": "Was dieses Gerät davon gespeichert hat, wurde gelöscht. Um sie wieder zu sehen, muss {{name}} dich erneut einladen.",
+    "goneOk": "OK",
+    "waitsFor": "Wartet auf {{name}}",
+    "onlyOwner": "Nur {{name}} kann antworten."
+  },
+  "remove": {
+    "title": "Diese Freigabe entfernen?",
+    "body": "Du kannst diese Sitzung dann nicht mehr sehen, und was dieses Gerät davon gespeichert hat, wird gelöscht. Um sie wieder zu sehen, muss {{name}} dich erneut einladen.",
+    "button": "Entfernen",
+    "done": "Freigabe entfernt"
+  },
+  "settings": {
+    "nickname": "Spitzname",
+    "nicknameEmpty": "Nicht festgelegt",
+    "nicknameNote": "So sehen dich die Personen, mit denen du Sitzungen teilst. Dein Bild stammt von deiner Anmeldung.",
+    "edit": "Ändern",
+    "save": "Sichern",
+    "mine": "Von mir freigegeben",
+    "mineNone": "Du gibst keine Sitzungen frei. Gib eine über ihr ⋯-Menü frei.",
+    "sessions_one": "{{count}} Sitzung",
+    "sessions_other": "{{count}} Sitzungen",
+    "stopAll": "Alle Freigaben beenden",
+    "withMeNone": "Niemand teilt eine Sitzung mit dir."
+  },
+  "notice": {
+    "title": "{{name}} hat deine Einladung angenommen",
+    "body": "Erst nach deiner Bestätigung sieht die Person die Sitzung.",
+    "invited": "{{name}} hat dich eingeladen, eine Sitzung zu beobachten",
+    "invitedBody": "Sobald du annimmst und die Person bestätigt, kannst du zusehen.",
+    "ready": "{{name}} hat die Freigabe bestätigt",
+    "readyBody": "Du kannst die Sitzung jetzt beobachten."
+  },
+  "attention": {
+    "asks": "{{name}} hat deine Einladung zu „{{title}}“ angenommen und wartet auf deine Bestätigung",
+    "open": "Ansehen",
+    "invited": "{{name}} hat dich eingeladen, eine Sitzung zu beobachten",
+    "invitedDetail": "An deine E-Mail-Adresse gesendet. Nach deiner Annahme bestätigt die Person."
+  },
+  "email": {
+    "placeholder": "E-Mail-Adresse der Person",
+    "send": "Einladung senden",
+    "note": "Die E-Mail zeigt deine Adresse und deinen Namen.",
+    "sent": "Einladung an {{email}} gesendet",
+    "already": "{{email}} ist bereits eingeladen und hat noch nicht angenommen",
+    "took": "Per E-Mail eingeladen · {{email}}",
+    "waitingHead": "Ausstehend",
+    "waiting_one": "noch {{count}} Tag",
+    "waiting_other": "noch {{count}} Tage",
+    "withdraw": "Zurückziehen",
+    "withdrawn": "Einladung an {{email}} zurückgezogen",
+    "tooMany": "Du hast gerade zu viele E-Mail-Einladungen gesendet. Warte, bis sie angenommen werden oder ablaufen, oder versuche es morgen noch einmal.",
+    "bad": "Gib eine E-Mail-Adresse ein.",
+    "paused": "Einladungen per E-Mail sind gerade nicht verfügbar. Lade stattdessen mit einem Link ein.",
+    "stopped": "Einladungen per E-Mail sind für dein Konto abgeschaltet. Lade stattdessen mit einem Link ein."
+  }
+}

@@ -496,3 +496,44 @@ func TestPromptAndEnvBuildersNeverRangeOverUnorderedMaps(t *testing.T) {
 		t.Fatalf("expected fault-injected unordered map prompt write to be caught, got %v", got)
 	}
 }
+
+// TestChannelLayers keeps the chat channels in their three layers (docs/her-channels.md §6.2):
+// an adapter translates one channel and knows only the neutral contract; the hub runs any
+// adapter and knows none of them; nothing in internal/channel knows the machine, the kernel or
+// her's host. Only hermeshd's wiring knows both sides.
+func TestChannelLayers(t *testing.T) {
+	root := repoRoot(t)
+	const mod = "github.com/hermeshai/hermesh/"
+	files := walkGoFiles(t, root, "internal/channel")
+	if len(files) == 0 {
+		t.Fatal("no files under internal/channel")
+	}
+	for _, rel := range files {
+		f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, rel), nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.ToSlash(filepath.Dir(rel))
+		for _, imp := range f.Imports {
+			path := strings.Trim(imp.Path.Value, `"`)
+			if !strings.HasPrefix(path, mod) {
+				continue
+			}
+			inner := strings.TrimPrefix(path, mod)
+			var allowed bool
+			switch {
+			case dir == "internal/channel":
+				allowed = false
+			case dir == "internal/channel/hub":
+				allowed = inner == "internal/channel"
+			case dir == "internal/channel/channeltest":
+				allowed = inner == "internal/channel" || inner == "internal/channel/hub"
+			default: // an adapter, and its own sub-packages
+				allowed = inner == "internal/channel" || strings.HasPrefix(inner+"/", dir+"/")
+			}
+			if !allowed {
+				t.Errorf("%s imports %s: the channel layers are internal/channel ← adapters, internal/channel ← hub; only hermeshd's wiring joins them", rel, path)
+			}
+		}
+	}
+}

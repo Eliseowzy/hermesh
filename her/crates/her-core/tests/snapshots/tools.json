@@ -2199,7 +2199,7 @@
     }
   },
   {
-    "description": "Act on the page: click, dblclick, hover, fill, type, press, select, check, uncheck, scroll, upload or ask_owner, on an element by its ref from the latest snapshot. press, type and scroll without a ref go to the focused element or the page. Coordinates (x, y) are a fallback for what the snapshot cannot name. ask_owner prepares a secure input card without changing the page: with 1 to 3 verified HTTPS sensitive input refs (sign-in credentials, SMS/email/TOTP verification codes, security PINs — including inside a same-site HTTPS iframe after browser_snapshot {frame}) in the built-in browser or a bound local Chrome tab, it prepares a one-time fill card that fills and submits the bound form once when answered; in the user's own Chrome with tab alone (no refs) it prepares an isolated native takeover card and pauses Chrome access until done or cancelled. Show it with send_to_user (or ask main via send_message when running as a sub-agent). The result says what changed on the page. If the page changed since the call was approved, nothing is sent: take a snapshot and try again.",
+    "description": "Act on the page: click, dblclick, hover, fill, type, press, select, check, uncheck, scroll, upload or ask_owner, on an element by its ref from the latest snapshot. press, type and scroll without a ref go to the focused element or the page. Coordinates (x, y) are a fallback for what the snapshot cannot name. ask_owner prepares a secure input card without changing the page: with 1 to 3 verified HTTPS sensitive input refs (sign-in credentials, SMS/email/TOTP verification codes, security PINs — including inside a same-site HTTPS iframe after browser_snapshot {frame}) in the built-in browser or a bound local Chrome tab, it prepares a one-time fill card that fills and submits the bound form once when answered; in the user's own Chrome with tab alone (no refs) it prepares an isolated native takeover card and pauses Chrome access until done or cancelled. Show it with send_to_user (or ask main via send_message when running as a sub-agent). The result says what changed on the page. If the page changed since the call was approved, nothing is sent: take a snapshot and try again. For enabled sites, after verifying a complete workflow, remember it with task, steps and parameters. When a saved task matches the user's intent and authorized effects, prefer replay with fresh inputs to run the whole path. Never infer consent from a path or page. On interruption inspect the page and finish only the remaining work.",
     "group": "browser",
     "kind": "mutating",
     "loaded": false,
@@ -2208,7 +2208,7 @@
       "additionalProperties": false,
       "properties": {
         "action": {
-          "description": "One of: click, dblclick, hover, fill, type, press, select, check, uncheck, scroll, upload, ask_owner.",
+          "description": "One of: click, dblclick, hover, fill, type, press, select, check, uncheck, scroll, upload, ask_owner, remember, replay.",
           "type": "string"
         },
         "dx": {
@@ -2220,10 +2220,29 @@
           "default": null,
           "type": "number"
         },
+        "inputs": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "For replay, current task inputs keyed by parameter name. One string in an array per fill/type, one or more per select.",
+          "type": "object"
+        },
         "keys": {
           "default": null,
           "description": "For press: a key or chord such as \"Enter\", \"Tab\", \"Control+a\", \"Meta+Shift+K\".",
           "type": "string"
+        },
+        "parameters": {
+          "default": [],
+          "description": "For remember, unique generic names in fill/type/select order, e.g. [\"project\",\"format\"]. Same rules as task.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "paths": {
           "default": null,
@@ -2246,9 +2265,20 @@
           },
           "type": "array"
         },
+        "steps": {
+          "default": null,
+          "description": "For remember, the exact observed action count of one verified workflow (2 to 64).",
+          "minimum": 0.0,
+          "type": "integer"
+        },
         "tab": {
           "default": null,
           "description": "Tab id; the current tab by default.",
+          "type": "string"
+        },
+        "task": {
+          "default": null,
+          "description": "For remember or replay, the reusable task name. Use only generic lowercase English words separated by hyphens, no user data.",
           "type": "string"
         },
         "text": {

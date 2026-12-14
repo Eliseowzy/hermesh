@@ -150,6 +150,15 @@ func makeVectors(t *testing.T) []vector {
 	unknownField.Body = protowire.AppendVarint(protowire.AppendTag(unknownField.Body, 999, protowire.VarintType), 1)
 	mismatch := req(grant)
 	mismatch.Message = identity.SigningInput(mismatch.Type, []byte("other"))
+	share := func(role identityv1.ShareRole) *identityv1.Share {
+		return &identityv1.Share{OwnerId: "o_x", ShareId: "sh_1", Version: 1, Grantee: &identityv1.Share_PersonOwnerId{PersonOwnerId: "o_y"}, GranteeLabel: "Bo",
+			MachineId: "m_1", Resource: &identityv1.Share_SessionId{SessionId: "s_abc_1"}, Role: role, NotBefore: in30}
+	}
+	changed := func(role identityv1.ShareRole) *identityv1.Share {
+		sh := share(role)
+		sh.Version = 2
+		return sh
+	}
 
 	return []vector{
 		{Name: "a personal agent asks to connect", Requests: []vectorRequest{req(grant)}, Hints: vectorHints{MachineNames: machines},
@@ -169,6 +178,9 @@ func makeVectors(t *testing.T) []vector {
 			Cards: []vectorCard{{Code: code(identityv1.PairingKind_PAIRING_KIND_DEVICE, joining, "o_x"), Shows: []string{"pc"}}, {Shows: []string{"m_2"}}}},
 		{Name: "a project added", Requests: []vectorRequest{req(admin(&identityv1.AdminCommand{Command: &identityv1.AdminCommand_AddProject{AddProject: &identityv1.AddProject{ProjectId: "app", Path: "~/code/app"}}}))},
 			Hints: vectorHints{MachineNames: machines}, Cards: []vectorCard{{Shows: []string{"app", "vps-1", "~/code/app"}}}},
+		{Name: "a project group set up", Requests: []vectorRequest{req(admin(&identityv1.AdminCommand{Command: &identityv1.AdminCommand_SetProjectGroup{SetProjectGroup: &identityv1.SetProjectGroup{
+			ProjectId: "shop", RootPath: "~/code/shop", Members: []*identityv1.ProjectGroupMember{{ProjectId: "shop-api"}, {ProjectId: "shop-web"}, {ProjectId: "shop-infra", OffByDefault: true}}}}}))},
+			Hints: vectorHints{MachineNames: machines}, Cards: []vectorCard{{Shows: []string{"shop", "vps-1", "shop-api", "shop-web", "shop-infra", "~/code/shop"}}}},
 		{Name: "a project removed", Requests: []vectorRequest{req(admin(&identityv1.AdminCommand{Command: &identityv1.AdminCommand_RemoveProject{RemoveProject: &identityv1.RemoveProject{ProjectId: "app"}}}))},
 			Hints: vectorHints{MachineNames: machines}, Cards: []vectorCard{{Shows: []string{"app", "vps-1"}}}},
 		{Name: "a machine renamed", Requests: []vectorRequest{req(admin(&identityv1.AdminCommand{Command: &identityv1.AdminCommand_SetName{SetName: &identityv1.SetName{Name: "build-box"}}}))},
@@ -203,6 +215,15 @@ func makeVectors(t *testing.T) []vector {
 			Hints: vectorHints{MachineNames: machines}, Cards: []vectorCard{{Shows: []string{"github", "vps-1"}}}},
 		{Name: "refused: an approval mode it doesn't know", Requests: []vectorRequest{req(admin(&identityv1.AdminCommand{Command: &identityv1.AdminCommand_SetHerAssistantMode{
 			SetHerAssistantMode: &identityv1.SetHerAssistantMode{BotId: "bot-7", PermissionMode: "yolo"}}}))}, Refused: true},
+		{Name: "a session shared with a person", Requests: []vectorRequest{req(share(identityv1.ShareRole_SHARE_ROLE_OBSERVER))}, Hints: vectorHints{MachineNames: machines},
+			Cards: []vectorCard{{Shows: []string{"Bo", "o_y", "s_abc_1", "vps-1"}}}},
+		{Name: "a session shared to collaborate, each message waiting", Requests: []vectorRequest{req(share(identityv1.ShareRole_SHARE_ROLE_COLLABORATOR))}, Hints: vectorHints{MachineNames: machines},
+			Cards: []vectorCard{{Shows: []string{"Bo", "o_y", "s_abc_1", "vps-1", "collaborator", "waits"}}}},
+		{Name: "a session shared to collaborate, messages running at once", Requests: []vectorRequest{req(share(identityv1.ShareRole_SHARE_ROLE_COLLABORATOR_DIRECT))}, Hints: vectorHints{MachineNames: machines},
+			Cards: []vectorCard{{Shows: []string{"Bo", "o_y", "s_abc_1", "vps-1", "collaborator", "at once"}}}},
+		{Name: "a share changed to another role", Requests: []vectorRequest{req(changed(identityv1.ShareRole_SHARE_ROLE_OBSERVER))}, Hints: vectorHints{MachineNames: machines},
+			Cards: []vectorCard{{Shows: []string{"Change sharing", "Bo", "observer"}}}},
+		{Name: "refused: a share in a role it doesn't know", Requests: []vectorRequest{req(share(99))}, Refused: true},
 		{Name: "refused: what would be signed isn't what is shown", Requests: []vectorRequest{mismatch}, Refused: true},
 		{Name: "refused: a field this version doesn't know", Requests: []vectorRequest{unknownField}, Refused: true},
 		{Name: "refused: a kind of request it doesn't know", Requests: []vectorRequest{req(&identityv1.RevocationList{OwnerId: "o_x"})}, Refused: true},

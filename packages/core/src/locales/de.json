@@ -212,6 +212,15 @@
     "was": "{{branch}} (vorher {{previous}})",
     "from": "Basis",
     "folder": "Ordner",
-    "stopped": "Vor Abschluss gestoppt"
+    "stopped": "Vor Abschluss gestoppt",
+    "groupCreating_one": "Worktree in {{count}} Repository wird angelegt",
+    "groupCreating_other": "Worktrees in {{count}} Repositorys werden angelegt",
+    "groupCreated_one": "Neuer Branch in {{count}} Repository",
+    "groupCreated_other": "Neuer Branch in {{count}} Repositorys",
+    "groupKept_one": "Direkt in {{count}} Repository",
+    "groupKept_other": "Direkt in {{count}} Repositorys",
+    "memberFrom": "{{folder}} · von {{base}}",
+    "memberOn": "{{folder}} · auf {{branch}}",
+    "memberFellBack": "{{asked}} fehlt: eigener Standard-Basis-Branch"
   }
 }

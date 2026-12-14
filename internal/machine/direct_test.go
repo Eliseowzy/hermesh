@@ -203,7 +203,7 @@ func TestServeDirectOwnerOnlyAndSignedAnswerPolicy(t *testing.T) {
 			if err != nil {
 				return
 			}
-			go n.serveQUICTunnel(ctx, conn, "test QUIC", true)
+			go n.serveQUICTunnel(ctx, conn, "test QUIC")
 		}
 	}()
 	dialQUIC := func(cert *identityv1.Signed) sessionv1connect.SessionServiceClient {

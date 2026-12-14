@@ -25,6 +25,7 @@ func TestCheck(t *testing.T) {
 		{"an API key", "auth/set", `{"provider":"openai","key":"sk-1"}`, 0},
 		{"models, for both", "models/list", ``, 0},
 		{"the owner's Chrome, connected or not", "browser/status", `{}`, 0},
+		{"the owner's site navigation hints", "browser/paths", `{"action":"list"}`, 0},
 		{"which Chrome Her uses", "browser/use_extension", `{"instance":"i"}`, 0},
 		{"going on without the owner's Chrome", "browser/cancel_wait", `{"session_id":"s"}`, 0},
 		{"the guide's extensions page and folder", "browser/open_setup", `{"what":"extensions_page"}`, 0},

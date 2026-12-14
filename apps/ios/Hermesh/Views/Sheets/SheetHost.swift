@@ -36,10 +36,14 @@ struct SheetHost: View {
         case .addDevice:
             if model.isDemo { DemoPairingSheet(kind: .device) } else { AddDeviceSheet() }
         case .addProject(let machine, let forSession): AddProjectSheet(machineID: machine, forSession: forSession)
+        case .addGroup(let machine, let root, let forSession, let keeping): AddGroupSheet(machineID: machine, root: root, forSession: forSession, keeping: keeping)
         case .search: SearchSheet()
         case .migrateSession(let sessionID, let targetMachineID):
             MigrateSessionSheet(sessionID: sessionID, targetMachineID: targetMachineID)
         case .wake(let client, let agent, let wake): WakeSheet(clientID: client, agent: agent, existing: wake)
+        case .share(let id): SharePanel(sessionID: id)
+        case .shareWho(let id): ShareWhoSheet(sessionID: id).presentationDetents([.medium, .large])
+        case .acceptShare(let link): AcceptShareSheet(link: link)
         }
     }
 }
@@ -81,7 +85,7 @@ struct SessionInfoSheet: View {
                                     size: .sm,
                                     tiled: false
                                 )
-                                Text("\(model.machineName(s.machineID)) / \(s.projectID)")
+                                Text(verbatim: "\(model.machineName(s.machineID)) / \(s.projectID)")
                             }
                         }
                         LabeledContent("Coding agent", value: agentTitle(s.agent))
@@ -216,6 +220,22 @@ struct SessionChangesSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .onChange(of: model.wide != nil, initial: true) { _, isWide in
+            if isWide { absorbIntoSidePanel() }
+        }
+    }
+
+    private func absorbIntoSidePanel() {
+        guard model.wide != nil, model.visibleSessionID == id else { return }
+        let files = model.sessionFiles.model(id, api: model.api)
+        files.openChanges(turn: initialTurn, scope: scope, path: selectedPath ?? "")
+        if case .sessionChanges(let sid, _) = model.sheet, sid == id {
+            var tx = Transaction()
+            tx.disablesAnimations = true
+            withTransaction(tx) {
+                model.sheet = nil
+            }
+        }
     }
 }
 
@@ -263,6 +283,8 @@ struct SessionChangesBrowser: View {
     var body: some View {
         let files = activeFiles
         let groups = files.map { groupChangedFiles($0, query: query) } ?? []
+        // A project group session's: under each repository (docs/project-groups.md §3.5).
+        let repos = files.flatMap { groupChangesByRepo($0, query: query) }
         let totalAdd = files?.reduce(0) { $0 + $1.additions } ?? 0
         let totalDel = files?.reduce(0) { $0 + $1.deletions } ?? 0
 
@@ -334,8 +356,15 @@ struct SessionChangesBrowser: View {
                 } else {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 2) {
-                            ForEach(groups) { g in
-                                dirSection(g)
+                            if let repos {
+                                ForEach(repos) { r in
+                                    repoHead(r)
+                                    ForEach(r.dirs) { g in dirSection(g) }
+                                }
+                            } else {
+                                ForEach(groups) { g in
+                                    dirSection(g)
+                                }
                             }
                         }
                         .padding(.horizontal, 10)
@@ -356,6 +385,23 @@ struct SessionChangesBrowser: View {
         .task(id: "\(sessionID):\(checkpoints.count)") {
             await loadSummaries()
         }
+    }
+
+    private func repoHead(_ r: ChangedRepoGroup) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: "square.stack.3d.up").font(.footnote).foregroundStyle(.secondary)
+            Text(verbatim: r.projectID).font(.subheadline.weight(.semibold)).lineLimit(1)
+            Spacer(minLength: 6)
+            HStack(spacing: 4) {
+                Text("+\(r.additions)").foregroundStyle(.green)
+                if r.deletions > 0 { Text("−\(r.deletions)").foregroundStyle(.red) }
+            }
+            .font(.caption.monospaced())
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, 10).padding(.bottom, 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("changes-repo-\(r.projectID)")
     }
 
     @ViewBuilder private func dirSection(_ g: ChangedDirGroup) -> some View {
@@ -606,7 +652,7 @@ struct ProjectPicker: View {
                                     if scope.projects.contains(key) { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
                                 }
                             }
-                            .foregroundStyle(.primary)
+                            .tint(.primary)
                         }
                     }
                 }
@@ -650,7 +696,7 @@ struct AgentPicker: View {
                                 if scope.agents.contains(a) { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
                             }
                         }
-                        .foregroundStyle(.primary)
+                        .tint(.primary)
                         .accessibilityIdentifier("scope-agent-\(a)")
                     }
                     if listed.isEmpty {

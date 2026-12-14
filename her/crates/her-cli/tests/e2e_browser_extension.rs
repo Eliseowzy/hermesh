@@ -2643,7 +2643,8 @@ async fn extension_controls_inactive_tab_with_auto_discardable_and_focus_emulati
     assert_eq!(turn.end["type"], "task_completed", "{:?}", turn.events);
     let results = tool_results(&turn);
     assert!(results.contains("clicked focus=true"), "expected click with focus emulation: {results}");
-    assert!(results.contains("Saved to ") && results.contains(".png"), "expected screenshot saved: {results}");
+    // A viewport screenshot is a JPEG (an element's stays PNG).
+    assert!(results.contains("Saved to ") && results.contains(".jpg"), "expected screenshot saved: {results}");
 
     let after_act = worker(
         &chrome,
@@ -2652,6 +2653,30 @@ async fn extension_controls_inactive_tab_with_auto_discardable_and_focus_emulati
     .await;
     assert_eq!(after_act, json!(true), "agent tab should be activated by act/screenshot");
 
+    client.request("server/shutdown", json!({})).await.unwrap();
+    let _ = tokio::time::timeout(Duration::from_secs(20), service.wait()).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn browser_paths_are_managed_per_origin_via_the_native_service() {
+    let env = TestEnv::new("bypass-permissions", "").await;
+    let socket = env.home.path().join("run").join("her.sock");
+    let (mut service, client, _demux) = serve(&env, &socket, None).await;
+    let method = "browser/paths";
+    let origin = "https://example.test";
+    let empty = json!({"sites":[]});
+    assert_eq!(client.request(method, json!({"action":"list"})).await.unwrap(), empty);
+    assert!(client.request(method, json!({"action":"enable","origin":"https://example.test/private"})).await.is_err());
+    for (action, enabled) in [("enable", true), ("pause", false), ("enable", true)] {
+        let changed = client.request(method, json!({"action":action,"origin":origin})).await.unwrap();
+        assert_eq!(changed, json!({"sites":[{"origin":origin,"enabled":enabled,"paths":[]}]}));
+        assert_eq!(client.request(method, json!({"action":"list"})).await.unwrap(), changed);
+    }
+    client.request(method, json!({"action":"enable","origin":"http://example.test"})).await.unwrap();
+    let remaining = client.request(method, json!({"action":"forget","origin":origin})).await.unwrap();
+    assert_eq!(remaining["sites"].as_array().unwrap().len(), 1);
+    assert_eq!(remaining["sites"][0]["origin"], "http://example.test");
+    assert_eq!(client.request(method, json!({"action":"clear"})).await.unwrap(), empty);
     client.request("server/shutdown", json!({})).await.unwrap();
     let _ = tokio::time::timeout(Duration::from_secs(20), service.wait()).await;
 }

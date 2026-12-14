@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>会话菜单：图标与顺序 · Hermesh Demo</title>
+<style>
+/* Values from apps/desktop/src/styles/app.css (.vmenu, dark and light). */
+:root{
+  --font:"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  --r-ctl:7px;--r-card:12px;
+}
+[data-theme=dark]{
+  --page:#0d0e12;--page-fg:#ececf1;--page-fg2:#9a9ca8;--page-card:#16171b;--page-bd:rgba(255,255,255,.08);
+  --win:#1e1e21;--l1:rgba(255,255,255,.88);--l2:rgba(255,255,255,.55);--l3:rgba(255,255,255,.32);
+  --sep:rgba(255,255,255,.09);--fill:rgba(255,255,255,.05);--fill2:rgba(255,255,255,.085);
+  --accent:#4a66ff;--red:#ff6670;--orange:#ffab3d;
+  --menu-solid:#2c2c30;--menu-bd:rgba(255,255,255,.12);
+  --native:rgba(40,40,44,.96);--native-fg:rgba(255,255,255,.88);--native-dis:rgba(255,255,255,.3);--native-sep:rgba(255,255,255,.1);--native-hl:#2f6be0;
+}
+[data-theme=light]{
+  --page:#e8eaf0;--page-fg:#1b1c22;--page-fg2:#62646f;--page-card:#fff;--page-bd:rgba(0,0,0,.08);
+  --win:#ffffff;--l1:rgba(0,0,0,.86);--l2:rgba(0,0,0,.54);--l3:rgba(0,0,0,.32);
+  --sep:rgba(0,0,0,.075);--fill:rgba(0,0,0,.045);--fill2:rgba(0,0,0,.075);
+  --accent:#3d5bff;--red:#d7333f;--orange:#c96a08;
+  --menu-solid:#f8f8fa;--menu-bd:rgba(0,0,0,.10);
+  --native:rgba(246,246,248,.97);--native-fg:rgba(0,0,0,.86);--native-dis:rgba(0,0,0,.28);--native-sep:rgba(0,0,0,.1);--native-hl:#2f6be0;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--page-fg);font:14px/1.5 var(--font);-webkit-font-smoothing:antialiased;padding-bottom:80px}
+button{font:inherit;color:inherit;cursor:pointer}
+h1,h2,p{margin:0}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ic.sm{width:13px;height:13px}
+
+.top{max-width:1180px;margin:0 auto;padding:26px 24px 4px}
+.top-row{display:flex;align-items:center;gap:10px}
+.top h1{font-size:20px;font-weight:650}
+.seg{display:flex;gap:2px;background:var(--page-card);border:1px solid var(--page-bd);border-radius:9px;padding:2px}
+.seg button{border:0;background:none;padding:3px 10px;border-radius:7px;font-size:12px;color:var(--page-fg2)}
+.seg button.on{background:var(--fill2);color:var(--page-fg)}
+.theme{margin-left:auto}
+.top p{color:var(--page-fg2);font-size:13px;margin-top:8px;max-width:980px;line-height:1.65}
+.top p b{color:var(--page-fg);font-weight:550}
+.cases{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
+.cases>span{font-size:12.5px;color:var(--page-fg2)}
+.sect{max-width:1180px;margin:0 auto;padding:0 24px}
+.sect>h2{font-size:15.5px;font-weight:650;margin:30px 0 4px}
+.sect>p{font-size:13px;color:var(--page-fg2);max-width:980px;line-height:1.6;margin-bottom:12px}
+.row{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:8px}
+.col>b{font-size:12.5px;font-weight:600;color:var(--page-fg2)}
+
+/* A slice of the window: the thread's top bar, the menu open under ⋯ */
+.stage{position:relative;width:380px;height:350px;border-radius:12px;background:var(--win);overflow:visible;box-shadow:0 0 0 .5px var(--page-bd),0 18px 50px rgba(0,0,0,.25);font:13px/1.38 var(--font);color:var(--l1)}
+.bar{height:44px;display:flex;align-items:center;justify-content:flex-end;gap:4px;padding:0 10px;border-bottom:.5px solid var(--sep)}
+.tb{height:28px;min-width:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--l2);border:0;background:none}
+.tb.on{background:var(--fill2);color:var(--l1)}
+.side{width:100%;height:100%;padding:8px}
+.srow{display:flex;align-items:center;gap:8px;height:32px;padding:0 6px 0 10px;border-radius:8px;color:var(--l1)}
+.srow.sel{background:var(--fill2)}
+.srow .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* .vmenu as the app draws it */
+.vmenu{position:absolute;min-width:176px;background:var(--menu-solid);border-radius:var(--r-card);box-shadow:0 0 0 .5px var(--menu-bd),0 12px 32px rgba(0,0,0,.24),0 2px 6px rgba(0,0,0,.08);padding:5px;z-index:2}
+.vmenu .mi{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 8px 0 9px;border:0;border-radius:var(--r-ctl);background:none;text-align:left;white-space:nowrap;font-size:13px}
+.vmenu .mi:hover,.vmenu .mi.open{background:var(--fill2)}
+.vmenu .mi .val{margin-left:auto;padding-left:14px;color:var(--l2);font-size:12px}
+.vmenu .mi>.ic{color:var(--l2)}
+.vmenu .mi .grow{flex:1}
+.vmenu .msep{height:.5px;background:var(--sep);margin:5px 9px}
+.vmenu .mi.danger{color:var(--red)}
+.vmenu .mi.danger>.ic{color:var(--red)}
+.vmenu .mi:disabled{color:var(--l3);pointer-events:none}
+.vmenu .mi:disabled>.ic{opacity:.6}
+.sub{position:absolute;z-index:3}
+
+/* A native macOS menu, as the system draws it (approximate) */
+.native{position:absolute;min-width:200px;background:var(--native);border-radius:10px;box-shadow:0 0 0 .5px var(--menu-bd),0 10px 30px rgba(0,0,0,.3);padding:5px;font:13px/1 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:var(--native-fg);z-index:2;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.native .ni{display:flex;align-items:center;height:22px;padding:0 10px;border-radius:5px;white-space:nowrap}
+.native .ni:hover{background:var(--native-hl);color:#fff}
+.native .ni.dis{color:var(--native-dis)}
+.native .ni.dis:hover{background:none;color:var(--native-dis)}
+.native .ni .arr{margin-left:auto;padding-left:18px;opacity:.7}
+.native .ns{height:1px;background:var(--native-sep);margin:5px 10px}
+
+.mark{outline:1.5px dashed color-mix(in srgb,var(--orange) 70%,transparent);outline-offset:-1px}
+
+.notes{max-width:980px;background:var(--page-card);border:1px solid var(--page-bd);border-radius:12px;padding:12px 16px;font-size:13px;line-height:1.7;color:var(--page-fg2)}
+.notes b{color:var(--page-fg);font-weight:600}
+.notes ul{margin:0;padding-left:18px}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="top-row">
+    <h1>会话菜单 · 图标与顺序</h1>
+    <div class="seg theme" id="theme"><button data-t="dark" class="on">深色</button><button data-t="light">浅色</button></div>
+  </div>
+  <p>三处会话菜单：会话页的 <b>⋯</b>、侧边栏行上的 <b>⋯</b>、侧边栏的右键菜单。只改图标和顺序，菜单项和出现条件都不变。建议的顺序：<b>推进这个会话的操作</b>在前，<b>整理列表的操作</b>其次，<b>删除</b>单独放最后。</p>
+  <div class="cases">
+    <span>会话情况：</span>
+    <div class="seg" id="cases">
+      <button data-c="local" class="on">本机会话</button>
+      <button data-c="remote">远程机器上的会话</button>
+      <button data-c="group">项目组会话</button>
+      <button data-c="archived">已归档</button>
+      <button data-c="noShare">未登录官方服务</button>
+    </div>
+  </div>
+</div>
+
+<div class="sect">
+  <h2>会话页 ⋯ 菜单</h2>
+  <p>建议版每一项都有图标；删除的图标是新加的垃圾桶。把鼠标移到「换环境继续」「添加仓库」上可以看到子菜单。</p>
+  <div class="row">
+    <div class="col"><b>现在</b><div class="stage" id="pageNow"></div></div>
+    <div class="col"><b>建议</b><div class="stage" id="pageNew"></div></div>
+  </div>
+</div>
+
+<div class="sect">
+  <h2>侧边栏行 ⋯ 菜单</h2>
+  <p>和会话页的菜单用同一套顺序和图标。这里没有「分叉当前会话」和「添加仓库」，现在也没有。</p>
+  <div class="row">
+    <div class="col"><b>现在</b><div class="stage" id="rowNow"></div></div>
+    <div class="col"><b>建议</b><div class="stage" id="rowNew"></div></div>
+  </div>
+</div>
+
+<div class="sect">
+  <h2>侧边栏右键菜单</h2>
+  <p>这是 macOS 原生菜单，样式由系统绘制（图中为示意），画不了应用自己的图标，所以只调整顺序。「打开」留在最上面，「拷贝任务 ID」放在删除之前。</p>
+  <div class="row">
+    <div class="col"><b>现在</b><div class="stage" id="nativeNow"></div></div>
+    <div class="col"><b>建议</b><div class="stage" id="nativeNew"></div></div>
+  </div>
+</div>
+
+<div class="sect">
+  <h2>改了什么</h2>
+  <div class="notes"><ul>
+    <li><b>图标</b>：每项都有图标，文字左边对齐成一列。置顶 <code>pin</code>、重命名 <code>edit</code>、归档 <code>archive</code> / 取消归档 <code>unarchive</code> 用现有图标，删除新加一个垃圾桶，和文字一样是红色。</li>
+    <li><b>顺序</b>：邀请协作、分叉、换环境继续、添加仓库、远程桌面 ｜ 置顶、重命名、归档 ｜ 删除。</li>
+    <li><b>三处一致</b>：会话页、侧边栏行、右键菜单的顺序相同，只是各自有的项不同。</li>
+  </ul></div>
+</div>
+
+<script>
+const P = {
+  more:'<circle cx="3.6" cy="8" r="1.15" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.15" fill="currentColor" stroke="none"/><circle cx="12.4" cy="8" r="1.15" fill="currentColor" stroke="none"/>',
+  info:'<circle cx="8" cy="8" r="6"/><path d="M8 7.2v3.6M8 5.1v.1"/>',
+  panelRight:'<rect x="1.8" y="2.6" width="12.4" height="10.8" rx="1.8"/><path d="M10 2.6v10.8"/>',
+  persons:'<circle cx="6" cy="5.6" r="2.3"/><path d="M1.8 13.4c.5-2.2 2.2-3.4 4.2-3.4s3.7 1.2 4.2 3.4"/><circle cx="11.2" cy="6.2" r="1.9"/><path d="M11.4 10c1.6.1 2.6 1.1 3 3"/>',
+  branch:'<circle cx="4.8" cy="3.8" r="1.5"/><circle cx="4.8" cy="12.2" r="1.5"/><circle cx="11.2" cy="5.4" r="1.5"/><path d="M4.8 5.3v5.4M11.2 6.9c0 2.4-2.2 3-6.4 3.7"/>',
+  swap:'<path d="M2.5 4.8h10.5M10.4 2.4L13 4.8l-2.6 2.4M13.5 11.2H3M5.6 8.8L3 11.2l2.6 2.4"/>',
+  layers:'<path d="M8 2.2L1.8 5.2 8 8.2l6.2-3L8 2.2z"/><path d="M1.8 8.4L8 11.4l6.2-3"/><path d="M1.8 11.6L8 14.6l6.2-3"/>',
+  display:'<rect x="1.8" y="2.6" width="12.4" height="8.4" rx="1.5"/><path d="M5.4 13.6h5.2M8 11v2.6"/>',
+  pin:'<path d="M6 2.4h4l-.6 3.4 2 2v1H3.6v-1l2-2z"/><path d="M8 8.8v4.8"/>',
+  edit:'<path d="M10.6 2.7l2.7 2.7-7.6 7.6-3.2.5.5-3.2z"/>',
+  archive:'<rect x="2" y="2.8" width="12" height="3.4" rx="1"/><path d="M3.2 6.2v6c0 .7.5 1.2 1.2 1.2h7.2c.7 0 1.2-.5 1.2-1.2v-6M6.4 9h3.2"/>',
+  unarchive:'<rect x="2" y="2.8" width="12" height="3.4" rx="1"/><path d="M3.2 6.2v6c0 .7.5 1.2 1.2 1.2h7.2c.7 0 1.2-.5 1.2-1.2v-6M8 11.6V8.2M6.5 9.6L8 8.1l1.5 1.5"/>',
+  // New: the delete item's icon, drawn on the same 16-unit grid and stroke.
+  trash:'<path d="M2.8 4.4h10.4M6.2 4.4V3.1c0-.4.3-.7.7-.7h2.2c.4 0 .7.3.7.7v1.3M4 4.4l.6 8.4c.05.7.6 1.2 1.3 1.2h4.2c.7 0 1.25-.5 1.3-1.2l.6-8.4M6.7 7v4.4M9.3 7v4.4"/>',
+  chevR:'<path d="M6.3 4.5L9.8 8l-3.5 3.5"/>',
+};
+const ic = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 16 16" aria-hidden="true">${P[n]}</svg>`;
+
+/* The menu's items as the code has them (SessionPage.tsx moreItems, Sidebar.tsx RowMenu and sessionMenu). */
+const ENVS = ["MacBook Pro", "Mac Studio"];
+const REPOS = ["hermesh-cloud", "hermesh-site"];
+function items(c) {
+  const archived = c === "archived";
+  return {
+    remote: c === "remote" ? { id: "remote", label: "远程桌面", icon: "display" } : null,
+    continueOn: !archived ? { id: "continueOn", label: "换环境继续", icon: "swap", submenu: ENVS } : null,
+    pin: !archived ? { id: "pin", label: "置顶", icon: "pin" } : null,
+    rename: { id: "rename", label: "重命名", icon: "edit" },
+    share: c !== "noShare" ? { id: "share", label: "邀请协作…", icon: "persons" } : null,
+    fork: { id: "fork", label: "分叉当前会话", icon: "branch" },
+    addRepo: c === "group" ? { id: "addRepo", label: "添加仓库", icon: "layers", submenu: REPOS } : null,
+    archive: archived ? { id: "unarchive", label: "取消归档", icon: "unarchive" } : { id: "archive", label: "归档", icon: "archive" },
+    del: { id: "delete", label: "删除…", icon: "trash", danger: true },
+  };
+}
+// Groups joined by separators, empty ones dropped.
+const groups = (...gs) => gs.map((g) => g.filter(Boolean)).filter((g) => g.length).flatMap((g, i) => (i ? [null, ...g] : g));
+const withoutIcons = (list, keep) => list.map((it) => (it && !keep.includes(it.id) ? { ...it, icon: "" } : it));
+
+// Today: the page's ⋯ (icons only on some items).
+function pageNow(c) {
+  const x = items(c);
+  const list = groups([x.remote], [x.continueOn], [x.pin, x.rename, x.share, x.fork, x.addRepo, x.archive], [x.del]);
+  return withoutIcons(list, ["remote", "continueOn", "share", "fork", "addRepo"]);
+}
+function pageNew(c) {
+  const x = items(c);
+  return groups([x.share, x.fork, x.continueOn, x.addRepo, x.remote], [x.pin, x.rename, x.archive], [x.del]);
+}
+function rowNow(c) {
+  const x = items(c);
+  const list = groups([x.remote], [x.continueOn], [x.pin, x.rename, x.share, x.archive], [x.del]);
+  return withoutIcons(list, ["remote", "continueOn", "share"]);
+}
+function rowNew(c) {
+  const x = items(c);
+  return groups([x.share, x.continueOn, x.remote], [x.pin, x.rename, x.archive], [x.del]);
+}
+function nativeNow(c) {
+  const x = items(c);
+  return groups([{ label: "打开" }, x.remote], [x.continueOn], [x.pin, x.rename, x.share, x.archive], [{ label: "拷贝任务 ID" }], [x.del]);
+}
+function nativeNew(c) {
+  const x = items(c);
+  return groups([{ label: "打开" }], [x.share, x.continueOn, x.remote], [x.pin, x.rename, x.archive], [{ label: "拷贝任务 ID" }], [x.del]);
+}
+
+function vmenu(list, style) {
+  return `<div class="vmenu" style="${style}">${list.map((it, i) => (it
+    ? `<button class="mi ${it.danger ? "danger" : ""}" data-sub="${it.submenu ? i : ""}">${it.icon ? ic(it.icon) : ""}<span class="grow">${it.label}</span>${it.submenu ? ic("chevR", "sm") : ""}</button>`
+    : '<div class="msep"></div>')).join("")}</div>`;
+}
+function native(list, style) {
+  return `<div class="native" style="${style}">${list.map((it) => (it
+    ? `<div class="ni">${it.label}${it.submenu ? '<span class="arr">›</span>' : ""}</div>`
+    : '<div class="ns"></div>')).join("")}</div>`;
+}
+const bar = `<div class="bar"><span class="tb">${ic("info")}</span><span class="tb on">${ic("more")}</span><span class="tb">${ic("panelRight")}</span></div>`;
+function side(withMore) {
+  return `<div class="side">
+    <div class="srow"><span class="t">MovieClaw v0.53.0 正式发版推进</span></div>
+    <div class="srow sel"><span class="t">会话菜单图标与顺序</span>${withMore ? `<span class="tb on">${ic("more")}</span>` : ""}</div>
+    <div class="srow"><span class="t">修复 iPad 侧边栏宽度</span></div>
+  </div>`;
+}
+
+let C = "local";
+const build = {
+  pageNow: () => bar + vmenu(pageNow(C), "right:52px;top:40px"),
+  pageNew: () => bar + vmenu(pageNew(C), "right:52px;top:40px"),
+  rowNow: () => side(true) + vmenu(rowNow(C), "right:14px;top:78px"),
+  rowNew: () => side(true) + vmenu(rowNew(C), "right:14px;top:78px"),
+  nativeNow: () => side(false) + native(nativeNow(C), "left:120px;top:62px"),
+  nativeNew: () => side(false) + native(nativeNew(C), "left:120px;top:62px"),
+};
+const lists = { pageNow, pageNew, rowNow, rowNew };
+function draw() {
+  for (const [id, f] of Object.entries(build)) document.getElementById(id).innerHTML = f();
+}
+
+// A submenu opens beside its item on hover, as PopMenu does.
+document.addEventListener("mouseover", (e) => {
+  const mi = e.target.closest(".vmenu .mi");
+  const stage = e.target.closest(".stage");
+  if (!stage || !lists[stage.id]) return;
+  if (e.target.closest(".sub")) return;
+  stage.querySelector(".sub")?.remove();
+  stage.querySelectorAll(".mi.open").forEach((x) => x.classList.remove("open"));
+  if (!mi || mi.dataset.sub === "") return;
+  const it = lists[stage.id](C)[+mi.dataset.sub];
+  mi.classList.add("open");
+  const menu = mi.closest(".vmenu");
+  const top = menu.offsetTop + mi.offsetTop - 5;
+  const html = vmenu(it.submenu.map((label) => ({ label })), `right:${stage.clientWidth - menu.offsetLeft - 4}px;top:${top}px`);
+  stage.insertAdjacentHTML("beforeend", html.replace('class="vmenu"', 'class="vmenu sub"'));
+});
+
+document.getElementById("cases").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  C = b.dataset.c;
+  document.querySelectorAll("#cases button").forEach((x) => x.classList.toggle("on", x === b));
+  draw();
+});
+document.getElementById("theme").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  document.documentElement.dataset.theme = b.dataset.t;
+  document.querySelectorAll("#theme button").forEach((x) => x.classList.toggle("on", x === b));
+});
+draw();
+</script>
+</body>
+</html>

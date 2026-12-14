@@ -624,7 +624,10 @@ impl Server {
         deps.mcp_servers = self.session_mcp_servers(&workspace, &overrides.mcp_servers);
         deps.routines = header.bot.is_some().then(|| self.0.routines.clone() as Arc<dyn her_core::routine::RoutineHost>);
         deps.connectors = header.bot.is_some().then(|| self.0.connectors.clone() as Arc<dyn her_core::connect::ConnectorHost>);
-        deps.mesh = header.bot.as_ref().map(|bot| self.bot_mesh(&bot.id, Arc::new(std::sync::OnceLock::from(id.to_string()))));
+        deps.mesh = header.bot.as_ref().map(|bot| {
+            let place_scopes = bot.place.as_ref().map(|p| p.scopes.clone()).unwrap_or_default();
+            self.bot_mesh(&bot.id, Arc::new(std::sync::OnceLock::from(id.to_string())), place_scopes)
+        });
         let base = match self.0.store.summary(&SessionRef::Path(location.clone())) {
             Ok(found) => SummaryBase {
                 updated_at: last_active(&found),

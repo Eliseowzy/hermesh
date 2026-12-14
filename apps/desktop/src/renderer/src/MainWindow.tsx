@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { isHerConversation, parseAppLink } from "@hermesh/core";
 import { SessionStatus } from "@hermesh/proto/session";
@@ -18,7 +18,7 @@ import { Sidebar } from "./Sidebar";
 import { useCommands } from "./commands";
 import { useLeaving } from "./components";
 import { Icon } from "./icons";
-import { layoutOf, setSidebar, usePeekEnd } from "./layout";
+import { clampSidebarWidth, layoutOf, setSidebar, sidebarMax, sidebarMin, sidebarWidth as defaultSidebarWidth, usePeekEnd } from "./layout";
 import { keys, ownKeys, platform } from "./platform";
 import { errorText, useStore } from "./store";
 
@@ -55,6 +55,10 @@ export function MainWindow() {
       window.hermesh?.onLink((url, another) => {
         const l = parseAppLink(url);
         if (!l) return;
+        if (l.kind === "share") {
+          set({ sheet: { kind: "shareAccept", url: l.url } });
+          return;
+        }
         if (l.kind === "wake") {
           local.openWakeLink({ code: l.code }).then((o) => {
             const c = clients.current.find((x) => x.clientId === o.clientId);
@@ -91,6 +95,9 @@ export function MainWindow() {
     return () => document.removeEventListener("keydown", onKey);
   }, [set]);
   const { sidebar } = layoutOf(st);
+  const mainRef = useRef<HTMLDivElement>(null);
+  const liveWidthRef = useRef<number | null>(null);
+  const [resizing, setResizing] = useState(false);
   // A conversation with Her opens her chat (docs/her-conversations.md §3.2).
   const herTask = st.selection.kind === "session" ? st.sessions.find((x) => st.selection.kind === "session" && x.sessionId === st.selection.id && isHerConversation(x)) : undefined;
   // Reopening during the exit animation starts a fresh palette, with its own selection and focus.
@@ -119,7 +126,11 @@ export function MainWindow() {
     </>
   );
   return (
-    <div className={`mainwrap ${sidebar === "docked" ? "" : "noside"} ${sidebar === "over" ? "peek" : ""}`}>
+    <div
+      ref={mainRef}
+      className={`mainwrap ${sidebar === "docked" ? "" : "noside"} ${sidebar === "over" ? "peek" : ""} ${resizing ? "resizing" : ""}`}
+      style={{ "--side-w": `${liveWidthRef.current ?? st.sidebarWidth}px` } as CSSProperties}
+    >
       {sidebar === "docked" && <Sidebar />}
       <section className={`content ${st.screenMachineId ? "has-screen" : ""}`}>
         {st.screenMachineId ? (
@@ -132,6 +143,7 @@ export function MainWindow() {
         )}
       </section>
       {/* Overlays come after .content in the DOM: Chromium evaluates -webkit-app-region in DOM order, not z-index, so their no-drag controls must follow .ctool.drag. */}
+      {sidebar === "docked" && <SidebarResizeHandle mainRef={mainRef} liveWidthRef={liveWidthRef} onResizingChange={setResizing} />}
       {sidebar === "hidden" && <SidebarToggle />}
       {sidebar === "over" && (
         <>
@@ -145,6 +157,133 @@ export function MainWindow() {
       <ImageLightboxHost />
       <ToastView />
     </div>
+  );
+}
+
+/**
+ * Drag handle along the docked sidebar's right edge: updates `--side-w` directly during pointer drag
+ * (no React tree re-render per frame), commits once on release, and resets to the default width on double-click.
+ */
+function SidebarResizeHandle({
+  mainRef,
+  liveWidthRef,
+  onResizingChange,
+}: {
+  mainRef: RefObject<HTMLDivElement | null>;
+  liveWidthRef: RefObject<number | null>;
+  onResizingChange: (resizing: boolean) => void;
+}) {
+  const st = useStore();
+  const { t } = useTranslation("common");
+  const gripRef = useRef<HTMLDivElement>(null);
+  const cleanupRef = useRef<(() => void) | null>(null);
+  const stRef = useRef(st);
+  stRef.current = st;
+
+  useEffect(() => () => cleanupRef.current?.(), []);
+
+  const maxWidth = clampSidebarWidth(sidebarMax, st.width);
+
+  const onPointerDown = (e: ReactPointerEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    cleanupRef.current?.();
+    const startX = e.clientX;
+    const startWidth = stRef.current.sidebarWidth;
+    const winWidth = window.innerWidth;
+    let latest = startWidth;
+    let frame = 0;
+
+    const applyLive = (w: number) => {
+      liveWidthRef.current = w;
+      mainRef.current?.style.setProperty("--side-w", `${w}px`);
+      gripRef.current?.setAttribute("aria-valuenow", String(w));
+    };
+
+    onResizingChange(true);
+    document.documentElement.style.cursor = "col-resize";
+
+    const move = (ev: PointerEvent) => {
+      latest = clampSidebarWidth(startWidth + (ev.clientX - startX), winWidth);
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        applyLive(latest);
+      });
+    };
+
+    const finish = (commit: boolean) => {
+      teardown();
+      const final = commit ? latest : startWidth;
+      mainRef.current?.style.setProperty("--side-w", `${final}px`);
+      gripRef.current?.setAttribute("aria-valuenow", String(final));
+      if (commit && final !== startWidth) stRef.current.set({ sidebarWidth: final });
+    };
+
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        finish(false);
+      }
+    };
+
+    const teardown = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("blur", onUp);
+      window.removeEventListener("keydown", onKey);
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+      liveWidthRef.current = null;
+      document.documentElement.style.cursor = "";
+      onResizingChange(false);
+      cleanupRef.current = null;
+    };
+
+    cleanupRef.current = teardown;
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("blur", onUp);
+    window.addEventListener("keydown", onKey);
+  };
+
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    const step = e.shiftKey ? 32 : 16;
+    let next: number;
+    if (e.key === "ArrowLeft") next = clampSidebarWidth(st.sidebarWidth - step, st.width);
+    else if (e.key === "ArrowRight") next = clampSidebarWidth(st.sidebarWidth + step, st.width);
+    else if (e.key === "Home") next = sidebarMin;
+    else if (e.key === "End") next = maxWidth;
+    else return;
+    e.preventDefault();
+    if (next !== st.sidebarWidth) st.set({ sidebarWidth: next });
+  };
+
+  const onDoubleClick = () => {
+    const reset = clampSidebarWidth(defaultSidebarWidth, st.width);
+    if (reset !== st.sidebarWidth) st.set({ sidebarWidth: reset });
+  };
+
+  return (
+    <div
+      ref={gripRef}
+      className="side-grip"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={t("sidebar.resize")}
+      aria-valuemin={sidebarMin}
+      aria-valuemax={maxWidth}
+      aria-valuenow={st.sidebarWidth}
+      tabIndex={0}
+      onPointerDown={onPointerDown}
+      onDoubleClick={onDoubleClick}
+      onKeyDown={onKeyDown}
+    />
   );
 }
 

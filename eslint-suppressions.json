@@ -333,11 +333,6 @@
       "count": 9
     }
   },
-  "apps/desktop/src/renderer/src/her/LiveBrowserModal.tsx": {
-    "hermesh/no-silent-promise-catch": {
-      "count": 3
-    }
-  },
   "apps/desktop/src/renderer/src/her/Memory.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -525,7 +520,7 @@
   },
   "apps/desktop/src/renderer/src/session/files/ImageLightbox.tsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 7
+      "count": 5
     }
   },
   "apps/desktop/src/renderer/src/session/files/InlineImages.tsx": {
@@ -647,11 +642,8 @@
     }
   },
   "apps/desktop/src/renderer/src/sheets/Add.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
     "@typescript-eslint/no-misused-promises": {
-      "count": 4
+      "count": 2
     },
     "hermesh/no-silent-promise-catch": {
       "count": 2

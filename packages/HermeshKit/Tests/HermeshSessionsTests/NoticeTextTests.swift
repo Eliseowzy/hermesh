@@ -86,6 +86,15 @@ import UserNotifications
 
     let p = filled { $0.kind = "pairing"; $0.pairingKind = .client; $0.pairingLabel = "Cursor"; $0.verificationCode = "AAAA-BBBB-CCCC"; $0.pairingCode = "X" }
     #expect(p.title == "Wants to connect" && p.subtitle == "Cursor · Code AAAA-BBBB-CCCC" && p.userInfo["pairing"] as? String == "X")
+
+    let r = filled { $0.kind = "share_request"; $0.person = "Bo"; $0.offerID = "o1" }
+    #expect(r.title == "Bo accepted your invite" && r.body == "They see the session only after you confirm.")
+    #expect(r.interruptionLevel == .timeSensitive && r.threadIdentifier == "share" && r.userInfo["shareOffer"] as? String == "o1")
+    let i = filled { $0.kind = "share_invite"; $0.person = "An"; $0.offerID = "o2" }
+    #expect(i.title == "An invited you to observe a session" && i.interruptionLevel != .timeSensitive && i.userInfo["shareOffer"] as? String == "o2")
+    let ready = filled { $0.kind = "share_ready"; $0.person = "An"; $0.sessionID = "s3" }
+    #expect(ready.title == "An confirmed the share" && ready.userInfo["session"] as? String == "s3" && ready.userInfo["shareOffer"] == nil)
+    #expect(filled { $0.kind = "share_request" }.title == "Someone accepted your invite")
 }
 
 @Test func herNoticesNameTheAssistantAndUpgradeRequestsToTimeSensitive() {

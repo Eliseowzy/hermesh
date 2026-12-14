@@ -305,6 +305,9 @@ const (
 	SubjectMachine SubjectKind = iota + 1
 	SubjectClient
 	SubjectOwnerDevice
+	// SubjectVisitor is a trusted device of another person, let in by a
+	// Share (VerifyVisitor): ID is that person's owner id.
+	SubjectVisitor
 )
 
 // Subject is a verified credential holder.
@@ -319,6 +322,8 @@ type Subject struct {
 	MachineName string
 	Grant       *identityv1.Grant
 	Device      *identityv1.OwnerDeviceCert
+	// Share is what lets a visitor in.
+	Share *identityv1.Share
 }
 
 // VerifyCredentials adopts a longer root chain carried in c and then
@@ -327,6 +332,10 @@ type Subject struct {
 func (t *Trust) VerifyCredentials(c *identityv1.Credentials, now time.Time) (*Subject, error) {
 	if c == nil {
 		return nil, errors.New("missing credentials")
+	}
+	if c.Share != nil {
+		// A visitor's chain and device cert are another owner's: VerifyVisitor.
+		return nil, errors.New("credentials of a visitor")
 	}
 	if rc := c.RootChain; rc != nil {
 		if _, err := t.AcceptRootChain(rc); err != nil {

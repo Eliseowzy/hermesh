@@ -120,6 +120,7 @@ public enum SigningPreview {
     public static let grant = "hermesh.identity.v1.Grant"
     public static let adminCommand = "hermesh.identity.v1.AdminCommand"
     public static let eraseOrder = "hermesh.identity.v1.EraseOrder"
+    public static let share = "hermesh.identity.v1.Share"
 
     public static func signingInput(type: String, body: Data) -> Data {
         var d = Data("hermesh-sig-v1\0".utf8)
@@ -262,6 +263,12 @@ public enum SigningPreview {
             return c
         case adminCommand:
             return try describeAdmin(try strict(r, Hermesh_Identity_V1_AdminCommand.self), hints)
+        case share:
+            let s = try strict(r, Hermesh_Identity_V1_Share.self)
+            // Only what this version can tell in full: one session, with one person, in a role it knows.
+            guard case .personOwnerID(let person)? = s.grantee, !person.isEmpty, case .sessionID(let session)? = s.resource, !session.isEmpty,
+                  [.observer, .collaborator, .collaboratorDirect].contains(s.role), s.viaTeamID.isEmpty else { throw Refusal.unsupported(r.type) }
+            return describeShare(s, person: person, session: session, hints)
         case eraseOrder:
             let e = try strict(r, Hermesh_Identity_V1_EraseOrder.self)
             return Card(type: r.type, title: String(localized: "Erase everything in your Hermesh", bundle: .hermeshKit), who: "", lines: [],
@@ -330,6 +337,37 @@ public enum SigningPreview {
 
     /// A machine cert is the machine's key: its name is a setting, shown
     /// here from hermeshd's list when the machine is already known.
+    /// A session shared with another person (docs/collaboration.md §4.3).
+    /// The person's name is the one signed.
+    private static func describeShare(_ s: Hermesh_Identity_V1_Share, person: String, session: String, _ hints: Hints) -> Card {
+        let name = s.granteeLabel.isEmpty ? person : s.granteeLabel
+        var lines: [String]
+        let why: String
+        switch s.role {
+        case .collaborator:
+            lines = [String(localized: "Role: collaborator — each message waits for you to send it", bundle: .hermeshKit)]
+            why = String(localized: "Once approved, they can read this session in full, as it goes, and write messages to its agent. Each message waits until you send it; nothing runs before. You can change this or stop sharing at any time.", bundle: .hermeshKit)
+        case .collaboratorDirect:
+            lines = [String(localized: "Role: collaborator — messages run at once", bundle: .hermeshKit)]
+            why = String(localized: "Once approved, they can read this session in full, as it goes, and send messages that your agent runs at once on this machine, with your model account and this machine’s access. They can’t approve permissions or change settings. You can change this or stop sharing at any time.", bundle: .hermeshKit)
+        default:
+            lines = [String(localized: "Role: observer (read only)", bundle: .hermeshKit)]
+            why = String(localized: "Once approved, they can read this session in full, as it goes: the conversation, command output and code changes. They can’t send messages or change anything. You can stop sharing at any time.", bundle: .hermeshKit)
+        }
+        if s.hasExpiresAt {
+            lines.append(String(localized: "Expires: \(s.expiresAt.date.formatted(date: .abbreviated, time: .shortened))", bundle: .hermeshKit))
+        }
+        let title = s.version > 1
+            ? String(localized: "Change sharing with “\(name)”", bundle: .hermeshKit)
+            : String(localized: "Share a session with “\(name)”", bundle: .hermeshKit)
+        return Card(type: share, title: title, who: "", lines: lines,
+                    rows: [CardRow(kind: .machine, value: hints.machineNames[s.machineID] ?? s.machineID)],
+                    why: why,
+                    warning: String(localized: "Approve only if you know this person.", bundle: .hermeshKit),
+                    ids: [String(localized: "Person: \(person)", bundle: .hermeshKit), String(localized: "Session: \(session)", bundle: .hermeshKit),
+                          String(localized: "Machine ID: \(s.machineID)", bundle: .hermeshKit)])
+    }
+
     private static func describeMachine(_ m: Hermesh_Identity_V1_MachineCert, _ hints: Hints, reissue: Bool) -> Card {
         let type = machineCert
         let id = String(localized: "Machine ID: \(m.machineID)", bundle: .hermeshKit)
@@ -463,6 +501,14 @@ public enum SigningPreview {
             if !p.description_p.isEmpty { lines.append(String(localized: "Description: \(p.description_p)", bundle: .hermeshKit)) }
             return Card(type: type, title: String(localized: "Add project “\(p.projectID)” to \(target)", bundle: .hermeshKit), who: who, lines: lines,
                         why: String(localized: "Once approved, the machine registers the directory as a project, where personal agents with access can start tasks and read and write files.", bundle: .hermeshKit))
+        case .setProjectGroup(let g):
+            var lines = [String(localized: "Repositories: \(list(g.members.map(\.projectID)))", bundle: .hermeshKit)]
+            if !g.rootPath.isEmpty { lines.append(String(localized: "Root folder: \(g.rootPath)", bundle: .hermeshKit)) }
+            let off = g.members.filter(\.offByDefault).map(\.projectID)
+            if !off.isEmpty { lines.append(String(localized: "Left out of new sessions: \(list(off))", bundle: .hermeshKit)) }
+            if !g.description_p.isEmpty { lines.append(String(localized: "Description: \(g.description_p)", bundle: .hermeshKit)) }
+            return Card(type: type, title: String(localized: "Set up project group “\(g.projectID)” on \(target)", bundle: .hermeshKit), who: who, lines: lines,
+                        why: String(localized: "Once approved, new sessions in this project group work in these repositories together; the repositories themselves are not changed.", bundle: .hermeshKit))
         case .removeProject(let p):
             return Card(type: type, title: String(localized: "Remove project “\(p.projectID)” from \(target)", bundle: .hermeshKit), who: who,
                         lines: [String(localized: "Project: \(p.projectID)", bundle: .hermeshKit)],

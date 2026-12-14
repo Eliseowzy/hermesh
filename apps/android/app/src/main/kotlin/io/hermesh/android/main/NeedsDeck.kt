@@ -149,7 +149,7 @@ fun NeedCard(need: Need, team: TeamState, step: GuideStep?) {
                 }
             }
             is Need.Failed -> team.failed.firstOrNull { it.sessionId == need.sessionId }?.let { s ->
-                NeedParts(dot = colors.red, label = L("Failed"), trailing = listTime(s.updatedDate, model.now), title = s.displayTitle, detail = model.listLine(s), icon = { AgentLogo(s.agent, 30.dp) }) {
+                NeedParts(dot = colors.red, label = L("Failed"), trailing = listTime(s.updatedDate, model.now), title = s.displayTitle, detail = model.listLine(s), icon = { io.hermesh.android.her.SessionLogo(s, 30.dp) }) {
                     Act(L("View"), id = "session-${s.displayTitle}") { model.openSession(s.sessionId) }
                 }
             }
@@ -216,7 +216,7 @@ private fun QuestionCard(s: Session) {
     val title = item?.let { it.text.ifEmpty { it.header } } ?: s.displayTitle
     NeedParts(
         dot = colors.orange, label = statusTitle(SessionStatus.SESSION_STATUS_WAITING_INPUT), title = title, detail = model.listLine(s),
-        open = { model.openSession(s.sessionId) }, openID = "session-${s.displayTitle}", icon = { AgentLogo(s.agent, 30.dp) },
+        open = { model.openSession(s.sessionId) }, openID = "session-${s.displayTitle}", icon = { io.hermesh.android.her.SessionLogo(s, 30.dp) },
     ) {
         if (choice != null) {
             // Side by side while they fit, else one under the other.

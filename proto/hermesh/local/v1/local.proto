@@ -189,6 +189,8 @@ service LocalService {
   rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
   rpc AddProject(AddProjectRequest) returns (AddProjectResponse);
   rpc RemoveProject(RemoveProjectRequest) returns (RemoveProjectResponse);
+  // Makes or changes a project group (docs/project-groups.md §3.2, §3.3).
+  rpc SetProjectGroup(SetProjectGroupRequest) returns (SetProjectGroupResponse);
 
   // Agents.
   rpc ListClients(ListClientsRequest) returns (ListClientsResponse);
@@ -225,6 +227,36 @@ service LocalService {
   // Cross-environment session migration (docs/session-migration.md).
   rpc MigrateSession(MigrateSessionRequest) returns (stream MigrateSessionProgress);
   rpc CancelSessionMigration(CancelSessionMigrationRequest) returns (CancelSessionMigrationResponse);
+
+  // Sharing a session with another person (docs/collaboration.md). What is
+  // shared, asked for and watched comes with Watch (WatchResponse.sharing).
+  //
+  // The sharer: CreateShareInvite makes a link to give to one person; once
+  // that person asked (Sharing.requests), ApproveShareRequest signs the
+  // share (the signer asks) or DeclineShareRequest forgets the request, on
+  // the device that made the link; RevokeShare ends a share.
+  rpc CreateShareInvite(CreateShareInviteRequest) returns (CreateShareInviteResponse);
+  rpc ApproveShareRequest(ApproveShareRequestRequest) returns (ApproveShareRequestResponse);
+  rpc DeclineShareRequest(DeclineShareRequestRequest) returns (DeclineShareRequestResponse);
+  rpc RevokeShare(RevokeShareRequest) returns (RevokeShareResponse);
+  // ChangeShare gives a share another role: a new version, signed like the
+  // first, sent to the relay and to the machine
+  // (docs/collaboration-collaborator.md §5.2).
+  rpc ChangeShare(ChangeShareRequest) returns (ChangeShareResponse);
+  // The agents and models a session's message may name: for a
+  // collaborator's model menu on a session shared with this owner.
+  rpc ListSessionModels(hermesh.machine.v1.ListSessionModelsRequest) returns (hermesh.machine.v1.ListSessionModelsResponse);
+  // InviteShareByEmail has the center email a link to an address instead
+  // (Sharing.by_email); DeclineShareRequest withdraws one nobody took.
+  rpc InviteShareByEmail(InviteShareByEmailRequest) returns (InviteShareByEmailResponse);
+  // The other person: PreviewShareInvite says who made a link, as the
+  // center knows them; AcceptShareInvite asks them for the share;
+  // DropShare leaves one.
+  rpc PreviewShareInvite(PreviewShareInviteRequest) returns (PreviewShareInviteResponse);
+  rpc AcceptShareInvite(AcceptShareInviteRequest) returns (AcceptShareInviteResponse);
+  rpc DropShare(DropShareRequest) returns (DropShareResponse);
+  // SetAccountName changes the name others see this account by.
+  rpc SetAccountName(SetAccountNameRequest) returns (SetAccountNameResponse);
 }
 
 message WatchRequest {}
@@ -258,6 +290,218 @@ message WatchResponse {
   uint64 work_version = 16;
   // Moves when this device's kept Her state changed: ask GetHerConversation again.
   uint64 her_kept_version = 17;
+  // With reset, and whole whenever it changed.
+  Sharing sharing = 18;
+}
+
+// Sharing is what this device knows of the sessions people share with one
+// another (docs/collaboration.md).
+message Sharing {
+  // The relay lets its owners share (a center of many); otherwise the
+  // rest is empty.
+  bool available = 1;
+  // The name others see this account by ("" for none yet: sharing asks
+  // for one first).
+  string account_name = 2;
+  // What this owner shares, and who asks to be shared with.
+  repeated Share shares = 3;
+  repeated ShareRequest requests = 4;
+  // What others share with this owner, and the invites this device
+  // accepted whose maker has not answered yet.
+  repeated SharedSession shared_with_me = 5;
+  repeated PendingShare pending = 6;
+  // Who has each shared session open now, of either kind.
+  repeated SessionPresence presence = 7;
+  // Invites can go by email, and this account's own address (which the
+  // email shows the other person).
+  bool by_email = 8;
+  string account_email = 9;
+  // This owner's email invites nobody took yet.
+  repeated EmailInvite email_invites = 10;
+  // Email invites to this account's address that nobody took yet.
+  repeated InviteForMe invites_for_me = 11;
+  // This owner's machines whose Hermesh is too old to take observers: a
+  // session on one is shared only once the machine is updated.
+  repeated string outdated_machine_ids = 12;
+}
+
+message EmailInvite {
+  string offer_id = 1;
+  string email = 2;
+  google.protobuf.Timestamp expires_at = 3;
+  // Made on this device, which alone approves whoever takes it.
+  bool here = 4;
+  string machine_id = 5;
+  string session_id = 6;
+  hermesh.identity.v1.ShareRole role = 7;
+}
+
+message InviteForMe {
+  string offer_id = 1;
+  SharePerson sharer = 2;
+  // The link, to preview and accept as any other.
+  string link = 3;
+  google.protobuf.Timestamp expires_at = 4;
+}
+
+// SharePerson is another person as the center knows their account; who
+// they are is their owner id.
+message SharePerson {
+  string owner_id = 1;
+  string name = 2;
+  string avatar_url = 3;
+  // Their account's address, masked, and what they sign in with ("github",
+  // "google", "apple", "email"): given with a request only.
+  string account_hint = 4;
+  string provider = 5;
+}
+
+message Share {
+  string share_id = 1;
+  string machine_id = 2;
+  string session_id = 3;
+  SharePerson person = 4;
+  google.protobuf.Timestamp created_at = 5;
+  hermesh.identity.v1.ShareRole role = 6;
+  uint64 version = 7;
+}
+
+message ShareRequest {
+  string offer_id = 1;
+  SharePerson requester = 2;
+  // Whether this device made the link the request answers: only it can
+  // tell that the request is from whoever holds the link, so only it
+  // approves. The session is known here alone, too.
+  bool here = 3;
+  string machine_id = 4;
+  string session_id = 5;
+  google.protobuf.Timestamp expires_at = 6;
+  // The address the invite was emailed to; "" for a link.
+  string email = 7;
+  // The role the link gives, known where it was made (here).
+  hermesh.identity.v1.ShareRole role = 8;
+}
+
+message SharedSession {
+  string share_id = 1;
+  SharePerson sharer = 2;
+  string machine_id = 3;
+  string machine_name = 4;
+  bool online = 5;
+  string session_id = 6;
+  // The session as last read from the machine (unset until it was).
+  hermesh.session.v1.Session session = 7;
+  hermesh.identity.v1.ShareRole role = 8;
+}
+
+message PendingShare {
+  string offer_id = 1;
+  SharePerson sharer = 2;
+  google.protobuf.Timestamp created_at = 3;
+  google.protobuf.Timestamp expires_at = 4;
+}
+
+// SessionPresence is who a shared session is shared with and who has it
+// open now.
+message SessionPresence {
+  string session_id = 1;
+  bool owner_online = 2;
+  repeated SessionViewer viewers = 3;
+}
+
+message SessionViewer {
+  SharePerson person = 1;
+  bool online = 2;
+  // For the session's owner only: the share, and when the person last had
+  // the session open (unset while online, or never).
+  string share_id = 3;
+  google.protobuf.Timestamp last_seen = 4;
+  hermesh.identity.v1.ShareRole role = 5;
+}
+
+message CreateShareInviteRequest {
+  string machine_id = 1;
+  string session_id = 2;
+  // The role the share will give whoever takes the link; unset: observer.
+  hermesh.identity.v1.ShareRole role = 3;
+}
+message CreateShareInviteResponse {
+  string link = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message InviteShareByEmailRequest {
+  string machine_id = 1;
+  string session_id = 2;
+  string email = 3;
+  // The language of the email ("en", "zh", "ja", "ko", "de").
+  string locale = 4;
+  // As CreateShareInviteRequest.role.
+  hermesh.identity.v1.ShareRole role = 5;
+}
+message InviteShareByEmailResponse {
+  google.protobuf.Timestamp expires_at = 1;
+  // An invite to that address was still waiting: none was sent again.
+  bool already = 2;
+}
+
+message ApproveShareRequestRequest {
+  string offer_id = 1;
+}
+message ApproveShareRequestResponse {
+  string share_id = 1;
+}
+
+message DeclineShareRequestRequest {
+  string offer_id = 1;
+}
+message DeclineShareRequestResponse {}
+
+message RevokeShareRequest {
+  string share_id = 1;
+}
+message RevokeShareResponse {}
+
+message ChangeShareRequest {
+  string share_id = 1;
+  hermesh.identity.v1.ShareRole role = 2;
+}
+message ChangeShareResponse {
+  // The share's machine took the change now; else it takes it from the
+  // relay when it next connects.
+  bool applied = 1;
+}
+
+message PreviewShareInviteRequest {
+  string link = 1;
+}
+message PreviewShareInviteResponse {
+  // Who made the link, as the center knows them: name and picture.
+  SharePerson sharer = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message AcceptShareInviteRequest {
+  string link = 1;
+}
+message AcceptShareInviteResponse {
+  // Never set: a link names nobody any more (sharer is who made it). Kept,
+  // as this package's fields are not deleted.
+  string sharer_name = 1 [deprecated = true];
+  // Who made the link, as the center knows them.
+  SharePerson sharer = 2;
+}
+
+message DropShareRequest {
+  string share_id = 1;
+}
+message DropShareResponse {}
+
+message SetAccountNameRequest {
+  string name = 1;
+}
+message SetAccountNameResponse {
+  string name = 1;
 }
 
 message ProjectRef {
@@ -911,6 +1155,8 @@ message CheckAgentsResponse {}
 
 message ListMachineReposRequest {
   string machine_id = 1;
+  // As hermesh.machine.v1.ListReposRequest.under.
+  string under = 2;
 }
 
 message ListMachineReposResponse {
@@ -975,6 +1221,9 @@ message Project {
   bool repo = 8;
   // Normalized Git repository fingerprint for cross-environment matching.
   hermesh.machine.v1.RepoIdentity repo_identity = 9;
+  // As hermesh.machine.v1.Project.members: a project group's; path is its
+  // root folder, if it has one.
+  repeated hermesh.identity.v1.ProjectGroupMember members = 10;
 }
 
 message ListProjectsRequest {
@@ -1008,6 +1257,13 @@ message RemoveProjectRequest {
 }
 
 message RemoveProjectResponse {}
+
+message SetProjectGroupRequest {
+  string machine_id = 1;
+  hermesh.identity.v1.SetProjectGroup group = 2;
+}
+
+message SetProjectGroupResponse {}
 
 message Client {
   string client_id = 1;

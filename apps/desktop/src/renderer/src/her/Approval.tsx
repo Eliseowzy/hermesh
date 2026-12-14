@@ -224,6 +224,7 @@ export function Approval({ view, op }: { view: SessionView; op: SendOp }) {
       </div>
       {liveOpen && (
         <LiveBrowserModal
+          key={view.info.session_id}
           sessionId={view.info.session_id}
           tab={typeof target.args.tab === "string" ? target.args.tab : undefined}
           taskLabel={typeof target.args.user === "string" ? target.args.user : undefined}

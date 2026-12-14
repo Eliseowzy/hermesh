@@ -270,6 +270,7 @@ pub fn document() -> Value {
         (method::MESH_HOST, Some(name::<api::MeshHostParams>(g)), name::<api::Empty>(g)),
         (method::MESH_NEWS, Some(name::<api::MeshNewsParams>(g)), name::<api::Empty>(g)),
         (method::BROWSER_STATUS, None, name::<api::BrowserStatus>(g)),
+        (method::BROWSER_PATHS, Some(name::<api::BrowserPathsParams>(g)), name::<api::BrowserPathsResult>(g)),
         (method::BROWSER_SITE_ICON, Some(name::<api::BrowserSiteIconParams>(g)), name::<api::BrowserSiteIconResult>(g)),
         (method::DESKTOP_STATUS, None, name::<api::DesktopStatus>(g)),
         (method::STORAGE_USAGE, None, name::<api::StorageUsage>(g)),

@@ -64,7 +64,8 @@ export function Background({
   onStop,
 }: {
   tasks: readonly BackgroundTask[];
-  onStop: (taskId?: string) => void;
+  /** Unset where the tasks can only be watched: another person's shared session (docs/collaboration.md §3.2). */
+  onStop?: (taskId?: string) => void;
 }) {
   const { t } = useTranslation("thread");
   const st = useStore();
@@ -132,7 +133,7 @@ export function Background({
   const handleStopAll = () => {
     if (running <= 1 || confirmStopAll) {
       setConfirmStopAll(false);
-      onStop("");
+      onStop?.("");
     } else {
       setConfirmStopAll(true);
     }
@@ -164,7 +165,7 @@ export function Background({
 
       <div className="bgc-sub">
         <span title={sub}>{sub}</span>
-        {running > 0 && (
+        {running > 0 && onStop && (
           <button
             type="button"
             className={`bgc-stopall ${confirmStopAll ? "confirm" : ""}`}
@@ -305,7 +306,7 @@ function TaskCard({
   now: Date;
   expanded: boolean;
   onToggle: () => void;
-  onStop: (taskId?: string) => void;
+  onStop?: (taskId?: string) => void;
 }) {
   const { t } = useTranslation("thread");
   const kindLabel = useKindLabel();
@@ -353,7 +354,7 @@ function TaskCard({
           )}
         </button>
 
-        {isRunning && (
+        {isRunning && onStop && (
           <StopRingButton bt={bt} onStop={onStop} testId={`bg-task-stop-${bt.taskId}`} />
         )}
       </div>

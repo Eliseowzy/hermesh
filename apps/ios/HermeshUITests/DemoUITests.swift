@@ -87,8 +87,8 @@ final class DemoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["close"].waitForExistence(timeout: 10), "Task Info sheet")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "src/welcome.ts")).firstMatch.exists, "Task Info no longer lists session changes")
         tap("close")
-        let changesBtn = app.buttons["turn-changes-btn"].firstMatch
-        XCTAssertTrue(changesBtn.waitForExistence(timeout: 10), "inline changes footnote")
+        let changesBtn = app.buttons["session-git-capsule-changes"].firstMatch
+        XCTAssertTrue(changesBtn.waitForExistence(timeout: 10), "workspace capsule changes segment")
         changesBtn.tap()
         let file = app.buttons["changes-row-src/welcome.ts"].firstMatch
         XCTAssertTrue(file.waitForExistence(timeout: 10), "src/welcome.ts")
@@ -425,7 +425,7 @@ final class DemoUITests: XCTestCase {
         enterWorkDemo()
         let surface = app.descendants(matching: .any)["screen-surface"].firstMatch
 
-        // 1. Coding Agent Session ⋯ menu (Scheme B: no standalone top-bar icon; first item in ⋯, on a non-Her Linux environment).
+        // 1. Coding Agent Session ⋯ menu (Scheme B: no standalone top-bar icon; in ⋯ after what moves the session on, on a non-Her Linux environment).
         reach("session-Add a welcome page"); tap("session-Add a welcome page")
         XCTAssertTrue(app.buttons["session-more"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.navigationBars.buttons["Remote Desktop"].exists, "no standalone top-bar Remote Desktop icon")

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"testing"
 	"time"
@@ -72,7 +73,12 @@ func openTestEngine(t *testing.T, dataDir string, idleTTL time.Duration) (*Engin
 
 func waitForSessionStatus(t *testing.T, eng *Engine, p *Principal, sessionID string, want ...sessionv1.SessionStatus) *sessionv1.SessionProjection {
 	t.Helper()
-	deadline := time.Now().Add(8 * time.Second)
+	wait := 8 * time.Second
+	if goruntime.GOOS == "windows" {
+		// Git is slower there: a project group session makes a worktree in each of several repositories first.
+		wait = 30 * time.Second
+	}
+	deadline := time.Now().Add(wait)
 	for time.Now().Before(deadline) {
 		proj, err := eng.GetSession(context.Background(), p, sessionID)
 		if err == nil {
@@ -825,6 +831,41 @@ func TestPostTurnArtifactPlanReviewReviseApproveAndSupersede(t *testing.T) {
 	}
 	if req5After == nil || req5After.Status != sessionv1.RuntimeRequestStatus_RUNTIME_REQUEST_STATUS_DISMISSED {
 		t.Fatalf("expected superseded request %s to be DISMISSED, got %+v", req5ID, req5After)
+	}
+
+	// 5. Switching model while parked on a post-turn RESUME_TURN plan review keeps the
+	//    plan review pending, and approving runs the continuation on the newly selected model.
+	_, err = eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		SessionId:       sid,
+		InteractionMode: sessionv1.InteractionMode_INTERACTION_MODE_PLAN,
+		Text:            "propose-artifact Implementation Plan v3|true|# Plan v3\\n\\nSwitch model before approve",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p7 := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT)
+	req7ID := p7.Session.PendingRequestId
+	upd, err := eng.UpdateSession(ctx, owner, &sessionv1.UpdateSessionRequest{
+		SessionId:      sid,
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "scripted", Model: "scripted-fast"},
+	})
+	if err != nil {
+		t.Fatalf("UpdateSession(model switch during PLAN_REVIEW): %v", err)
+	}
+	if upd.Session.PendingRequestId != req7ID || upd.Session.ModelSelection.GetModel() != "scripted-fast" {
+		t.Fatalf("expected pending plan review preserved and model updated, got pending=%q model=%q", upd.Session.PendingRequestId, upd.Session.ModelSelection.GetModel())
+	}
+	_, err = eng.RespondRuntimeRequest(ctx, owner, &sessionv1.RespondRuntimeRequestRequest{
+		SessionId:   sid,
+		RequestId:   req7ID,
+		ApprovePlan: true,
+	})
+	if err != nil {
+		t.Fatalf("RespondRuntimeRequest(approve after model switch): %v", err)
+	}
+	p8 := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if len(p8.Runs) != 8 || p8.Runs[7].ModelSelection.GetModel() != "scripted-fast" {
+		t.Fatalf("expected Run 8 continuation to use switched model scripted-fast, got runs=%+v", p8.Runs)
 	}
 }
 

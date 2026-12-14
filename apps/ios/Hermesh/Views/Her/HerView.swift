@@ -537,14 +537,18 @@ struct HerConversationPage: View {
     }
 
     @ViewBuilder private func moreItems(session: Session, machine: HerMachine) -> some View {
+        // The order of every session menu: what moves it on; pin, rename, archive; delete. Then Her's own.
+        ContinueOnItems(session: session)
         if machine.canShowRemoteDesktopInMenu {
             Button("Remote Desktop", systemImage: "display") {
                 model.openRemoteDesktop(machine)
             }
             .accessibilityIdentifier("session-remote-desktop")
+        }
+        if machine.canShowRemoteDesktopInMenu || ContinueOnItems.shown(session, model) {
             Divider()
         }
-        SessionActions(session: session, renaming: $renaming, archiving: $archiving, deleting: $deleting)
+        SessionActions(session: session, continueOn: false, renaming: $renaming, archiving: $archiving, deleting: $deleting)
         Divider()
         Button("Her’s Settings", systemImage: "gearshape") {
             model.her.machine = machine.machineID
@@ -631,15 +635,13 @@ private struct HerProgressButton: View {
     private var dot: Color? { marks.waiting > 0 ? .orange : marks.running > 0 ? .accentColor : nil }
 }
 
-/// The menu button, as root pages have it in their bar, on a page that draws its own top (Her's, a session's); beside
-/// the expanded menu, the button that widens the page over it; none beside the menu's rail.
+/// The menu button, as root pages have it in their bar, on a page that draws its own top (Her's, a session's) while
+/// the menu is not beside the page.
 struct GlassMenuButton: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if model.menuBeside {
-            if model.menuInView { WidenPageButton(glass: true).buttonStyle(.plain) }
-        } else {
+        if !model.menuBeside {
             Button {
                 model.drawerOpen = true
             } label: {

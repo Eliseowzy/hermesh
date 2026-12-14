@@ -577,9 +577,11 @@ extension AppAPI {
     }
 
     /// The git repositories under a machine's home folder.
-    func repos(machine: String) async throws -> [Hermesh_Machine_V1_Repo] {
+    /// A machine's Git repositories, newest first; only those in under when given (a project group's root folder).
+    func repos(machine: String, under: String = "") async throws -> [Hermesh_Machine_V1_Repo] {
         var r = Hermesh_Local_V1_ListMachineReposRequest()
         r.machineID = machine
+        r.under = under
         let res: Hermesh_Local_V1_ListMachineReposResponse = try await call("ListMachineRepos", r, timeout: 30)
         return res.repos
     }
@@ -656,6 +658,14 @@ extension AppAPI {
 
     func addProject(_ r: Hermesh_Local_V1_AddProjectRequest) async throws {
         let _: Hermesh_Local_V1_AddProjectResponse = try await call("AddProject", r, timeout: signingTimeout)
+    }
+
+    /// Creates or changes a project group (docs/project-groups.md §4.1.3).
+    func setProjectGroup(machine: String, group: Hermesh_Identity_V1_SetProjectGroup) async throws {
+        var r = Hermesh_Local_V1_SetProjectGroupRequest()
+        r.machineID = machine
+        r.group = group
+        let _: Hermesh_Local_V1_SetProjectGroupResponse = try await call("SetProjectGroup", r, timeout: signingTimeout)
     }
 
     func removeProject(machine: String, project: String) async throws {

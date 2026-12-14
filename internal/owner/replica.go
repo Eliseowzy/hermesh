@@ -298,6 +298,7 @@ func (r *replica) stopLocked(s *sources) {
 	s.cancel()
 	r.src, r.stopped = nil, s
 	r.o.keepHeldAt(s)
+	r.o.shr.stop()
 }
 
 // pause stops the sources, as the iPhone app does when it leaves the front:
@@ -502,6 +503,12 @@ func (r *replica) watchOwner(s *sources, answer chan struct{}, onFirst func()) (
 		var pairings []*localv1.PairingDetails
 		if u.Pairings != nil {
 			pairings = r.o.pairingsFrom(u.Pairings)
+		}
+		if u.Shares != nil {
+			r.o.shr.setMine(u.Shares)
+		}
+		if u.SharedWithMe != nil {
+			r.o.shr.setWith(s.ctx, u.SharedWithMe)
 		}
 		var evict, probe []string
 		r.mu.Lock()
@@ -743,6 +750,7 @@ func (r *replica) follow(s *sources, id string, f *feed, started chan struct{}) 
 		r.mu.Unlock()
 		done()
 		r.o.wakeHer() // it answers: messages may wait for it
+		r.o.wakeSessionOutbox()
 	}
 	var err error
 	if f.local {
@@ -817,6 +825,7 @@ func (r *replica) followRemote(s *sources, id string, f *feed, ready func()) err
 	if err != nil {
 		return noRelay{err}
 	}
+	retriedDirect := false
 	for {
 		deadline := time.Now().Add(followTimeout)
 		late := func(err error) error {
@@ -854,9 +863,17 @@ func (r *replica) followRemote(s *sources, id string, f *feed, ready func()) err
 			if c.HasReplacement(id, n) {
 				// Tunnel was upgraded (e.g. relay -> direct QUIC): re-attach
 				// without dropping f.ready or reporting an unreachable error.
+				retriedDirect = false
 				continue
 			}
+			wasDirect := n.IsDirect()
 			c.ForgetMachine(n)
+			if wasDirect && !retriedDirect {
+				// Direct tunnel died (e.g. Wi-Fi -> cellular); fail over once
+				// immediately onto the relay without flashing unreachable.
+				retriedDirect = true
+				continue
+			}
 		}
 		return err
 	}
@@ -949,6 +966,9 @@ func (r *replica) machineChanged(s *sources, f *feed, machineID string, m *machi
 	}
 	r.kickLocked()
 	r.mu.Unlock()
+	if m.Presence != nil {
+		r.o.shr.setPresence(machineID, m.Presence)
+	}
 	if haveStatus {
 		r.o.saveDirectAddrs(machineID, directAddrs)
 	}
@@ -968,7 +988,7 @@ func goneFrom(held, now map[string]*sessionv1.Session, next *sessionv1.SessionCu
 
 func localProject(machineID string, p *machinev1.Project) *localv1.Project {
 	return &localv1.Project{MachineId: machineID, ProjectId: p.ProjectId, DefaultBaseRef: p.DefaultBaseRef, Workspace: p.Workspace,
-		Description: p.Description, Agents: p.Agents, Path: p.Path, Repo: p.Repo, RepoIdentity: p.RepoIdentity}
+		Description: p.Description, Agents: p.Agents, Path: p.Path, Repo: p.Repo, RepoIdentity: p.RepoIdentity, Members: p.Members}
 }
 
 // followSessions follows a machine without MachineService.Watch: its

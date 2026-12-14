@@ -236,6 +236,10 @@ func (s *Store) CompactStorage(ctx context.Context, minIdleAge time.Duration, al
 			_, err = tx.ExecContext(ctx, `DELETE FROM command_receipts WHERE created_at < ?`, ttlCutoffMs)
 		}
 		if err == nil {
+			_, err = tx.ExecContext(ctx, `DELETE FROM message_proposals WHERE status != ? AND updated_at < ?`,
+				int32(sessionv1.ProposalStatus_PROPOSAL_STATUS_PENDING), now.Add(-ProposalRetention).UnixMilli())
+		}
+		if err == nil {
 			_, err = tx.ExecContext(ctx, `DELETE FROM deleted_sessions WHERE deleted_at < ?`, ttlCutoffMs)
 		}
 		if err == nil {

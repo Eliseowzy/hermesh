@@ -37,6 +37,9 @@ const (
 const (
 	// MachineServiceGetInfoProcedure is the fully-qualified name of the MachineService's GetInfo RPC.
 	MachineServiceGetInfoProcedure = "/hermesh.machine.v1.MachineService/GetInfo"
+	// MachineServiceListSessionModelsProcedure is the fully-qualified name of the MachineService's
+	// ListSessionModels RPC.
+	MachineServiceListSessionModelsProcedure = "/hermesh.machine.v1.MachineService/ListSessionModels"
 	// MachineServiceListProjectsProcedure is the fully-qualified name of the MachineService's
 	// ListProjects RPC.
 	MachineServiceListProjectsProcedure = "/hermesh.machine.v1.MachineService/ListProjects"
@@ -53,6 +56,9 @@ const (
 	// MachineAdminServicePushRevocationsProcedure is the fully-qualified name of the
 	// MachineAdminService's PushRevocations RPC.
 	MachineAdminServicePushRevocationsProcedure = "/hermesh.machine.v1.MachineAdminService/PushRevocations"
+	// MachineAdminServicePushSharesProcedure is the fully-qualified name of the MachineAdminService's
+	// PushShares RPC.
+	MachineAdminServicePushSharesProcedure = "/hermesh.machine.v1.MachineAdminService/PushShares"
 	// MachineAdminServiceListReposProcedure is the fully-qualified name of the MachineAdminService's
 	// ListRepos RPC.
 	MachineAdminServiceListReposProcedure = "/hermesh.machine.v1.MachineAdminService/ListRepos"
@@ -79,6 +85,10 @@ const (
 // MachineServiceClient is a client for the hermesh.machine.v1.MachineService service.
 type MachineServiceClient interface {
 	GetInfo(context.Context, *v1.GetInfoRequest) (*v1.GetInfoResponse, error)
+	// The agents and models a session's message may name, without accounts,
+	// paths or settings: for a collaborator's model menu, as ListProviders is
+	// the owner's (docs/collaboration-collaborator.md §5.4).
+	ListSessionModels(context.Context, *v1.ListSessionModelsRequest) (*v1.ListSessionModelsResponse, error)
 	ListProjects(context.Context, *v1.ListProjectsRequest) (*v1.ListProjectsResponse, error)
 	// Watch sends the caller's view of this machine (the sessions it may
 	// read, its projects, the machine's state), then each change, until the
@@ -113,6 +123,12 @@ func NewMachineServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(machineServiceMethods.ByName("GetInfo")),
 			connect.WithClientOptions(opts...),
 		),
+		listSessionModels: connect.NewClient[v1.ListSessionModelsRequest, v1.ListSessionModelsResponse](
+			httpClient,
+			baseURL+MachineServiceListSessionModelsProcedure,
+			connect.WithSchema(machineServiceMethods.ByName("ListSessionModels")),
+			connect.WithClientOptions(opts...),
+		),
 		listProjects: connect.NewClient[v1.ListProjectsRequest, v1.ListProjectsResponse](
 			httpClient,
 			baseURL+MachineServiceListProjectsProcedure,
@@ -142,16 +158,26 @@ func NewMachineServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 
 // machineServiceClient implements MachineServiceClient.
 type machineServiceClient struct {
-	getInfo      *connect.Client[v1.GetInfoRequest, v1.GetInfoResponse]
-	listProjects *connect.Client[v1.ListProjectsRequest, v1.ListProjectsResponse]
-	watch        *connect.Client[v1.WatchRequest, v1.WatchResponse]
-	pullWork     *connect.Client[v1.PullWorkRequest, v1.PullWorkResponse]
-	punchDirect  *connect.Client[v1.PunchDirectRequest, v1.PunchDirectResponse]
+	getInfo           *connect.Client[v1.GetInfoRequest, v1.GetInfoResponse]
+	listSessionModels *connect.Client[v1.ListSessionModelsRequest, v1.ListSessionModelsResponse]
+	listProjects      *connect.Client[v1.ListProjectsRequest, v1.ListProjectsResponse]
+	watch             *connect.Client[v1.WatchRequest, v1.WatchResponse]
+	pullWork          *connect.Client[v1.PullWorkRequest, v1.PullWorkResponse]
+	punchDirect       *connect.Client[v1.PunchDirectRequest, v1.PunchDirectResponse]
 }
 
 // GetInfo calls hermesh.machine.v1.MachineService.GetInfo.
 func (c *machineServiceClient) GetInfo(ctx context.Context, req *v1.GetInfoRequest) (*v1.GetInfoResponse, error) {
 	response, err := c.getInfo.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ListSessionModels calls hermesh.machine.v1.MachineService.ListSessionModels.
+func (c *machineServiceClient) ListSessionModels(ctx context.Context, req *v1.ListSessionModelsRequest) (*v1.ListSessionModelsResponse, error) {
+	response, err := c.listSessionModels.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -193,6 +219,10 @@ func (c *machineServiceClient) PunchDirect(ctx context.Context, req *v1.PunchDir
 // MachineServiceHandler is an implementation of the hermesh.machine.v1.MachineService service.
 type MachineServiceHandler interface {
 	GetInfo(context.Context, *v1.GetInfoRequest) (*v1.GetInfoResponse, error)
+	// The agents and models a session's message may name, without accounts,
+	// paths or settings: for a collaborator's model menu, as ListProviders is
+	// the owner's (docs/collaboration-collaborator.md §5.4).
+	ListSessionModels(context.Context, *v1.ListSessionModelsRequest) (*v1.ListSessionModelsResponse, error)
 	ListProjects(context.Context, *v1.ListProjectsRequest) (*v1.ListProjectsResponse, error)
 	// Watch sends the caller's view of this machine (the sessions it may
 	// read, its projects, the machine's state), then each change, until the
@@ -223,6 +253,12 @@ func NewMachineServiceHandler(svc MachineServiceHandler, opts ...connect.Handler
 		connect.WithSchema(machineServiceMethods.ByName("GetInfo")),
 		connect.WithHandlerOptions(opts...),
 	)
+	machineServiceListSessionModelsHandler := connect.NewUnaryHandlerSimple(
+		MachineServiceListSessionModelsProcedure,
+		svc.ListSessionModels,
+		connect.WithSchema(machineServiceMethods.ByName("ListSessionModels")),
+		connect.WithHandlerOptions(opts...),
+	)
 	machineServiceListProjectsHandler := connect.NewUnaryHandlerSimple(
 		MachineServiceListProjectsProcedure,
 		svc.ListProjects,
@@ -251,6 +287,8 @@ func NewMachineServiceHandler(svc MachineServiceHandler, opts ...connect.Handler
 		switch r.URL.Path {
 		case MachineServiceGetInfoProcedure:
 			machineServiceGetInfoHandler.ServeHTTP(w, r)
+		case MachineServiceListSessionModelsProcedure:
+			machineServiceListSessionModelsHandler.ServeHTTP(w, r)
 		case MachineServiceListProjectsProcedure:
 			machineServiceListProjectsHandler.ServeHTTP(w, r)
 		case MachineServiceWatchProcedure:
@@ -270,6 +308,10 @@ type UnimplementedMachineServiceHandler struct{}
 
 func (UnimplementedMachineServiceHandler) GetInfo(context.Context, *v1.GetInfoRequest) (*v1.GetInfoResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.machine.v1.MachineService.GetInfo is not implemented"))
+}
+
+func (UnimplementedMachineServiceHandler) ListSessionModels(context.Context, *v1.ListSessionModelsRequest) (*v1.ListSessionModelsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.machine.v1.MachineService.ListSessionModels is not implemented"))
 }
 
 func (UnimplementedMachineServiceHandler) ListProjects(context.Context, *v1.ListProjectsRequest) (*v1.ListProjectsResponse, error) {
@@ -292,6 +334,9 @@ func (UnimplementedMachineServiceHandler) PunchDirect(context.Context, *v1.Punch
 type MachineAdminServiceClient interface {
 	ApplyAdminCommand(context.Context, *v1.ApplyAdminCommandRequest) (*v1.ApplyAdminCommandResponse, error)
 	PushRevocations(context.Context, *v1.PushRevocationsRequest) (*v1.PushRevocationsResponse, error)
+	// Newer versions of shares the owner changed (another role), to take
+	// effect before the relay's set brings them.
+	PushShares(context.Context, *v1.PushSharesRequest) (*v1.PushSharesResponse, error)
 	// The git repositories under the home folder, for Add a Project: read
 	// when the person opens it, never kept (docs/onboarding.md §5.5).
 	ListRepos(context.Context, *v1.ListReposRequest) (*v1.ListReposResponse, error)
@@ -340,6 +385,12 @@ func NewMachineAdminServiceClient(httpClient connect.HTTPClient, baseURL string,
 			httpClient,
 			baseURL+MachineAdminServicePushRevocationsProcedure,
 			connect.WithSchema(machineAdminServiceMethods.ByName("PushRevocations")),
+			connect.WithClientOptions(opts...),
+		),
+		pushShares: connect.NewClient[v1.PushSharesRequest, v1.PushSharesResponse](
+			httpClient,
+			baseURL+MachineAdminServicePushSharesProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("PushShares")),
 			connect.WithClientOptions(opts...),
 		),
 		listRepos: connect.NewClient[v1.ListReposRequest, v1.ListReposResponse](
@@ -391,6 +442,7 @@ func NewMachineAdminServiceClient(httpClient connect.HTTPClient, baseURL string,
 type machineAdminServiceClient struct {
 	applyAdminCommand *connect.Client[v1.ApplyAdminCommandRequest, v1.ApplyAdminCommandResponse]
 	pushRevocations   *connect.Client[v1.PushRevocationsRequest, v1.PushRevocationsResponse]
+	pushShares        *connect.Client[v1.PushSharesRequest, v1.PushSharesResponse]
 	listRepos         *connect.Client[v1.ListReposRequest, v1.ListReposResponse]
 	listFolders       *connect.Client[v1.ListFoldersRequest, v1.ListFoldersResponse]
 	testAgent         *connect.Client[v1.TestAgentRequest, v1.TestAgentResponse]
@@ -412,6 +464,15 @@ func (c *machineAdminServiceClient) ApplyAdminCommand(ctx context.Context, req *
 // PushRevocations calls hermesh.machine.v1.MachineAdminService.PushRevocations.
 func (c *machineAdminServiceClient) PushRevocations(ctx context.Context, req *v1.PushRevocationsRequest) (*v1.PushRevocationsResponse, error) {
 	response, err := c.pushRevocations.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// PushShares calls hermesh.machine.v1.MachineAdminService.PushShares.
+func (c *machineAdminServiceClient) PushShares(ctx context.Context, req *v1.PushSharesRequest) (*v1.PushSharesResponse, error) {
+	response, err := c.pushShares.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -486,6 +547,9 @@ func (c *machineAdminServiceClient) ReleaseWorkspaces(ctx context.Context, req *
 type MachineAdminServiceHandler interface {
 	ApplyAdminCommand(context.Context, *v1.ApplyAdminCommandRequest) (*v1.ApplyAdminCommandResponse, error)
 	PushRevocations(context.Context, *v1.PushRevocationsRequest) (*v1.PushRevocationsResponse, error)
+	// Newer versions of shares the owner changed (another role), to take
+	// effect before the relay's set brings them.
+	PushShares(context.Context, *v1.PushSharesRequest) (*v1.PushSharesResponse, error)
 	// The git repositories under the home folder, for Add a Project: read
 	// when the person opens it, never kept (docs/onboarding.md §5.5).
 	ListRepos(context.Context, *v1.ListReposRequest) (*v1.ListReposResponse, error)
@@ -530,6 +594,12 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 		MachineAdminServicePushRevocationsProcedure,
 		svc.PushRevocations,
 		connect.WithSchema(machineAdminServiceMethods.ByName("PushRevocations")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServicePushSharesHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServicePushSharesProcedure,
+		svc.PushShares,
+		connect.WithSchema(machineAdminServiceMethods.ByName("PushShares")),
 		connect.WithHandlerOptions(opts...),
 	)
 	machineAdminServiceListReposHandler := connect.NewUnaryHandlerSimple(
@@ -580,6 +650,8 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 			machineAdminServiceApplyAdminCommandHandler.ServeHTTP(w, r)
 		case MachineAdminServicePushRevocationsProcedure:
 			machineAdminServicePushRevocationsHandler.ServeHTTP(w, r)
+		case MachineAdminServicePushSharesProcedure:
+			machineAdminServicePushSharesHandler.ServeHTTP(w, r)
 		case MachineAdminServiceListReposProcedure:
 			machineAdminServiceListReposHandler.ServeHTTP(w, r)
 		case MachineAdminServiceListFoldersProcedure:
@@ -609,6 +681,10 @@ func (UnimplementedMachineAdminServiceHandler) ApplyAdminCommand(context.Context
 
 func (UnimplementedMachineAdminServiceHandler) PushRevocations(context.Context, *v1.PushRevocationsRequest) (*v1.PushRevocationsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.machine.v1.MachineAdminService.PushRevocations is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) PushShares(context.Context, *v1.PushSharesRequest) (*v1.PushSharesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.machine.v1.MachineAdminService.PushShares is not implemented"))
 }
 
 func (UnimplementedMachineAdminServiceHandler) ListRepos(context.Context, *v1.ListReposRequest) (*v1.ListReposResponse, error) {

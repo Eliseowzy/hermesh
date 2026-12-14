@@ -156,11 +156,15 @@ func (n *Machine) Watch(ctx context.Context, p *Principal, req *machinev1.WatchR
 			first.DeletedSessionIds = n.deletedSince(p, req.HeldAt.AsTime())
 		}
 	}
-	n.CheckAgents(false, AgentsOnce)
+	if p.Kind != PrincipalVisitor {
+		n.CheckAgents(false, AgentsOnce)
+	}
 	status := n.statusFor(p)
 	first.Status = status
-	work := n.st.WorkSeq()
+	work := n.workSeqFor(p)
 	first.WorkSeq = uint64(work)
+	presence := n.presenceFor(p)
+	first.Presence = presence
 	if err := n.sendWatch(c, at, first, send); err != nil {
 		return err
 	}
@@ -182,9 +186,12 @@ func (n *Machine) Watch(ctx context.Context, p *Principal, req *machinev1.WatchR
 		if st := n.statusFor(p); !proto.Equal(st, status) {
 			status, m.Status = st, st
 		}
-		ws := n.st.WorkSeq()
+		ws := n.workSeqFor(p)
 		m.WorkSeq = uint64(ws)
-		if now != at || m.Status != nil || ws != work {
+		if pr := n.presenceFor(p); !proto.Equal(pr, presence) {
+			presence, m.Presence = pr, pr
+		}
+		if now != at || m.Status != nil || ws != work || m.Presence != nil {
 			at, work = now, ws
 			mMachineWatchSent.Inc()
 			if err := n.sendWatch(c, at, m, send); err != nil {

@@ -183,7 +183,8 @@ export function registerIPC() {
           const sublabel = detail && process.platform === "darwin" ? detail : undefined;
           // An item that opens a menu cannot carry a check: its own first line inside says what is chosen.
           if (Array.isArray(it.submenu)) return { label, sublabel, submenu: build(it.submenu) };
-          return { label, sublabel, enabled: it.enabled !== false, type: it.checked === undefined ? ("normal" as const) : ("checkbox" as const), checked: it.checked, click: () => (chosen = it.id) };
+          const accelerator = typeof it.accelerator === "string" ? { accelerator: it.accelerator, registerAccelerator: false } : {};
+          return { label, sublabel, ...accelerator, enabled: it.enabled !== false, type: it.checked === undefined ? ("normal" as const) : ("checkbox" as const), checked: it.checked, click: () => (chosen = it.id) };
         });
       const where = at && typeof at.x === "number" && typeof at.y === "number" ? { x: Math.round(at.x), y: Math.round(at.y) } : {};
       Menu.buildFromTemplate(build(items)).popup({ window: BrowserWindow.fromWebContents(e.sender) ?? undefined, ...where, callback: () => setTimeout(() => resolve(chosen)) });

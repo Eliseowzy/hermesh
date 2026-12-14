@@ -284,7 +284,7 @@ test("the sidebar shows the window's material; the toggle sits after the traffic
   // Chromium resolves -webkit-app-region in DOM order (ignoring z-index): no later drag region may cover the toggle.
   expect(await effectiveAppRegionAt(page, show.x + show.width / 2, show.y + show.height / 2)).toBe("no-drag");
   await page.getByRole("button", { name: "显示边栏" }).click();
-  await expect.poll(async () => Math.round((await page.getByRole("complementary", { name: "边栏" }).boundingBox())!.width)).toBe(272);
+  await expect.poll(async () => Math.round((await page.getByRole("complementary", { name: "边栏" }).boundingBox())!.width)).toBe(288);
   await app.close();
 });
 
@@ -674,7 +674,7 @@ test("a narrow window hides the info card, then the sidebar; asked for, they sho
   await expect(card).toHaveCount(0);
   await expect(info).toHaveAttribute("aria-pressed", "false");
   expect(await docked()).toEqual({ sidebar: true, card: false });
-  await expect.poll(async () => Math.round((await conversation.boundingBox())!.width)).toBe(1000 - 272);
+  await expect.poll(async () => Math.round((await conversation.boundingBox())!.width)).toBe(1000 - 288);
   await snap(page, "layout-1000");
   // Asked for, the card shows over the conversation, which keeps its width; Esc puts it away.
   await info.click();
@@ -696,7 +696,7 @@ test("a narrow window hides the info card, then the sidebar; asked for, they sho
   expect(await effectiveAppRegionAt(page, showBox.x + showBox.width / 2, showBox.y + showBox.height / 2)).toBe("no-drag");
   await showSidebar.click();
   await expect(main).toHaveClass(/\bpeek\b/);
-  await expect.poll(async () => Math.round((await sidebar.boundingBox())!.width)).toBe(272);
+  await expect.poll(async () => Math.round((await sidebar.boundingBox())!.width)).toBe(288);
   expect(Math.round((await conversation.boundingBox())!.width)).toBe(800);
   const peekHide = (await sidebar.getByRole("button", { name: "隐藏边栏" }).boundingBox())!;
   const peekSearch = (await sidebar.getByRole("button", { name: "搜索" }).boundingBox())!;
@@ -751,5 +751,57 @@ test("a narrow window hides the info card, then the sidebar; asked for, they sho
     .filter((e) => e.getBoundingClientRect().right > innerWidth + 1)
     .map((e) => ({ tag: e.tagName, class: e.getAttribute("class"), right: e.getBoundingClientRect().right })))).toEqual([]);
   await snap(page, "layout-480-overview");
+  await app.close();
+});
+
+test("the sidebar edge shows an accent line on hover, drags to resize, persists, and resets on double-click", async () => {
+  const { app, page } = await launch();
+  const sidebar = page.getByRole("complementary", { name: "边栏" });
+  const grip = page.getByRole("separator", { name: "调整边栏宽度" });
+  const sideWidth = async () => Math.round((await sidebar.boundingBox())!.width);
+
+  await expect.poll(sideWidth).toBe(288);
+  await expect(grip).toBeVisible();
+  expect(await grip.evaluate((el) => getComputedStyle(el).cursor)).toBe("col-resize");
+
+  // Even inside the top titlebar row, the handle stays interactive (no-drag) and lights up on hover.
+  const gBox = (await grip.boundingBox())!;
+  expect(await effectiveAppRegionAt(page, gBox.x + gBox.width / 2, 22)).toBe("no-drag");
+  expect(await grip.evaluate((el) => Number(getComputedStyle(el, "::after").opacity))).toBe(0);
+  await page.mouse.move(gBox.x + gBox.width / 2, gBox.y + 120);
+  await expect.poll(() => grip.evaluate((el) => Number(getComputedStyle(el, "::after").opacity))).toBe(1);
+  await snap(page, "sidebar-grip-hover");
+
+  // Drag right +60px: updates smoothly to 348px and survives reload.
+  await page.mouse.down();
+  await page.mouse.move(gBox.x + gBox.width / 2 + 60, gBox.y + 120, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(sideWidth).toBe(348);
+  await expect(grip).toHaveAttribute("aria-valuenow", "348");
+  await page.reload();
+  await expect.poll(sideWidth).toBe(348);
+
+  // Dragging beyond bounds clamps to [200, 420].
+  const g2 = (await grip.boundingBox())!;
+  await page.mouse.move(g2.x + g2.width / 2, g2.y + 120);
+  await page.mouse.down();
+  await page.mouse.move(40, g2.y + 120, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(sideWidth).toBe(200);
+
+  const g3 = (await grip.boundingBox())!;
+  await page.mouse.move(g3.x + g3.width / 2, g3.y + 120);
+  await page.mouse.down();
+  await page.mouse.move(700, g3.y + 120, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(sideWidth).toBe(420);
+
+  // Keyboard arrows adjust width; double-click resets back to the 288px default.
+  await grip.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(sideWidth).toBe(404);
+  await grip.dblclick();
+  await expect.poll(sideWidth).toBe(288);
+
   await app.close();
 });

@@ -716,6 +716,7 @@ mod tests {
         header.bot = Some(super::super::BotRef {
             id: "b1".into(),
             name: "Her".into(),
+            place: None,
         });
         let bot = store.create(&header).unwrap();
         assert_eq!(ids(&store, 10, None), [OLDER], "not written yet");

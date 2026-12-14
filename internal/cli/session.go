@@ -252,6 +252,7 @@ func herRelationship(conversation string) string {
 func (a *app) startCmd() *cobra.Command {
 	var project, agent, base, model, effort, prompt, promptFile, title, locale, idem string
 	var socket, runtimeMode, interactionMode, workspaceMode, branch, herConversation string
+	var repos []string
 	var options []string
 	var questionTimeout time.Duration
 	var files []string
@@ -318,6 +319,7 @@ func (a *app) startCmd() *cobra.Command {
 					Locale:                 effLocale,
 					ModelSelection:         buildModelSelection(agent, model, effort, options),
 					Workspace:              ws,
+					MemberProjectIds:       repos,
 					RuntimeMode:            parseRuntimeModeFlag(runtimeMode),
 					InteractionMode:        parseInteractionModeFlag(interactionMode),
 					InitialPrompt:          text,
@@ -354,6 +356,7 @@ func (a *app) startCmd() *cobra.Command {
 					Locale:                 effLocale,
 					ModelSelection:         buildModelSelection(agent, model, effort, options),
 					Workspace:              ws,
+					MemberProjectIds:       repos,
 					RuntimeMode:            parseRuntimeModeFlag(runtimeMode),
 					InteractionMode:        parseInteractionModeFlag(interactionMode),
 					InitialPrompt:          text,
@@ -394,6 +397,7 @@ func (a *app) startCmd() *cobra.Command {
 	f.BoolVar(&wait, "wait", false, waitHelp)
 	f.DurationVar(&timeout, "timeout", 0, timeoutHelp)
 	f.StringVar(&workspaceMode, "workspace", "", "how this session uses the project directory: worktree (isolated git worktree and branch; requires repo=true) or in_place (edit the project directory directly); default: the project's workspace mode")
+	f.StringSliceVar(&repos, "repos", nil, "a project group's session: the member projects it works in, comma-separated (default: the group's members not off by default)")
 	// Owner / local-socket flags hidden from embedded MCP/Her tool schemas:
 	f.StringVar(&socket, "socket", "", "local owner API socket")
 	f.StringVar(&runtimeMode, "runtime-mode", "", "runtime permission mode (plan_readonly, supervised, auto, full_access)")
@@ -2129,7 +2133,7 @@ func (a *app) sessionVerb(verb, short string, do func(ctx context.Context, sc se
 
 func (a *app) diffCmd() *cobra.Command {
 	var turn uint32
-	var checkpointID, socket string
+	var checkpointID, repo, socket string
 	var stat bool
 	cmd := &cobra.Command{
 		Use:   "diff <session id>",
@@ -2147,6 +2151,7 @@ func (a *app) diffCmd() *cobra.Command {
 						CheckpointId: checkpointID,
 						StatOnly:     stat,
 						Offset:       offset,
+						ProjectId:    repo,
 					})
 					if err != nil {
 						return err
@@ -2185,6 +2190,7 @@ func (a *app) diffCmd() *cobra.Command {
 	}
 	cmd.Flags().Uint32Var(&turn, "turn", 0, "only this turn's changes")
 	cmd.Flags().BoolVar(&stat, "stat", false, "summary only")
+	cmd.Flags().StringVar(&repo, "repo", "", "a project group's session: only this member project's changes (default: all, paths starting with each repository's folder)")
 	cmd.Flags().StringVar(&checkpointID, "checkpoint", "", "checkpoint id")
 	cmd.Flags().StringVar(&socket, "socket", "", "local owner API socket")
 	_ = cmd.Flags().MarkHidden("checkpoint")
@@ -2475,7 +2481,7 @@ func (a *app) forkCmd() *cobra.Command {
 	var upToTurn, beforeTurn uint32
 	cmd := &cobra.Command{
 		Use:   "fork <session id>",
-		Short: "Fork a session (and its Git checkpoint tree) into a new independent session",
+		Short: "Fork a session's conversation into a new session that works in the same workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			effLocale := locale

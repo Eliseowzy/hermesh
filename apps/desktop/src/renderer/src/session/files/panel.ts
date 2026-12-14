@@ -133,6 +133,20 @@ export function useActiveChangesTurn(session: string): number | null {
   );
 }
 
+/** Subscribes to whether the session's side panel is open with the `改动` tab in front. */
+export function useIsChangesPanelActive(session: string): boolean {
+  return useSyncExternalStore(
+    (l) => (listeners.add(l), () => listeners.delete(l)),
+    () => {
+      if (!session) return false;
+      const p = panelOf(session);
+      if (!p.open) return false;
+      const t = p.tabs.find((x) => x.key === p.active);
+      return t?.kind === "changes";
+    },
+  );
+}
+
 function flushStaleTree(p: Panel) {
   if (!p.staleTree) return;
   p.staleTree = false;

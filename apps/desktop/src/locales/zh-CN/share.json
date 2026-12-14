@@ -1,0 +1,137 @@
+{
+  "menu": {
+    "share": "邀请协作…",
+    "remove": "移除此共享…"
+  },
+  "role": {
+    "owner": "拥有者",
+    "observer": "观察者"
+  },
+  "you": "{{name}}（你）",
+  "online": "在线",
+  "lastSeen": "上次查看：{{when}}",
+  "notOpened": "还没有打开过",
+  "presence": {
+    "some": "{{count}} 人在线",
+    "none": "无人在线"
+  },
+  "panel": {
+    "title": "邀请协作「{{title}}」",
+    "sub": "对方只能查看，不能发消息或操作。",
+    "remove": "移除",
+    "requests": "待确认",
+    "asks": "{{name}} 接受了邀请，等你确认",
+    "confirm": "确认…",
+    "decline": "拒绝",
+    "invite": "拷贝邀请链接",
+    "link": "邀请链接",
+    "copy": "拷贝链接",
+    "copied": "已拷贝",
+    "qr": "二维码",
+    "hideQr": "收起二维码",
+    "waiting_other": "仅限一人 · {{count}} 天内有效",
+    "signing": "在「Hermesh 授权」窗口中批准",
+    "approved": "已共享给 {{name}}",
+    "declined": "已拒绝 {{name}} 的请求",
+    "outdated": "「{{machine}}」上的 Hermesh 版本太旧，不能被观察。更新后才能共享这个会话。"
+  },
+  "nick": {
+    "title": "对方会看到你的昵称",
+    "placeholder": "昵称",
+    "continue": "继续"
+  },
+  "revoke": {
+    "title": "停止向「{{name}}」共享？",
+    "body": "对方将无法再查看，设备上保存的内容也会清除。",
+    "button": "停止共享",
+    "done": "已停止向 {{name}} 共享"
+  },
+  "accept": {
+    "title": "{{name}} 邀请你观察一个会话",
+    "fromCenter": "名字和头像来自对方的 Hermesh 账号。",
+    "body": "接受后，{{name}} 会在自己的设备上确认。确认之前你看不到任何内容。观看时，能看到这个会话的人会看到你的昵称、头像和是否在线。",
+    "seen": "对方会看到",
+    "nickNote": "昵称可以修改。对方还会看到你的头像、登录方式和打码的邮箱。",
+    "later": "以后再说",
+    "button": "接受",
+    "waitingTitle": "等待 {{name}} 确认",
+    "waitingBody": "对方确认后，会话会出现在侧边栏的「与我共享」里。",
+    "ok": "好",
+    "loading": "正在查看这个链接…",
+    "failedTitle": "打不开这个邀请",
+    "gone": "这个链接已被别人使用、已撤回或已过期。请让对方重新发一个。",
+    "ownLink": "这是你自己的邀请链接。请把它发给你要共享的人，由对方在自己的设备上打开。",
+    "otherServer": "这个链接来自另一个服务器。登录那个服务器后才能打开。",
+    "badLink": "这不是 Hermesh 的邀请链接。请检查链接是否复制完整。"
+  },
+  "sidebar": {
+    "group": "与我共享",
+    "pendingTitle": "{{name}} 的会话",
+    "pendingSub": "等待 {{name}} 确认",
+    "offline": "离线"
+  },
+  "who": {
+    "title": "谁在线",
+    "sub": "能看到这个会话的人，以及谁现在正开着它。",
+    "foot": "名单里的每个人看到的都是这一份。"
+  },
+  "observer": {
+    "chip": "仅观察",
+    "bar": "仅观察",
+    "barText": "这是 {{name}} 的会话，你不能发送消息",
+    "offline": "{{name}} 的 {{machine}} 离线了，这里是上次读到的内容。",
+    "goneTitle": "{{name}} 已停止共享这个会话",
+    "goneBody": "这台设备上保存的内容已经清除。要再看，需要 {{name}} 重新邀请。",
+    "goneOk": "好",
+    "waitsFor": "等待 {{name}} 处理",
+    "onlyOwner": "只有 {{name}} 能处理。"
+  },
+  "remove": {
+    "title": "移除这个共享？",
+    "body": "移除后不能再查看这个会话，这台设备上保存的内容会清除。要再看，需要 {{name}} 重新邀请。",
+    "button": "移除",
+    "done": "已移除这个共享"
+  },
+  "settings": {
+    "nickname": "昵称",
+    "nicknameEmpty": "未设置",
+    "nicknameNote": "与你共享会话的人看到的名字。头像来自你的登录方式。",
+    "edit": "修改",
+    "save": "保存",
+    "mine": "我共享出去的",
+    "mineNone": "你没有共享任何会话。可以在会话的 ⋯ 菜单里共享。",
+    "sessions_other": "{{count}} 个会话",
+    "stopAll": "全部停止共享",
+    "withMeNone": "还没有人与你共享会话。"
+  },
+  "notice": {
+    "title": "{{name}} 接受了你的邀请",
+    "body": "确认后对方才能看到这个会话。",
+    "invited": "{{name}} 邀请你观察一个会话",
+    "invitedBody": "你接受、对方确认后即可观察。",
+    "ready": "{{name}} 确认了共享",
+    "readyBody": "现在可以观察这个会话了。"
+  },
+  "attention": {
+    "asks": "{{name}} 接受了「{{title}}」的邀请，等你确认",
+    "open": "查看",
+    "invited": "{{name}} 邀请你观察一个会话",
+    "invitedDetail": "邀请发到了你的邮箱。你接受后，对方还要确认。"
+  },
+  "email": {
+    "placeholder": "对方的邮箱",
+    "send": "发送邀请",
+    "note": "邮件会显示你的邮箱和昵称。",
+    "sent": "已发送邀请到 {{email}}",
+    "already": "已经邀请过 {{email}}，对方还没有接受",
+    "took": "经邮件邀请 · {{email}}",
+    "waitingHead": "待接受",
+    "waiting_other": "还有 {{count}} 天",
+    "withdraw": "撤回",
+    "withdrawn": "已撤回发给 {{email}} 的邀请",
+    "tooMany": "你发出的邮件邀请暂时太多了。等对方接受或邀请过期后再发，或者明天再试。",
+    "bad": "请输入一个邮箱地址。",
+    "paused": "邮件邀请暂时不可用，请用链接邀请。",
+    "stopped": "你的账号已停用邮件邀请，请用链接邀请。"
+  }
+}

@@ -132,6 +132,9 @@ final class DemoService {
         }
         finish("demo-finished-session", greeting: "Hello, world!")
 
+        #if DEBUG
+        if Self.sharingDemo { seedSharing(question: question) }
+        #endif
         #if DEBUG || targetEnvironment(simulator)
         let extra = UserDefaults.standard.integer(forKey: "DemoSessions")
         for i in 0 ..< max(0, extra) {
@@ -401,7 +404,7 @@ final class DemoService {
         return it
     }
 
-    private func openQuestionRequest(_ id: String, runID: String, question: Question) {
+    func openQuestionRequest(_ id: String, runID: String, question: Question) {
         let req: Hermesh_Session_V1_RuntimeRequest = .with {
             $0.requestID = question.questionID; $0.sessionID = id; $0.runID = runID
             $0.kind = .userInput; $0.status = .pending
@@ -427,7 +430,7 @@ final class DemoService {
         return code
     }
 
-    private func publish() {
+    func publish() {
         world.workVersion += 1
         if let data = try? world.jsonUTF8Data() { watchers.values.forEach { $0.yield(data) } }
     }
@@ -892,6 +895,7 @@ final class DemoService {
         let id = string("sessionId")
         #if DEBUG
         if Self.herDemoOn, let answer = try herDemo(rpc, r) { return answer }
+        if Self.sharingDemo, let answer = try sharingDemo(rpc, r) { return answer }
         if UserDefaults.standard.bool(forKey: "DemoEmptyMachine") || ProcessInfo.processInfo.arguments.contains("-DemoEmptyMachine") {
             let cloud = machine("demo-cloud", "Cloud Dev", "linux/amd64")
             world.machines.append(cloud)
@@ -959,7 +963,7 @@ final class DemoService {
             if req.cachedOnly {
                 return try encoded(Hermesh_Session_V1_GetSessionResponse())
             }
-            guard let s = world.sessions.first(where: { $0.sessionID == id }) else {
+            guard let s = world.sessions.first(where: { $0.sessionID == id }) ?? sharedDemoSession(id) else {
                 throw APIError(code: "not_found", message: "session not found")
             }
             #if targetEnvironment(simulator)

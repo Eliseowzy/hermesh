@@ -2370,3 +2370,145 @@ func TestQwenPawDelegatedApprovalOutsideWorkspaceAndExpiry(t *testing.T) {
 		t.Fatalf("session result = %q, want approved_once", done.GetSession().GetResult())
 	}
 }
+
+// A subscriber that falls behind (a slow link) must still receive every
+// stored event: its buffer filling up may delay events, never lose them.
+func TestSlowSubscriberReceivesEveryStoredEvent(t *testing.T) {
+	ctx := context.Background()
+	eng, _, _ := openTestEngine(t, t.TempDir(), time.Minute)
+	defer eng.Close()
+	owner := OwnerPrincipal("dev_owner", "Owner")
+	l, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{InitialPrompt: "say first"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := l.Session.SessionId
+	waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+
+	release := make(chan struct{})
+	entered := make(chan struct{})
+	var mu sync.Mutex
+	got := map[uint64]bool{}
+	var last atomic.Uint64
+	var once sync.Once
+	subCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	go eng.SubscribeSession(subCtx, owner, sid, 0, func(ev *sessionv1.SessionEvent) error {
+		once.Do(func() { close(entered) })
+		<-release
+		mu.Lock()
+		got[ev.Seq] = true
+		mu.Unlock()
+		if ev.Seq > last.Load() {
+			last.Store(ev.Seq)
+		}
+		return nil
+	})
+	<-entered
+	// Far more events than the subscriber's buffer holds while it reads nothing.
+	for i := 0; i < 90; i++ {
+		if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{SessionId: sid, Text: "say more"}); err != nil {
+			t.Fatal(err)
+		}
+		waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	}
+	stored, err := eng.st.EventsAfter(sid, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored) <= 256 {
+		t.Fatalf("only %d events stored; the test must overflow the subscriber's buffer", len(stored))
+	}
+	close(release)
+	want := stored[len(stored)-1].Seq
+	for deadline := time.Now().Add(10 * time.Second); last.Load() < want && time.Now().Before(deadline); {
+		time.Sleep(20 * time.Millisecond)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	var missing []uint64
+	for _, ev := range stored {
+		if !got[ev.Seq] {
+			missing = append(missing, ev.Seq)
+		}
+	}
+	if len(missing) > 0 {
+		t.Fatalf("the subscriber never received %d of %d stored events (first missing seq %d)", len(missing), len(stored), missing[0])
+	}
+}
+
+// When what a lagging subscriber missed is no longer stored (compacted), its
+// stream ends instead of skipping events; subscribing again from its last seq
+// replays the session's current state.
+func TestSlowSubscriberEndsWhenMissedEventsWereCompacted(t *testing.T) {
+	ctx := context.Background()
+	eng, _, _ := openTestEngine(t, t.TempDir(), time.Minute)
+	defer eng.Close()
+	owner := OwnerPrincipal("dev_owner", "Owner")
+	l, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{InitialPrompt: "say first"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := l.Session.SessionId
+	waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+
+	release := make(chan struct{})
+	entered := make(chan struct{})
+	ended := make(chan error, 1)
+	var once sync.Once
+	var last atomic.Uint64
+	subCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	go func() {
+		ended <- eng.SubscribeSession(subCtx, owner, sid, 0, func(ev *sessionv1.SessionEvent) error {
+			once.Do(func() { close(entered) })
+			<-release
+			last.Store(max(last.Load(), ev.Seq))
+			return nil
+		})
+	}()
+	<-entered
+	for i := 0; i < 90; i++ {
+		if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{SessionId: sid, Text: "say more"}); err != nil {
+			t.Fatal(err)
+		}
+		waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	}
+	if _, err := eng.Store().CompactStorage(ctx, 0, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	select {
+	case err := <-ended:
+		if connect.CodeOf(err) != connect.CodeUnavailable {
+			t.Fatalf("stream ended with %v, want Unavailable", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the stream went on after missing compacted events")
+	}
+
+	// Subscribing again from where it stopped brings it to the session's state.
+	final, err := eng.GetSession(ctx, owner, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := final.GetSession().GetProgress().GetLastEventSeq()
+	got := make(chan uint64, 64)
+	sub2, stop2 := context.WithCancel(ctx)
+	defer stop2()
+	go eng.SubscribeSession(sub2, owner, sid, last.Load(), func(ev *sessionv1.SessionEvent) error {
+		got <- ev.Seq
+		return nil
+	})
+	deadline := time.After(10 * time.Second)
+	for {
+		select {
+		case seq := <-got:
+			if seq >= want {
+				return
+			}
+		case <-deadline:
+			t.Fatalf("resubscribing did not reach seq %d", want)
+		}
+	}
+}

@@ -15,8 +15,9 @@ private func failed(_ id: String, by: String = "c1", machine: String = "m1") -> 
     ask(&asked)
     ask(&askedEarlier)
     let team = teamState([session("r", .running), failed("f"), askedEarlier, asked, session("d", .idle)], requests: 1)
-    let all = needs(team: team, pairings: ["482913"], expiring: ["g1"], guide: true, herOff: true, notificationsOff: true, secondDevice: true)
-    #expect(all.map(\.id) == ["q:q1", "q:q0", "p:482913", "f:f", "g:g1", "guide", "her", "notifications", "device"])
+    let all = needs(team: team, pairings: ["482913"], shareRequests: ["o1"], shareInvites: ["o2"], expiring: ["g1"], guide: true, herOff: true,
+                    notificationsOff: true, secondDevice: true)
+    #expect(all.map(\.id) == ["q:q1", "q:q0", "p:482913", "sr:o1", "si:o2", "f:f", "g:g1", "guide", "her", "notifications", "device"])
     #expect(needs(team: teamState([session("d", .idle)], requests: 0), pairings: [], expiring: [], guide: false, herOff: false, notificationsOff: false,
                   secondDevice: false).isEmpty)
 }
@@ -31,6 +32,8 @@ private func failed(_ id: String, by: String = "c1", machine: String = "m1") -> 
     #expect(arrived(all, before: ["q:a", "f:b"]) == .pairing("1"), "a request to connect that just came goes in front")
     #expect(arrived(all, before: ["q:a", "p:1"]) == nil, "a failure waits its turn")
     #expect(arrived(all, before: all.map(\.id)) == nil)
+    #expect(arrived([.failed("b"), .shareRequest("o1")], before: ["f:b"]) == .shareRequest("o1"), "someone asking to observe goes in front")
+    #expect(arrived([.shareInvite("o2")], before: []) == .shareInvite("o2"), "and so does an invite to observe")
 }
 
 @Test func theMapOfOneSenderAndOneEnvironmentDrawsThemAlone() {

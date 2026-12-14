@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FailureKind, FailureSchema, SessionStatus } from "@hermesh/proto/session";
+import { FailureKind, FailureSchema, HerSourceSchema, SessionStatus } from "@hermesh/proto/session";
 import { at, progressOf, session } from "./testing";
 import { treeMark } from "./sessions";
 import {
@@ -64,6 +64,15 @@ describe("session unread completed watermark", () => {
     expect(fg.changed).toBe(true);
     expect(fg.state.seenTurns.s1).toBe(2);
     expect([...unreadCompletedSessionIds([done], fg.state)]).toEqual([]);
+  });
+
+  test("a channel place's conversation never counts as unread", () => {
+    const base: SessionReadState = { baselineMs: at(0).getTime(), seenTurns: { g: 1, mine: 1 } };
+    const group = session("g", SessionStatus.IDLE, { updated: 5, turns: 3 });
+    group.agent = "her";
+    group.herSource = create(HerSourceSchema, { channel: "feishu", placeKind: "group", placeName: "前端组" });
+    const mine = session("mine", SessionStatus.IDLE, { updated: 5, turns: 3 });
+    expect([...unreadCompletedSessionIds([group, mine], base)]).toEqual(["mine"]);
   });
 
   test("brand-new session completed while app was closed lights up, older page loaded later does not", () => {

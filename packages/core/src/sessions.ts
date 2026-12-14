@@ -19,6 +19,8 @@ const distantPast = new Date("0001-01-01T00:00:00Z");
 
 /** The title, or the project for a session from an older machine. */
 export function displayTitle(s: Session): string {
+  // A channel place's conversation is titled with the group's name or the person's (docs/her-channels.md §4.6).
+  if (s.herSource?.placeName) return s.herSource.placeName;
   return s.title === "" ? s.projectId : s.title;
 }
 
@@ -246,6 +248,15 @@ export const HER_AGENT = "her";
 /** A conversation of the owner's with Her, a session of the her provider. */
 export function isHerConversation(s: Session): boolean {
   return s.agent === HER_AGENT || s.modelSelection?.instanceId === HER_AGENT;
+}
+
+/**
+ * A conversation of Her's that is a place on a chat channel: a group, or someone's direct chat with her bot
+ * (docs/her-channels.md §4.6). Its title is the place's, it never counts as unread, and it asks the owner only for
+ * approvals.
+ */
+export function isChannelPlace(s: Session): boolean {
+  return !!s.herSource;
 }
 
 /** The conversation with Her that this work was sent from, if any. */

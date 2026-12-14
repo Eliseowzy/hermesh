@@ -49,6 +49,7 @@
   },
   "sidebar": {
     "label": "サイドバー",
+    "resize": "サイドバーの幅を調整",
     "search": "検索",
     "attention_other": "{{count}} 件の対応が必要",
     "sessions": "タスク",
@@ -120,7 +121,10 @@
     "deleteButton": "削除",
     "deleted": "「{{title}}」を削除しました",
     "stillRunning": "実行中のタスクがあります",
-    "deleteKeepsChildren": "このタスクが依頼したタスクは保持されます。"
+    "deleteKeepsChildren": "このタスクが依頼したタスクは保持されます。",
+    "addRepo": "リポジトリを追加",
+    "addRepoIdle": "リポジトリはセッションが待機中のときに追加できます",
+    "addedRepo": "{{name}} を追加しました。エージェントには次のターンで伝わります"
   },
   "filter": {
     "grant": "エージェント",
@@ -340,7 +344,31 @@
     "openCommitOnGitHub": "GitHub でコミットを開く",
     "createPr": "PR を作成",
     "createPrOnGitHub": "GitHub で比較して PR を作成",
-    "diffFiles_other": "{{count}} 個のファイルを変更"
+    "diffFiles_other": "{{count}} 個のファイルを変更",
+    "noChanges": "コードの変更なし",
+    "moreActions": "その他の操作",
+    "action": {
+      "commitPushPr": "コミット・プッシュして PR を作成",
+      "commitPushDraft": "コミット・プッシュしてドラフト PR を作成",
+      "commitPush": "コミットしてプッシュ",
+      "commitOnly": "コミットのみ",
+      "pushPr": "プッシュして PR を作成",
+      "pushDraft": "プッシュしてドラフト PR を作成",
+      "push": "プッシュ",
+      "createPr": "PR を作成",
+      "createDraft": "ドラフト PR を作成"
+    },
+    "ask": {
+      "commitPushPr": "現在の変更をコミットしてプッシュし、PR を作成してください",
+      "commitPushDraft": "現在の変更をコミットしてプッシュし、ドラフト PR を作成してください",
+      "commitPush": "現在の変更をコミットしてプッシュしてください",
+      "commitOnly": "現在の変更をコミットしてください（プッシュはまだしない）",
+      "pushPr": "ローカルのコミットをプッシュし、PR を作成してください",
+      "pushDraft": "ローカルのコミットをプッシュし、ドラフト PR を作成してください",
+      "push": "ローカルのコミットをプッシュしてください",
+      "createPr": "このブランチの PR を作成してください",
+      "createDraft": "このブランチのドラフト PR を作成してください"
+    }
   },
   "quoting": {
     "reply": "返信",
@@ -391,6 +419,10 @@
     "rowRestoringIn": "ワークスペースを復元中…",
     "rowCancel": "キャンセル",
     "rowFailed": "移動に失敗しました"
+  },
+  "message": {
+    "expand": "展開",
+    "collapse": "折りたたむ"
   },
   "crash": {
     "title": "エラーのため、このウィンドウの表示が停止しました",

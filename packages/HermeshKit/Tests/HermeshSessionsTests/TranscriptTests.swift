@@ -524,6 +524,24 @@ private func kind(_ it: TranscriptItem) -> String {
     #expect(row2.title.code == "feat" && row2.details.map(\.value) == ["In place", "feat (was main)", "/wt/s"])
 }
 
+@Test func projectGroupWorkspaceRowNamesEachRepository() {
+    var ws = Hermesh_Session_V1_WorkspaceStep()
+    ws.mode = .worktree; ws.action = .create; ws.branch = "hermesh/s"; ws.baseRef = "release"; ws.path = "/wt/s"
+    ws.members = [
+        .with { $0.projectID = "shop-api"; $0.mount = "api"; $0.baseRef = "release" },
+        .with { $0.projectID = "shop-web"; $0.mount = "web"; $0.baseRef = "main"; $0.baseFellBack = true },
+    ]
+    #expect(WorkspaceRow(seq: 1, state: .running, step: ws).title == ("Making worktrees in 2 repositories", ""))
+    let row = WorkspaceRow(seq: 1, state: .done, step: ws)
+    #expect(row.title == ("New branch in 2 repositories", "hermesh/s"))
+    #expect(row.details.map(\.label) == ["Where", "Branch", "shop-api", "shop-web", "Folder"])
+    #expect(row.details[3].value == "web · from main · release isn’t in it: its own default base branch")
+    ws.mode = .inPlace; ws.action = .keep; ws.branch = ""; ws.baseRef = ""
+    let kept = WorkspaceRow(seq: 1, state: .done, step: ws)
+    #expect(kept.title == ("Working in place in 2 repositories", ""))
+    #expect(kept.details.map(\.value) == ["In place", "api · on release", "web · on main", "/wt/s"])
+}
+
 @Test func activeTodoStepsAndFocusTrackTurnChainAndAutoCollapse() {
     var p = Hermesh_Session_V1_SessionProjection()
     p.session = .with { $0.sessionID = "s_todo"; $0.status = .running; $0.activeRunID = "r1" }

@@ -167,6 +167,24 @@ public enum NoticeText {
             c.body = noticeExcerpt(n.text, maxChars: 240)
             c.threadIdentifier = "machine:\(n.machineID)"
             info["machine"] = n.machineID
+        case "share_request", "share_invite", "share_ready":
+            // docs/collaboration.md §3.1: the three moments of a share.
+            let person = n.person.isEmpty ? String(localized: "Someone", bundle: .module) : n.person
+            switch n.kind {
+            case "share_request":
+                c.title = String(localized: "\(person) accepted your invite", bundle: .module)
+                c.body = String(localized: "They see the session only after you confirm.", bundle: .module)
+                c.interruptionLevel = .timeSensitive
+            case "share_invite":
+                c.title = String(localized: "\(person) invited you to observe a session", bundle: .module)
+                c.body = String(localized: "You can observe it once you accept and they confirm.", bundle: .module)
+            default:
+                c.title = String(localized: "\(person) confirmed the share", bundle: .module)
+                c.body = String(localized: "You can now observe the session.", bundle: .module)
+            }
+            c.subtitle = ""
+            c.threadIdentifier = "share"
+            if !n.offerID.isEmpty { info["shareOffer"] = n.offerID }
         default:
             break
         }

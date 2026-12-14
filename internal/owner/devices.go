@@ -992,19 +992,20 @@ func (o *Owner) Leave(ctx context.Context, forceLocal bool) error {
 
 	o.mu.Lock()
 	o.ownerID, o.relayURL, o.rootPub, o.trust, o.device, o.deviceCert, o.relayInfo, o.removed = "", "", nil, nil, nil, nil, nil, false
-	o.mcpURL, o.avatarURL = "", ""
+	o.mcpURL, o.avatarURL, o.accountName, o.accountEmail = "", "", "", ""
 	o.signedOut, o.account = false, ""
 	o.lastMachines, o.lastClients, o.seen = nil, nil, ""
 	o.machineCerts = nil
 	o.relayRetries, o.relayErr = 0, ""
 	o.mu.Unlock()
 
-	for _, k := range []string{kOwnerID, kRelayURL, kRootPub, kRootChain, kDeviceCert, kSignedOut, kAccount, kDirectAddrs, kLastMachines, kLastClients, kSeenOnline, kLocalMachine, kSyncKey, kHeldAt} {
+	for _, k := range []string{kOwnerID, kRelayURL, kRootPub, kRootChain, kDeviceCert, kSignedOut, kAccount, kDirectAddrs, kLastMachines, kLastClients, kSeenOnline, kLocalMachine, kSyncKey, kHeldAt, kShareInvites, kSharePending, kShareChains, kShareHeld} {
 		if err := o.st.set(k, []byte{}); err != nil {
 			return err
 		}
 	}
 	o.clearHotProjections(false)
+	o.shr.forget()
 	if err := o.st.clearRemoteAccountData(oldLocalID, newLocalID); err != nil {
 		return err
 	}

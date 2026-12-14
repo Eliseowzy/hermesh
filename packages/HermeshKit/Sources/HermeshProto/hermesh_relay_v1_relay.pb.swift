@@ -31,6 +31,12 @@ public nonisolated enum Hermesh_Relay_V1_Role: SwiftProtobuf.Enum, Swift.CaseIte
   case machine // = 1
   case client // = 2
   case owner // = 3
+
+  /// Only in the header of a tunnel the relay forwards to a machine: a
+  /// trusted device of another owner, whom this machine's owner shared a
+  /// session with (docs/collaboration.md). Nobody connects with it, and the
+  /// machine goes by the end-to-end handshake, not by this.
+  case visitor // = 4
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -43,6 +49,7 @@ public nonisolated enum Hermesh_Relay_V1_Role: SwiftProtobuf.Enum, Swift.CaseIte
     case 1: self = .machine
     case 2: self = .client
     case 3: self = .owner
+    case 4: self = .visitor
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -53,6 +60,7 @@ public nonisolated enum Hermesh_Relay_V1_Role: SwiftProtobuf.Enum, Swift.CaseIte
     case .machine: return 1
     case .client: return 2
     case .owner: return 3
+    case .visitor: return 4
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -63,6 +71,7 @@ public nonisolated enum Hermesh_Relay_V1_Role: SwiftProtobuf.Enum, Swift.CaseIte
     .machine,
     .client,
     .owner,
+    .visitor,
   ]
 
 }
@@ -197,6 +206,11 @@ public nonisolated struct Hermesh_Relay_V1_StreamHeader: Sendable {
 
   public var traceID: String = String()
 
+  /// Set by an owner device opening a tunnel to a machine of another owner
+  /// who shared a session with its owner: that owner. The relay lets the
+  /// tunnel through only while it holds such a share that is not revoked.
+  public var sharerOwnerID: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -264,6 +278,15 @@ public nonisolated struct Hermesh_Relay_V1_GetInfoResponse: Sendable {
 
   /// Who acked that order, by EraseAck.subject.
   public var eraseAcks: [String] = []
+
+  /// People here can share a session with one another
+  /// (docs/collaboration.md): a center that serves many owners. A relay of
+  /// one owner has nobody to share with.
+  public var sharing: Bool = false
+
+  /// Invites to share can also go by email (InviteShareByEmail): the hosted
+  /// center sends them.
+  public var shareByEmail: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -421,50 +444,64 @@ public nonisolated struct Hermesh_Relay_V1_WaitPairingRequest: Sendable {
   public init() {}
 }
 
-public nonisolated struct Hermesh_Relay_V1_WaitPairingResponse: Sendable {
+public nonisolated struct Hermesh_Relay_V1_WaitPairingResponse: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var done: Bool = false
+  public var done: Bool {
+    get {_storage._done}
+    set {_uniqueStorage()._done = newValue}
+  }
 
-  public var expired: Bool = false
+  public var expired: Bool {
+    get {_storage._expired}
+    set {_uniqueStorage()._expired = newValue}
+  }
 
   /// Signed MachineCert or Grant, plus the current root cert.
   public var credentials: Hermesh_Identity_V1_Credentials {
-    get {_credentials ?? Hermesh_Identity_V1_Credentials()}
-    set {_credentials = newValue}
+    get {_storage._credentials ?? Hermesh_Identity_V1_Credentials()}
+    set {_uniqueStorage()._credentials = newValue}
   }
   /// Returns true if `credentials` has been explicitly set.
-  public var hasCredentials: Bool {self._credentials != nil}
+  public var hasCredentials: Bool {_storage._credentials != nil}
   /// Clears the value of `credentials`. Subsequent reads from it will return its default value.
-  public mutating func clearCredentials() {self._credentials = nil}
+  public mutating func clearCredentials() {_uniqueStorage()._credentials = nil}
 
   /// Hosted center: an account claimed the request for this owner. The
   /// requester does not trust this: it shows the verification code computed
   /// from its key and owner_id, and the owner compares it on the signer.
-  public var claimed: Bool = false
+  public var claimed: Bool {
+    get {_storage._claimed}
+    set {_uniqueStorage()._claimed = newValue}
+  }
 
-  public var ownerID: String = String()
+  public var ownerID: String {
+    get {_storage._ownerID}
+    set {_uniqueStorage()._ownerID = newValue}
+  }
 
   public var rootChain: Hermesh_Identity_V1_RootChain {
-    get {_rootChain ?? Hermesh_Identity_V1_RootChain()}
-    set {_rootChain = newValue}
+    get {_storage._rootChain ?? Hermesh_Identity_V1_RootChain()}
+    set {_uniqueStorage()._rootChain = newValue}
   }
   /// Returns true if `rootChain` has been explicitly set.
-  public var hasRootChain: Bool {self._rootChain != nil}
+  public var hasRootChain: Bool {_storage._rootChain != nil}
   /// Clears the value of `rootChain`. Subsequent reads from it will return its default value.
-  public mutating func clearRootChain() {self._rootChain = nil}
+  public mutating func clearRootChain() {_uniqueStorage()._rootChain = nil}
 
   /// Masked account name, e.g. "y***@gmail.com" (informational).
-  public var accountHint: String = String()
+  public var accountHint: String {
+    get {_storage._accountHint}
+    set {_uniqueStorage()._accountHint = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _credentials: Hermesh_Identity_V1_Credentials? = nil
-  fileprivate var _rootChain: Hermesh_Identity_V1_RootChain? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 public nonisolated struct Hermesh_Relay_V1_MachineEntry: Sendable {
@@ -824,6 +861,14 @@ public nonisolated struct Hermesh_Relay_V1_MachineUpdate: Sendable {
     set {update = .syncTargets(newValue)}
   }
 
+  public var shares: Hermesh_Relay_V1_MachineShares {
+    get {
+      if case .shares(let v)? = update {return v}
+      return Hermesh_Relay_V1_MachineShares()
+    }
+    set {update = .shares(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Update: Equatable, Sendable {
@@ -833,8 +878,31 @@ public nonisolated struct Hermesh_Relay_V1_MachineUpdate: Sendable {
     case pushTargets(Hermesh_Relay_V1_PushTargets)
     case grants(Hermesh_Relay_V1_MachineGrants)
     case syncTargets(Hermesh_Relay_V1_SyncTargets)
+    case shares(Hermesh_Relay_V1_MachineShares)
 
   }
+
+  public init() {}
+}
+
+/// The owner-signed shares of this machine's sessions that are not revoked
+/// (each verified by it), all of them, and the root chain of each person
+/// they are with: sent when it connects and again whenever a share is
+/// published or revoked or one of those people changes their trusted
+/// devices. A machine learns from it which sessions a visitor may see beyond
+/// the share they present, who else a session is shared with, and that a
+/// visitor removed a device. A relay that withholds it can only keep people
+/// out.
+public nonisolated struct Hermesh_Relay_V1_MachineShares: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var shares: [Hermesh_Identity_V1_Signed] = []
+
+  public var visitorChains: [Hermesh_Identity_V1_RootChain] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 }
@@ -1525,6 +1593,25 @@ public nonisolated struct Hermesh_Relay_V1_OwnerUpdate: Sendable {
   /// Streams with newly appended encrypted deltas in the delta mailbox.
   public var deltaStreams: [String] = []
 
+  /// Unset where the relay has no sharing.
+  public var shares: Hermesh_Relay_V1_ListSharesResponse {
+    get {_shares ?? Hermesh_Relay_V1_ListSharesResponse()}
+    set {_shares = newValue}
+  }
+  /// Returns true if `shares` has been explicitly set.
+  public var hasShares: Bool {self._shares != nil}
+  /// Clears the value of `shares`. Subsequent reads from it will return its default value.
+  public mutating func clearShares() {self._shares = nil}
+
+  public var sharedWithMe: Hermesh_Relay_V1_ListSharedWithMeResponse {
+    get {_sharedWithMe ?? Hermesh_Relay_V1_ListSharedWithMeResponse()}
+    set {_sharedWithMe = newValue}
+  }
+  /// Returns true if `sharedWithMe` has been explicitly set.
+  public var hasSharedWithMe: Bool {self._sharedWithMe != nil}
+  /// Clears the value of `sharedWithMe`. Subsequent reads from it will return its default value.
+  public mutating func clearSharedWithMe() {self._sharedWithMe = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1532,6 +1619,579 @@ public nonisolated struct Hermesh_Relay_V1_OwnerUpdate: Sendable {
   fileprivate var _machines: Hermesh_Relay_V1_ListMachinesResponse? = nil
   fileprivate var _clients: Hermesh_Relay_V1_ListClientsResponse? = nil
   fileprivate var _pairings: Hermesh_Relay_V1_ListPairingRequestsResponse? = nil
+  fileprivate var _shares: Hermesh_Relay_V1_ListSharesResponse? = nil
+  fileprivate var _sharedWithMe: Hermesh_Relay_V1_ListSharedWithMeResponse? = nil
+}
+
+/// Person is how the relay's operator knows another owner: by the account
+/// they signed in with. None of it is signed by them, and all of it may
+/// change; who they are is their owner id.
+public nonisolated struct Hermesh_Relay_V1_Person: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var ownerID: String = String()
+
+  /// The name they chose for others to see ("" for none).
+  public var name: String = String()
+
+  public var avatarURL: String = String()
+
+  /// Their account's address, masked ("y***@gmail.com"; "" for none), and
+  /// what they sign in with ("github", "google", "apple", "email").
+  public var accountHint: String = String()
+
+  public var provider: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Relay_V1_OfferShareRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Made by the sharer's device, with the key that stays on it.
+  public var offerID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Relay_V1_OfferShareResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// When the offer, and so the link, stops being good.
+  public var expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_expiresAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_expiresAt = newValue}
+  }
+  /// Returns true if `expiresAt` has been explicitly set.
+  public var hasExpiresAt: Bool {self._expiresAt != nil}
+  /// Clears the value of `expiresAt`. Subsequent reads from it will return its default value.
+  public mutating func clearExpiresAt() {self._expiresAt = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public nonisolated struct Hermesh_Relay_V1_LookupShareOfferRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var sharerOwnerID: String = String()
+
+  public var offerID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Relay_V1_LookupShareOfferResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The sharer's name and picture only.
+  public var sharer: Hermesh_Relay_V1_Person {
+    get {_sharer ?? Hermesh_Relay_V1_Person()}
+    set {_sharer = newValue}
+  }
+  /// Returns true if `sharer` has been explicitly set.
+  public var hasSharer: Bool {self._sharer != nil}
+  /// Clears the value of `sharer`. Subsequent reads from it will return its default value.
+  public mutating func clearSharer() {self._sharer = nil}
+
+  public var expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_expiresAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_expiresAt = newValue}
+  }
+  /// Returns true if `expiresAt` has been explicitly set.
+  public var hasExpiresAt: Bool {self._expiresAt != nil}
+  /// Clears the value of `expiresAt`. Subsequent reads from it will return its default value.
+  public mutating func clearExpiresAt() {self._expiresAt = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _sharer: Hermesh_Relay_V1_Person? = nil
+  fileprivate var _expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public nonisolated struct Hermesh_Relay_V1_InviteShareByEmailRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Made by the sharer's device, as for OfferShare, with the link's key.
+  public var offerID: String = String()
+
+  public var key: Data = Data()
+
+  public var email: String = String()
+
+  /// The language the email is written in ("en", "zh", "ja", "ko", "de"):
+  /// the sharer's; the other person's is not known.
+  public var locale: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Relay_V1_InviteShareByEmailResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_expiresAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_expiresAt = newValue}
+  }
+  /// Returns true if `expiresAt` has been explicitly set.
+  public var hasExpiresAt: Bool {self._expiresAt != nil}
+  /// Clears the value of `expiresAt`. Subsequent reads from it will return its default value.
+  public mutating func clearExpiresAt() {self._expiresAt = nil}
+
+  /// An invite of the caller's to that address is still waiting: nothing
+  /// was sent, and offer_id is that one's.
+  public var already: Bool = false
+
+  public var offerID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public nonisolated struct Hermesh_Relay_V1_RequestShareRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Signed ShareRequest, by the caller's device key.
+  public var request: Hermesh_Identity_V1_Signed {
+    get {_request ?? Hermesh_Identity_V1_Signed()}
+    set {_request = newValue}
+  }
+  /// Returns true if `request` has been explicitly set.
+  public var hasRequest: Bool {self._request != nil}
+  /// Clears the value of `request`. Subsequent reads from it will return its default value.
+  public mutating func clearRequest() {self._request = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _request: Hermesh_Identity_V1_Signed? = nil
+}
+
+public nonisolated struct Hermesh_Relay_V1_RequestShareResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Relay_V1_PublishShareRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Signed Share, by a root key of the caller.
+  public var share: Hermesh_Identity_V1_Signed {
+    get {_share ?? Hermesh_Identity_V1_Signed()}
+    set {_share = newValue}
+  }
+  /// Returns true if `share` has been explicitly set.
+  public var hasShare: Bool {self._share != nil}
+  /// Clears the value of `share`. Subsequent reads from it will return its default value.
+  public mutating func clearShare() {self._share = nil}
+
+  /// The offer whose request it answers, which is then forgotten.
+  public var offerID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _share: Hermesh_Identity_V1_Signed? = nil
+}
+
+public nonisolated struct Hermesh_Relay_V1_PublishShareResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Relay_V1_DeclineShareRequestRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var offerID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Relay_V1_DeclineShareRequestResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Relay_V1_ListSharesRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Relay_V1_ListSharesResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var shares: [Hermesh_Relay_V1_ShareEntry] = []
+
+  public var requests: [Hermesh_Relay_V1_PendingShareRequest] = []
+
+  /// The caller's email invites nobody took yet.
+  public var emailInvites: [Hermesh_Relay_V1_EmailShareInvite] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// EmailShareInvite is an invite sent by email, as its sharer sees it:
+/// waiting, whether or not the email reached anyone.
+public nonisolated struct Hermesh_Relay_V1_EmailShareInvite: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var offerID: String = String()
+
+  public var email: String = String()
+
+  public var expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_expiresAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_expiresAt = newValue}
+  }
+  /// Returns true if `expiresAt` has been explicitly set.
+  public var hasExpiresAt: Bool {self._expiresAt != nil}
+  /// Clears the value of `expiresAt`. Subsequent reads from it will return its default value.
+  public mutating func clearExpiresAt() {self._expiresAt = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+/// ShareEntry is a share the caller made, and who it is with.
+public nonisolated struct Hermesh_Relay_V1_ShareEntry: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var share: Hermesh_Identity_V1_Signed {
+    get {_share ?? Hermesh_Identity_V1_Signed()}
+    set {_share = newValue}
+  }
+  /// Returns true if `share` has been explicitly set.
+  public var hasShare: Bool {self._share != nil}
+  /// Clears the value of `share`. Subsequent reads from it will return its default value.
+  public mutating func clearShare() {self._share = nil}
+
+  public var person: Hermesh_Relay_V1_Person {
+    get {_person ?? Hermesh_Relay_V1_Person()}
+    set {_person = newValue}
+  }
+  /// Returns true if `person` has been explicitly set.
+  public var hasPerson: Bool {self._person != nil}
+  /// Clears the value of `person`. Subsequent reads from it will return its default value.
+  public mutating func clearPerson() {self._person = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _share: Hermesh_Identity_V1_Signed? = nil
+  fileprivate var _person: Hermesh_Relay_V1_Person? = nil
+}
+
+/// PendingShareRequest is a request waiting for the caller's answer.
+public nonisolated struct Hermesh_Relay_V1_PendingShareRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var request: Hermesh_Identity_V1_Signed {
+    get {_request ?? Hermesh_Identity_V1_Signed()}
+    set {_request = newValue}
+  }
+  /// Returns true if `request` has been explicitly set.
+  public var hasRequest: Bool {self._request != nil}
+  /// Clears the value of `request`. Subsequent reads from it will return its default value.
+  public mutating func clearRequest() {self._request = nil}
+
+  public var requester: Hermesh_Relay_V1_Person {
+    get {_requester ?? Hermesh_Relay_V1_Person()}
+    set {_requester = newValue}
+  }
+  /// Returns true if `requester` has been explicitly set.
+  public var hasRequester: Bool {self._requester != nil}
+  /// Clears the value of `requester`. Subsequent reads from it will return its default value.
+  public mutating func clearRequester() {self._requester = nil}
+
+  public var expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_expiresAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_expiresAt = newValue}
+  }
+  /// Returns true if `expiresAt` has been explicitly set.
+  public var hasExpiresAt: Bool {self._expiresAt != nil}
+  /// Clears the value of `expiresAt`. Subsequent reads from it will return its default value.
+  public mutating func clearExpiresAt() {self._expiresAt = nil}
+
+  /// The address the invite was emailed to; "" for a link.
+  public var email: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _request: Hermesh_Identity_V1_Signed? = nil
+  fileprivate var _requester: Hermesh_Relay_V1_Person? = nil
+  fileprivate var _expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public nonisolated struct Hermesh_Relay_V1_ListSharedWithMeRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Relay_V1_ListSharedWithMeResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var shares: [Hermesh_Relay_V1_SharedWithMe] = []
+
+  /// Email invites to the caller's account address that nobody took yet:
+  /// the link, as the email has it.
+  public var emailInvites: [Hermesh_Relay_V1_EmailInviteForMe] = []
+
+  /// The share links the caller asked with that wait for their sharer's
+  /// answer (RequestShare): one that leaves it was approved, declined or
+  /// expired.
+  public var waitingOfferIds: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Relay_V1_EmailInviteForMe: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var sharer: Hermesh_Relay_V1_Person {
+    get {_sharer ?? Hermesh_Relay_V1_Person()}
+    set {_sharer = newValue}
+  }
+  /// Returns true if `sharer` has been explicitly set.
+  public var hasSharer: Bool {self._sharer != nil}
+  /// Clears the value of `sharer`. Subsequent reads from it will return its default value.
+  public mutating func clearSharer() {self._sharer = nil}
+
+  public var offerID: String = String()
+
+  public var key: Data = Data()
+
+  public var expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_expiresAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_expiresAt = newValue}
+  }
+  /// Returns true if `expiresAt` has been explicitly set.
+  public var hasExpiresAt: Bool {self._expiresAt != nil}
+  /// Clears the value of `expiresAt`. Subsequent reads from it will return its default value.
+  public mutating func clearExpiresAt() {self._expiresAt = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _sharer: Hermesh_Relay_V1_Person? = nil
+  fileprivate var _expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+/// SharedWithMe is a share made with the caller, and what it takes to
+/// connect under it. The caller verifies the chain against the sharer's
+/// owner id, which it has from the invite link, and the rest against the
+/// chain: the relay vouches for none of it.
+public nonisolated struct Hermesh_Relay_V1_SharedWithMe: @unchecked Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var share: Hermesh_Identity_V1_Signed {
+    get {_storage._share ?? Hermesh_Identity_V1_Signed()}
+    set {_uniqueStorage()._share = newValue}
+  }
+  /// Returns true if `share` has been explicitly set.
+  public var hasShare: Bool {_storage._share != nil}
+  /// Clears the value of `share`. Subsequent reads from it will return its default value.
+  public mutating func clearShare() {_uniqueStorage()._share = nil}
+
+  public var sharerChain: Hermesh_Identity_V1_RootChain {
+    get {_storage._sharerChain ?? Hermesh_Identity_V1_RootChain()}
+    set {_uniqueStorage()._sharerChain = newValue}
+  }
+  /// Returns true if `sharerChain` has been explicitly set.
+  public var hasSharerChain: Bool {_storage._sharerChain != nil}
+  /// Clears the value of `sharerChain`. Subsequent reads from it will return its default value.
+  public mutating func clearSharerChain() {_uniqueStorage()._sharerChain = nil}
+
+  public var sharer: Hermesh_Relay_V1_Person {
+    get {_storage._sharer ?? Hermesh_Relay_V1_Person()}
+    set {_uniqueStorage()._sharer = newValue}
+  }
+  /// Returns true if `sharer` has been explicitly set.
+  public var hasSharer: Bool {_storage._sharer != nil}
+  /// Clears the value of `sharer`. Subsequent reads from it will return its default value.
+  public mutating func clearSharer() {_uniqueStorage()._sharer = nil}
+
+  public var machineCert: Hermesh_Identity_V1_Signed {
+    get {_storage._machineCert ?? Hermesh_Identity_V1_Signed()}
+    set {_uniqueStorage()._machineCert = newValue}
+  }
+  /// Returns true if `machineCert` has been explicitly set.
+  public var hasMachineCert: Bool {_storage._machineCert != nil}
+  /// Clears the value of `machineCert`. Subsequent reads from it will return its default value.
+  public mutating func clearMachineCert() {_uniqueStorage()._machineCert = nil}
+
+  public var machineName: String {
+    get {_storage._machineName}
+    set {_uniqueStorage()._machineName = newValue}
+  }
+
+  public var online: Bool {
+    get {_storage._online}
+    set {_uniqueStorage()._online = newValue}
+  }
+
+  /// The other people the same session is shared with: their names and
+  /// pictures, for the list of who is watching.
+  public var others: [Hermesh_Relay_V1_Person] {
+    get {_storage._others}
+    set {_uniqueStorage()._others = newValue}
+  }
+
+  /// The caller's own ShareRequest that the share answered, signed by one
+  /// of its devices: how its other devices know that it was this owner who
+  /// asked that sharer, and not the relay that made the sharer up.
+  public var request: Hermesh_Identity_V1_Signed {
+    get {_storage._request ?? Hermesh_Identity_V1_Signed()}
+    set {_uniqueStorage()._request = newValue}
+  }
+  /// Returns true if `request` has been explicitly set.
+  public var hasRequest: Bool {_storage._request != nil}
+  /// Clears the value of `request`. Subsequent reads from it will return its default value.
+  public mutating func clearRequest() {_uniqueStorage()._request = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+public nonisolated struct Hermesh_Relay_V1_DropShareRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var sharerOwnerID: String = String()
+
+  public var shareID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Relay_V1_DropShareResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Relay_V1_SetAccountNameRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var name: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Relay_V1_SetAccountNameResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// As stored.
+  public var name: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 public nonisolated struct Hermesh_Relay_V1_ListClientsRequest: Sendable {
@@ -1733,6 +2393,14 @@ public nonisolated struct Hermesh_Relay_V1_GetAccountResponse: Sendable {
   /// Google): a URL for its devices to show ("" when it has none, and on a
   /// self-hosted relay).
   public var avatarURL: String = String()
+
+  /// The name others see the account by ("" for none, and on a self-hosted
+  /// relay).
+  public var name: String = String()
+
+  /// The account's address as verified ("" for none): what an invite by
+  /// email shows the other person.
+  public var email: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -2327,7 +2995,7 @@ public nonisolated struct Hermesh_Relay_V1_PullDeltasResponse: Sendable {
 fileprivate nonisolated let _protobuf_package = "hermesh.relay.v1"
 
 nonisolated extension Hermesh_Relay_V1_Role: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ROLE_UNSPECIFIED\0\u{1}ROLE_MACHINE\0\u{1}ROLE_CLIENT\0\u{1}ROLE_OWNER\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ROLE_UNSPECIFIED\0\u{1}ROLE_MACHINE\0\u{1}ROLE_CLIENT\0\u{1}ROLE_OWNER\0\u{1}ROLE_VISITOR\0")
 }
 
 nonisolated extension Hermesh_Relay_V1_StreamKind: SwiftProtobuf._ProtoNameProviding {
@@ -2464,7 +3132,7 @@ nonisolated extension Hermesh_Relay_V1_HelloResult: SwiftProtobuf.Message, Swift
 
 nonisolated extension Hermesh_Relay_V1_StreamHeader: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".StreamHeader"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{3}machine_id\0\u{3}principal_role\0\u{3}subject_id\0\u{3}tunnel_id\0\u{3}trace_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{3}machine_id\0\u{3}principal_role\0\u{3}subject_id\0\u{3}tunnel_id\0\u{3}trace_id\0\u{3}sharer_owner_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2478,6 +3146,7 @@ nonisolated extension Hermesh_Relay_V1_StreamHeader: SwiftProtobuf.Message, Swif
       case 4: try { try decoder.decodeSingularStringField(value: &self.subjectID) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.tunnelID) }()
       case 6: try { try decoder.decodeSingularStringField(value: &self.traceID) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.sharerOwnerID) }()
       default: break
       }
     }
@@ -2502,6 +3171,9 @@ nonisolated extension Hermesh_Relay_V1_StreamHeader: SwiftProtobuf.Message, Swif
     if !self.traceID.isEmpty {
       try visitor.visitSingularStringField(value: self.traceID, fieldNumber: 6)
     }
+    if !self.sharerOwnerID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sharerOwnerID, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2512,6 +3184,7 @@ nonisolated extension Hermesh_Relay_V1_StreamHeader: SwiftProtobuf.Message, Swif
     if lhs.subjectID != rhs.subjectID {return false}
     if lhs.tunnelID != rhs.tunnelID {return false}
     if lhs.traceID != rhs.traceID {return false}
+    if lhs.sharerOwnerID != rhs.sharerOwnerID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2549,7 +3222,7 @@ nonisolated extension Hermesh_Relay_V1_GetInfoRequest: SwiftProtobuf.Message, Sw
 
 nonisolated extension Hermesh_Relay_V1_GetInfoResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetInfoResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}relay_id\0\u{3}owner_id\0\u{1}claimed\0\u{3}protocol_version\0\u{3}root_chain\0\u{1}hosted\0\u{3}console_url\0\u{3}erase_order\0\u{3}erase_acks\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}relay_id\0\u{3}owner_id\0\u{1}claimed\0\u{3}protocol_version\0\u{3}root_chain\0\u{1}hosted\0\u{3}console_url\0\u{3}erase_order\0\u{3}erase_acks\0\u{1}sharing\0\u{3}share_by_email\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2566,6 +3239,8 @@ nonisolated extension Hermesh_Relay_V1_GetInfoResponse: SwiftProtobuf.Message, S
       case 7: try { try decoder.decodeSingularStringField(value: &self.consoleURL) }()
       case 8: try { try decoder.decodeSingularMessageField(value: &self._eraseOrder) }()
       case 9: try { try decoder.decodeRepeatedStringField(value: &self.eraseAcks) }()
+      case 10: try { try decoder.decodeSingularBoolField(value: &self.sharing) }()
+      case 11: try { try decoder.decodeSingularBoolField(value: &self.shareByEmail) }()
       default: break
       }
     }
@@ -2603,6 +3278,12 @@ nonisolated extension Hermesh_Relay_V1_GetInfoResponse: SwiftProtobuf.Message, S
     if !self.eraseAcks.isEmpty {
       try visitor.visitRepeatedStringField(value: self.eraseAcks, fieldNumber: 9)
     }
+    if self.sharing != false {
+      try visitor.visitSingularBoolField(value: self.sharing, fieldNumber: 10)
+    }
+    if self.shareByEmail != false {
+      try visitor.visitSingularBoolField(value: self.shareByEmail, fieldNumber: 11)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2616,6 +3297,8 @@ nonisolated extension Hermesh_Relay_V1_GetInfoResponse: SwiftProtobuf.Message, S
     if lhs.consoleURL != rhs.consoleURL {return false}
     if lhs._eraseOrder != rhs._eraseOrder {return false}
     if lhs.eraseAcks != rhs.eraseAcks {return false}
+    if lhs.sharing != rhs.sharing {return false}
+    if lhs.shareByEmail != rhs.shareByEmail {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2870,61 +3553,109 @@ nonisolated extension Hermesh_Relay_V1_WaitPairingResponse: SwiftProtobuf.Messag
   public static let protoMessageName: String = _protobuf_package + ".WaitPairingResponse"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}done\0\u{1}expired\0\u{1}credentials\0\u{1}claimed\0\u{3}owner_id\0\u{3}root_chain\0\u{3}account_hint\0")
 
+  fileprivate class _StorageClass {
+    var _done: Bool = false
+    var _expired: Bool = false
+    var _credentials: Hermesh_Identity_V1_Credentials? = nil
+    var _claimed: Bool = false
+    var _ownerID: String = String()
+    var _rootChain: Hermesh_Identity_V1_RootChain? = nil
+    var _accountHint: String = String()
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _done = source._done
+      _expired = source._expired
+      _credentials = source._credentials
+      _claimed = source._claimed
+      _ownerID = source._ownerID
+      _rootChain = source._rootChain
+      _accountHint = source._accountHint
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularBoolField(value: &self.done) }()
-      case 2: try { try decoder.decodeSingularBoolField(value: &self.expired) }()
-      case 3: try { try decoder.decodeSingularMessageField(value: &self._credentials) }()
-      case 4: try { try decoder.decodeSingularBoolField(value: &self.claimed) }()
-      case 5: try { try decoder.decodeSingularStringField(value: &self.ownerID) }()
-      case 6: try { try decoder.decodeSingularMessageField(value: &self._rootChain) }()
-      case 7: try { try decoder.decodeSingularStringField(value: &self.accountHint) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularBoolField(value: &_storage._done) }()
+        case 2: try { try decoder.decodeSingularBoolField(value: &_storage._expired) }()
+        case 3: try { try decoder.decodeSingularMessageField(value: &_storage._credentials) }()
+        case 4: try { try decoder.decodeSingularBoolField(value: &_storage._claimed) }()
+        case 5: try { try decoder.decodeSingularStringField(value: &_storage._ownerID) }()
+        case 6: try { try decoder.decodeSingularMessageField(value: &_storage._rootChain) }()
+        case 7: try { try decoder.decodeSingularStringField(value: &_storage._accountHint) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if self.done != false {
-      try visitor.visitSingularBoolField(value: self.done, fieldNumber: 1)
-    }
-    if self.expired != false {
-      try visitor.visitSingularBoolField(value: self.expired, fieldNumber: 2)
-    }
-    try { if let v = self._credentials {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
-    } }()
-    if self.claimed != false {
-      try visitor.visitSingularBoolField(value: self.claimed, fieldNumber: 4)
-    }
-    if !self.ownerID.isEmpty {
-      try visitor.visitSingularStringField(value: self.ownerID, fieldNumber: 5)
-    }
-    try { if let v = self._rootChain {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
-    } }()
-    if !self.accountHint.isEmpty {
-      try visitor.visitSingularStringField(value: self.accountHint, fieldNumber: 7)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if _storage._done != false {
+        try visitor.visitSingularBoolField(value: _storage._done, fieldNumber: 1)
+      }
+      if _storage._expired != false {
+        try visitor.visitSingularBoolField(value: _storage._expired, fieldNumber: 2)
+      }
+      try { if let v = _storage._credentials {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+      } }()
+      if _storage._claimed != false {
+        try visitor.visitSingularBoolField(value: _storage._claimed, fieldNumber: 4)
+      }
+      if !_storage._ownerID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._ownerID, fieldNumber: 5)
+      }
+      try { if let v = _storage._rootChain {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+      } }()
+      if !_storage._accountHint.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._accountHint, fieldNumber: 7)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hermesh_Relay_V1_WaitPairingResponse, rhs: Hermesh_Relay_V1_WaitPairingResponse) -> Bool {
-    if lhs.done != rhs.done {return false}
-    if lhs.expired != rhs.expired {return false}
-    if lhs._credentials != rhs._credentials {return false}
-    if lhs.claimed != rhs.claimed {return false}
-    if lhs.ownerID != rhs.ownerID {return false}
-    if lhs._rootChain != rhs._rootChain {return false}
-    if lhs.accountHint != rhs.accountHint {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._done != rhs_storage._done {return false}
+        if _storage._expired != rhs_storage._expired {return false}
+        if _storage._credentials != rhs_storage._credentials {return false}
+        if _storage._claimed != rhs_storage._claimed {return false}
+        if _storage._ownerID != rhs_storage._ownerID {return false}
+        if _storage._rootChain != rhs_storage._rootChain {return false}
+        if _storage._accountHint != rhs_storage._accountHint {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -3461,7 +4192,7 @@ nonisolated extension Hermesh_Relay_V1_WatchUpdatesRequest: SwiftProtobuf.Messag
 
 nonisolated extension Hermesh_Relay_V1_MachineUpdate: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MachineUpdate"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}root_chain\0\u{1}revocations\0\u{3}machine_cert\0\u{3}push_targets\0\u{1}grants\0\u{3}sync_targets\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}root_chain\0\u{1}revocations\0\u{3}machine_cert\0\u{3}push_targets\0\u{1}grants\0\u{3}sync_targets\0\u{1}shares\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3547,6 +4278,19 @@ nonisolated extension Hermesh_Relay_V1_MachineUpdate: SwiftProtobuf.Message, Swi
           self.update = .syncTargets(v)
         }
       }()
+      case 7: try {
+        var v: Hermesh_Relay_V1_MachineShares?
+        var hadOneofValue = false
+        if let current = self.update {
+          hadOneofValue = true
+          if case .shares(let m) = current {v = m; self.update = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.update = .shares(v)
+        }
+      }()
       default: break
       }
     }
@@ -3582,6 +4326,10 @@ nonisolated extension Hermesh_Relay_V1_MachineUpdate: SwiftProtobuf.Message, Swi
       guard case .syncTargets(let v)? = self.update else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
     }()
+    case .shares?: try {
+      guard case .shares(let v)? = self.update else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    }()
     case nil: break
     }
     try unknownFields.traverse(visitor: &visitor)
@@ -3589,6 +4337,41 @@ nonisolated extension Hermesh_Relay_V1_MachineUpdate: SwiftProtobuf.Message, Swi
 
   public static func ==(lhs: Hermesh_Relay_V1_MachineUpdate, rhs: Hermesh_Relay_V1_MachineUpdate) -> Bool {
     if lhs.update != rhs.update {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_MachineShares: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MachineShares"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}shares\0\u{3}visitor_chains\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.shares) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.visitorChains) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.shares.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.shares, fieldNumber: 1)
+    }
+    if !self.visitorChains.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.visitorChains, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_MachineShares, rhs: Hermesh_Relay_V1_MachineShares) -> Bool {
+    if lhs.shares != rhs.shares {return false}
+    if lhs.visitorChains != rhs.visitorChains {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -4756,7 +5539,7 @@ nonisolated extension Hermesh_Relay_V1_WatchOwnerRequest: SwiftProtobuf.Message,
 
 nonisolated extension Hermesh_Relay_V1_OwnerUpdate: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OwnerUpdate"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}machines\0\u{1}clients\0\u{1}pairings\0\u{3}delta_streams\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}machines\0\u{1}clients\0\u{1}pairings\0\u{3}delta_streams\0\u{1}shares\0\u{3}shared_with_me\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4768,6 +5551,8 @@ nonisolated extension Hermesh_Relay_V1_OwnerUpdate: SwiftProtobuf.Message, Swift
       case 2: try { try decoder.decodeSingularMessageField(value: &self._clients) }()
       case 3: try { try decoder.decodeSingularMessageField(value: &self._pairings) }()
       case 4: try { try decoder.decodeRepeatedStringField(value: &self.deltaStreams) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._shares) }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._sharedWithMe) }()
       default: break
       }
     }
@@ -4790,6 +5575,12 @@ nonisolated extension Hermesh_Relay_V1_OwnerUpdate: SwiftProtobuf.Message, Swift
     if !self.deltaStreams.isEmpty {
       try visitor.visitRepeatedStringField(value: self.deltaStreams, fieldNumber: 4)
     }
+    try { if let v = self._shares {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
+    try { if let v = self._sharedWithMe {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -4798,6 +5589,977 @@ nonisolated extension Hermesh_Relay_V1_OwnerUpdate: SwiftProtobuf.Message, Swift
     if lhs._clients != rhs._clients {return false}
     if lhs._pairings != rhs._pairings {return false}
     if lhs.deltaStreams != rhs.deltaStreams {return false}
+    if lhs._shares != rhs._shares {return false}
+    if lhs._sharedWithMe != rhs._sharedWithMe {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_Person: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".Person"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}owner_id\0\u{1}name\0\u{3}avatar_url\0\u{3}account_hint\0\u{1}provider\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.ownerID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.avatarURL) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.accountHint) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.provider) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.ownerID.isEmpty {
+      try visitor.visitSingularStringField(value: self.ownerID, fieldNumber: 1)
+    }
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 2)
+    }
+    if !self.avatarURL.isEmpty {
+      try visitor.visitSingularStringField(value: self.avatarURL, fieldNumber: 3)
+    }
+    if !self.accountHint.isEmpty {
+      try visitor.visitSingularStringField(value: self.accountHint, fieldNumber: 4)
+    }
+    if !self.provider.isEmpty {
+      try visitor.visitSingularStringField(value: self.provider, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_Person, rhs: Hermesh_Relay_V1_Person) -> Bool {
+    if lhs.ownerID != rhs.ownerID {return false}
+    if lhs.name != rhs.name {return false}
+    if lhs.avatarURL != rhs.avatarURL {return false}
+    if lhs.accountHint != rhs.accountHint {return false}
+    if lhs.provider != rhs.provider {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_OfferShareRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".OfferShareRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}offer_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.offerID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.offerID.isEmpty {
+      try visitor.visitSingularStringField(value: self.offerID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_OfferShareRequest, rhs: Hermesh_Relay_V1_OfferShareRequest) -> Bool {
+    if lhs.offerID != rhs.offerID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_OfferShareResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".OfferShareResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}expires_at\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._expiresAt) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._expiresAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_OfferShareResponse, rhs: Hermesh_Relay_V1_OfferShareResponse) -> Bool {
+    if lhs._expiresAt != rhs._expiresAt {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_LookupShareOfferRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".LookupShareOfferRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sharer_owner_id\0\u{3}offer_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.sharerOwnerID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.offerID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.sharerOwnerID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sharerOwnerID, fieldNumber: 1)
+    }
+    if !self.offerID.isEmpty {
+      try visitor.visitSingularStringField(value: self.offerID, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_LookupShareOfferRequest, rhs: Hermesh_Relay_V1_LookupShareOfferRequest) -> Bool {
+    if lhs.sharerOwnerID != rhs.sharerOwnerID {return false}
+    if lhs.offerID != rhs.offerID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_LookupShareOfferResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".LookupShareOfferResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}sharer\0\u{3}expires_at\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._sharer) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._expiresAt) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._sharer {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._expiresAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_LookupShareOfferResponse, rhs: Hermesh_Relay_V1_LookupShareOfferResponse) -> Bool {
+    if lhs._sharer != rhs._sharer {return false}
+    if lhs._expiresAt != rhs._expiresAt {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_InviteShareByEmailRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".InviteShareByEmailRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}offer_id\0\u{1}key\0\u{1}email\0\u{1}locale\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.offerID) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self.key) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.email) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.locale) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.offerID.isEmpty {
+      try visitor.visitSingularStringField(value: self.offerID, fieldNumber: 1)
+    }
+    if !self.key.isEmpty {
+      try visitor.visitSingularBytesField(value: self.key, fieldNumber: 2)
+    }
+    if !self.email.isEmpty {
+      try visitor.visitSingularStringField(value: self.email, fieldNumber: 3)
+    }
+    if !self.locale.isEmpty {
+      try visitor.visitSingularStringField(value: self.locale, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_InviteShareByEmailRequest, rhs: Hermesh_Relay_V1_InviteShareByEmailRequest) -> Bool {
+    if lhs.offerID != rhs.offerID {return false}
+    if lhs.key != rhs.key {return false}
+    if lhs.email != rhs.email {return false}
+    if lhs.locale != rhs.locale {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_InviteShareByEmailResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".InviteShareByEmailResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}expires_at\0\u{1}already\0\u{3}offer_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._expiresAt) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.already) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.offerID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._expiresAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    if self.already != false {
+      try visitor.visitSingularBoolField(value: self.already, fieldNumber: 2)
+    }
+    if !self.offerID.isEmpty {
+      try visitor.visitSingularStringField(value: self.offerID, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_InviteShareByEmailResponse, rhs: Hermesh_Relay_V1_InviteShareByEmailResponse) -> Bool {
+    if lhs._expiresAt != rhs._expiresAt {return false}
+    if lhs.already != rhs.already {return false}
+    if lhs.offerID != rhs.offerID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_RequestShareRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".RequestShareRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}request\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._request) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._request {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_RequestShareRequest, rhs: Hermesh_Relay_V1_RequestShareRequest) -> Bool {
+    if lhs._request != rhs._request {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_RequestShareResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".RequestShareResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_RequestShareResponse, rhs: Hermesh_Relay_V1_RequestShareResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_PublishShareRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PublishShareRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}share\0\u{3}offer_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._share) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.offerID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._share {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    if !self.offerID.isEmpty {
+      try visitor.visitSingularStringField(value: self.offerID, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_PublishShareRequest, rhs: Hermesh_Relay_V1_PublishShareRequest) -> Bool {
+    if lhs._share != rhs._share {return false}
+    if lhs.offerID != rhs.offerID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_PublishShareResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PublishShareResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_PublishShareResponse, rhs: Hermesh_Relay_V1_PublishShareResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_DeclineShareRequestRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DeclineShareRequestRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}offer_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.offerID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.offerID.isEmpty {
+      try visitor.visitSingularStringField(value: self.offerID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_DeclineShareRequestRequest, rhs: Hermesh_Relay_V1_DeclineShareRequestRequest) -> Bool {
+    if lhs.offerID != rhs.offerID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_DeclineShareRequestResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DeclineShareRequestResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_DeclineShareRequestResponse, rhs: Hermesh_Relay_V1_DeclineShareRequestResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_ListSharesRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ListSharesRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_ListSharesRequest, rhs: Hermesh_Relay_V1_ListSharesRequest) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_ListSharesResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ListSharesResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}shares\0\u{1}requests\0\u{3}email_invites\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.shares) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.requests) }()
+      case 3: try { try decoder.decodeRepeatedMessageField(value: &self.emailInvites) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.shares.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.shares, fieldNumber: 1)
+    }
+    if !self.requests.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.requests, fieldNumber: 2)
+    }
+    if !self.emailInvites.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.emailInvites, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_ListSharesResponse, rhs: Hermesh_Relay_V1_ListSharesResponse) -> Bool {
+    if lhs.shares != rhs.shares {return false}
+    if lhs.requests != rhs.requests {return false}
+    if lhs.emailInvites != rhs.emailInvites {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_EmailShareInvite: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".EmailShareInvite"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}offer_id\0\u{1}email\0\u{3}expires_at\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.offerID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.email) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._expiresAt) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.offerID.isEmpty {
+      try visitor.visitSingularStringField(value: self.offerID, fieldNumber: 1)
+    }
+    if !self.email.isEmpty {
+      try visitor.visitSingularStringField(value: self.email, fieldNumber: 2)
+    }
+    try { if let v = self._expiresAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_EmailShareInvite, rhs: Hermesh_Relay_V1_EmailShareInvite) -> Bool {
+    if lhs.offerID != rhs.offerID {return false}
+    if lhs.email != rhs.email {return false}
+    if lhs._expiresAt != rhs._expiresAt {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_ShareEntry: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ShareEntry"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}share\0\u{1}person\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._share) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._person) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._share {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._person {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_ShareEntry, rhs: Hermesh_Relay_V1_ShareEntry) -> Bool {
+    if lhs._share != rhs._share {return false}
+    if lhs._person != rhs._person {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_PendingShareRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PendingShareRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}request\0\u{1}requester\0\u{3}expires_at\0\u{1}email\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._request) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._requester) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._expiresAt) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.email) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._request {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._requester {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try { if let v = self._expiresAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    if !self.email.isEmpty {
+      try visitor.visitSingularStringField(value: self.email, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_PendingShareRequest, rhs: Hermesh_Relay_V1_PendingShareRequest) -> Bool {
+    if lhs._request != rhs._request {return false}
+    if lhs._requester != rhs._requester {return false}
+    if lhs._expiresAt != rhs._expiresAt {return false}
+    if lhs.email != rhs.email {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_ListSharedWithMeRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ListSharedWithMeRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_ListSharedWithMeRequest, rhs: Hermesh_Relay_V1_ListSharedWithMeRequest) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_ListSharedWithMeResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ListSharedWithMeResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}shares\0\u{3}email_invites\0\u{3}waiting_offer_ids\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.shares) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.emailInvites) }()
+      case 3: try { try decoder.decodeRepeatedStringField(value: &self.waitingOfferIds) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.shares.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.shares, fieldNumber: 1)
+    }
+    if !self.emailInvites.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.emailInvites, fieldNumber: 2)
+    }
+    if !self.waitingOfferIds.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.waitingOfferIds, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_ListSharedWithMeResponse, rhs: Hermesh_Relay_V1_ListSharedWithMeResponse) -> Bool {
+    if lhs.shares != rhs.shares {return false}
+    if lhs.emailInvites != rhs.emailInvites {return false}
+    if lhs.waitingOfferIds != rhs.waitingOfferIds {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_EmailInviteForMe: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".EmailInviteForMe"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}sharer\0\u{3}offer_id\0\u{1}key\0\u{3}expires_at\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._sharer) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.offerID) }()
+      case 3: try { try decoder.decodeSingularBytesField(value: &self.key) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._expiresAt) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._sharer {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    if !self.offerID.isEmpty {
+      try visitor.visitSingularStringField(value: self.offerID, fieldNumber: 2)
+    }
+    if !self.key.isEmpty {
+      try visitor.visitSingularBytesField(value: self.key, fieldNumber: 3)
+    }
+    try { if let v = self._expiresAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_EmailInviteForMe, rhs: Hermesh_Relay_V1_EmailInviteForMe) -> Bool {
+    if lhs._sharer != rhs._sharer {return false}
+    if lhs.offerID != rhs.offerID {return false}
+    if lhs.key != rhs.key {return false}
+    if lhs._expiresAt != rhs._expiresAt {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_SharedWithMe: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SharedWithMe"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}share\0\u{3}sharer_chain\0\u{1}sharer\0\u{3}machine_cert\0\u{3}machine_name\0\u{1}online\0\u{1}others\0\u{1}request\0")
+
+  fileprivate class _StorageClass {
+    var _share: Hermesh_Identity_V1_Signed? = nil
+    var _sharerChain: Hermesh_Identity_V1_RootChain? = nil
+    var _sharer: Hermesh_Relay_V1_Person? = nil
+    var _machineCert: Hermesh_Identity_V1_Signed? = nil
+    var _machineName: String = String()
+    var _online: Bool = false
+    var _others: [Hermesh_Relay_V1_Person] = []
+    var _request: Hermesh_Identity_V1_Signed? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _share = source._share
+      _sharerChain = source._sharerChain
+      _sharer = source._sharer
+      _machineCert = source._machineCert
+      _machineName = source._machineName
+      _online = source._online
+      _others = source._others
+      _request = source._request
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularMessageField(value: &_storage._share) }()
+        case 2: try { try decoder.decodeSingularMessageField(value: &_storage._sharerChain) }()
+        case 3: try { try decoder.decodeSingularMessageField(value: &_storage._sharer) }()
+        case 4: try { try decoder.decodeSingularMessageField(value: &_storage._machineCert) }()
+        case 5: try { try decoder.decodeSingularStringField(value: &_storage._machineName) }()
+        case 6: try { try decoder.decodeSingularBoolField(value: &_storage._online) }()
+        case 7: try { try decoder.decodeRepeatedMessageField(value: &_storage._others) }()
+        case 8: try { try decoder.decodeSingularMessageField(value: &_storage._request) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      try { if let v = _storage._share {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+      } }()
+      try { if let v = _storage._sharerChain {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+      } }()
+      try { if let v = _storage._sharer {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+      } }()
+      try { if let v = _storage._machineCert {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+      } }()
+      if !_storage._machineName.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._machineName, fieldNumber: 5)
+      }
+      if _storage._online != false {
+        try visitor.visitSingularBoolField(value: _storage._online, fieldNumber: 6)
+      }
+      if !_storage._others.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._others, fieldNumber: 7)
+      }
+      try { if let v = _storage._request {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+      } }()
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_SharedWithMe, rhs: Hermesh_Relay_V1_SharedWithMe) -> Bool {
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._share != rhs_storage._share {return false}
+        if _storage._sharerChain != rhs_storage._sharerChain {return false}
+        if _storage._sharer != rhs_storage._sharer {return false}
+        if _storage._machineCert != rhs_storage._machineCert {return false}
+        if _storage._machineName != rhs_storage._machineName {return false}
+        if _storage._online != rhs_storage._online {return false}
+        if _storage._others != rhs_storage._others {return false}
+        if _storage._request != rhs_storage._request {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_DropShareRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DropShareRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sharer_owner_id\0\u{3}share_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.sharerOwnerID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.shareID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.sharerOwnerID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sharerOwnerID, fieldNumber: 1)
+    }
+    if !self.shareID.isEmpty {
+      try visitor.visitSingularStringField(value: self.shareID, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_DropShareRequest, rhs: Hermesh_Relay_V1_DropShareRequest) -> Bool {
+    if lhs.sharerOwnerID != rhs.sharerOwnerID {return false}
+    if lhs.shareID != rhs.shareID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_DropShareResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DropShareResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_DropShareResponse, rhs: Hermesh_Relay_V1_DropShareResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_SetAccountNameRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetAccountNameRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_SetAccountNameRequest, rhs: Hermesh_Relay_V1_SetAccountNameRequest) -> Bool {
+    if lhs.name != rhs.name {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_SetAccountNameResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetAccountNameResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_SetAccountNameResponse, rhs: Hermesh_Relay_V1_SetAccountNameResponse) -> Bool {
+    if lhs.name != rhs.name {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -5138,7 +6900,7 @@ nonisolated extension Hermesh_Relay_V1_GetAccountRequest: SwiftProtobuf.Message,
 
 nonisolated extension Hermesh_Relay_V1_GetAccountResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetAccountResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}account\0\u{3}avatar_url\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}account\0\u{3}avatar_url\0\u{1}name\0\u{1}email\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -5148,6 +6910,8 @@ nonisolated extension Hermesh_Relay_V1_GetAccountResponse: SwiftProtobuf.Message
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.account) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.avatarURL) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.email) }()
       default: break
       }
     }
@@ -5160,12 +6924,20 @@ nonisolated extension Hermesh_Relay_V1_GetAccountResponse: SwiftProtobuf.Message
     if !self.avatarURL.isEmpty {
       try visitor.visitSingularStringField(value: self.avatarURL, fieldNumber: 2)
     }
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 3)
+    }
+    if !self.email.isEmpty {
+      try visitor.visitSingularStringField(value: self.email, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hermesh_Relay_V1_GetAccountResponse, rhs: Hermesh_Relay_V1_GetAccountResponse) -> Bool {
     if lhs.account != rhs.account {return false}
     if lhs.avatarURL != rhs.avatarURL {return false}
+    if lhs.name != rhs.name {return false}
+    if lhs.email != rhs.email {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

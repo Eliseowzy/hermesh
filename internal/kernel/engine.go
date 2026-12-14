@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -22,6 +23,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
+	machinev1 "github.com/hermeshai/hermesh/gen/go/hermesh/machine/v1"
+	optionsv1 "github.com/hermeshai/hermesh/gen/go/hermesh/options/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 	"github.com/hermeshai/hermesh/internal/kernel/catalog"
 	"github.com/hermeshai/hermesh/internal/kernel/policy"
@@ -56,6 +59,106 @@ type Principal struct {
 	TaskVisibility    identityv1.TaskVisibility
 	CanApproveRequest bool
 	CanManageProvider bool
+	// A person the owner shared sessions with (VisitorPrincipal): the
+	// sessions it may see, and nothing else of the machine, and the role its
+	// share gives it in each.
+	AllowedSessions []string
+	SessionRoles    map[string]identityv1.ShareRole
+	// ReadOnly callers reach no RPC marked ACCESS_WRITE (ReadOnlyDenied).
+	ReadOnly bool
+}
+
+// VisitorPrincipal is another person a session is shared with
+// (docs/collaboration.md): it sees the sessions in roles, and in those where
+// its role lets it, works in the conversation
+// (docs/collaboration-collaborator.md); it changes nothing else. ownerID is
+// that person's owner id, label the name their share carries.
+func VisitorPrincipal(ownerID, label string, roles map[string]identityv1.ShareRole) *Principal {
+	return &Principal{
+		Actor:           &sessionv1.Actor{Kind: sessionv1.ActorKind_ACTOR_KIND_PERSON, Id: ownerID, Label: label},
+		AllowedSessions: slices.Sorted(maps.Keys(roles)),
+		SessionRoles:    roles,
+		ReadOnly:        true,
+	}
+}
+
+// Collaborates reports whether a share's role lets its person work in the
+// session's conversation.
+func Collaborates(r identityv1.ShareRole) bool {
+	return r == identityv1.ShareRole_SHARE_ROLE_COLLABORATOR || r == identityv1.ShareRole_SHARE_ROLE_COLLABORATOR_DIRECT
+}
+
+// collaboratorMaySend refuses a person's message the kernel must not run,
+// whatever the machine's door let through (docs/collaboration-collaborator.md
+// §5.9): from one who only observes the session, and one that sets the
+// permission mode, which is the owner's. review is a message that must wait
+// for the owner to send it (a MessageProposal). Anyone else's passes.
+func collaboratorMaySend(p *Principal, s *sessionv1.Session, req *sessionv1.DispatchMessageRequest) (review bool, err error) {
+	if p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_PERSON {
+		return false, nil
+	}
+	ok, direct := p.collaboratorIn(s)
+	switch {
+	case !ok:
+		return false, connect.NewError(connect.CodePermissionDenied, errors.New("this session is shared with you to observe"))
+	case req.RuntimeMode != identityv1.RuntimeMode_RUNTIME_MODE_UNSPECIFIED:
+		return false, connect.NewError(connect.CodePermissionDenied, errors.New("the session's permission mode is its owner's to choose"))
+	}
+	return !direct, nil
+}
+
+// mayWorkIn reports whether p may act in session s's conversation beyond
+// reading it: anyone but a person who only observes it.
+func (p *Principal) mayWorkIn(s *sessionv1.Session) bool {
+	if p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_PERSON {
+		return true
+	}
+	ok, _ := p.collaboratorIn(s)
+	return ok
+}
+
+// collaboratorMayManageQueue keeps a person to editing and removing their
+// own queued messages: moving one up or steering with it now changes when
+// other people's run, which is the owner's to decide
+// (docs/collaboration-collaborator.md §5.6a).
+func (e *Engine) collaboratorMayManageQueue(p *Principal, s *sessionv1.Session, req *sessionv1.ManageQueueRequest) error {
+	if p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_PERSON {
+		return nil
+	}
+	if !p.mayWorkIn(s) {
+		return connect.NewError(connect.CodePermissionDenied, errors.New("this session is shared with you to observe"))
+	}
+	if req.Operation != sessionv1.QueueOperation_QUEUE_OPERATION_EDIT && req.Operation != sessionv1.QueueOperation_QUEUE_OPERATION_CANCEL {
+		return connect.NewError(connect.CodePermissionDenied, errors.New("only the session's owner changes the order of the queue"))
+	}
+	run, err := e.st.Run(req.RunId)
+	if err != nil || run.GetSessionId() != s.GetSessionId() || run.GetAuthor().GetKind() != sessionv1.ActorKind_ACTOR_KIND_PERSON || run.GetAuthor().GetId() != p.Actor.GetId() {
+		return connect.NewError(connect.CodePermissionDenied, errors.New("you can change only your own queued messages"))
+	}
+	return nil
+}
+
+// collaboratorIn is how p may work in session s: not at all (a person who
+// only observes it, or not a person), or as a collaborator, whose messages
+// run at once (direct) or wait for the owner. The owner, Her and clients are
+// not collaborators: their own rules apply.
+func (p *Principal) collaboratorIn(s *sessionv1.Session) (ok, direct bool) {
+	if p == nil || p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_PERSON || !p.canViewSession(s) {
+		return false, false
+	}
+	r := p.SessionRoles[s.GetSessionId()]
+	return Collaborates(r), r == identityv1.ShareRole_SHARE_ROLE_COLLABORATOR_DIRECT
+}
+
+// ReadOnlyDenied is the error for a read-only caller of an RPC whose access
+// is not ACCESS_READ (unmarked ones included), else nil. The doors already
+// keep such a caller to the RPCs marked for it; this is the second check,
+// by a different mark, so that one RPC marked wrongly is not a way to write.
+func ReadOnlyDenied(p *Principal, access optionsv1.Access) error {
+	if p != nil && p.ReadOnly && access != optionsv1.Access_ACCESS_READ {
+		return connect.NewError(connect.CodePermissionDenied, errors.New("read only"))
+	}
+	return nil
 }
 
 func OwnerPrincipal(deviceID, label string) *Principal {
@@ -115,7 +218,10 @@ func (p *Principal) allowsAgent(instanceID, driverKind, acpFlavor string) bool {
 	if p == nil {
 		return false
 	}
-	if p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_OWNER || p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_HER {
+	// A collaborator picks a model as the owner does
+	// (docs/collaboration-collaborator.md D2); a person reaches no other use of it.
+	if p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_OWNER || p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_HER ||
+		p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_PERSON {
 		return true
 	}
 	return identity.Allows(p.AllowedAgents, instanceID) ||
@@ -138,6 +244,10 @@ func (p *Principal) canViewSession(s *sessionv1.Session) bool {
 	}
 	if p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_OWNER || p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_HER {
 		return true
+	}
+	// A person sees the sessions shared with them, whatever their project.
+	if p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_PERSON {
+		return slices.Contains(p.AllowedSessions, s.GetSessionId())
 	}
 	if !p.allowsProject(s.ProjectId) {
 		return false
@@ -199,9 +309,13 @@ type Config struct {
 	ResolveSelection func(instanceID string, sel *sessionv1.ModelSelection) (*sessionv1.ModelSelection, error)
 	ReleaseOnArchive func(ctx context.Context, sess *sessionv1.Session) (kept bool)
 	OnNotice         NoticeHook
-	OnWork           func(sess *sessionv1.Session, run *sessionv1.Run, ev *sessionv1.SessionEvent)
-	OnSessionChanged func(sess *sessionv1.Session)
-	OnSessionDeleted func(sessionID string)
+	// PersonCollaborates reports whether a person may still work in a
+	// session (their share's role, on the machine): the owner cannot send a
+	// message waiting from one who no longer may. Nil: everyone may.
+	PersonCollaborates func(sessionID, personID string) bool
+	OnWork             func(sess *sessionv1.Session, run *sessionv1.Run, ev *sessionv1.SessionEvent)
+	OnSessionChanged   func(sess *sessionv1.Session)
+	OnSessionDeleted   func(sessionID string)
 	// OnLimits is told what a session's coding agent said of its account's
 	// rate limits (runtime.StartSpec.Limits).
 	OnLimits         func(sess *sessionv1.Session, l runtime.Limits)
@@ -357,7 +471,13 @@ type shellSub struct {
 
 type sessionSub struct {
 	actorID string
+	kind    sessionv1.ActorKind
 	ch      chan *sessionv1.SessionEvent
+	// lag is signalled when a stored event did not fit in ch: the
+	// subscriber then reads what it missed from the store. dropped is the
+	// newest such event's seq (written under Engine.mu).
+	lag     chan struct{}
+	dropped atomic.Uint64
 }
 
 type Engine struct {
@@ -383,12 +503,15 @@ type Engine struct {
 	runDoneChs           map[string]<-chan struct{}                                     // run_id -> runCtx.Done()
 	runTimelines         sync.Map                                                       // run_id -> *runtime.Timeline, from StartSession to the run
 	runInterruptedBy     map[string]string                                              // run_id -> "interrupted by <actor>"
-	retryWakes           map[string]chan struct{}                                       // session_id -> early retry wakeup
-	pumps                map[string]*leasePump                                          // provider_session_id -> pump
-	titleSem             chan struct{}                                                  // bounds concurrent title generations
-	titleCancels         map[string]context.CancelFunc                                  // session_id -> cancel
-	titleDoneChs         map[string]chan struct{}                                       // session_id -> closed on completion
-	archiveTimers        map[string]*time.Timer                                         // session_id -> deferred archive cleanup
+	runInterrupter       map[string]*sessionv1.Actor                                    // run_id -> who asked, when someone did
+	uploadsMu            sync.Mutex
+	personUploads        map[string][]personUploadRec  // person id -> their recent uploads
+	retryWakes           map[string]chan struct{}      // session_id -> early retry wakeup
+	pumps                map[string]*leasePump         // provider_session_id -> pump
+	titleSem             chan struct{}                 // bounds concurrent title generations
+	titleCancels         map[string]context.CancelFunc // session_id -> cancel
+	titleDoneChs         map[string]chan struct{}      // session_id -> closed on completion
+	archiveTimers        map[string]*time.Timer        // session_id -> deferred archive cleanup
 	sessionSubs          map[string]map[*sessionSub]struct{}
 	shellSubs            map[*shellSub]struct{}
 	gh                   *vcs.GitHubChecker
@@ -453,6 +576,7 @@ func Open(cfg Config) (*Engine, error) {
 		runCancels:           map[string]context.CancelFunc{},
 		runDoneChs:           map[string]<-chan struct{}{},
 		runInterruptedBy:     map[string]string{},
+		runInterrupter:       map[string]*sessionv1.Actor{},
 		retryWakes:           map[string]chan struct{}{},
 		pumps:                map[string]*leasePump{},
 		titleSem:             make(chan struct{}, maxConcurrentTitleGens),
@@ -682,6 +806,28 @@ func (e *Engine) sessionWorktreeDir(sess *sessionv1.Session, repoPath string) (s
 }
 
 // ListAllSessions returns every stored session on this machine without actor filtering.
+// ownsWorktree: the worktree at path was made for sess, and is named after it; a fork works in
+// its source's (docs/session-fork.md).
+func ownsWorktree(sess *sessionv1.Session, path string) bool {
+	return path != "" && filepath.Base(filepath.Clean(path)) == sess.GetSessionId()
+}
+
+// WorktreeUsers lists the sessions other than sessionID, not archived, that work in the
+// worktree at path: forks of the session it was made for. It is not taken away from them.
+func (e *Engine) WorktreeUsers(path, sessionID string) []string {
+	rows, err := e.st.ListSessions("", false, 0)
+	if err != nil || path == "" {
+		return nil
+	}
+	var ids []string
+	for _, s := range rows {
+		if wt := s.GetWorkspaceStrategy().GetWorktreePath(); s.SessionId != sessionID && wt != "" && filepath.Clean(wt) == filepath.Clean(path) {
+			ids = append(ids, s.SessionId)
+		}
+	}
+	return ids
+}
+
 func (e *Engine) ListAllSessions(includeArchived bool) ([]*sessionv1.Session, error) {
 	return e.st.ListSessions("", includeArchived, 0)
 }
@@ -734,6 +880,23 @@ func (e *Engine) SyncWorkspace(projectID, path, defaultBaseRef string, mode iden
 			WorkspaceMode:  int32(mode),
 			Description:    description,
 			Agents:         agents,
+		})
+	})
+	return err
+}
+
+// SyncGroup keeps a project group's workspace row synchronized with the machine's: its root
+// folder (empty without one), a worktree of each member per session, and the members new
+// sessions leave out unless asked for (docs/project-groups.md).
+func (e *Engine) SyncGroup(projectID, root, description string, members, off []string) error {
+	_, err := e.st.Mutate(func(tx *store.Tx) error {
+		return tx.PutWorkspace(store.WorkspaceRow{
+			ProjectID:     projectID,
+			Path:          root,
+			WorkspaceMode: int32(identityv1.Workspace_WORKSPACE_WORKTREE),
+			Description:   description,
+			Members:       members,
+			MembersOff:    off,
 		})
 	})
 	return err
@@ -1344,6 +1507,22 @@ func (e *Engine) inspectSessionGitStatusBatch(ctx context.Context, sess *session
 		}
 	}
 
+	if IsGroupSession(sess) {
+		var hosts map[string]bool
+		if e.gh != nil {
+			hosts = e.gh.KnownHosts()
+		}
+		gs := e.groupGitStatus(ctx, sess, batch, hosts)
+		if gs == nil {
+			gs = &sessionv1.GitStatus{State: sessionv1.GitState_GIT_STATE_CLEAN}
+		}
+		carryMemberPRs(gs, prevGS)
+		if prURL != "" {
+			attachMemberPR(gs, prURL, prNum)
+		}
+		rollUpGroup(gs)
+		return gs
+	}
 	ckpts, _ := e.st.Checkpoints(sess.SessionId)
 	var initialHeadOID, initialTreeOID string
 	var preExistingDirty map[string]bool
@@ -1712,11 +1891,7 @@ func (e *Engine) startGitHubPRSync(candidates []*sessionv1.Session, force bool) 
 		if gs == nil {
 			continue
 		}
-		prSt := gs.GetPrState()
-		if prSt == sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED || prSt == sessionv1.PullRequestState_PULL_REQUEST_STATE_CLOSED {
-			continue
-		}
-		if gs.GetPrUrl() != "" || (gs.GetState() == sessionv1.GitState_GIT_STATE_PUSHED && gs.GetBranch() != "") {
+		if prSyncWanted(gs) || IsGroupSession(s) && slices.ContainsFunc(gs.Members, func(m *sessionv1.MemberGitStatus) bool { return prSyncWanted(m.Status) }) {
 			if batchDone == nil {
 				batchDone = make(chan struct{})
 				waits = append(waits, batchDone)
@@ -1752,6 +1927,10 @@ func (e *Engine) startGitHubPRSync(candidates []*sessionv1.Session, force bool) 
 		var lookups []vcs.PRLookup
 
 		for _, s := range pending {
+			if IsGroupSession(s) {
+				lookups = append(lookups, e.memberPRLookups(syncCtx, s, knownHosts)...)
+				continue
+			}
 			gs := s.GetGitStatus()
 			if gs.GetPrUrl() != "" {
 				if ref, ok := vcs.ParseGitHubPRURL(gs.GetPrUrl()); ok && isAllowedPRHost(ref.Repo.Host, knownHosts) {
@@ -1791,6 +1970,16 @@ func (e *Engine) startGitHubPRSync(candidates []*sessionv1.Session, force bool) 
 		results := e.gh.QueryBatchOptions(syncCtx, lookups, force)
 		if len(results) == 0 || e.bgCtx.Err() != nil {
 			return
+		}
+		memberResults := map[string]map[string]vcs.PRInfo{}
+		for key, info := range results {
+			if sid, pid, ok := strings.Cut(key, memberPRKeySep); ok {
+				if memberResults[sid] == nil {
+					memberResults[sid] = map[string]vcs.PRInfo{}
+				}
+				memberResults[sid][pid] = info
+				delete(results, key)
+			}
 		}
 
 		adoptHeadBranches := map[string]string{}
@@ -1850,6 +2039,21 @@ func (e *Engine) startGitHubPRSync(candidates []*sessionv1.Session, force bool) 
 				}
 				changed = append(changed, proto.Clone(cur).(*sessionv1.Session))
 			}
+			for sid, infos := range memberResults {
+				cur, gErr := tx.GetSession(sid)
+				if gErr != nil || cur.ActiveRunId != "" || cur.GitStatus == nil {
+					continue
+				}
+				next := applyMemberPRs(cur.GitStatus, infos)
+				if proto.Equal(cur.GitStatus, next) {
+					continue
+				}
+				cur.GitStatus = next
+				if pErr := tx.PutSessionPreserveUpdatedAt(cur); pErr != nil {
+					return pErr
+				}
+				changed = append(changed, proto.Clone(cur).(*sessionv1.Session))
+			}
 			return nil
 		})
 		if len(changed) > 0 {
@@ -1857,6 +2061,16 @@ func (e *Engine) startGitHubPRSync(candidates []*sessionv1.Session, force bool) 
 		}
 	}()
 	return waits
+}
+
+// prSyncWanted says whether a Git status has a pull request to follow: one known and still open,
+// or a pushed branch that may have one.
+func prSyncWanted(gs *sessionv1.GitStatus) bool {
+	prSt := gs.GetPrState()
+	if prSt == sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED || prSt == sessionv1.PullRequestState_PULL_REQUEST_STATE_CLOSED {
+		return false
+	}
+	return gs.GetPrUrl() != "" || gs.GetState() == sessionv1.GitState_GIT_STATE_PUSHED && gs.GetBranch() != ""
 }
 
 func waitSyncChannels(ctx context.Context, chs []<-chan struct{}) {
@@ -2256,6 +2470,25 @@ func (e *Engine) newSessionID() string {
 	return newID("s")
 }
 
+// Viewers reports who has sessionID open now, by their SubscribeSession
+// streams: whether the owner does, on any device, and the owner ids of the
+// people it is shared with who do.
+func (e *Engine) Viewers(sessionID string) (owner bool, people []string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for sub := range e.sessionSubs[sessionID] {
+		switch sub.kind {
+		case sessionv1.ActorKind_ACTOR_KIND_OWNER:
+			owner = true
+		case sessionv1.ActorKind_ACTOR_KIND_PERSON:
+			if !slices.Contains(people, sub.actorID) {
+				people = append(people, sub.actorID)
+			}
+		}
+	}
+	return owner, people
+}
+
 // Following reports whether actorID currently has an active SubscribeSession stream on sessionID.
 func (e *Engine) Following(sessionID, actorID string) bool {
 	if actorID == "" {
@@ -2298,6 +2531,38 @@ func (e *Engine) InterruptByClient(ctx context.Context, clientID string) {
 	}
 }
 
+// EndPersonWork stops what a person started in a session they may no longer
+// work in, made an observer or no longer shared with
+// (docs/collaboration-collaborator.md §4.2, D13): their messages waiting for
+// the owner are voided, their queued ones removed, and the turn they
+// started, if one runs, is interrupted. Other people's work goes on.
+func (e *Engine) EndPersonWork(ctx context.Context, sessionID, personID string) {
+	if sessionID == "" || personID == "" {
+		return
+	}
+	byPerson := func(a *sessionv1.Actor) bool {
+		return a.GetKind() == sessionv1.ActorKind_ACTOR_KIND_PERSON && a.GetId() == personID
+	}
+	e.voidProposals(sessionID, func(q *sessionv1.MessageProposal) bool { return byPerson(q.GetAuthor()) })
+	owner := OwnerPrincipal("owner", "Owner")
+	runs, err := e.st.Runs(sessionID)
+	if err != nil {
+		return
+	}
+	for _, r := range runs {
+		if r.Status == sessionv1.RunStatus_RUN_STATUS_QUEUED && byPerson(r.GetAuthor()) {
+			_, _ = e.ManageQueue(ctx, owner, &sessionv1.ManageQueueRequest{SessionId: sessionID, RunId: r.RunId, Operation: sessionv1.QueueOperation_QUEUE_OPERATION_CANCEL})
+		}
+	}
+	sess, err := e.st.Session(sessionID)
+	if err != nil || sess.ActiveRunId == "" {
+		return
+	}
+	if active, err := e.st.Run(sess.ActiveRunId); err == nil && byPerson(active.GetAuthor()) {
+		_, _ = e.InterruptSession(ctx, owner, &sessionv1.InterruptSessionRequest{SessionId: sessionID, RunId: active.RunId})
+	}
+}
+
 func (e *Engine) publish(events []*sessionv1.SessionEvent, deletedSessionIDs []string) {
 	if len(events) == 0 && len(deletedSessionIDs) == 0 {
 		return
@@ -2311,6 +2576,15 @@ func (e *Engine) publish(events []*sessionv1.SessionEvent, deletedSessionIDs []s
 			select {
 			case sub.ch <- ev:
 			default:
+				if ev.Seq != 0 {
+					if ev.Seq > sub.dropped.Load() {
+						sub.dropped.Store(ev.Seq)
+					}
+					select {
+					case sub.lag <- struct{}{}:
+					default:
+					}
+				}
 			}
 		}
 		e.mu.Unlock()
@@ -2587,6 +2861,31 @@ func (e *Engine) principalAllowsInstance(p *Principal, instanceID string) bool {
 // projectAllowsInstance checks that the project is set up for the provider
 // instance (the machine's Project.agents): by instance id, driver or ACP
 // flavour. It holds for the owner too: it is the project's own setting, not a grant's.
+// SessionAgentModels is the agents a message in session sessionID may name,
+// enabled, installed and allowed in its project, and their models, without
+// accounts, paths or settings: what a collaborator picks from
+// (docs/collaboration-collaborator.md §5.4).
+func (e *Engine) SessionAgentModels(ctx context.Context, sessionID string) ([]*machinev1.SessionAgentModels, error) {
+	sess, err := e.st.Session(sessionID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("session not found"))
+	}
+	providers, err := e.ListProviders(ctx, OwnerPrincipal("owner", "Owner"), sess.ProjectId, false)
+	if err != nil {
+		return nil, err
+	}
+	var out []*machinev1.SessionAgentModels
+	for _, pi := range providers.Providers {
+		if !pi.Enabled || !pi.Installed || e.projectAllowsInstance(sess.ProjectId, pi.InstanceId) != nil {
+			continue
+		}
+		out = append(out, &machinev1.SessionAgentModels{
+			InstanceId: pi.InstanceId, Driver: pi.Driver, AcpFlavor: pi.AcpFlavor, DisplayName: pi.DisplayName, Models: pi.Models,
+		})
+	}
+	return out, nil
+}
+
 func (e *Engine) projectAllowsInstance(projectID, instanceID string) error {
 	if projectID == "" {
 		return nil
@@ -2699,7 +2998,19 @@ func (e *Engine) StartSession(ctx context.Context, p *Principal, req *sessionv1.
 	if err := checkProviderInteractionMode(instCfg, req.InteractionMode); err != nil {
 		return nil, err
 	}
-	if sel, err = e.completeSelection(ctx, instCfg, ws.Path, sel); err != nil {
+	// A project group's sessions take a worktree of each member they work in, or work in the
+	// group's root folder in place (docs/project-groups.md §4.3, §4.7). Members a request's
+	// strategy names are not taken from it: member_project_ids says which.
+	var groupWS *sessionv1.WorkspaceStrategy
+	selDir := ws.Path
+	if len(ws.Members) > 0 {
+		if groupWS, selDir, err = e.groupStrategy(ctx, projectID, ws, req.Workspace, req.MemberProjectIds); err != nil {
+			return nil, err
+		}
+	} else if len(req.MemberProjectIds) > 0 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("project %q is not a project group: member_project_ids is for a group's session", projectID))
+	}
+	if sel, err = e.completeSelection(ctx, instCfg, selDir, sel); err != nil {
 		return nil, err
 	}
 
@@ -2716,7 +3027,10 @@ func (e *Engine) StartSession(ctx context.Context, p *Principal, req *sessionv1.
 	if wsStrategy == nil {
 		wsStrategy = &sessionv1.WorkspaceStrategy{}
 	}
-	if wsStrategy.Mode == identityv1.Workspace_WORKSPACE_UNSPECIFIED {
+	wsStrategy.Members = nil
+	if groupWS != nil {
+		wsStrategy = groupWS
+	} else if wsStrategy.Mode == identityv1.Workspace_WORKSPACE_UNSPECIFIED {
 		if wsStrategy.BaseRef != "" && vcs.IsGitRepo(ctx, ws.Path) {
 			wsStrategy.Mode = identityv1.Workspace_WORKSPACE_WORKTREE
 		} else {
@@ -2730,7 +3044,7 @@ func (e *Engine) StartSession(ctx context.Context, p *Principal, req *sessionv1.
 			}
 		}
 	}
-	if wsStrategy.Mode == identityv1.Workspace_WORKSPACE_WORKTREE && !vcs.IsGitRepo(ctx, ws.Path) {
+	if groupWS == nil && wsStrategy.Mode == identityv1.Workspace_WORKSPACE_WORKTREE && !vcs.IsGitRepo(ctx, ws.Path) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("project %q is not a git repository; it works in_place only", projectID))
 	}
 	if wsStrategy.Mode == identityv1.Workspace_WORKSPACE_IN_PLACE && req.GetWorkspace().GetBaseRef() != "" {
@@ -2963,6 +3277,16 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 		unlock()
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied for session"))
 	}
+	review, err := collaboratorMaySend(p, sess, req)
+	if err != nil {
+		unlock()
+		return nil, err
+	}
+	send, err := e.sendingNow(ctx, sess.SessionId)
+	if err != nil {
+		unlock()
+		return nil, err
+	}
 	if sess.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
 		unlock()
 		if sess.GetLineage().GetMigratedToSessionId() != "" {
@@ -2983,13 +3307,18 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 	if intent == sessionv1.DispatchIntent_DISPATCH_INTENT_UNSPECIFIED {
 		intent = sessionv1.DispatchIntent_DISPATCH_INTENT_AUTO
 	}
+	if review {
+		return e.proposeMessage(p, sess, req, quotes, intent, unlock)
+	}
 
 	// A client's message to the question its own turn asks answers it
 	// (docs/agent-messages.md §7.2); the owner's goes past the question, as
-	// the apps' composer does, and so does a message naming another model.
+	// the apps' composer does, and so does a collaborator's and a message
+	// naming another model.
 	if _, shell := ParseShellShortcut(p.Actor, req.Text); !shell && intent == sessionv1.DispatchIntent_DISPATCH_INTENT_AUTO && req.ModelSelection == nil &&
 		sess.Status == sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT && sess.PendingRequestId != "" &&
-		p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_OWNER && p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_HER {
+		p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_OWNER && p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_HER &&
+		p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_PERSON {
 		reqs, _ := e.st.RuntimeRequests(sess.SessionId)
 		for _, r := range reqs {
 			if r.RequestId != sess.PendingRequestId || r.Status != sessionv1.RuntimeRequestStatus_RUNTIME_REQUEST_STATUS_PENDING ||
@@ -3110,8 +3439,12 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 						Text:        req.Text,
 						Attachments: req.Attachments,
 						Quotes:      quotes,
+						ApprovedBy:  send.approver(),
 					}
 					if err := tx.PutTurnItem(item); err != nil {
+						return err
+					}
+					if err := markSentTx(tx, send, activeRun.RunId, item.ItemId); err != nil {
 						return err
 					}
 					if err := putSessionSynced(tx, sNow); err != nil {
@@ -3251,11 +3584,15 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 				RuntimeMode:            effMode,
 				InteractionMode:        imode,
 				QuestionTimeoutSeconds: req.QuestionTimeoutSeconds,
+				ApprovedBy:             send.approver(),
 			}
 			if err := tx.PutRun(qRun); err != nil {
 				return err
 			}
 			if err := tx.SetRunGrantCeiling(qRun.RunId, p.GrantCeiling); err != nil {
+				return err
+			}
+			if err := markSentTx(tx, send, qRun.RunId, ""); err != nil {
 				return err
 			}
 			sNow.QueuedRunCount = uint32(len(queued) + 1)
@@ -3312,6 +3649,7 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 			InteractionMode:        imode,
 			QuestionTimeoutSeconds: req.QuestionTimeoutSeconds,
 			StartedAt:              now,
+			ApprovedBy:             send.approver(),
 		}
 		sNow.ActiveRunId = startedRun.RunId
 		sNow.Status = sessionv1.SessionStatus_SESSION_STATUS_RUNNING
@@ -3335,8 +3673,12 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 			Text:        req.Text,
 			Attachments: req.Attachments,
 			Quotes:      quotes,
+			ApprovedBy:  send.approver(),
 		}
 		if err := tx.PutTurnItem(userItem); err != nil {
+			return err
+		}
+		if err := markSentTx(tx, send, startedRun.RunId, userItem.ItemId); err != nil {
 			return err
 		}
 		if err := putSessionSynced(tx, sNow); err != nil {
@@ -3820,6 +4162,9 @@ func (e *Engine) resolveWorkdir(sess *sessionv1.Session) (string, error) {
 }
 
 func (e *Engine) resolveWorkdirCtx(ctx context.Context, sess *sessionv1.Session) (string, error) {
+	if IsGroupSession(sess) {
+		return e.restoreGroup(ctx, sess)
+	}
 	ws, err := e.st.Workspace(sess.ProjectId)
 	if err != nil {
 		return "", err
@@ -4018,6 +4363,9 @@ func (e *Engine) prepareWorkspace(ctx context.Context, sess *sessionv1.Session, 
 		put("failed")
 		return "", false, runtime.Fail(f.Kind, f.Message)
 	}
+	if IsGroupSession(sess) {
+		return e.prepareGroup(ctx, sess, step, put, fail)
+	}
 
 	if !worktree {
 		cur := vcs.CurrentBranch(ctx, ws.Path)
@@ -4050,13 +4398,20 @@ func (e *Engine) prepareWorkspace(ctx context.Context, sess *sessionv1.Session, 
 	}
 	step.Action = sessionv1.WorkspaceAction_WORKSPACE_ACTION_CREATE
 	put("running")
-	wtPath, branch, created, err := e.vcs.PrepareWorktree(ctx, ws.Path, sess.SessionId, base, strat.GetBranch())
+	prepare := func(base string) (string, string, bool, error) {
+		if wt := strat.GetWorktreePath(); wt != "" && !ownsWorktree(sess, wt) {
+			// A fork works in its source's worktree, on its branch (docs/session-fork.md).
+			return e.vcs.PrepareWorktreeAt(ctx, ws.Path, wt, sess.SessionId, base, strat.GetBranch())
+		}
+		return e.vcs.PrepareWorktree(ctx, ws.Path, sess.SessionId, base, strat.GetBranch())
+	}
+	wtPath, branch, created, err := prepare(base)
 	var baseErr *vcs.BaseRefError
 	if errors.As(err, &baseErr) && !strat.GetFromRemote() {
 		fetchStart := time.Now()
 		if localRef, remote, fErr := e.vcs.FetchRef(ctx, ws.Path, base); fErr == nil {
 			e.log.Info("fetched the base ref", "session", sess.SessionId, "ref", base, "remote", remote, "took", time.Since(fetchStart).Round(time.Millisecond))
-			wtPath, branch, created, err = e.vcs.PrepareWorktree(ctx, ws.Path, sess.SessionId, localRef, strat.GetBranch())
+			wtPath, branch, created, err = prepare(localRef)
 		} else {
 			err = fErr
 		}
@@ -4129,6 +4484,9 @@ func (e *Engine) buildStartSpec(runCtx context.Context, sess *sessionv1.Session,
 	}
 	if e.cfg.SystemPrompt != nil {
 		spec.SystemPrompt = e.cfg.SystemPrompt(sess.SessionId)
+	}
+	if note := e.groupLayoutNote(sess.SessionId); note != "" {
+		spec.SystemPrompt = strings.TrimSpace(spec.SystemPrompt + "\n\n" + note)
 	}
 	if e.cfg.OnLimits != nil {
 		spec.Limits = func(l runtime.Limits) { e.cfg.OnLimits(sess, l) }
@@ -4253,6 +4611,9 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 			}
 			ckptAt := time.Now()
 			capture := func() (*sessionv1.Checkpoint, error) {
+				if IsGroupSession(sess) {
+					return e.captureGroupCheckpoint(runCtx, sess, newID("ckpt"), "", 0, newWorktree), nil
+				}
 				if newWorktree { // nothing has written to it yet: no file needs reading
 					return e.vcs.CaptureNewWorktreeCheckpoint(runCtx, workdir, newID("ckpt"), sessionID)
 				}
@@ -4762,6 +5123,9 @@ func (e *Engine) startsEarly(sess *sessionv1.Session, run *sessionv1.Run) (strin
 		return "", false
 	}
 	wtDir := e.vcs.WorktreePathForRepo(ws.Path, sess.SessionId)
+	if IsGroupSession(sess) {
+		wtDir = e.groupWorkspaceDir(sess)
+	}
 	if err := os.MkdirAll(filepath.Dir(wtDir), 0o755); err != nil {
 		return "", false
 	}
@@ -4867,6 +5231,17 @@ func (e *Engine) captureTurnCheckpoint(sessionID, runID string, ordinal uint32, 
 		return nil, nil
 	}
 	existingCkpts, _ := e.st.Checkpoints(sessionID)
+	if sess, err := e.st.Session(sessionID); err == nil && IsGroupSession(sess) {
+		cp := e.captureGroupCheckpoint(e.bgCtx, sess, newID("ckpt"), runID, ordinal, false)
+		e.pinTurnImages(e.bgCtx, sessionID, runID, ordinal, workdir, "")
+		if cp == nil {
+			return nil, nil
+		}
+		if len(existingCkpts) > 0 && existingCkpts[0].RunOrdinal == 0 {
+			return cp, e.groupChangedSince(e.bgCtx, sess, existingCkpts[0], cp)
+		}
+		return cp, summarizeDiffFiles(cp.Files)
+	}
 	prevHeadOID := ""
 	if len(existingCkpts) > 0 {
 		prevHeadOID = existingCkpts[len(existingCkpts)-1].HeadOid
@@ -7688,7 +8063,9 @@ func (e *Engine) finishRunCompleted(sessionID, runID, psID string, cp *sessionv1
 			sess.Status = sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT
 			sess.PendingRequestId = reqID
 			sess.Progress.PendingQuestion = nil
-		} else if pendingQuestion != nil {
+		} else if pendingQuestion != nil && sess.GetHerSource() == nil {
+			// In a place on a chat channel she asks the people there, who answer there; the owner is
+			// not kept waiting on it (docs/her-channels.md §4.6).
 			// The agent ended its turn on a question (Her's, docs/her-conversations.md §5.3): the session
 			// waits on it, and the answer, or any message, starts the next turn.
 			reqID := newID("req")
@@ -7827,6 +8204,8 @@ func (e *Engine) finishRunInterrupted(sessionID, runID, reason string, cp *sessi
 			reason = recorded
 			delete(e.runInterruptedBy, runID)
 		}
+		r.InterruptedBy = e.runInterrupter[runID]
+		delete(e.runInterrupter, runID)
 		e.mu.Unlock()
 		if strings.TrimSpace(reason) == "" {
 			reason = "interrupted"
@@ -7977,6 +8356,7 @@ func activateQueuedRunItemTx(tx *store.Tx, sessionID string, run *sessionv1.Run,
 		Text:        run.Prompt,
 		Attachments: run.Attachments,
 		Quotes:      run.Quotes,
+		ApprovedBy:  run.ApprovedBy,
 	}
 	_ = tx.PutTurnItem(item)
 	return item
@@ -8010,6 +8390,7 @@ func promoteQueuedRunItemTx(tx *store.Tx, sessionID, activeRunID string, qRun *s
 		Text:        qRun.Prompt,
 		Attachments: qRun.Attachments,
 		Quotes:      qRun.Quotes,
+		ApprovedBy:  qRun.ApprovedBy,
 	}
 	_ = tx.PutTurnItem(item)
 	return item
@@ -8567,6 +8948,12 @@ func (e *Engine) canAnswerQuestion(p *Principal, sess *sessionv1.Session, run *s
 		p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_HER {
 		return true
 	}
+	// A collaborator whose messages run at once answers as the owner would;
+	// one whose messages wait for the owner does not answer directly.
+	if p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_PERSON {
+		_, direct := p.collaboratorIn(sess)
+		return direct
+	}
 	id := p.Actor.GetId()
 	if id == "" {
 		return false
@@ -8629,13 +9016,27 @@ func (e *Engine) RespondRuntimeRequest(ctx context.Context, p *Principal, req *s
 		unlock()
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("runtime request is already resolved"))
 	}
+	send, err := e.sendingNow(ctx, req.SessionId)
+	if err != nil {
+		unlock()
+		return nil, err
+	}
+	// The turn this answer resumes is not the proposal's to send again.
+	ctx = withSending(ctx, nil)
+	if ok, direct := p.collaboratorIn(sess); ok && !direct {
+		return e.proposeAnswer(p, target, req, unlock)
+	}
 
 	// Enforce cryptographic security boundary: external Grants CANNOT approve
 	// tool executions, plan mode exits, or supply secrets! Only Owner can.
 	if target.Kind == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_TOOL_APPROVAL ||
 		target.Kind == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_PLAN_REVIEW ||
 		target.Kind == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_SECRET_INPUT {
-		if !p.CanApproveRequest {
+		// A collaborator whose messages run at once may approve a plan, which
+		// only lets the agent go on in the session's permission mode
+		// (docs/collaboration-collaborator.md D8, D11).
+		_, direct := p.collaboratorIn(sess)
+		if !p.CanApproveRequest && !(direct && target.Kind == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_PLAN_REVIEW) {
 			unlock()
 			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only a trusted owner device may approve permissions, plans, or secrets"))
 		}
@@ -8774,6 +9175,9 @@ func (e *Engine) RespondRuntimeRequest(ctx context.Context, p *Principal, req *s
 				lease.InteractionMode = sessionv1.InteractionMode_INTERACTION_MODE_CODE
 			}
 		}
+		if err := markSentTx(tx, send, target.RunId, ""); err != nil {
+			return err
+		}
 		if err := tx.PutRuntimeRequest(target); err != nil {
 			return err
 		}
@@ -8893,7 +9297,7 @@ func (e *Engine) InterruptSession(ctx context.Context, p *Principal, req *sessio
 		unlock()
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("session not found"))
 	}
-	if !p.canStopSession(sess) {
+	if collab, _ := p.collaboratorIn(sess); !p.canStopSession(sess) && !collab {
 		unlock()
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
 	}
@@ -8971,6 +9375,7 @@ func (e *Engine) InterruptSession(ctx context.Context, p *Principal, req *sessio
 	if activeRunID != "" {
 		e.mu.Lock()
 		e.runInterruptedBy[activeRunID] = intReason
+		e.runInterrupter[activeRunID] = proto.Clone(p.Actor).(*sessionv1.Actor)
 		var waitCh chan runtime.ToolGateResult
 		if pendingReqID != "" {
 			waitCh = e.waiters[pendingReqID]
@@ -9076,7 +9481,7 @@ func (e *Engine) StopBackgroundTask(ctx context.Context, p *Principal, req *sess
 		unlock()
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("session not found"))
 	}
-	if !p.canViewSession(sess) {
+	if !p.canViewSession(sess) || !p.mayWorkIn(sess) {
 		unlock()
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
 	}
@@ -9207,6 +9612,10 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 	if !p.canViewSession(sess) {
 		unlock()
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
+	}
+	if err := e.collaboratorMayManageQueue(p, sess, req); err != nil {
+		unlock()
+		return nil, err
 	}
 	if err := e.migrationFrozen(sess.SessionId); err != nil {
 		unlock()
@@ -9646,6 +10055,14 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 	}
 	if err := e.migrationFrozen(sess.SessionId); err != nil {
 		return nil, err
+	}
+	if len(req.AddMemberProjectIds) > 0 {
+		if err := e.addGroupMembers(ctx, sess, req.AddMemberProjectIds); err != nil {
+			return nil, err
+		}
+		if sess, err = e.st.Session(req.SessionId); err != nil {
+			return nil, connect.NewError(connect.CodeNotFound, errors.New("session not found"))
+		}
 	}
 
 	nextSel := proto.Clone(sess.ModelSelection).(*sessionv1.ModelSelection)
@@ -10188,8 +10605,16 @@ func (e *Engine) execArchiveSideEffects(ctx context.Context, before, current *se
 		repoPath = ws.Path
 	}
 	if wtPath, ok := e.sessionWorktreeDir(before, repoPath); ok && wtPath != "" {
+		if !ownsWorktree(before, wtPath) {
+			return false // a fork's: its source's worktree, not its to release
+		}
+		if len(e.WorktreeUsers(wtPath, before.GetSessionId())) > 0 {
+			return true // its forks still work in it
+		}
 		if e.cfg.ReleaseOnArchive != nil {
 			kept = e.cfg.ReleaseOnArchive(ctx, current)
+		} else if IsGroupSession(before) {
+			_ = e.RemoveGroupWorkspace(ctx, before)
 		} else if repoPath != "" {
 			_ = e.vcs.RemoveWorktree(ctx, repoPath, wtPath)
 		}
@@ -10359,12 +10784,16 @@ func (e *Engine) GetDiff(ctx context.Context, p *Principal, req *sessionv1.GetDi
 	if !p.canViewSession(sess) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
 	}
+	group := IsGroupSession(sess)
 	workdir, err := e.resolveWorkdir(sess)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
-	if !vcs.IsGitRepo(ctx, workdir) {
+	if !group && !vcs.IsGitRepo(ctx, workdir) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("session works in place without a Git repository"))
+	}
+	if !group && req.ProjectId != "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("project_id is for a project group's session"))
 	}
 	ckpts, _ := e.st.Checkpoints(req.SessionId)
 
@@ -10372,7 +10801,11 @@ func (e *Engine) GetDiff(ctx context.Context, p *Principal, req *sessionv1.GetDi
 	var files []*sessionv1.CheckpointFile
 	var baseCommit, headCommit string
 
-	if req.Turn > 0 {
+	if group { // each member's own commits: no one base or head commit
+		if fullDiff, files, err = e.groupDiff(ctx, sess, req, ckpts); err != nil {
+			return nil, err
+		}
+	} else if req.Turn > 0 {
 		var prevCp, turnCp *sessionv1.Checkpoint
 		for _, c := range ckpts {
 			if c.RunOrdinal < req.Turn {
@@ -10598,7 +11031,20 @@ func (e *Engine) RollbackCheckpoint(ctx context.Context, p *Principal, req *sess
 	}
 
 	var restoredCumStat *sessionv1.DiffStat
-	if restoreCode {
+	if restoreCode && IsGroupSession(sess) {
+		if len(target.GetMembers()) == 0 {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("no git checkpoint available to restore files"))
+		}
+		if _, err := e.resolveWorkdir(sess); err != nil {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+		}
+		if err := e.restoreGroupCheckpoint(ctx, sess, target); err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+		if len(ckpts) > 0 && ckpts[0].RunOrdinal == 0 {
+			restoredCumStat = cmp.Or(e.groupChangedSince(ctx, sess, ckpts[0], target), &sessionv1.DiffStat{})
+		}
+	} else if restoreCode {
 		if target == nil || target.GitTreeOid == "" {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("no git checkpoint available to restore files"))
 		}
@@ -10991,34 +11437,12 @@ func (e *Engine) ForkSession(ctx context.Context, p *Principal, req *sessionv1.F
 	}
 
 	newSessionID := e.newSessionID()
-	wsStrategy := proto.Clone(req.Workspace).(*sessionv1.WorkspaceStrategy)
-	if wsStrategy == nil {
-		wsStrategy = &sessionv1.WorkspaceStrategy{
-			Mode:    srcProj.Session.GetWorkspaceStrategy().GetMode(),
-			BaseRef: srcProj.Session.GetWorkspaceStrategy().GetBranch(),
-		}
-	}
-	ws, err := e.st.Workspace(srcProj.Session.ProjectId)
-	if err != nil {
-		return nil, err
-	}
-	if wsStrategy.Mode == identityv1.Workspace_WORKSPACE_WORKTREE {
-		baseRef := wsStrategy.BaseRef
-		if baseRef == "" {
-			baseRef = ws.DefaultBaseRef
-		}
-		wtPath, branch, _, wtErr := e.vcs.PrepareWorktree(ctx, ws.Path, newSessionID, baseRef, wsStrategy.Branch)
-		if wtErr != nil {
-			return nil, connect.NewError(connect.CodeFailedPrecondition, wtErr)
-		}
-		wsStrategy.WorktreePath = wtPath
-		wsStrategy.Branch = branch
-		if cp := forkCheckpoint(srcProj.Checkpoints, includedRuns, upTo); cp != nil {
-			if err := e.vcs.RestoreTree(ctx, wtPath, cp.GitTreeOid); err != nil {
-				_ = e.vcs.RemoveWorktree(ctx, ws.Path, wtPath)
-				return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("restore fork files: %w", err))
-			}
-		}
+	// A fork copies the conversation only. It works in its source's workspace as it is now: the
+	// same folder, branch and repositories, its files not put back to the turn it forks from
+	// (docs/session-fork.md). req.Workspace is not used.
+	wsStrategy := &sessionv1.WorkspaceStrategy{}
+	if s := srcProj.Session.GetWorkspaceStrategy(); s != nil {
+		wsStrategy = proto.Clone(s).(*sessionv1.WorkspaceStrategy)
 	}
 
 	forkLocale := runtime.ResolveLocale(req.Locale, srcProj.Session.GetTitleLocale())
@@ -11161,19 +11585,6 @@ func (e *Engine) ForkSession(ctx context.Context, p *Principal, req *sessionv1.F
 	return res, nil
 }
 
-func forkCheckpoint(ckpts []*sessionv1.Checkpoint, includedRuns map[string]bool, upTo uint32) *sessionv1.Checkpoint {
-	var best *sessionv1.Checkpoint
-	for _, c := range ckpts {
-		if c.RunOrdinal > upTo || (c.RunOrdinal != 0 && !includedRuns[c.RunId]) {
-			continue
-		}
-		if best == nil || c.RunOrdinal >= best.RunOrdinal {
-			best = c
-		}
-	}
-	return best
-}
-
 func (e *Engine) DeleteSession(ctx context.Context, p *Principal, sessionID string) error {
 	if p == nil {
 		return connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
@@ -11225,6 +11636,16 @@ func (e *Engine) DeleteSession(ctx context.Context, p *Principal, sessionID stri
 	if wt, ok := e.sessionWorktreeDir(sess, wsPath); ok {
 		worktreePath = wt
 	}
+	var groupMembers []GroupMember
+	if IsGroupSession(sess) {
+		groupMembers, _ = e.GroupMembers(sess) // members gone from the machine have nothing left to clean
+	}
+	// The worktree stays when it is its source's (a fork's) or its forks still work in it.
+	keepWorktree := worktreePath != "" && (!ownsWorktree(sess, worktreePath) || len(e.WorktreeUsers(worktreePath, sessionID)) > 0)
+	removeGroup := len(groupMembers) > 0 && !keepWorktree
+	if IsGroupSession(sess) || keepWorktree {
+		worktreePath = ""
+	}
 	if e.cfg.DataDir != "" {
 		sessionDir = filepath.Join(e.cfg.DataDir, "sessions", sessionID)
 	}
@@ -11270,13 +11691,18 @@ func (e *Engine) DeleteSession(ctx context.Context, p *Principal, sessionID stri
 		}
 		cancelRefs()
 	}
+	for _, m := range groupMembers {
+		refCtx, cancelRefs := context.WithTimeout(e.bgCtx, 30*time.Second)
+		_ = e.vcs.RemoveCheckpoints(refCtx, m.Repo, sessionID)
+		cancelRefs()
+	}
 	e.st.PruneBlobs(candidateBlobs)
 	e.publish(nil, []string{sessionID})
 
 	// Potentially slow filesystem and provider-side cleanup (removing large worktrees,
 	// session directories, or external provider conversations) runs asynchronously so
 	// DeleteSession returns promptly instead of timing out the caller.
-	if (deleter != nil && len(nativeRefs) > 0) || worktreePath != "" || sessionDir != "" {
+	if (deleter != nil && len(nativeRefs) > 0) || worktreePath != "" || len(groupMembers) > 0 || sessionDir != "" {
 		e.mu.Lock()
 		if e.bgCtx.Err() == nil {
 			e.wg.Add(1)
@@ -11292,6 +11718,9 @@ func (e *Engine) DeleteSession(ctx context.Context, p *Principal, sessionID stri
 				}
 				if worktreePath != "" {
 					_ = e.vcs.RemoveWorktree(cleanupCtx, wsPath, worktreePath)
+				}
+				if removeGroup {
+					_ = e.RemoveGroupWorkspace(cleanupCtx, sess)
 				}
 				if sessionDir != "" {
 					_ = os.RemoveAll(sessionDir)
@@ -11323,6 +11752,11 @@ func (e *Engine) GetSession(_ context.Context, p *Principal, sessionID string) (
 	}
 	normalizeLegacyQuotaItems(proj)
 	e.annotatePendingMigration(proj.Session)
+	if p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_PERSON {
+		// How the agent's own conversation is resumed is not part of what is shared.
+		proj.ProviderSessions = nil
+		return proj, nil
+	}
 	for _, ps := range proj.ProviderSessions {
 		ps.ProcessAlive = e.sup.Get(ps.ProviderSessionId) != nil
 	}
@@ -11697,8 +12131,63 @@ func (e *Engine) notifyInPlaceLocked() {
 	e.inPlaceNotify = make(chan struct{})
 }
 
-func (e *Engine) busyInPlaceSession(projectID, except string) *sessionv1.Session {
+// sessionsInPlaceOf are the sessions of projectID, and the in-place sessions of the project
+// groups it is in, which work in its folder too (docs/project-groups.md §4.7).
+func (e *Engine) sessionsInPlaceOf(projectID string) ([]*sessionv1.Session, error) {
 	sessions, err := e.st.ListSessions(projectID, false, 0)
+	if err != nil {
+		return nil, err
+	}
+	wss, _ := e.st.Workspaces()
+	for _, w := range wss {
+		if !slices.Contains(w.Members, projectID) {
+			continue
+		}
+		gs, err := e.st.ListSessions(w.ProjectID, false, 0)
+		if err != nil {
+			continue
+		}
+		for _, s := range gs {
+			if inPlaceGroup(s) && slices.ContainsFunc(s.GetWorkspaceStrategy().GetMembers(), func(m *sessionv1.MemberWorktree) bool { return m.ProjectId == projectID }) {
+				sessions = append(sessions, s)
+			}
+		}
+	}
+	return sessions, nil
+}
+
+// ActiveInPlaceMembers counts, for each project, the active in-place sessions of project
+// groups it is in: they work in its own checkout, so they count as its too (§4.8.3).
+// groupActive is the active sessions of each project, so groups with none are not looked at.
+func (e *Engine) ActiveInPlaceMembers(groupActive map[string]uint32) map[string]uint32 {
+	out := map[string]uint32{}
+	wss, _ := e.st.Workspaces()
+	for _, w := range wss {
+		if len(w.Members) == 0 || w.Path == "" || groupActive[w.ProjectID] == 0 {
+			continue
+		}
+		gs, err := e.st.ListSessions(w.ProjectID, false, 0)
+		if err != nil {
+			continue
+		}
+		for _, s := range gs {
+			if !inPlaceGroup(s) {
+				continue
+			}
+			switch s.GetStatus() {
+			case sessionv1.SessionStatus_SESSION_STATUS_QUEUED, sessionv1.SessionStatus_SESSION_STATUS_PREPARING,
+				sessionv1.SessionStatus_SESSION_STATUS_RUNNING, sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT:
+				for _, m := range s.GetWorkspaceStrategy().GetMembers() {
+					out[m.ProjectId]++
+				}
+			}
+		}
+	}
+	return out
+}
+
+func (e *Engine) busyInPlaceSession(projectID, except string) *sessionv1.Session {
+	sessions, err := e.sessionsInPlaceOf(projectID)
 	if err != nil {
 		return &sessionv1.Session{}
 	}
@@ -11722,7 +12211,7 @@ func (e *Engine) busyInPlaceSession(projectID, except string) *sessionv1.Session
 }
 
 func (e *Engine) blockingInPlaceForSwitchLocked(projectID, except string, myTicket uint64) (blocker *sessionv1.Session, waitingInput bool) {
-	sessions, err := e.st.ListSessions(projectID, false, 0)
+	sessions, err := e.sessionsInPlaceOf(projectID)
 	if err != nil {
 		return &sessionv1.Session{}, false
 	}
@@ -11929,7 +12418,9 @@ func (e *Engine) SubscribeSession(ctx context.Context, p *Principal, sessionID s
 
 	sub := &sessionSub{
 		actorID: p.Actor.GetId(),
+		kind:    p.Actor.GetKind(),
 		ch:      make(chan *sessionv1.SessionEvent, 256),
+		lag:     make(chan struct{}, 1),
 	}
 	e.mu.Lock()
 	if e.sessionSubs[sessionID] == nil {
@@ -12028,11 +12519,46 @@ func (e *Engine) SubscribeSession(ctx context.Context, p *Principal, sessionID s
 		}
 	}
 
+	// catchUp sends, in order, the stored events this subscriber missed
+	// while it was behind and its buffer was full.
+	catchUp := func() error {
+		missed, err := e.st.EventsAfter(sessionID, highWater)
+		if err != nil {
+			return err
+		}
+		for _, ev := range missed {
+			if ev.Seq > highWater {
+				highWater = ev.Seq
+				if err := send(ev); err != nil {
+					return err
+				}
+			}
+		}
+		if highWater < sub.dropped.Load() {
+			// Compacted meanwhile: end the stream; resubscribing from
+			// highWater replays the session's current state.
+			return connect.NewError(connect.CodeUnavailable, errors.New("subscriber fell behind; subscribe again"))
+		}
+		return nil
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-sub.lag:
+			if err := catchUp(); err != nil {
+				return err
+			}
 		case ev := <-sub.ch:
+			// A drop is signalled before any later event enters ch, so
+			// checking here first never lets highWater pass a dropped event.
+			select {
+			case <-sub.lag:
+				if err := catchUp(); err != nil {
+					return err
+				}
+			default:
+			}
 			if ev.Seq != 0 {
 				if ev.Seq <= highWater {
 					continue

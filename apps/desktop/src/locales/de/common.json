@@ -50,6 +50,7 @@
   },
   "sidebar": {
     "label": "Seitenleiste",
+    "resize": "Breite der Seitenleiste ändern",
     "search": "Suchen",
     "attention_one": "{{count}} Eintrag braucht dich",
     "attention_other": "{{count}} Einträge brauchen dich",
@@ -129,7 +130,10 @@
     "deleteButton": "Löschen",
     "deleted": "„{{title}}“ gelöscht",
     "stillRunning": "Aufgaben laufen noch",
-    "deleteKeepsChildren": "Von ihr gestartete Aufgaben bleiben erhalten."
+    "deleteKeepsChildren": "Von ihr gestartete Aufgaben bleiben erhalten.",
+    "addRepo": "Repository hinzufügen",
+    "addRepoIdle": "Repositorys werden hinzugefügt, wenn die Sitzung ruht",
+    "addedRepo": "{{name}} hinzugefügt; der Agent erfährt es im nächsten Zug"
   },
   "filter": {
     "grant": "Agent",
@@ -361,7 +365,31 @@
     "createPr": "PR erstellen",
     "createPrOnGitHub": "Auf GitHub vergleichen & Pull Request erstellen",
     "diffFiles_one": "{{count}} Datei geändert",
-    "diffFiles_other": "{{count}} Dateien geändert"
+    "diffFiles_other": "{{count}} Dateien geändert",
+    "noChanges": "Keine Codeänderungen",
+    "moreActions": "Weitere Aktionen",
+    "action": {
+      "commitPushPr": "Committen, pushen & PR erstellen",
+      "commitPushDraft": "Committen, pushen & Entwurfs-PR erstellen",
+      "commitPush": "Committen & pushen",
+      "commitOnly": "Nur committen",
+      "pushPr": "Pushen & PR erstellen",
+      "pushDraft": "Pushen & Entwurfs-PR erstellen",
+      "push": "Pushen",
+      "createPr": "PR erstellen",
+      "createDraft": "Entwurfs-PR erstellen"
+    },
+    "ask": {
+      "commitPushPr": "Committe und pushe die aktuellen Änderungen und erstelle dann einen Pull Request",
+      "commitPushDraft": "Committe und pushe die aktuellen Änderungen und erstelle dann einen Entwurfs-Pull-Request",
+      "commitPush": "Committe und pushe die aktuellen Änderungen",
+      "commitOnly": "Committe die aktuellen Änderungen, ohne zu pushen",
+      "pushPr": "Pushe die lokalen Commits und erstelle dann einen Pull Request",
+      "pushDraft": "Pushe die lokalen Commits und erstelle dann einen Entwurfs-Pull-Request",
+      "push": "Pushe die lokalen Commits",
+      "createPr": "Erstelle einen Pull Request für diesen Branch",
+      "createDraft": "Erstelle einen Entwurfs-Pull-Request für diesen Branch"
+    }
   },
   "quoting": {
     "reply": "Antworten",
@@ -414,6 +442,10 @@
     "rowRestoringIn": "Arbeitsbereich wird wiederhergestellt…",
     "rowCancel": "Abbrechen",
     "rowFailed": "Verschieben fehlgeschlagen"
+  },
+  "message": {
+    "expand": "Ausklappen",
+    "collapse": "Einklappen"
   },
   "crash": {
     "title": "Dieses Fenster wurde wegen eines Fehlers angehalten",

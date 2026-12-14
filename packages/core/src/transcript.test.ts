@@ -353,6 +353,32 @@ test("the workspace step is a row of its own", () => {
   const swRow: WorkspaceRow = { kind: "workspace", seq: 1n, state: "done", step: sw, failure: "" };
   expect(workspaceTitle(swRow)).toEqual({ text: "切到了分支", code: "feat" });
   expect(workspaceDetails(swRow).map((d) => d.value)).toEqual(["原地", "feat（原来在 main）", "/repo"]);
+
+  // A project group's: each repository, and the one without the branch asked for.
+  const group = create(WorkspaceStepSchema, {
+    mode: Workspace.WORKTREE,
+    action: WorkspaceAction.CREATE,
+    branch: "hermesh/g",
+    baseRef: "release/2",
+    path: "/wt/g",
+    members: [
+      { projectId: "shop-api", mount: "api", baseRef: "release/2" },
+      { projectId: "shop-web", mount: "web", baseRef: "main", baseFellBack: true },
+    ],
+  });
+  const gRow: WorkspaceRow = { kind: "workspace", seq: 1n, state: "done", step: group, failure: "" };
+  expect(workspaceTitle(gRow)).toEqual({ text: "在 2 个仓库里新建了分支", code: "hermesh/g" });
+  expect(workspaceDetails(gRow)).toEqual([
+    { label: "方式", value: "独立 worktree" },
+    { label: "分支", value: "hermesh/g" },
+    { label: "shop-api", value: "api · 基于 release/2" },
+    { label: "shop-web", value: "web · 基于 main · 没有 release/2，用了默认基准分支" },
+    { label: "目录", value: "/wt/g" },
+  ]);
+  const kept = create(WorkspaceStepSchema, { mode: Workspace.IN_PLACE, action: WorkspaceAction.KEEP, path: "/code/shop", members: [{ projectId: "shop-api", mount: "api", baseRef: "dev" }, { projectId: "shop-web", mount: "web", baseRef: "main" }] });
+  const kRow: WorkspaceRow = { kind: "workspace", seq: 1n, state: "done", step: kept, failure: "" };
+  expect(workspaceTitle(kRow)).toEqual({ text: "在 2 个仓库里原地工作", code: "" });
+  expect(workspaceDetails(kRow).map((d) => d.value)).toEqual(["原地", "api · 分支 dev", "web · 分支 main", "/code/shop"]);
 });
 
 test("failedWorkspaceSwitch detects in_place switch failure for the active failed run only", () => {

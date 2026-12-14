@@ -1,0 +1,1610 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>iPhone Duo 展开态侧面板控制位置 · 高保真对比 Demo</title>
+<style>
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+[data-theme="dark"] {
+  --page: #0a0b0e;
+  --page-fg: #f2f2f7;
+  --page-fg2: #8e909e;
+  --card: #15161b;
+  --card-bd: rgba(255,255,255,.09);
+
+  /* Exact iOS dark surfaces from real iPhone Duo screenshot */
+  --i-bg: #000000;
+  --i-bg2: #141417;
+  --i-panel: #000000;
+  --i-bgpanel: #0e0e11;
+  --i-bgcard: #1b1b20;
+  --i-rail: #121212;
+  --i-vbar: #000000;
+  --i-l1: #f5f5f7;
+  --i-l2: rgba(235,235,245,.62);
+  --i-l3: rgba(235,235,245,.34);
+  --i-l4: rgba(235,235,245,.18);
+  --i-sep: rgba(255,255,255,.11);
+  --i-fill: rgba(118,118,128,.20);
+  --i-fill2: rgba(118,118,128,.32);
+  --i-accent: #5274ff;
+  --i-accent-bg: rgba(82,116,255,.18);
+  --i-me: #3d5bff;
+
+  /* iOS 27 Liquid Glass dark */
+  --glass-bg: linear-gradient(180deg, rgba(44,44,50,.84) 0%, rgba(28,28,32,.88) 100%);
+  --glass-pill-bg: linear-gradient(180deg, rgba(40,40,46,.82) 0%, rgba(26,26,30,.86) 100%);
+  --glass-hi: rgba(255,255,255,.18);
+  --glass-bd: rgba(255,255,255,.11);
+  --glass-shadow: 0 8px 24px rgba(0,0,0,.55);
+  --pop-bg: rgba(34,34,40,.96);
+  --scrim: rgba(0,0,0,.52);
+
+  /* Syntax & status */
+  --syn-k: #ff7ab2; --syn-s: #ff8170; --syn-c: #7f8c98; --syn-f: #6bdfff; --syn-t: #dabaff; --syn-n: #d9c97c;
+  --add-bg: rgba(48,209,88,.14); --add-fg: #4cd964;
+  --del-bg: rgba(255,69,58,.15); --del-fg: #ff6961;
+  --ok-bg: rgba(48,209,88,.14); --ok-fg: #5ce09b;
+  --warn-bg: rgba(255,159,10,.15); --warn-fg: #ffb340;
+  --bad-bg: rgba(255,69,58,.15); --bad-fg: #ff7970;
+}
+[data-theme="light"] {
+  --page: #e8e9ef;
+  --page-fg: #18191f;
+  --page-fg2: #5e6170;
+  --card: #ffffff;
+  --card-bd: rgba(0,0,0,.08);
+
+  --i-bg: #ffffff;
+  --i-bg2: #f2f2f7;
+  --i-panel: #ffffff;
+  --i-bgpanel: #f2f3f7;
+  --i-bgcard: #ffffff;
+  --i-rail: #f5f5f7;
+  --i-vbar: #ffffff;
+  --i-l1: #000000;
+  --i-l2: rgba(60,60,67,.66);
+  --i-l3: rgba(60,60,67,.36);
+  --i-l4: rgba(60,60,67,.18);
+  --i-sep: rgba(0,0,0,.09);
+  --i-fill: rgba(118,118,128,.11);
+  --i-fill2: rgba(118,118,128,.18);
+  --i-accent: #3458ff;
+  --i-accent-bg: rgba(52,88,255,.12);
+  --i-me: #3458ff;
+
+  --glass-bg: linear-gradient(180deg, rgba(255,255,255,.92) 0%, rgba(242,243,248,.88) 100%);
+  --glass-pill-bg: linear-gradient(180deg, rgba(255,255,255,.90) 0%, rgba(240,241,247,.86) 100%);
+  --glass-hi: rgba(255,255,255,.95);
+  --glass-bd: rgba(0,0,0,.09);
+  --glass-shadow: 0 6px 20px rgba(0,0,0,.10);
+  --pop-bg: rgba(252,252,255,.96);
+  --scrim: rgba(0,0,0,.22);
+
+  --syn-k: #9b2393; --syn-s: #c41a16; --syn-c: #5d6c79; --syn-f: #326d74; --syn-t: #1c464a; --syn-n: #1c00cf;
+  --add-bg: rgba(40,167,69,.12); --add-fg: #1b873f;
+  --del-bg: rgba(220,53,69,.11); --del-fg: #c92a2a;
+  --ok-bg: rgba(32,163,90,.12); --ok-fg: #188648;
+  --warn-bg: rgba(230,130,20,.13); --warn-fg: #b85d00;
+  --bad-bg: rgba(220,53,69,.11); --bad-fg: #c92a2a;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--page); color: var(--page-fg);
+  font: 14px/1.5 var(--font); -webkit-font-smoothing: antialiased;
+  min-height: 100vh; padding-bottom: 56px;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+svg { display: block; flex: none; }
+code { font: 12px var(--mono); background: var(--i-fill); padding: 1px 5px; border-radius: 5px; }
+
+/* ---------- Top Header & Control Ribbon ---------- */
+.topbar {
+  max-width: 1120px; margin: 0 auto; padding: 16px 18px 8px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.topbar-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+.title-wrap h1 {
+  margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.2px;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.title-wrap p { margin: 2px 0 0; font-size: 12.5px; color: var(--page-fg2); }
+.pill-tag {
+  font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+  background: var(--ok-bg); color: var(--ok-fg);
+}
+.pill-tag.bad { background: var(--bad-bg); color: var(--bad-fg); }
+.pill-tag.warn { background: var(--warn-bg); color: var(--warn-fg); }
+
+.seg {
+  display: inline-flex; gap: 3px; padding: 3px;
+  background: var(--card); border: 1px solid var(--card-bd); border-radius: 12px;
+  flex-wrap: wrap;
+}
+.seg button {
+  padding: 6px 12px; border-radius: 9px; font-size: 12.5px; font-weight: 550;
+  color: var(--page-fg2); transition: background .15s, color .15s;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.seg button.on { background: var(--i-me); color: #fff; }
+.seg button .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .75; }
+
+.ctrl-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 12px; background: var(--card); border: 1px solid var(--card-bd); border-radius: 13px;
+  font-size: 12.5px;
+}
+.ctrl-group { display: inline-flex; align-items: center; gap: 5px; }
+.ctrl-label { color: var(--page-fg2); font-size: 11.5px; font-weight: 600; margin-right: 2px; }
+.ctrl-sep { width: 1px; height: 18px; background: var(--card-bd); margin: 0 3px; }
+.chip-btn {
+  padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 500;
+  background: var(--i-fill); color: var(--page-fg2);
+  transition: background .14s, color .14s;
+}
+.chip-btn:hover { color: var(--page-fg); }
+.chip-btn.on { background: var(--i-accent-bg); color: var(--i-accent); font-weight: 600; }
+
+/* ---------- Callout Banner ---------- */
+.callout {
+  max-width: 1120px; margin: 6px auto 4px; padding: 0 18px;
+}
+.callout-inner {
+  padding: 9px 14px; border-radius: 12px; border: 1px solid var(--card-bd);
+  background: var(--card); display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; font-size: 12.5px;
+}
+.callout-inner b { font-weight: 650; }
+.callout-meta { display: inline-flex; align-items: center; gap: 10px; color: var(--page-fg2); font-size: 12px; }
+.callout-meta span { display: inline-flex; align-items: center; gap: 4px; }
+
+/* ---------- Stage & Scaler ---------- */
+.stage {
+  max-width: 1120px; margin: 10px auto 0; padding: 0 18px;
+  display: flex; flex-direction: column; align-items: center; gap: 14px;
+}
+.fit-box { width: 100%; display: flex; flex-direction: column; align-items: center; overflow: hidden; padding-top: 14px; }
+.fit-inner { transform-origin: top center; display: flex; justify-content: center; }
+
+/* ---------- iPhone Duo Unfolded Hardware Shell (920 x 656, screen 898 x 634) ---------- */
+.duo {
+  width: 920px; height: 656px; border-radius: 40px; padding: 11px;
+  background: linear-gradient(145deg, #272930 0%, #16171b 55%, #1d1f25 100%);
+  box-shadow: 0 30px 80px rgba(0,0,0,.52), inset 0 0 0 1.5px rgba(255,255,255,.16);
+  position: relative; user-select: none; flex: none;
+}
+.duo::before {
+  content: ""; position: absolute; left: 50%; top: 5px; bottom: 5px; width: 2px; margin-left: -1px;
+  background: linear-gradient(to bottom, rgba(255,255,255,.16), rgba(255,255,255,.025) 14%, rgba(255,255,255,.025) 86%, rgba(255,255,255,.16));
+  z-index: 95; pointer-events: none;
+}
+.hinge-badge {
+  position: absolute; top: -10px; left: 50%; transform: translateX(-50%);
+  font-size: 10.5px; padding: 2px 9px; border-radius: 99px;
+  background: #22242c; color: #a7abb8; border: .5px solid rgba(255,255,255,.15);
+  z-index: 96; pointer-events: none; white-space: nowrap;
+}
+.scr {
+  position: relative; width: 100%; height: 100%; border-radius: 30px;
+  overflow: hidden; background: var(--i-bg); color: var(--i-l1);
+  font: 15px/1.42 var(--font); letter-spacing: -.12px; display: flex;
+}
+
+/* ---------- Icons ---------- */
+.ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.ic-sm { width: 16px; height: 16px; }
+.ic-xs { width: 13px; height: 13px; }
+
+/* ---------- Liquid Glass Controls ---------- */
+.lg-circle {
+  width: 44px; height: 44px; border-radius: 50%;
+  background: var(--glass-bg);
+  backdrop-filter: blur(28px) saturate(1.65); -webkit-backdrop-filter: blur(28px) saturate(1.65);
+  box-shadow: inset 0 .75px 0 var(--glass-hi), 0 0 0 .5px var(--glass-bd), var(--glass-shadow);
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--i-l1); transition: transform .12s, color .15s, background .15s;
+}
+.lg-circle:active { transform: scale(.92); }
+.lg-circle.accent { color: var(--i-accent); }
+
+.lg-vpill {
+  width: 44px; border-radius: 22px; padding: 3px 0;
+  background: var(--glass-pill-bg);
+  backdrop-filter: blur(28px) saturate(1.65); -webkit-backdrop-filter: blur(28px) saturate(1.65);
+  box-shadow: inset 0 .75px 0 var(--glass-hi), 0 0 0 .5px var(--glass-bd), var(--glass-shadow);
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.lg-vpill .vbtn {
+  width: 38px; height: 38px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--i-l1); transition: transform .12s, background .15s, color .15s;
+}
+.lg-vpill .vbtn:active { transform: scale(.92); }
+.lg-vpill .vbtn.accent { color: var(--i-accent); }
+.lg-vpill .vbtn.on { background: var(--i-accent-bg); color: var(--i-accent); }
+
+.lg-hpill {
+  height: 38px; border-radius: 19px; padding: 0 2px;
+  background: var(--glass-pill-bg);
+  backdrop-filter: blur(24px) saturate(1.55); -webkit-backdrop-filter: blur(24px) saturate(1.55);
+  box-shadow: inset 0 .75px 0 var(--glass-hi), 0 0 0 .5px var(--glass-bd), 0 4px 14px rgba(0,0,0,.22);
+  display: inline-flex; align-items: center; gap: 2px; flex: none;
+}
+.lg-hpill .hbtn {
+  width: 36px; height: 36px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--i-l1); transition: transform .12s, background .15s, color .15s;
+}
+.lg-hpill .hbtn:hover { background: var(--i-fill); }
+.lg-hpill .hbtn:active { transform: scale(.92); }
+.lg-hpill .hbtn.accent { color: var(--i-accent); }
+.lg-hpill .hbtn.on { background: var(--i-accent-bg); color: var(--i-accent); }
+
+.inline-btn {
+  width: 34px; height: 34px; border-radius: 50%; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--i-l1); transition: background .14s, transform .12s;
+}
+.inline-btn:hover { background: var(--i-fill); }
+.inline-btn:active { transform: scale(.92); }
+.inline-btn.on { background: var(--i-fill2); color: var(--i-accent); }
+
+/* ---------- Left Rail & Expanded Drawer (matching PR #191) ---------- */
+.rail {
+  width: 72px; flex: none; background: var(--i-rail);
+  border-right: .5px solid var(--i-sep);
+  padding: 12px 0 12px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  z-index: 20;
+}
+.rail-btn {
+  width: 46px; height: 46px; border-radius: 13px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--i-l2); position: relative; transition: background .15s, color .15s;
+}
+.rail-btn:hover { background: var(--i-fill); color: var(--i-l1); }
+.rail-btn.active { background: var(--i-fill); color: var(--i-l1); }
+.rail-btn.active::before {
+  content: ""; position: absolute; left: -13px; top: 12px; bottom: 12px; width: 3px;
+  border-radius: 2px; background: var(--i-accent);
+}
+.rail-sep { width: 28px; height: 1px; background: var(--i-sep); margin: 5px 0; }
+.rail-badge {
+  width: 26px; height: 26px; border-radius: 8px;
+  background: linear-gradient(135deg, #2d3142, #181a24);
+  border: 1px solid rgba(255,255,255,.15);
+  display: grid; place-items: center; font-size: 12.5px; font-weight: 700; color: #ff9f5a;
+}
+.rail-dot {
+  position: absolute; right: 7px; top: 8px; width: 8px; height: 8px; border-radius: 50%;
+  background: #30d158; box-shadow: 0 0 0 2px var(--i-rail);
+}
+.avatar {
+  margin-top: auto; width: 36px; height: 36px; border-radius: 50%;
+  background: linear-gradient(135deg, #56b4d3, #348f50);
+  display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 13.5px;
+}
+
+/* Expanded Drawer overlay (peeks over page when panel is open, matching SideMenuController) */
+.drawer-scrim {
+  position: absolute; inset: 0; background: var(--scrim); z-index: 55;
+  animation: fadeIn .18s ease;
+}
+.drawer {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 296px;
+  background: var(--i-rail); border-right: .5px solid var(--i-sep);
+  box-shadow: 12px 0 36px rgba(0,0,0,.45);
+  z-index: 56; display: flex; flex-direction: column;
+  animation: slideRight .22s cubic-bezier(.2,.9,.3,1);
+}
+@keyframes slideRight { from { transform: translateX(-28px); opacity: .6; } to { transform: none; opacity: 1; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.drawer-top {
+  display: flex; align-items: center; gap: 8px;
+  padding: 14px 16px 10px 22px;
+}
+.wordmark { font-size: 17px; font-weight: 700; letter-spacing: -.3px; margin-right: auto; }
+.drawer-list { flex: 1; overflow-y: auto; padding: 4px 10px; display: flex; flex-direction: column; gap: 2px; }
+.drow {
+  display: flex; align-items: center; gap: 11px; padding: 9px 12px; border-radius: 12px;
+  color: var(--i-l2); font-size: 14.5px; text-align: left;
+}
+.drow.sel { background: var(--i-fill); color: var(--i-l1); font-weight: 500; }
+.drow .sub { font-size: 11.5px; color: var(--i-l3); margin-top: 1px; }
+.dsec { font-size: 12px; font-weight: 600; color: var(--i-l3); padding: 12px 12px 4px; display: flex; justify-content: space-between; }
+.drawer-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 16px 14px; border-top: .5px solid var(--i-sep);
+}
+
+/* ---------- Workspace: Conversation + Trailing Panel ---------- */
+.work-col { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+.work { flex: 1; min-width: 0; display: flex; position: relative; overflow: hidden; }
+
+/* Conversation column */
+.conv {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative;
+  background: var(--i-bg);
+  transition: margin-right .28s cubic-bezier(.2,.9,.28,1);
+}
+.conv.split { margin-right: 377px; }
+.session-bar {
+  position: absolute; top: 8px; left: 0; right: 0; height: 48px;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0 14px; z-index: 15; pointer-events: none;
+  background: linear-gradient(var(--i-bg) 45%, transparent);
+}
+.title-cap {
+  pointer-events: auto; max-width: 220px; height: 44px; padding: 0 16px;
+  border-radius: 22px; background: var(--glass-bg);
+  backdrop-filter: blur(26px) saturate(1.6); -webkit-backdrop-filter: blur(26px) saturate(1.6);
+  box-shadow: inset 0 .75px 0 var(--glass-hi), 0 0 0 .5px var(--glass-bd), 0 6px 20px rgba(0,0,0,.22);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.title-cap .t1 {
+  font-size: 13.5px; font-weight: 600; color: var(--i-l1);
+  max-width: 188px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.title-cap .t2 {
+  font-size: 10.5px; color: var(--i-l2);
+  max-width: 188px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.conv-scroll {
+  flex: 1; overflow-y: auto; padding: 66px 18px 112px;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.bubble-me {
+  align-self: flex-end; max-width: 86%;
+  background: var(--i-fill); color: var(--i-l1);
+  padding: 9px 14px; border-radius: 18px 18px 6px 18px; font-size: 14px;
+}
+.agent-msg { font-size: 14px; line-height: 1.56; color: var(--i-l1); }
+.agent-msg p { margin: 0 0 8px; }
+.fref {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 1px 7px; border-radius: 7px; background: var(--i-accent-bg); color: var(--i-accent);
+  font: 12.5px var(--mono); cursor: pointer;
+}
+.fref:hover { filter: brightness(1.12); }
+.tool-pill {
+  display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; max-width: 100%;
+  padding: 6px 11px; border-radius: 11px; background: var(--i-bg2);
+  border: .5px solid var(--i-sep); font-size: 12px; color: var(--i-l2);
+  width: fit-content;
+}
+.tool-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: #30d158; }
+
+.composer-wrap {
+  position: absolute; left: 12px; right: 12px; bottom: 10px; z-index: 16;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.ws-cap {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 11px; border-radius: 14px; background: var(--i-bg2);
+  border: .5px solid var(--i-sep); font-size: 12px; color: var(--i-l2); cursor: pointer;
+}
+.ws-cap .add { color: var(--add-fg); font-family: var(--mono); }
+.ws-cap .del { color: var(--del-fg); font-family: var(--mono); }
+.composer {
+  height: 46px; border-radius: 23px; padding: 0 8px 0 15px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(26px) saturate(1.5); -webkit-backdrop-filter: blur(26px) saturate(1.5);
+  box-shadow: inset 0 .75px 0 var(--glass-hi), 0 0 0 .5px var(--glass-bd), 0 8px 24px rgba(0,0,0,.28);
+  display: flex; align-items: center; gap: 10px;
+}
+.composer .ph { flex: 1; font-size: 14px; color: var(--i-l3); }
+.composer .send {
+  width: 32px; height: 32px; border-radius: 50%; background: var(--i-fill2);
+  display: grid; place-items: center; color: var(--i-l2);
+}
+
+/* ---------- Trailing Side Panel (Hinge-aligned: 377pt or full width when enlarged) ---------- */
+.panel-host {
+  position: absolute; top: 0; right: 0; bottom: 0;
+  width: 377px; z-index: 30;
+  background: var(--i-panel); border-left: .5px solid var(--i-sep);
+  display: flex; flex-direction: column;
+  transition: width .28s cubic-bezier(.2,.9,.28,1), transform .28s cubic-bezier(.2,.9,.28,1), opacity .2s;
+  box-shadow: -8px 0 28px rgba(0,0,0,.35);
+}
+.panel-host.max { width: 100%; border-left: 0; box-shadow: none; }
+.panel-host.closed { transform: translateX(102%); opacity: 0; pointer-events: none; }
+.panel-host.bg-kind { background: var(--i-bgpanel); }
+
+.edge-grip {
+  position: absolute; left: 0; top: 56px; bottom: 0; width: 18px; z-index: 42;
+  display: flex; align-items: center; justify-content: center; cursor: ew-resize;
+}
+.edge-grip i {
+  width: 3.5px; height: 36px; border-radius: 2px; background: var(--i-l4);
+  transition: background .15s, height .15s;
+}
+.edge-grip:hover i { background: var(--i-l2); height: 48px; }
+.panel-host.max .edge-grip { display: none; }
+
+/* SessionSidePanel top strip */
+.pstrip {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 10px; min-height: 50px;
+  border-bottom: .5px solid var(--i-sep); flex: none;
+  background: var(--i-panel);
+}
+.ptabs {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px;
+  overflow-x: auto; scrollbar-width: none; padding: 2px 0;
+}
+.ptabs::-webkit-scrollbar { display: none; }
+.ptab {
+  height: 34px; max-width: 176px; flex: none; border-radius: 17px;
+  padding: 0 12px 0 11px;
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 13.5px; color: var(--i-l2); background: var(--i-fill);
+  cursor: pointer; transition: background .15s, color .15s;
+}
+.ptab.on {
+  padding-right: 6px; color: var(--i-l1); font-weight: 500;
+  background: var(--glass-pill-bg);
+  box-shadow: inset 0 .75px 0 var(--glass-hi), 0 0 0 .5px var(--glass-bd);
+}
+.ptab .tn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ptab .tx {
+  width: 22px; height: 22px; border-radius: 50%; flex: none;
+  display: grid; place-items: center; color: var(--i-l2);
+}
+.ptab .tx:hover { background: var(--i-fill2); color: var(--i-l1); }
+
+.pstrip-tools {
+  display: inline-flex; align-items: center; gap: 4px; flex: none;
+}
+
+/* Sub-bar (matches real screenshot path line!) */
+.psub {
+  height: 36px; padding: 0 14px; flex: none;
+  border-bottom: .5px solid var(--i-sep);
+  display: flex; align-items: center; gap: 8px;
+  font: 12px var(--mono); color: var(--i-l2);
+}
+.psub .path {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* Panel Body */
+.pbody { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; overflow: hidden; }
+.pscroll { flex: 1; overflow-y: auto; padding: 6px 8px 24px; }
+
+/* File Tree (exact match to screenshot: 14 KB, 487 B, monospaced tertiary) */
+.trow {
+  height: 38px; padding-right: 10px; border-radius: 10px;
+  display: flex; align-items: center; gap: 7px; width: 100%; text-align: left;
+  position: relative; transition: background .12s;
+}
+.trow:hover { background: var(--i-fill); }
+.trow.on { background: var(--i-accent-bg); }
+.trow .chev { width: 13px; display: grid; place-items: center; color: var(--i-l3); font-size: 11px; flex: none; }
+.trow .fn {
+  flex: 1; min-width: 0; font-size: 14px; color: var(--i-l1);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.trow .fn .ext { color: var(--i-l2); }
+.trow .sz { font: 12px var(--mono); color: var(--i-l3); flex: none; }
+.ficon { width: 18px; height: 18px; display: grid; place-items: center; flex: none; }
+
+/* Code view */
+.code-view {
+  flex: 1; overflow: auto; padding: 10px 12px 58px;
+  font: 12.2px/1.62 var(--mono); background: var(--i-panel);
+}
+.cline { display: flex; gap: 12px; white-space: pre; }
+.cline .ln { width: 26px; text-align: right; color: var(--i-l3); user-select: none; flex: none; }
+.syn-k { color: var(--syn-k); } .syn-s { color: var(--syn-s); }
+.syn-c { color: var(--syn-c); } .syn-f { color: var(--syn-f); }
+.syn-t { color: var(--syn-t); } .syn-n { color: var(--syn-n); }
+
+/* Markdown preview */
+.md-view { flex: 1; overflow-y: auto; padding: 16px 18px 64px; font-size: 14px; line-height: 1.6; }
+.md-view h2 { margin: 0 0 10px; font-size: 17px; }
+.md-view h3 { margin: 14px 0 6px; font-size: 14.5px; }
+.md-view ul { margin: 6px 0; padding-left: 18px; }
+.md-view li { margin: 4px 0; }
+
+/* Changes view */
+.chg-row {
+  display: flex; align-items: center; gap: 9px; padding: 10px 10px; border-radius: 11px;
+  width: 100%; text-align: left;
+}
+.chg-row:hover { background: var(--i-fill); }
+.chg-row .nm { flex: 1; min-width: 0; font-size: 13.5px; }
+.chg-row .dir { font: 11px var(--mono); color: var(--i-l3); }
+.chg-stat { font: 12px var(--mono); display: inline-flex; gap: 6px; flex: none; }
+.chg-stat .a { color: var(--add-fg); } .chg-stat .d { color: var(--del-fg); }
+.diff-line { padding: 1px 10px; font: 12px/1.6 var(--mono); white-space: pre; }
+.diff-line.add { background: var(--add-bg); color: var(--add-fg); }
+.diff-line.del { background: var(--del-bg); color: var(--del-fg); }
+
+/* File Drawer Bar at foot of file tabs */
+.drawer-foot-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 42px;
+  padding: 0 14px; background: var(--i-bg2); border-top: .5px solid var(--i-sep);
+  display: flex; align-items: center; gap: 8px; font: 12px var(--mono); color: var(--i-l2);
+  cursor: pointer; z-index: 5;
+}
+.drawer-foot-bar .p { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* In-panel Bottom Tree Drawer */
+.panel-sheet-scrim {
+  position: absolute; inset: 0; background: rgba(0,0,0,.38); z-index: 12;
+  display: flex; align-items: flex-end;
+}
+.panel-sheet {
+  width: 100%; height: 64%; background: var(--i-bg2);
+  border-radius: 24px 24px 0 0; box-shadow: 0 -8px 28px rgba(0,0,0,.45);
+  display: flex; flex-direction: column; overflow: hidden;
+  border-top: .5px solid var(--i-sep);
+}
+.grabber { width: 38px; height: 5px; border-radius: 3px; background: var(--i-l3); margin: 8px auto 4px; }
+.psheet-hdr {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 12px 10px 18px; border-bottom: .5px solid var(--i-sep);
+}
+
+/* BackgroundTasksPanel (matches SessionPage.swift L4390-4431!) */
+.bg-hdr {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px 6px 18px; flex: none;
+}
+.bg-hdr h2 { margin: 0; font-size: 19px; font-weight: 650; flex: 1; }
+.bg-stop {
+  padding: 6px 11px; border-radius: 99px; font-size: 12.5px; font-weight: 550;
+  background: var(--i-fill2); color: var(--i-l2);
+}
+.bg-close {
+  width: 32px; height: 32px; border-radius: 50%; background: var(--i-fill2);
+  display: grid; place-items: center; color: var(--i-l2);
+}
+.bg-card {
+  background: var(--i-bgcard); border-radius: 14px; padding: 12px 14px;
+  border: .5px solid var(--i-sep); display: flex; flex-direction: column; gap: 6px;
+}
+.bg-card-top { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; }
+.bg-cmd { font: 11.8px var(--mono); color: var(--i-l2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bg-tag { font-size: 11px; padding: 2px 7px; border-radius: 99px; background: var(--ok-bg); color: var(--ok-fg); margin-left: auto; }
+
+/* Simulated keyboard */
+.kbd {
+  height: 174px; flex: none; background: #1c1c1e; border-top: .5px solid rgba(255,255,255,.12);
+  padding: 8px 14px 10px; display: flex; flex-direction: column; gap: 7px; z-index: 35;
+}
+[data-theme="light"] .kbd { background: #d1d3d9; border-top-color: rgba(0,0,0,.1); }
+.kbd-row { display: flex; gap: 5px; justify-content: center; flex: 1; }
+.kbd-k {
+  flex: 1; max-width: 64px; border-radius: 7px; background: rgba(255,255,255,.18);
+  color: #fff; font-size: 14px; display: grid; place-items: center;
+}
+[data-theme="light"] .kbd-k { background: #fff; color: #000; box-shadow: 0 1px 0 rgba(0,0,0,.25); }
+.kbd-k.space { max-width: 280px; flex: 4; font-size: 12px; color: var(--i-l2); }
+
+/* ---------- iPhone Duo Right System Vertical Bar (1:1 faithful to user screenshot!) ---------- */
+.vbar {
+  width: 68px; flex: none; background: var(--i-vbar);
+  padding: 16px 0 16px; display: flex; flex-direction: column; align-items: center; gap: 12px;
+  z-index: 48; position: relative;
+}
+.vclock {
+  font-size: 14.5px; font-weight: 700; letter-spacing: -.3px; color: var(--i-l1);
+  line-height: 1;
+}
+.vring-wrap {
+  width: 48px; height: 48px; display: grid; place-items: center; position: relative;
+  transition: height .2s;
+}
+.vring-wrap.live {
+  height: 92px; width: 48px; border-radius: 24px;
+  background: #14161e; border: 1.5px solid rgba(82,116,255,.55);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+}
+.vcontrols {
+  flex: 1; width: 100%; display: flex; flex-direction: column; align-items: center;
+  gap: 12px; padding-top: 4px;
+}
+.vbar.cramped .vcontrols { gap: 7px; }
+.vbar-note {
+  font-size: 9.5px; color: var(--i-l3); text-align: center; line-height: 1.2;
+  padding: 0 4px;
+}
+.cramp-badge {
+  font-size: 9.5px; font-weight: 600; padding: 2px 5px; border-radius: 6px;
+  background: var(--bad-bg); color: var(--bad-fg); text-align: center;
+}
+
+/* ---------- Popover Menu ---------- */
+.pop {
+  position: absolute; z-index: 80; min-width: 212px;
+  background: var(--pop-bg);
+  backdrop-filter: blur(34px) saturate(1.8); -webkit-backdrop-filter: blur(34px) saturate(1.8);
+  border-radius: 16px; padding: 6px;
+  box-shadow: 0 18px 46px rgba(0,0,0,.52), 0 0 0 .5px var(--glass-bd), inset 0 .5px 0 var(--glass-hi);
+  animation: popIn .14s cubic-bezier(.2,.9,.3,1);
+}
+@keyframes popIn { from { transform: scale(.93); opacity: 0; } to { transform: none; opacity: 1; } }
+.pop-sec { font-size: 11px; font-weight: 600; color: var(--i-l3); padding: 6px 10px 4px; }
+.pop button {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 9px 10px; border-radius: 10px; font-size: 13.5px; color: var(--i-l1); text-align: left;
+}
+.pop button:hover { background: var(--i-fill); }
+.pop button.danger { color: var(--del-fg); }
+.pop hr { border: 0; border-top: .5px solid var(--i-sep); margin: 5px 4px; }
+
+/* ---------- Toast ---------- */
+.toast {
+  position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 90;
+  padding: 8px 15px; border-radius: 99px; font-size: 12.5px; font-weight: 500;
+  background: var(--pop-bg); color: var(--i-l1);
+  box-shadow: 0 10px 30px rgba(0,0,0,.45), 0 0 0 .5px var(--glass-bd);
+  white-space: nowrap;
+}
+
+/* ---------- Highlight Ring (Optional visual aid) ---------- */
+.spot-ring {
+  outline: 2px dashed var(--i-accent); outline-offset: 4px; border-radius: 22px;
+}
+.spot-bad {
+  outline: 2px dashed var(--del-fg); outline-offset: 4px; border-radius: 22px;
+}
+
+/* ---------- Bottom Comparison Summary ---------- */
+.cards {
+  max-width: 1120px; width: 100%; margin: 16px auto 0; padding: 0 18px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px;
+}
+.card {
+  background: var(--card); border: 1px solid var(--card-bd); border-radius: 14px;
+  padding: 14px 16px; font-size: 12.5px;
+}
+.card.active-card { border-color: var(--i-accent); box-shadow: 0 0 0 1px var(--i-accent-bg); }
+.card h3 { margin: 0 0 6px; font-size: 14px; font-weight: 650; display: flex; align-items: center; gap: 7px; }
+.card ul { margin: 6px 0 0; padding-left: 16px; color: var(--page-fg2); }
+.card li { margin: 4px 0; }
+.card li b { color: var(--page-fg); }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-row">
+    <div class="title-wrap">
+      <h1>
+        iPhone Duo 展开态 · 侧面板控制位置对比
+        <span class="pill-tag" id="hdr-badge">方案 A · 推荐</span>
+      </h1>
+      <p>1:1 还原 iPhone Duo 展开横放（898×634 pt）实机比例、系统右侧竖栏与 Liquid Glass 质感，直接点按内部按钮体验差别</p>
+    </div>
+    <div class="seg" id="scheme-seg">
+      <button data-scheme="current"><span class="dot"></span>现状（全塞右侧竖栏）</button>
+      <button data-scheme="planA" class="on"><span class="dot"></span>方案 A（全归面板右上角）</button>
+      <button data-scheme="planB"><span class="dot"></span>方案 B（竖栏留开关）</button>
+    </div>
+  </div>
+
+  <div class="ctrl-bar">
+    <div class="ctrl-group">
+      <span class="ctrl-label">面板内容</span>
+      <button class="chip-btn" data-preset="project">项目文件（还原截图）</button>
+      <button class="chip-btn" data-preset="swift">Swift 代码</button>
+      <button class="chip-btn" data-preset="md">Markdown（最挤测试）</button>
+      <button class="chip-btn" data-preset="changes">变更 Diff</button>
+      <button class="chip-btn" data-preset="bg">后台任务面板</button>
+    </div>
+    <span class="ctrl-sep"></span>
+    <div class="ctrl-group">
+      <span class="ctrl-label">场景模拟</span>
+      <button class="chip-btn" data-toggle="pushed">Pushed 页（显示 &lt;）</button>
+      <button class="chip-btn" data-toggle="max">面板放大 ⤢</button>
+      <button class="chip-btn" data-toggle="kbd">键盘 + 实时活动</button>
+      <button class="chip-btn" data-toggle="spot">标注差异区</button>
+      <button class="chip-btn" data-toggle="theme">浅色 / 深色</button>
+    </div>
+  </div>
+</header>
+
+<div class="callout">
+  <div class="callout-inner" id="callout"></div>
+</div>
+
+<main class="stage">
+  <div class="fit-box" data-design-w="920">
+    <div class="fit-inner" id="duo-root"></div>
+  </div>
+</main>
+
+<section class="cards" id="cards"></section>
+
+<script>
+const S = {
+  scheme: "planA",       // "current" | "planA" | "planB"
+  theme: "dark",
+  pushed: true,          // matches user's screenshot with `<` Back button
+  drawerOpen: false,     // left DrawerView peek
+  panelKind: "files",    // "none" | "files" | "bg"
+  panelMax: false,
+  kbd: false,
+  spot: false,
+  fileDrawer: false,
+  pop: null,             // null | "v-more" | "v-add" | "p-add" | "p-more"
+  toast: "",
+  toastTimer: null,
+  activeTab: "t-proj",
+  tabs: [
+    { id: "t-proj", kind: "project", title: "项目文件", path: "" },
+    { id: "t-swift", kind: "file", title: "SessionView.swift", path: "apps/ios/Hermesh/Views/Session/SessionView.swift", source: false },
+    { id: "t-md", kind: "file", title: "ios-hig-contract.md", path: "docs/ios-hig-contract.md", source: false },
+    { id: "t-chg", kind: "changes", title: "变更", path: "", changesPath: "" }
+  ],
+  expandedDirs: new Set(["apps", "apps/ios"]),
+  bgTasks: [
+    { id: "bg1", title: "xcodebuild test-without-building", cmd: "xcodebuild -scheme Hermesh -destination 'platform=iOS Simulator,name=iPhone Duo'", running: true, age: "1m 42s" },
+    { id: "bg2", title: "make lint", cmd: "node scripts/ci/lint-swift.mjs && golangci-lint run", running: false, age: "已完成 · 8s" }
+  ]
+};
+
+const TREE_ITEMS = [
+  { p: "apps", name: "apps", dir: true, d: 0 },
+  { p: "apps/ios", name: "ios", dir: true, d: 1 },
+  { p: "apps/ios/Hermesh/Views/Session/SessionView.swift", name: "SessionView.swift", dir: false, d: 2, sz: "48 KB" },
+  { p: "apps/ios/Hermesh/Views/Session/SessionSidePanel.swift", name: "SessionSidePanel.swift", dir: false, d: 2, sz: "36 KB" },
+  { p: "docs/ios-hig-contract.md", name: "ios-hig-contract.md", dir: false, d: 0, sz: "14 KB" },
+  { p: "scripts/bound.cjs", name: "bound.cjs", dir: false, d: 0, sz: "487 B" },
+  { p: "scripts/ci/lint-swift.mjs", name: "lint-swift.mjs", dir: false, d: 0, sz: "9.2 KB" },
+  { p: "Makefile", name: "Makefile", dir: false, d: 0, sz: "3.1 KB" }
+];
+
+const SWIFT_LINES = [
+  `<span class="syn-c">/// With the system's bars on the side (iPhone Duo):</span>`,
+  `<span class="syn-k">private struct</span> <span class="syn-t">SessionSideItems</span>: <span class="syn-t">ToolbarContent</span> {`,
+  `  <span class="syn-k">@Environment</span>(<span class="syn-t">AppModel</span>.<span class="syn-k">self</span>) <span class="syn-k">private var</span> model`,
+  `  <span class="syn-k">let</span> session: <span class="syn-t">Session</span>?`,
+  ``,
+  `  <span class="syn-k">var</span> body: <span class="syn-k">some</span> <span class="syn-t">ToolbarContent</span> {`,
+  `    <span class="syn-k">if</span> isRoot { <span class="syn-t">MenuToolbarItem</span>() }`,
+  `    <span class="syn-k">if let</span> session {`,
+  `      <span class="syn-k">let</span> files = model.sessionFiles.<span class="syn-f">model</span>(session.sessionID)`,
+  `      <span class="syn-k">if</span> model.wide != <span class="syn-k">nil</span>, !files.panelOpen {`,
+  `        <span class="syn-t">ToolbarItem</span>(placement: .topBarTrailing) {`,
+  `          <span class="syn-t">SidePanelButton</span>(sessionID: session.sessionID, inBar: <span class="syn-k">true</span>)`,
+  `        }`,
+  `      }`,
+  `      <span class="syn-t">ToolbarItem</span>(placement: .topBarTrailing) {`,
+  `        <span class="syn-t">Menu</span> { <span class="syn-t">SessionMore</span>(session: session) }`,
+  `      }`,
+  `    }`,
+  `  }`,
+  `}`
+];
+
+const MD_RAW = [
+  `# iOS 原生容器与 iPhone Duo 交互契约`,
+  ``,
+  `## 1. 页面级竖栏 vs 面板内顶栏`,
+  `- 系统右侧竖栏只承载页面级导航（返回、会话 ⋯、打开面板）。`,
+  `- 次级侧面板保留自身水平顶栏，统一 iPad / Pro Max / Mac / Duo。`,
+  ``,
+  `## 2. 面板宽 377pt 时的布局验证`,
+  `- Markdown / SVG 是顶栏按钮最多的极限场景。`,
+  `- 源码切换 + 文件 ⋯ + 胶囊共约 196pt，左侧仍留 ~155pt 给当前 Tab。`
+];
+
+/* ---------- SVG Icon Library (matching SF Symbols & custom sidePanelHideUIImage) ---------- */
+function svg(d, cls = "ic") {
+  return `<svg class="${cls}" viewBox="0 0 24 24">${d}</svg>`;
+}
+const IC = {
+  back: () => svg(`<path d="M15 5l-7 7 7 7" stroke-width="2.1"/>`),
+  more: () => `<svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="5.5" cy="12" r="1.85"/><circle cx="12" cy="12" r="1.85"/><circle cx="18.5" cy="12" r="1.85"/></svg>`,
+  plus: () => svg(`<path d="M12 5v14M5 12h14" stroke-width="1.9"/>`),
+  x: (c = "ic ic-xs") => svg(`<path d="M6 6l12 12M18 6L6 18" stroke-width="2.2"/>`, c),
+  expand: () => svg(`<path d="M14.5 4.5h5v5M9.5 19.5h-5v-5M19.5 4.5l-6 6M4.5 19.5l6-6" stroke-width="1.85"/>`),
+  shrink: () => svg(`<path d="M4.5 14.5h5v5M19.5 9.5h-5v-5M9.5 14.5l-5 5M14.5 9.5l5-5" stroke-width="1.85"/>`),
+  // Exact sidePanelHideUIImage() from SessionSidePanel.swift L228-241
+  panelHide: () => svg(`<rect x="2.8" y="4.4" width="18.4" height="15.2" rx="2.8" stroke-width="1.75"/><path d="M15.2 4.7v14.6M9 9.5l3 2.5-3 2.5" stroke-width="1.75"/>`),
+  panelShow: () => svg(`<rect x="2.8" y="4.4" width="18.4" height="15.2" rx="2.8" stroke-width="1.75"/><path d="M15.2 4.7v14.6" stroke-width="1.75"/>`),
+  menuLeft: () => svg(`<rect x="2.8" y="4.4" width="18.4" height="15.2" rx="2.8" stroke-width="1.75"/><path d="M8.8 4.7v14.6M5.4 8.5h1.2M5.4 11.5h1.2M5.4 14.5h1.2" stroke-width="1.7"/>`),
+  code: () => svg(`<path d="M8.5 7.5L3.5 12l5 4.5M15.5 7.5l5 4.5-5 4.5M13.2 5.5l-2.4 13" stroke-width="1.75"/>`),
+  eye: () => svg(`<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" stroke-width="1.75"/><circle cx="12" cy="12" r="2.7" stroke-width="1.75"/>`),
+  tree: (c = "ic ic-sm") => svg(`<path d="M4 6h16M8 12h12M8 18h12M4 12h.01M4 18h.01" stroke-width="1.9"/>`, c),
+  diff: (c = "ic ic-sm") => svg(`<path d="M7 5v6M4 8h6M14 17h6M17 6L7 18" stroke-width="1.85"/>`, c),
+  folder: (c = "ic ic-sm") => `<svg class="${c}" viewBox="0 0 24 24" fill="#5aa2ff" stroke="none"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4.1c.7 0 1.35.33 1.77.9l.86 1.1H18.5A2.5 2.5 0 0 1 21 8.5v9A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-11z"/></svg>`,
+  fileSwift: (c = "ic ic-sm") => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="#ff8a4c" stroke-width="1.8"><path d="M6 3h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/></svg>`,
+  fileMd: (c = "ic ic-sm") => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="#64b5ff" stroke-width="1.8"><path d="M6 3h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M8.5 15.5v-4l2 2.2 2-2.2v4"/></svg>`,
+  fileJs: (c = "ic ic-sm") => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="#e8c254" stroke-width="1.8"><path d="M6 3h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/></svg>`,
+  search: () => svg(`<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>`),
+  grid: () => svg(`<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>`),
+  cat: () => svg(`<path d="M5 10.5L6.2 5l4 2.8h3.6l4-2.8L19 10.5c.8 1.5.7 3.6-.3 5.2-1.3 2.1-3.9 3.3-6.7 3.3s-5.4-1.2-6.7-3.3c-1-1.6-1.1-3.7-.3-5.2z"/><circle cx="9.5" cy="12.5" r=".9" fill="currentColor"/><circle cx="14.5" cy="12.5" r=".9" fill="currentColor"/>`),
+  share: (c = "ic ic-sm") => svg(`<path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>`, c),
+  copy: (c = "ic ic-sm") => svg(`<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>`, c),
+  fork: (c = "ic ic-sm") => svg(`<circle cx="7" cy="6" r="2.2"/><circle cx="17" cy="6" r="2.2"/><circle cx="7" cy="18" r="2.2"/><path d="M7 8.2v7.6M17 8.2c0 3.2-1.8 4.4-5.2 4.8L7 13.5"/>`, c),
+  tasks: (c = "ic ic-sm") => svg(`<path d="M12 3l8 4.5-8 4.5-8-4.5L12 3zM4 12l8 4.5 8-4.5M4 16.5L12 21l8-4.5"/>`, c),
+  pin: (c = "ic ic-sm") => svg(`<path d="M12 17v5M7 4h10l-1.5 6.5L18 13v2H6v-2l2.5-2.5L7 4z"/>`, c),
+  trash: (c = "ic ic-sm") => svg(`<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>`, c),
+  chevUp: (c = "ic ic-sm") => svg(`<path d="M6 15l6-6 6 6" stroke-width="2"/>`, c),
+  chevDown: (c = "ic ic-sm") => svg(`<path d="M6 9l6 6 6-6" stroke-width="2"/>`, c),
+  // Exact Duo Status Ring from user screenshot (top-left bright arc + subtle track + Wi-Fi + 4 bottom dots)
+  statusRing: () => `
+    <svg width="48" height="48" viewBox="0 0 48 48">
+      <circle cx="24" cy="24" r="18.5" fill="none" stroke="currentColor" stroke-opacity=".22" stroke-width="2.6" stroke-dasharray="90 26" stroke-dashoffset="16" stroke-linecap="round" transform="rotate(116 24 24)"/>
+      <circle cx="24" cy="24" r="18.5" fill="none" stroke="currentColor" stroke-width="2.7" stroke-dasharray="56 64" stroke-dashoffset="0" stroke-linecap="round" transform="rotate(142 24 24)"/>
+      <path d="M16.5 22.2a10.6 10.6 0 0 1 15 0" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+      <path d="M19.3 25.1a6.6 6.6 0 0 1 9.4 0" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+      <circle cx="24" cy="28.3" r="1.75" fill="currentColor"/>
+      <circle cx="17.8" cy="40.3" r="1.75" fill="currentColor"/>
+      <circle cx="21.9" cy="41.7" r="1.75" fill="currentColor"/>
+      <circle cx="26.1" cy="41.7" r="1.75" fill="currentColor"/>
+      <circle cx="30.2" cy="40.3" r="1.75" fill="currentColor"/>
+    </svg>`
+};
+
+function fileIcon(name) {
+  if (name.endsWith(".swift")) return IC.fileSwift();
+  if (name.endsWith(".md")) return IC.fileMd();
+  return IC.fileJs();
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+}
+
+function showToast(msg) {
+  S.toast = msg;
+  clearTimeout(S.toastTimer);
+  S.toastTimer = setTimeout(() => { S.toast = ""; render(); }, 1800);
+  render();
+}
+
+function getActiveTab() {
+  return S.tabs.find(t => t.id === S.activeTab) || S.tabs[0];
+}
+
+function isSourceable(tab) {
+  return tab && tab.kind === "file" && /\.(md|svg)$/.test(tab.path);
+}
+
+/* ---------- Render Left Rail & Drawer ---------- */
+function renderLeftRail() {
+  return `
+    <nav class="rail" aria-label="左侧导航轨">
+      <button class="rail-btn" data-act="drawer-open" title="展开左侧边栏（PR #191：收起按钮在抽屉右上角）">${IC.menuLeft()}</button>
+      <button class="rail-btn" data-toast="新建会话">${IC.plus()}</button>
+      <button class="rail-btn" data-toast="切换到 Her">${IC.cat()}</button>
+      <button class="rail-btn" data-toast="切换到概览">${IC.grid()}</button>
+      <button class="rail-btn" data-toast="打开搜索">${IC.search()}</button>
+      <div class="rail-sep"></div>
+      <button class="rail-btn active" title="当前会话 · Antigravity">
+        <span class="rail-badge">A</span>
+        <span class="rail-dot"></span>
+      </button>
+      <div class="avatar" title="账号">Y</div>
+    </nav>`;
+}
+
+function renderExpandedDrawer() {
+  if (!S.drawerOpen) return "";
+  return `
+    <div class="drawer-scrim" data-act="drawer-close"></div>
+    <aside class="drawer">
+      <div class="drawer-top">
+        <span class="wordmark">Hermesh</span>
+        <button class="lg-circle" style="width:40px;height:40px" data-toast="搜索">${IC.search()}</button>
+        <button class="lg-circle ${S.spot ? "spot-ring" : ""}" style="width:40px;height:40px" data-act="drawer-close" title="PR #191：左侧边栏收起按钮在自己右上角">${IC.menuLeft()}</button>
+      </div>
+      <div class="drawer-list">
+        <button class="drow" data-act="drawer-close">${IC.cat()}<span>Her</span></button>
+        <button class="drow" data-act="drawer-close">${IC.grid()}<span>概览</span></button>
+        <div class="dsec"><span>Sessions</span><span>⋯</span></div>
+        <button class="drow sel" data-act="drawer-close">
+          <span class="rail-badge">A</span>
+          <div style="min-width:0;flex:1">
+            <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">iPhone Duo 侧面板交互讨论</div>
+            <div class="sub">hermesh · HomeBook</div>
+          </div>
+        </button>
+        <button class="drow" data-act="drawer-close">
+          <span class="rail-badge" style="color:#64b5ff">C</span>
+          <div style="min-width:0;flex:1">
+            <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Branch popover 快捷交付</div>
+            <div class="sub">hermesh · HomeBook</div>
+          </div>
+        </button>
+      </div>
+      <div class="drawer-foot">
+        <div class="avatar" style="margin:0">Y</div>
+        <button class="lg-circle" style="width:42px;height:42px" data-toast="新建会话">${IC.plus()}</button>
+      </div>
+    </aside>`;
+}
+
+/* ---------- Render Conversation Column ---------- */
+function renderConversation() {
+  const split = S.panelKind !== "none" && !(S.panelKind === "files" && S.panelMax);
+  return `
+    <section class="conv ${split ? "split" : ""}">
+      <div class="session-bar">
+        <button class="title-cap" data-toast="打开 Session Info">
+          <span class="t1">iPhone Duo 侧面板交互讨论</span>
+          <span class="t2">HomeBook/hermesh</span>
+        </button>
+      </div>
+      <div class="conv-scroll">
+        <div class="bubble-me">现在 iPhone Duo 展开的情况下，放大、包括收起菜单的按钮在右侧系统竖栏，是不是放面板右上角会更好？</div>
+        <div class="tool-pill"><span class="dot"></span><span>已读取 <code>SessionView.swift</code> 等 2 个文件</span></div>
+        <div class="agent-msg">
+          <p>右侧系统竖栏属于页面级导航（<code>&lt;</code> 返回、会话 <code>⋯</code>），而放大、新建标签、源码/预览和收起属于侧面板自身工具。</p>
+          <p>点击下面任意文件链接，可在右侧面板切换不同 Tab 实测宽度表现：</p>
+          <p style="display:flex;flex-wrap:wrap;gap:6px">
+            <span class="fref" data-open-tab="t-proj">📁 项目文件</span>
+            <span class="fref" data-open-tab="t-swift">SessionView.swift</span>
+            <span class="fref" data-open-tab="t-md">ios-hig-contract.md</span>
+            <span class="fref" data-open-tab="t-chg">± 变更 (2)</span>
+          </p>
+        </div>
+        <div class="bubble-me">先做一个高保真还原 demo 我看一看。</div>
+        <div class="agent-msg">
+          <p>试试切换顶部的「现状 / 方案 A / 方案 B」，也可以直接点面板里的 <b>⤢ 放大</b>、<b>收起</b>、<b>+ 新建</b> 和 <b>⋯ 菜单</b>，或者点击左下角展开 <b>后台任务</b> 对比一致性。</p>
+        </div>
+      </div>
+      <div class="composer-wrap">
+        <button class="ws-cap" data-open-tab="t-chg">
+          <span>main</span>
+          <span class="add">+18</span>
+          <span class="del">-64</span>
+          <span style="color:var(--i-l3)">· 2 个文件</span>
+        </button>
+        <div class="composer">
+          <span class="ph">发消息给 Antigravity…</span>
+          <span class="send">↑</span>
+        </div>
+      </div>
+    </section>`;
+}
+
+/* ---------- Render Trailing Side Panel ---------- */
+function renderSidePanel() {
+  const closed = S.panelKind === "none";
+  const isBg = S.panelKind === "bg";
+  const isMax = !isBg && S.panelMax;
+  const cls = ["panel-host", isMax ? "max" : "", closed ? "closed" : "", isBg ? "bg-kind" : ""].filter(Boolean).join(" ");
+
+  if (isBg) {
+    return `
+      <aside class="${cls}" id="panel-host">
+        <div class="edge-grip" id="edge-grip" title="向右拖动边缘收起面板"><i></i></div>
+        <div class="bg-hdr">
+          <h2>后台任务</h2>
+          <button class="bg-stop" data-toast="已停止全部后台任务">全部停止</button>
+          <button class="bg-close ${S.spot ? "spot-ring" : ""}" data-act="panel-close" title="BackgroundTasksPanel 的关闭按钮本来就在右上角">${IC.x("ic ic-sm")}</button>
+        </div>
+        <div class="pscroll" style="padding:8px 16px 24px;display:flex;flex-direction:column;gap:10px">
+          <div style="font-size:12px;color:var(--i-l2);font-weight:500">运行中 1</div>
+          ${S.bgTasks.map(b => `
+            <div class="bg-card">
+              <div class="bg-card-top">
+                <span>${esc(b.title)}</span>
+                <span class="bg-tag" style="${b.running ? "" : "background:var(--i-fill);color:var(--i-l2)"}">${esc(b.age)}</span>
+              </div>
+              <div class="bg-cmd">${esc(b.cmd)}</div>
+            </div>`).join("")}
+          <div style="margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--i-fill);font-size:12px;color:var(--i-l2)">
+            注意观察：后台任务面板的「全部停止」和「× 关闭」就在面板自己的右上角。方案 A 让文件侧面板也采用完全相同的归属逻辑。
+          </div>
+        </div>
+      </aside>`;
+  }
+
+  const tab = getActiveTab();
+  const srcable = isSourceable(tab);
+  const isFile = tab.kind === "file";
+  const showTopRightTools = S.scheme !== "current";
+
+  // Top-right controls inside SessionSidePanel.strip (when planA or planB)
+  let stripToolsHtml = "";
+  if (showTopRightTools) {
+    const spotCls = S.spot ? "spot-ring" : "";
+    stripToolsHtml = `
+      <div class="pstrip-tools ${spotCls}">
+        ${srcable ? `<button class="inline-btn ${tab.source ? "on" : ""}" data-act="toggle-source" title="${tab.source ? "切换渲染预览" : "查看源码"}">${tab.source ? IC.eye() : IC.code()}</button>` : ""}
+        ${isFile ? `<button class="inline-btn" data-pop="p-more" title="当前文件操作（与会话菜单解耦）">${IC.more()}</button>` : ""}
+        <div class="lg-hpill">
+          <button class="hbtn" data-pop="p-add" title="新建标签（变更 / 项目文件）">${IC.plus()}</button>
+          <button class="hbtn ${S.panelMax ? "on" : ""}" data-act="panel-max" title="${S.panelMax ? "还原分屏" : "放大铺满工作区"}">${S.panelMax ? IC.shrink() : IC.expand()}</button>
+          ${S.scheme === "planA" ? `<button class="hbtn accent" data-act="panel-close" title="收起侧面板（保留已开标签）">${IC.panelHide()}</button>` : ""}
+        </div>
+      </div>`;
+  }
+
+  // Tabs strip
+  const tabsHtml = S.tabs.map(t => {
+    const on = t.id === tab.id;
+    const icon = t.kind === "changes"
+      ? `<span style="color:var(--i-accent)">${IC.diff()}</span>`
+      : t.kind === "project" ? IC.tree() : fileIcon(t.title);
+    return `
+      <div class="ptab ${on ? "on" : ""}" data-pick-tab="${t.id}">
+        ${icon}
+        <span class="tn">${esc(t.title)}</span>
+        ${on ? `<button class="tx" data-close-tab="${t.id}" title="关闭标签">${IC.x()}</button>` : ""}
+      </div>`;
+  }).join("");
+
+  // Sub-bar
+  let subBarHtml = "";
+  if (tab.kind === "project") {
+    subBarHtml = `<div class="psub"><span class="path">…/workspaces/s_kouddhys_01m9t33py29gxvhzp5nf5z75w0</span></div>`;
+  } else if (tab.kind === "changes" && tab.changesPath) {
+    subBarHtml = `<div class="psub">
+      <button data-act="chg-back" style="color:var(--i-l2);display:inline-flex;align-items:center;gap:3px">‹ 变更</button>
+      <span class="path" style="color:var(--i-l1)">${esc(tab.changesPath)}</span>
+    </div>`;
+  }
+
+  // Body
+  let bodyHtml = "";
+  if (tab.kind === "project") {
+    bodyHtml = `<div class="pscroll">${renderTree(null)}</div>`;
+  } else if (tab.kind === "changes") {
+    if (!tab.changesPath) {
+      bodyHtml = `<div class="pscroll">
+        <div style="font-size:12px;color:var(--i-l2);padding:6px 10px 4px">工作区未提交变更 · 2 个文件</div>
+        <button class="chg-row" data-pick-chg="apps/ios/Hermesh/Views/Session/SessionView.swift">
+          ${IC.fileSwift()}
+          <div class="nm"><div>SessionView.swift</div><div class="dir">apps/ios/Hermesh/Views/Session</div></div>
+          <span class="chg-stat"><span class="a">+14</span><span class="d">-58</span></span>
+        </button>
+        <button class="chg-row" data-pick-chg="apps/ios/Hermesh/Views/Session/SessionSidePanel.swift">
+          ${IC.fileSwift()}
+          <div class="nm"><div>SessionSidePanel.swift</div><div class="dir">apps/ios/Hermesh/Views/Session</div></div>
+          <span class="chg-stat"><span class="a">+4</span><span class="d">-6</span></span>
+        </button>
+      </div>`;
+    } else {
+      bodyHtml = `<div class="code-view" style="padding:10px 0 24px">
+        <div class="diff-line" style="color:var(--i-l3)">@@ -295,9 +295,6 @@ struct SessionSidePanel: View</div>
+        <div class="diff-line del">- // On iPhone Duo (sideBars), tools moved to system vertical bar.</div>
+        <div class="diff-line del">- if !sideBars {</div>
+        <div class="diff-line add">+ // Unified top-right panel strip across Duo, iPad, Pro Max &amp; Mac.</div>
+        <div class="diff-line">  if let i = activeIndex { inlineTabTools($files.tabs[i]) }</div>
+        <div class="diff-line">  HStack(spacing: 2) {</div>
+        <div class="diff-line">    NewTabMenu()</div>
+        <div class="diff-line">    EnlargeButton()</div>
+        <div class="diff-line">    HidePanelButton()</div>
+        <div class="diff-line">  }</div>
+      </div>`;
+    }
+  } else if (isSourceable(tab)) {
+    bodyHtml = tab.source
+      ? `<div class="code-view">${MD_RAW.map((l, i) => `<div class="cline"><span class="ln">${i + 1}</span><span>${esc(l)}</span></div>`).join("")}</div>`
+      : `<div class="md-view">
+          <h2>iOS 原生容器与 iPhone Duo 交互契约</h2>
+          <h3>1. 页面级竖栏 vs 面板内顶栏</h3>
+          <ul>
+            <li><b>右侧系统竖栏</b>：只放页面级导航（返回 <code>&lt;</code>、纯会话 <code>⋯</code>、面板关闭时的打开入口）。</li>
+            <li><b>侧面板右上角</b>：统一承载 <code>源码/预览</code>、<code>文件 ⋯</code>、<code>[ + | ⤢ | 收起 ]</code>，与 iPad / Pro Max / Mac 一致。</li>
+          </ul>
+          <h3>2. 极限宽度验证（377pt）</h3>
+          <p style="color:var(--i-l2)">当前正处于按钮最多的 Markdown Tab。你可以对比方案 A（顶栏右侧 196pt）与方案 B（省掉收起按钮，右侧 160pt）的标签余量，以及点击 <b>⤢ 放大</b> 后的全屏阅读体验。</p>
+        </div>`;
+  } else {
+    bodyHtml = `<div class="code-view">${SWIFT_LINES.map((l, i) => `<div class="cline"><span class="ln">${i + 1}</span><span>${l}</span></div>`).join("")}</div>`;
+  }
+
+  // Bottom drawer bar & drawer sheet for file tabs
+  let drawerFoot = "";
+  if (isFile) {
+    const dir = tab.path.includes("/") ? tab.path.slice(0, tab.path.lastIndexOf("/")) : "";
+    drawerFoot = `<button class="drawer-foot-bar" data-act="file-drawer-open">
+      ${IC.tree("ic ic-xs")}
+      <span class="p">hermesh${dir ? "/" + esc(dir) : ""}</span>
+      ${IC.chevUp("ic ic-xs")}
+    </button>`;
+    if (S.fileDrawer) {
+      drawerFoot += `<div class="panel-sheet-scrim" data-act="file-drawer-close">
+        <div class="panel-sheet" onclick="event.stopPropagation()">
+          <div class="grabber"></div>
+          <div class="psheet-hdr">
+            <div>
+              <div style="font-size:14px;font-weight:600">项目文件</div>
+              <div style="font:11.5px var(--mono);color:var(--i-l2)">hermesh/${esc(dir)}</div>
+            </div>
+            <button class="inline-btn" style="background:var(--i-fill)" data-act="file-drawer-close">${IC.chevDown("ic ic-sm")}</button>
+          </div>
+          <div class="pscroll">${renderTree(tab.path)}</div>
+        </div>
+      </div>`;
+    }
+  }
+
+  return `
+    <aside class="${cls}" id="panel-host">
+      <div class="edge-grip" id="edge-grip" title="向右拖动边缘收起面板"><i></i></div>
+      <div class="pstrip">
+        <div class="ptabs">${tabsHtml}</div>
+        ${stripToolsHtml}
+      </div>
+      ${subBarHtml}
+      <div class="pbody">
+        ${bodyHtml}
+        ${drawerFoot}
+      </div>
+    </aside>`;
+}
+
+function renderTree(activePath) {
+  const rows = [];
+  for (const item of TREE_ITEMS) {
+    if (item.d === 1 && !S.expandedDirs.has("apps")) continue;
+    if (item.d === 2 && (!S.expandedDirs.has("apps") || !S.expandedDirs.has("apps/ios"))) continue;
+    const open = item.dir && S.expandedDirs.has(item.p);
+    const on = item.p === activePath;
+    const dotIdx = !item.dir ? item.name.lastIndexOf(".") : -1;
+    const label = dotIdx > 0
+      ? `${esc(item.name.slice(0, dotIdx))}<span class="ext">${esc(item.name.slice(dotIdx))}</span>`
+      : esc(item.name);
+    rows.push(`
+      <button class="trow ${on ? "on" : ""}" style="padding-left:${8 + item.d * 14}px"
+              data-tree="${esc(item.p)}" data-dir="${item.dir ? 1 : 0}">
+        <span class="chev">${item.dir ? (open ? "⌄" : "›") : ""}</span>
+        <span class="ficon">${item.dir ? IC.folder() : fileIcon(item.name)}</span>
+        <span class="fn">${label}</span>
+        ${!item.dir && item.sz ? `<span class="sz">${esc(item.sz)}</span>` : ""}
+      </button>`);
+  }
+  return rows.join("");
+}
+
+/* ---------- Render Right System Vertical Bar (iPhone Duo iOS 27.1) ---------- */
+function renderVerticalBar() {
+  const panelOpen = S.panelKind === "files";
+  const tab = getActiveTab();
+  const srcable = panelOpen && isSourceable(tab);
+  let controls = "";
+
+  // 1. Back `<` when pushed
+  if (S.pushed) {
+    controls += `<button class="lg-circle" data-toast="返回上一页（退出当前会话）" title="返回（页面级导航）">${IC.back()}</button>`;
+  }
+
+  // 2. Scheme-specific trailing toolbar items
+  if (S.scheme === "current") {
+    const spotBad = S.spot ? "spot-bad" : "";
+    if (panelOpen) {
+      if (S.kbd) {
+        // Cramped overflow simulation
+        controls += `
+          <div class="lg-vpill ${spotBad}">
+            <button class="vbtn accent" data-act="panel-toggle" title="收起侧面板">${IC.panelHide()}</button>
+            <button class="vbtn" data-pop="v-more" title="空间不足：其余操作被迫折叠进 ⋯">${IC.more()}</button>
+          </div>
+          <div class="cramp-badge">已挤压折叠</div>`;
+      } else {
+        controls += `
+          <div class="lg-vpill ${spotBad}" title="现状：面板收起 + 放大塞在系统竖栏">
+            <button class="vbtn accent" data-act="panel-toggle" title="收起侧面板">${IC.panelHide()}</button>
+            <button class="vbtn ${S.panelMax ? "on" : ""}" data-act="panel-max" title="${S.panelMax ? "还原分屏" : "放大侧面板"}">${S.panelMax ? IC.shrink() : IC.expand()}</button>
+          </div>
+          ${srcable ? `
+            <div class="lg-vpill ${spotBad}" title="现状：新建 + 源码切换塞在系统竖栏">
+              <button class="vbtn" data-pop="v-add" title="新建标签">${IC.plus()}</button>
+              <button class="vbtn ${tab.source ? "on" : ""}" data-act="toggle-source" title="源码/预览">${tab.source ? IC.eye() : IC.code()}</button>
+            </div>` : `
+            <button class="lg-circle ${spotBad}" data-pop="v-add" title="现状：新建面板标签塞在系统竖栏">${IC.plus()}</button>`}
+          <button class="lg-circle ${spotBad}" data-pop="v-more" title="现状：文件菜单 + 会话菜单混在同一个 ⋯">${IC.more()}</button>`;
+      }
+    } else {
+      controls += `
+        <button class="lg-circle" data-act="panel-toggle" title="展开侧面板">${IC.panelShow()}</button>
+        <button class="lg-circle" data-pop="v-more" title="会话更多">${IC.more()}</button>`;
+    }
+  } else if (S.scheme === "planA") {
+    // Plan A: System vertical bar = PURE page-level controls!
+    // When panel is closed: `sidebar.right` (to open) + `⋯` (session more).
+    // When panel is open: hide `sidebar.right` (panel owns its own collapse button at top-right!) -> only `<` + `⋯`!
+    const spotOk = S.spot ? "spot-ring" : "";
+    if (!panelOpen) {
+      controls += `<button class="lg-circle ${spotOk}" data-act="panel-toggle" title="打开侧面板">${IC.panelShow()}</button>`;
+    }
+    controls += `<button class="lg-circle ${spotOk}" data-pop="v-more" title="纯会话菜单（不再混入文件操作）">${IC.more()}</button>`;
+  } else {
+    // Plan B: Keep `sidebar.right` toggle in vertical bar; panel top-right holds `[+ | ⤢]` & file tools.
+    const spotOk = S.spot ? "spot-ring" : "";
+    controls += `
+      <button class="lg-circle ${panelOpen ? "accent" : ""} ${spotOk}" data-act="panel-toggle" title="${panelOpen ? "收起侧面板（原地开关）" : "打开侧面板"}">${panelOpen ? IC.panelHide() : IC.panelShow()}</button>
+      <button class="lg-circle ${spotOk}" data-pop="v-more" title="纯会话菜单">${IC.more()}</button>`;
+  }
+
+  return `
+    <aside class="vbar ${S.kbd ? "cramped" : ""}" aria-label="iPhone Duo 右侧系统竖栏">
+      <div class="vclock">20:51</div>
+      <div class="vring-wrap ${S.kbd ? "live" : ""}" title="系统状态环 / 灵动岛">
+        ${S.kbd
+          ? `<span style="font-size:11px;color:#7b93ff;font-weight:600">运行中</span><span style="font:11px var(--mono);color:#fff">01:42</span>`
+          : IC.statusRing()}
+      </div>
+      <div class="vcontrols">${controls}</div>
+      <div class="vbar-note">系统竖栏</div>
+    </aside>`;
+}
+
+/* ---------- Render Popover Menus ---------- */
+function renderPopover() {
+  if (!S.pop) return "";
+  const tab = getActiveTab();
+  const isFile = S.panelKind === "files" && tab.kind === "file";
+
+  if (S.pop === "v-add" || S.pop === "p-add") {
+    const pos = S.pop === "v-add" ? `top:236px;right:74px` : `top:54px;right:78px`;
+    return `<div class="pop" style="${pos}">
+      <div class="pop-sec">新建面板标签</div>
+      <button data-open-tab="t-chg"><span>变更</span><span style="color:var(--i-accent)">${IC.diff()}</span></button>
+      <button data-open-tab="t-proj"><span>项目文件</span>${IC.tree()}</button>
+    </div>`;
+  }
+
+  if (S.pop === "p-more") {
+    return `<div class="pop" style="top:54px;right:164px">
+      <div class="pop-sec">${esc(tab.title)}</div>
+      <button data-toast="已打开系统分享面板"><span>分享…</span>${IC.share()}</button>
+      <button data-toast="已复制相对路径"><span>复制路径</span>${IC.copy()}</button>
+      <button data-toast="已复制文件内容"><span>复制全文</span>${IC.copy()}</button>
+    </div>`;
+  }
+
+  if (S.pop === "v-more") {
+    const topPx = S.scheme === "current" && S.panelKind === "files" && !S.kbd ? 290 : 184;
+    const mixFile = S.scheme === "current" && isFile;
+    return `<div class="pop" style="top:${topPx}px;right:74px">
+      ${mixFile ? `
+        <div class="pop-sec">${esc(tab.title)}（被混入系统 ⋯）</div>
+        <button data-toast="已打开系统分享面板"><span>分享…</span>${IC.share()}</button>
+        <button data-toast="已复制路径"><span>复制路径</span>${IC.copy()}</button>
+        <hr>
+        <div class="pop-sec">当前会话</div>` : `<div class="pop-sec">当前会话</div>`}
+      <button data-open-tab="t-proj"><span>项目文件</span>${IC.folder()}</button>
+      <button data-act="open-bg"><span>后台任务 · 1 运行中</span>${IC.tasks()}</button>
+      <hr>
+      <button data-toast="已 Fork 新会话"><span>Fork 会话</span>${IC.fork()}</button>
+      <button data-toast="已置顶会话"><span>置顶</span>${IC.pin()}</button>
+      <hr>
+      <button class="danger" data-toast="确认删除会话"><span>删除会话</span>${IC.trash()}</button>
+    </div>`;
+  }
+  return "";
+}
+
+function renderKeyboard() {
+  if (!S.kbd) return "";
+  const r1 = "QWERTYUIOP".split("").map(k => `<div class="kbd-k">${k}</div>`).join("");
+  const r2 = "ASDFGHJKL".split("").map(k => `<div class="kbd-k">${k}</div>`).join("");
+  const r3 = `<div class="kbd-k" style="max-width:86px">⇧</div>` + "ZXCVBNM".split("").map(k => `<div class="kbd-k">${k}</div>`).join("") + `<div class="kbd-k" style="max-width:86px">⌫</div>`;
+  const r4 = `<div class="kbd-k" style="max-width:86px">123</div><div class="kbd-k space">空格</div><div class="kbd-k" style="max-width:98px;background:var(--i-me)">发送</div>`;
+  return `<div class="kbd"><div class="kbd-row">${r1}</div><div class="kbd-row">${r2}</div><div class="kbd-row">${r3}</div><div class="kbd-row">${r4}</div></div>`;
+}
+
+/* ---------- Callout & Comparison Cards ---------- */
+function renderCallout() {
+  const badge = document.getElementById("hdr-badge");
+  const el = document.getElementById("callout");
+  const panelOpen = S.panelKind === "files";
+  const vCount = S.scheme === "current"
+    ? (S.pushed ? 1 : 0) + (panelOpen ? (isSourceable(getActiveTab()) ? 5 : 4) : 2)
+    : S.scheme === "planA"
+      ? (S.pushed ? 1 : 0) + (panelOpen ? 1 : 2)
+      : (S.pushed ? 1 : 0) + 2;
+
+  if (S.scheme === "current") {
+    badge.className = "pill-tag bad";
+    badge.textContent = "现状 · 存在作用域混杂";
+    el.innerHTML = `
+      <div><b>现状问题：</b><code>&lt;</code>（退出会话）紧贴面板收起/放大/新建，<code>⋯</code> 混杂文件与会话菜单；面板右上角空荡荡，放大全屏后按钮还挂在最右边系统时间下。</div>
+      <div class="callout-meta"><span>竖栏按钮数：<b>${vCount}</b></span><span>面板顶栏按钮：<b>0</b></span></div>`;
+  } else if (S.scheme === "planA") {
+    badge.className = "pill-tag";
+    badge.textContent = "方案 A · 推荐";
+    el.innerHTML = `
+      <div><b>方案 A：</b>面板打开后，<code>[源码] [文件 ⋯] [+ | ⤢ | 收起]</code> 全归面板右上角（与 iPad / Pro Max / Mac / 后台任务 / 左抽屉 100% 统一）；系统竖栏只剩纯净页面级 <code>&lt;</code> 与会话 <code>⋯</code>。</div>
+      <div class="callout-meta"><span>竖栏按钮数：<b>${vCount}</b></span><span>与 iPad/Mac：<b>完全一致</b></span></div>`;
+  } else {
+    badge.className = "pill-tag warn";
+    badge.textContent = "方案 B · 折中";
+    el.innerHTML = `
+      <div><b>方案 B：</b><code>sidebar.right</code> 留在右侧系统竖栏做原地开关；面板右上角放 <code>[源码] [文件 ⋯] [+ | ⤢]</code>（省 36pt 给 Tab），但放大与收起仍分在两处。</div>
+      <div class="callout-meta"><span>竖栏按钮数：<b>${vCount}</b></span><span>顶栏省宽：<b>+36pt</b></span></div>`;
+  }
+}
+
+function renderCards() {
+  const el = document.getElementById("cards");
+  el.innerHTML = `
+    <div class="card ${S.scheme === "current" ? "active-card" : ""}">
+      <h3>现状：全塞右侧系统竖栏 <span class="pill-tag bad">待改</span></h3>
+      <ul>
+        <li><b>作用域混杂</b>：页面返回 <code>&lt;</code>、面板收起/放大、新建标签、文件+会话混合 <code>⋯</code> 全挤在一列。</li>
+        <li><b>竖栏抗压差</b>：开启「键盘 + 实时活动」立刻挤爆折叠。</li>
+        <li><b>全端割裂</b>：跟 iPad / Pro Max / Mac 侧面板、后台任务面板、PR #191 左抽屉都不统一。</li>
+      </ul>
+    </div>
+    <div class="card ${S.scheme === "planA" ? "active-card" : ""}">
+      <h3>方案 A：面板工具全归右上角 <span class="pill-tag">推荐</span></h3>
+      <ul>
+        <li><b>严格符合 HIG 归属</b>：系统竖栏只留页面级控件（关面板时 <code>&lt;</code> + 打开面板 + <code>⋯</code>；开面板后 <code>&lt;</code> + 纯会话 <code>⋯</code>）。</li>
+        <li><b>视觉平衡</b>：面板右上角胶囊与左侧标题胶囊齐平，落在系统时间/状态环左侧，不和竖栏按钮打架。</li>
+        <li><b>四端一套心智</b>：点「后台任务面板」和展开「左侧边栏」可看到完全对称的收起逻辑。</li>
+      </ul>
+    </div>
+    <div class="card ${S.scheme === "planB" ? "active-card" : ""}">
+      <h3>方案 B：竖栏保留面板开关 <span class="pill-tag warn">备选</span></h3>
+      <ul>
+        <li><b>原地连点开合</b>：右侧系统竖栏固定保留 <code>sidebar.right</code>，手指不用挪位就能来回开关。</li>
+        <li><b>Tab 更宽裕</b>：Markdown 极限场景下，面板顶栏右端比方案 A 少 36pt。</li>
+        <li><b>代价</b>：放大 <code>⤢</code> 在面板右上角、收起在系统竖栏，同一个面板的窗口控制被拆开。</li>
+      </ul>
+    </div>`;
+}
+
+/* ---------- Main Render & Responsive Scale ---------- */
+function render() {
+  document.documentElement.dataset.theme = S.theme;
+
+  // Sync top controls
+  document.querySelectorAll("#scheme-seg button").forEach(b => b.classList.toggle("on", b.dataset.scheme === S.scheme));
+  const curTab = getActiveTab();
+  const activePreset = S.panelKind === "bg" ? "bg"
+    : S.panelKind === "none" ? ""
+    : curTab.id === "t-proj" ? "project"
+    : curTab.id === "t-swift" ? "swift"
+    : curTab.id === "t-md" ? "md" : "changes";
+  document.querySelectorAll("[data-preset]").forEach(b => b.classList.toggle("on", b.dataset.preset === activePreset));
+  document.querySelector('[data-toggle="pushed"]').classList.toggle("on", S.pushed);
+  document.querySelector('[data-toggle="max"]').classList.toggle("on", S.panelKind === "files" && S.panelMax);
+  document.querySelector('[data-toggle="kbd"]').classList.toggle("on", S.kbd);
+  document.querySelector('[data-toggle="spot"]').classList.toggle("on", S.spot);
+  document.querySelector('[data-toggle="theme"]').classList.toggle("on", S.theme === "light");
+
+  renderCallout();
+  renderCards();
+
+  const root = document.getElementById("duo-root");
+  root.innerHTML = `
+    <div class="duo">
+      <div class="hinge-badge">iPhone Duo 展开横放（898 × 634 pt）· 中轴折痕对齐（右面板 377pt）</div>
+      <div class="scr" id="duo-scr">
+        ${renderLeftRail()}
+        <div class="work-col">
+          <div class="work">
+            ${renderConversation()}
+            ${renderSidePanel()}
+          </div>
+          ${renderKeyboard()}
+        </div>
+        ${renderVerticalBar()}
+        ${renderExpandedDrawer()}
+        ${renderPopover()}
+        ${S.toast ? `<div class="toast">${esc(S.toast)}</div>` : ""}
+      </div>
+    </div>`;
+
+  bindEdgeSwipe();
+  fitScale();
+}
+
+function fitScale() {
+  const box = document.querySelector(".fit-box");
+  const inner = document.querySelector(".fit-inner");
+  if (!box || !inner) return;
+  const dw = Number(box.dataset.designW) || 920;
+  const avail = box.clientWidth;
+  const sc = Math.min(1, avail / dw);
+  inner.style.transform = `scale(${sc})`;
+  box.style.height = `${Math.ceil(656 * sc + 30)}px`;
+}
+
+function bindEdgeSwipe() {
+  const grip = document.getElementById("edge-grip");
+  const host = document.getElementById("panel-host");
+  if (!grip || !host) return;
+  let startX = null, dx = 0;
+  grip.onpointerdown = (e) => {
+    startX = e.clientX; dx = 0;
+    host.style.transition = "none";
+    grip.setPointerCapture(e.pointerId);
+  };
+  grip.onpointermove = (e) => {
+    if (startX === null) return;
+    dx = Math.max(0, e.clientX - startX);
+    host.style.transform = `translateX(${dx}px)`;
+  };
+  const end = () => {
+    if (startX === null) return;
+    startX = null;
+    host.style.transition = "";
+    if (dx > 90) {
+      S.panelKind = "none";
+      S.panelMax = false;
+      S.fileDrawer = false;
+      S.pop = null;
+      showToast("边缘右滑收起侧面板（已保留标签）");
+    } else {
+      host.style.transform = "";
+    }
+  };
+  grip.onpointerup = end;
+  grip.onpointercancel = end;
+}
+
+/* ---------- Event Delegation ---------- */
+document.addEventListener("click", (e) => {
+  const schemeBtn = e.target.closest("[data-scheme]");
+  if (schemeBtn) {
+    S.scheme = schemeBtn.dataset.scheme;
+    S.pop = null;
+    render();
+    return;
+  }
+
+  const presetBtn = e.target.closest("[data-preset]");
+  if (presetBtn) {
+    const p = presetBtn.dataset.preset;
+    S.pop = null;
+    S.fileDrawer = false;
+    if (p === "bg") {
+      S.panelKind = "bg";
+      S.panelMax = false;
+    } else {
+      S.panelKind = "files";
+      S.activeTab = p === "project" ? "t-proj" : p === "swift" ? "t-swift" : p === "md" ? "t-md" : "t-chg";
+    }
+    render();
+    return;
+  }
+
+  const toggleBtn = e.target.closest("[data-toggle]");
+  if (toggleBtn) {
+    const k = toggleBtn.dataset.toggle;
+    S.pop = null;
+    if (k === "pushed") S.pushed = !S.pushed;
+    if (k === "max") {
+      if (S.panelKind !== "files") S.panelKind = "files";
+      S.panelMax = !S.panelMax;
+    }
+    if (k === "kbd") S.kbd = !S.kbd;
+    if (k === "spot") S.spot = !S.spot;
+    if (k === "theme") S.theme = S.theme === "dark" ? "light" : "dark";
+    render();
+    return;
+  }
+
+  const closeTabBtn = e.target.closest("[data-close-tab]");
+  if (closeTabBtn) {
+    e.stopPropagation();
+    const id = closeTabBtn.dataset.closeTab;
+    if (S.tabs.length > 1) {
+      S.tabs = S.tabs.filter(t => t.id !== id);
+      if (S.activeTab === id) S.activeTab = S.tabs[0].id;
+    } else {
+      S.panelKind = "none";
+      S.panelMax = false;
+    }
+    S.pop = null;
+    render();
+    return;
+  }
+
+  const pickTab = e.target.closest("[data-pick-tab]");
+  if (pickTab) {
+    S.activeTab = pickTab.dataset.pickTab;
+    S.fileDrawer = false;
+    S.pop = null;
+    render();
+    return;
+  }
+
+  const openTab = e.target.closest("[data-open-tab]");
+  if (openTab) {
+    const id = openTab.dataset.openTab;
+    if (!S.tabs.some(t => t.id === id)) {
+      const defaults = {
+        "t-proj": { id: "t-proj", kind: "project", title: "项目文件", path: "" },
+        "t-swift": { id: "t-swift", kind: "file", title: "SessionView.swift", path: "apps/ios/Hermesh/Views/Session/SessionView.swift", source: false },
+        "t-md": { id: "t-md", kind: "file", title: "ios-hig-contract.md", path: "docs/ios-hig-contract.md", source: false },
+        "t-chg": { id: "t-chg", kind: "changes", title: "变更", path: "", changesPath: "" }
+      };
+      S.tabs.push(defaults[id]);
+    }
+    S.panelKind = "files";
+    S.activeTab = id;
+    S.fileDrawer = false;
+    S.pop = null;
+    render();
+    return;
+  }
+
+  const treeBtn = e.target.closest("[data-tree]");
+  if (treeBtn) {
+    const p = treeBtn.dataset.tree;
+    if (treeBtn.dataset.dir === "1") {
+      if (S.expandedDirs.has(p)) S.expandedDirs.delete(p); else S.expandedDirs.add(p);
+    } else {
+      const targetId = p.endsWith(".md") ? "t-md" : "t-swift";
+      if (!S.tabs.some(t => t.id === targetId)) {
+        S.tabs.push({ id: targetId, kind: "file", title: p.split("/").pop(), path: p, source: false });
+      }
+      S.panelKind = "files";
+      S.activeTab = targetId;
+      S.fileDrawer = false;
+    }
+    S.pop = null;
+    render();
+    return;
+  }
+
+  const pickChg = e.target.closest("[data-pick-chg]");
+  if (pickChg) {
+    const t = getActiveTab();
+    if (t && t.kind === "changes") t.changesPath = pickChg.dataset.pickChg;
+    render();
+    return;
+  }
+
+  const popBtn = e.target.closest("[data-pop]");
+  if (popBtn) {
+    e.stopPropagation();
+    const id = popBtn.dataset.pop;
+    S.pop = S.pop === id ? null : id;
+    render();
+    return;
+  }
+
+  const actBtn = e.target.closest("[data-act]");
+  if (actBtn) {
+    const a = actBtn.dataset.act;
+    S.pop = null;
+    if (a === "drawer-open") S.drawerOpen = true;
+    if (a === "drawer-close") S.drawerOpen = false;
+    if (a === "panel-close") { S.panelKind = "none"; S.panelMax = false; S.fileDrawer = false; }
+    if (a === "panel-toggle") {
+      if (S.panelKind === "files") { S.panelKind = "none"; S.panelMax = false; S.fileDrawer = false; }
+      else { S.panelKind = "files"; }
+    }
+    if (a === "panel-max") S.panelMax = !S.panelMax;
+    if (a === "toggle-source") { const t = getActiveTab(); if (t) t.source = !t.source; }
+    if (a === "file-drawer-open") S.fileDrawer = true;
+    if (a === "file-drawer-close") S.fileDrawer = false;
+    if (a === "open-bg") { S.panelKind = "bg"; S.panelMax = false; }
+    if (a === "chg-back") { const t = getActiveTab(); if (t) t.changesPath = ""; }
+    render();
+    return;
+  }
+
+  const toastBtn = e.target.closest("[data-toast]");
+  if (toastBtn) {
+    S.pop = null;
+    showToast(toastBtn.dataset.toast);
+    return;
+  }
+
+  // Click outside closes popover
+  if (S.pop && !e.target.closest(".pop")) {
+    S.pop = null;
+    render();
+  }
+});
+
+window.addEventListener("resize", fitScale);
+render();
+</script>
+</body>
+</html>

@@ -24,7 +24,7 @@ import {
   updatedDate,
   type SessionFilter,
 } from "@hermesh/core";
-import { AgentLogo } from "@hermesh/ui";
+import { SessionLogo } from "./her/ChannelMark";
 import { i18n } from "../../shared/i18n";
 import { GitDeliveryBox } from "./GitDeliveryBox";
 import { EnvironmentBadge, Icon, type IconName } from "./icons";
@@ -537,7 +537,7 @@ function SessionResultRow({
   return (
     <PaletteRow className={s.status === SessionStatus.ARCHIVED ? "archived" : ""} on={on} onPick={onPick} onHover={onHover}>
       <span className="sres-av">
-        <AgentLogo agent={s.agent} size={16} />
+        <SessionLogo s={s} size={16} />
         {dot && <span className={`sres-dot ${dot}`} aria-hidden="true" />}
       </span>
       <span className="sres-main">
@@ -639,7 +639,7 @@ function PreviewPane({
   return (
     <aside className="pal-pv" aria-label={t("search.preview")}>
       <div className="pal-pv-head">
-        <span className="sres-av lg"><AgentLogo agent={s.agent} size={18} /></span>
+        <span className="sres-av lg"><SessionLogo s={s} size={18} /></span>
         <div className="pal-pv-hmain">
           <div className="pal-pv-title"><Highlighted text={title} query={query} /></div>
           <div className="pal-pv-sub">

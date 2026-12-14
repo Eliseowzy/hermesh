@@ -209,6 +209,27 @@ func (s *Server) notifyPairing(ownerID, code string, pr *identityv1.PairingReque
 	}
 	notice := &sessionv1.Notice{Kind: "pairing", At: timestamppb.Now(), PairingKind: pr.Kind, PairingLabel: pr.Label,
 		VerificationCode: identity.VerificationCode(pr.Kind, pr.SubjectPublicKey, ownerID), PairingCode: code}
+	s.pushNotice(t, notice, "pairing")
+}
+
+// notifyShare tells ownerID's trusted devices about a share
+// (docs/collaboration.md): someone accepted their invite and waits for them
+// to confirm, someone invited them by email, or a sharer confirmed. Like a
+// request to connect, it comes whatever kinds the device asked for.
+func (s *Server) notifyShare(ownerID string, notice *sessionv1.Notice) {
+	if s.cfg.Pusher == nil || ownerID == "" {
+		return
+	}
+	t, err := s.loadTenant(ownerID)
+	if err != nil || t == nil {
+		return
+	}
+	notice.At = timestamppb.Now()
+	s.pushNotice(t, notice, "share:"+notice.OfferId+notice.SessionId)
+}
+
+// pushNotice seals notice to each of t's push targets and delivers it.
+func (s *Server) pushNotice(t *tenant, notice *sessionv1.Notice, thread string) {
 	for _, pt := range s.pushTargets(t) {
 		reg := &identityv1.PushRegistration{}
 		identity.Unverified(pt.Registration, reg) // verified by pushTargets
@@ -216,7 +237,7 @@ func (s *Server) notifyPairing(ownerID, code string, pr *identityv1.PairingReque
 		if err != nil {
 			continue
 		}
-		s.deliver(pt, sealed, "pairing", "pairing")
+		s.deliver(pt, sealed, notice.Kind, thread)
 	}
 }
 
@@ -226,9 +247,10 @@ func (s *Server) notifyPairing(ownerID, code string, pr *identityv1.PairingReque
 func (s *Server) deliver(pt *relayv1.PushTarget, sealed []byte, kind, thread string) {
 	reg := &identityv1.PushRegistration{}
 	identity.Unverified(pt.Registration, reg)
-	// A question or a request to connect also breaks through Focus as
-	// time-sensitive; Her says too much for that.
-	timeSensitive := kind == "question" || kind == "session_request" || kind == "pairing"
+	// A question, a request to connect, or someone waiting for the owner to
+	// confirm a share also breaks through Focus as time-sensitive; Her says
+	// too much for that.
+	timeSensitive := kind == "question" || kind == "session_request" || kind == "pairing" || kind == "share_request"
 	urgent := timeSensitive || kind == "her"
 	level := "active"
 	if timeSensitive {

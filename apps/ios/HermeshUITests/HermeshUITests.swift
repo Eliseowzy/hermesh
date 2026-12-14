@@ -823,9 +823,9 @@ final class HermeshUITests: XCTestCase {
         XCTAssertTrue(text("推理强度").exists && text("跟随 Gemini CLI").exists, "its reasoning effort")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "hello.txt")).firstMatch.exists, "SessionInfo no longer embeds the diff list")
         tap("close")
-        // Inline changes footnote opens the changes browser sheet for the turn's diff.
-        let changesBtn = app.buttons["turn-changes-btn"].firstMatch
-        XCTAssertTrue(changesBtn.waitForExistence(timeout: 20), "inline changes footnote")
+        // Workspace capsule changes segment opens the changes browser sheet for the session's diff.
+        let changesBtn = app.buttons["session-git-capsule-changes"].firstMatch
+        XCTAssertTrue(changesBtn.waitForExistence(timeout: 20), "workspace capsule changes segment")
         changesBtn.tap()
         let file = app.buttons["changes-row-hello.txt"].firstMatch
         XCTAssertTrue(file.waitForExistence(timeout: 20), "the changed file is listed")

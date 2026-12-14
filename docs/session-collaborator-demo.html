@@ -1,0 +1,1442 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>协作者：几个人一起操作一个会话 · Hermesh 交互原型 Demo</title>
+<style>
+:root{
+  --font-ios:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;
+  --font-mac:"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  --mono:"Google Sans Code",ui-monospace,"SF Mono",Menlo,Monaco,Consolas,monospace;
+  --ease-out:cubic-bezier(0.2,0,0,1);
+  --ease-spring:cubic-bezier(0.22,1,0.36,1);
+  --av-a:#6f7f9e;--av-b:#7b9384;--av-c:#a08e74;
+}
+[data-theme=light]{
+  --page:#e8eaf0;--page-fg:#1b1c22;--page-fg2:#62646f;--page-card:#fff;--page-bd:rgba(0,0,0,.08);
+  --win:#ffffff;--win2:#f4f4f7;--side:#f4f4f7;--side-head:#f4f4f7;
+  --l1:rgba(0,0,0,.86);--l2:rgba(0,0,0,.56);--l3:rgba(0,0,0,.34);--l4:rgba(0,0,0,.14);
+  --sep:rgba(0,0,0,.08);--fill:rgba(0,0,0,.045);--fill2:rgba(0,0,0,.08);--fill3:rgba(0,0,0,.13);
+  --side-sel:rgba(0,0,0,.075);--side-fg:rgba(0,0,0,.78);--side-sel-fg:rgba(0,0,0,.96);--side-sel-sh:none;
+  --accent:#3d5bff;--accent-t:#2d4ae6;--accent-bg:rgba(61,91,255,.11);
+  --green:#168d4b;--green-bg:rgba(22,141,75,.11);
+  --orange:#c96a08;--orange-bg:rgba(230,126,10,.12);
+  --red:#d7333f;--red-bg:rgba(215,51,63,.10);
+  --bubble-user:#3d5bff;--bubble-user-fg:#fff;
+  --menu-solid:#f9f9fb;--menu-bd:rgba(0,0,0,.11);--btn:#fff;--btn-sh:0 0 0 .5px rgba(0,0,0,.14),0 1px 1.5px rgba(0,0,0,.08);
+  --add-bg:rgba(23,146,79,.10);--del-bg:rgba(215,51,63,.08);--add-fg:#127443;--del-fg:#b0232f;
+  --shadow-win:0 0 0 .5px rgba(0,0,0,.18),0 22px 58px rgba(10,20,50,.18),0 6px 18px rgba(10,20,50,.08);
+  --i-bg:#fff;--i-menu:#f2f2f7;--i-l1:#000;--i-l2:rgba(60,60,67,.6);--i-l3:rgba(60,60,67,.3);--i-sep:rgba(0,0,0,.09);
+  --i-fill:rgba(118,118,128,.12);--i-fill2:rgba(118,118,128,.16);--i-tint:#3d5bff;--i-card:#fff;
+  --i-glass:rgba(255,255,255,.86);--i-glass-bd:rgba(0,0,0,.07);--bezel:#16171b;
+  --web-bg:#fbfbfc;--web-fg:#17181c;--web-muted:#666a73;--web-line:rgba(0,0,0,.09);--web-surface:#fff;
+}
+[data-theme=dark]{
+  --page:#0d0e12;--page-fg:#ececf1;--page-fg2:#9a9ca8;--page-card:#18191e;--page-bd:rgba(255,255,255,.08);
+  --win:#1e1e21;--win2:#27272b;--side:#25252a;--side-head:#25252a;
+  --l1:rgba(255,255,255,.90);--l2:rgba(255,255,255,.56);--l3:rgba(255,255,255,.34);--l4:rgba(255,255,255,.15);
+  --sep:rgba(255,255,255,.09);--fill:rgba(255,255,255,.05);--fill2:rgba(255,255,255,.09);--fill3:rgba(255,255,255,.15);
+  --side-sel:rgba(255,255,255,.10);--side-fg:rgba(255,255,255,.80);--side-sel-fg:#fff;--side-sel-sh:none;
+  --accent:#4a66ff;--accent-t:#92a5ff;--accent-bg:rgba(91,121,255,.16);
+  --green:#3fcf86;--green-bg:rgba(63,207,134,.14);
+  --orange:#ffab3d;--orange-bg:rgba(255,171,61,.14);
+  --red:#ff6670;--red-bg:rgba(255,102,112,.14);
+  --bubble-user:#4560f0;--bubble-user-fg:#fff;
+  --menu-solid:#2c2c31;--menu-bd:rgba(255,255,255,.12);--btn:rgba(255,255,255,.11);--btn-sh:0 0 0 .5px rgba(255,255,255,.10);
+  --add-bg:rgba(63,207,134,.13);--del-bg:rgba(255,102,112,.12);--add-fg:#6fdca4;--del-fg:#ff8d95;
+  --shadow-win:0 0 0 .5px rgba(255,255,255,.14),0 24px 64px rgba(0,0,0,.55),0 8px 20px rgba(0,0,0,.32);
+  --i-bg:#000;--i-menu:#1c1c1e;--i-l1:#fff;--i-l2:rgba(235,235,245,.6);--i-l3:rgba(235,235,245,.32);--i-sep:rgba(255,255,255,.11);
+  --i-fill:rgba(118,118,128,.24);--i-fill2:rgba(118,118,128,.34);--i-tint:#8094ff;--i-card:#26262a;
+  --i-glass:rgba(58,58,64,.84);--i-glass-bd:rgba(255,255,255,.1);--bezel:#2a2b31;
+  --web-bg:#0e0f12;--web-fg:#ededf0;--web-muted:#9b9ea8;--web-line:rgba(255,255,255,.10);--web-surface:#17181c;
+}
+[data-theme=black]{
+  --page:#050507;--page-fg:#f5f5f7;--page-fg2:#87888f;--page-card:#0e0e12;--page-bd:rgba(255,255,255,.07);
+  --win:#070709;--win2:#131317;--side:#111114;--side-head:#111114;
+  --l1:#f5f5f7;--l2:#bcbdc6;--l3:#7a7b84;--l4:rgba(255,255,255,.16);
+  --sep:rgba(255,255,255,.065);--fill:rgba(255,255,255,.045);--fill2:rgba(255,255,255,.08);--fill3:rgba(255,255,255,.13);
+  --side-sel:linear-gradient(180deg,#202025,#1c1c21);--side-fg:#bcbdc6;--side-sel-fg:#f5f5f7;--side-sel-sh:inset 0 0 0 .5px rgba(255,255,255,.055);
+  --accent:#2f71e3;--accent-t:#8ab4f8;--accent-bg:rgba(47,113,227,.16);
+  --green:#6bc484;--green-bg:rgba(107,196,132,.13);
+  --orange:#f3c949;--orange-bg:rgba(243,201,73,.13);
+  --red:#e65d65;--red-bg:rgba(230,93,101,.13);
+  --bubble-user:#2f6be0;--bubble-user-fg:#fff;
+  --menu-solid:#16161b;--menu-bd:rgba(255,255,255,.09);--btn:rgba(255,255,255,.10);--btn-sh:0 0 0 .5px rgba(255,255,255,.09);
+  --add-bg:rgba(107,196,132,.12);--del-bg:rgba(230,93,101,.12);--add-fg:#8fd6a3;--del-fg:#f08a90;
+  --shadow-win:0 0 0 .5px rgba(255,255,255,.12),0 26px 70px rgba(0,0,0,.75),0 8px 22px rgba(0,0,0,.45);
+  --i-bg:#000;--i-menu:#111114;--i-l1:#f5f5f7;--i-l2:rgba(235,235,245,.58);--i-l3:rgba(235,235,245,.28);--i-sep:rgba(255,255,255,.08);
+  --i-fill:rgba(118,118,128,.20);--i-fill2:rgba(118,118,128,.28);--i-tint:#8ab4f8;--i-card:#1a1a1f;
+  --i-glass:rgba(36,36,42,.86);--i-glass-bd:rgba(255,255,255,.09);--bezel:#222328;
+  --web-bg:#050507;--web-fg:#f5f5f7;--web-muted:#8f9099;--web-line:rgba(255,255,255,.08);--web-surface:#0f0f13;
+}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--page-fg);font:14px/1.5 var(--font-mac);padding-bottom:104px;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input{font:inherit;color:inherit}
+svg{display:block}
+h1,h2,h3,p,ul{margin:0;padding:0}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.sm{width:13px;height:13px}
+.ic.xs{width:11px;height:11px}
+.mono{font-family:var(--mono)}
+
+/* Page head */
+.top{max-width:1360px;margin:0 auto;padding:22px 24px 6px}
+.top-row{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.top h1{font-size:20px;font-weight:650;letter-spacing:-.01em}
+.badge{font-size:11.5px;padding:2px 9px;border-radius:999px;background:var(--accent-bg);color:var(--accent-t);font-weight:500}
+.top p{color:var(--page-fg2);font-size:13px;margin-top:6px;max-width:1080px;line-height:1.6}
+.top p b{color:var(--page-fg);font-weight:550}
+.sect{max-width:1360px;margin:0 auto;padding:8px 24px 0}
+.sect>h2{font-size:15.5px;font-weight:650;margin:30px 0 2px}
+.sect>h2+p{font-size:13px;color:var(--page-fg2);max-width:1000px;margin-bottom:12px}
+.stage-wrap{display:flex;gap:26px;align-items:flex-start;flex-wrap:wrap;margin-top:6px}
+.col{display:flex;flex-direction:column;gap:8px;min-width:0}
+.col>b{font-size:12.5px;font-weight:600;color:var(--page-fg2);display:flex;align-items:center;gap:7px;height:20px}
+.col>b i{font-style:normal;font-weight:500;font-size:11px;padding:1px 7px;border-radius:9px;background:var(--fill2)}
+
+/* Step guide */
+.guide{display:flex;align-items:center;gap:12px;margin:12px 0 12px;padding:9px 10px 9px 14px;border-radius:12px;background:var(--page-card);border:1px solid var(--page-bd);max-width:1260px}
+.guide .n{font-size:11.5px;font-weight:600;color:var(--accent-t);background:var(--accent-bg);padding:2px 8px;border-radius:999px;flex:none}
+.guide .t{font-size:13px;flex:1;min-width:0}
+.guide .t b{font-weight:600}
+.guide button{height:28px;padding:0 12px;border-radius:8px;background:var(--accent);color:#fff;font-size:12.5px;font-weight:500;flex:none}
+.guide button.ghost{background:var(--fill2);color:var(--page-fg)}
+
+/* ---------- Mac window ---------- */
+.mac-win{position:relative;width:936px;height:664px;max-width:100%;display:grid;grid-template-columns:268px minmax(0,1fr);background:var(--win);border-radius:12px;box-shadow:var(--shadow-win);overflow:hidden;font:13px/1.38 var(--font-mac);color:var(--l1)}
+.tl{position:absolute;left:14px;top:16px;display:flex;gap:8px;z-index:6}
+.tl i{width:12px;height:12px;border-radius:50%}
+.tl i:nth-child(1){background:#ff5f57}.tl i:nth-child(2){background:#febc2e}.tl i:nth-child(3){background:#28c840}
+.side{background:var(--side);border-right:.5px solid var(--sep);display:flex;flex-direction:column;min-height:0;overflow:hidden;position:relative}
+.side-top{height:44px;display:flex;align-items:center;padding:0 8px 0 79px;flex:none;gap:2px}
+.side-search{margin-left:auto}
+.tb{position:relative;height:28px;min-width:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--l2);padding:0 6px;gap:5px;transition:background .12s,color .12s;flex:none}
+.tb:hover,.tb.on{background:var(--fill2);color:var(--l1)}
+.side-nav{padding:6px 8px 6px;display:flex;flex-direction:column;gap:2px;flex:none}
+.nav-i{display:flex;align-items:center;gap:8px;height:31px;padding:0 9px;border-radius:8px;font-size:13.5px;color:var(--side-fg);width:100%;text-align:left}
+.nav-i:hover{background:var(--fill)}
+.nav-i.sel{background:var(--side-sel);color:var(--side-sel-fg);font-weight:500;box-shadow:var(--side-sel-sh)}
+.nav-i .kbd{margin-left:auto;font-size:11px;color:var(--l3)}
+.nav-i .slogo{margin:0}
+.side-h{height:30px;flex:none;display:flex;align-items:center;padding:0 8px 0 18px;font-size:12px;color:var(--l2)}
+.side-list{flex:1;overflow-y:auto;min-height:0;padding:0 8px 12px;scrollbar-width:thin}
+.grp{display:flex;flex-direction:column;gap:1px;padding:2px 2px 4px;margin-bottom:4px}
+.grp-h{font-size:12px;font-weight:500;line-height:16px;color:var(--l2);padding:7px 8px 5px;display:flex;align-items:center;gap:6px}
+.grp-dev{width:14px;height:14px;color:var(--l2)}
+.grp-status{font-size:10.5px;color:var(--l3);font-weight:400;margin-left:2px}
+.srow{position:relative;display:flex;gap:8px;padding:6px 8px;border-radius:8px;align-items:flex-start;width:100%;text-align:left;font-size:13.5px;color:var(--side-fg);transition:background .12s}
+.srow:hover{background:var(--fill)}
+.srow.sel{background:var(--side-sel);color:var(--side-sel-fg);font-weight:500;box-shadow:var(--side-sel-sh)}
+.srow.pend{color:var(--l2)}
+.srow.arrive{animation:arrive 1.2s var(--ease-out)}
+@keyframes arrive{0%{background:color-mix(in srgb,var(--green) 24%,transparent)}100%{background:transparent}}
+.slogo{position:relative;display:flex;align-items:center;justify-content:center;width:17px;height:17px;flex:none;margin-top:2px}
+.slogo img,.slogo svg{width:17px;height:17px;border-radius:4px;display:block}
+.slogo.run>img{transform:scale(.78);border-radius:3.5px}
+.slogo-orbit{position:absolute;inset:-2px;border-radius:6px;padding:1.5px;pointer-events:none;background:var(--l4);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;overflow:hidden}
+.slogo-orbit::before{content:"";position:absolute;inset:-55%;background:conic-gradient(from 0deg,transparent 0deg,transparent 205deg,var(--accent) 275deg,color-mix(in srgb,var(--accent) 62%,#fff) 325deg,var(--accent) 355deg,transparent 360deg);animation:spin 1.3s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.smain{min-width:0;flex:1}
+.sl1{display:flex;gap:6px;align-items:center;line-height:20px}
+.stitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sl2{font-size:11px;line-height:15px;color:var(--l2);opacity:.86;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:400}
+.smeta{display:inline-flex;align-items:center;gap:4px;height:20px;color:var(--l3);flex:none}
+.acct{flex:none;border-top:.5px solid var(--sep);padding-top:5px}
+.side-foot{height:40px;display:flex;align-items:center;gap:9px;margin:0 6px 6px;padding:0 10px 0 8px;border-radius:9px}
+.av{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:600;flex:none;background:var(--av-a)}
+.av.b{background:var(--av-b)}
+.av.c{background:var(--av-c)}
+.av.md{width:28px;height:28px;font-size:13px}
+.av.lg{width:44px;height:44px;font-size:19px}
+.av.xs{width:16px;height:16px;font-size:9px}
+.who{min-width:0;flex:1;font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who span{font-weight:400;color:var(--l3);margin-left:6px;font-size:11px}
+
+.content{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--win)}
+.ctool{height:44px;flex:none;display:flex;align-items:center;gap:4px;padding:0 10px 0 18px;border-bottom:.5px solid var(--sep)}
+.ctitle{display:flex;align-items:baseline;gap:10px;flex:1;min-width:0;margin-right:6px}
+.ctitle h2{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.th-where{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--l2);white-space:nowrap;flex:none}
+.th-where .ic{width:13px;height:13px;align-self:center}
+.chip{height:24px;padding:0 9px 0 7px;border-radius:999px;background:var(--fill2);color:var(--l1);font-size:12px;display:inline-flex;align-items:center;gap:5px;flex:none;margin-right:4px;transition:background .12s}
+.chip:hover{background:var(--fill3)}
+.chip.ask{background:var(--orange-bg);color:var(--orange);font-weight:500}
+.chip.ro{background:var(--fill);color:var(--l2);cursor:default;padding:0 9px}
+.chip .dot{width:6px;height:6px;border-radius:50%;background:var(--green)}
+.body-row{flex:1;min-height:0;display:flex}
+.main-col{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
+
+/* Who is here: the people of this session, lit while they have it open */
+.pres{height:26px;padding:0 4px;border-radius:999px;display:inline-flex;align-items:center;flex:none;margin-right:4px;transition:background .12s}
+.pres:hover{background:var(--fill2)}
+.pres.bare{padding:0 3px;margin:0}
+.pres.bare:hover{background:none}
+.pvs{display:inline-flex}
+.pv{position:relative;margin-left:-6px;border-radius:50%;box-shadow:0 0 0 1.5px var(--ring,var(--win));display:inline-flex}
+.pv:first-child{margin-left:0}
+.pv .av{width:20px;height:20px;font-size:10px}
+.pv:not(.on) .av{opacity:.42;filter:saturate(.3)}
+.pv.on::after{content:"";position:absolute;right:-1px;bottom:-1px;width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 1.5px var(--ring,var(--win))}
+.pd .on,.fdesc .on{color:var(--green)}
+.pop.who{width:300px}
+.ibtn.wide{width:auto;padding:0 9px;--ring:var(--i-menu)}
+.icomp .obs .pres{margin-left:auto;--ring:var(--i-menu)}
+
+/* Chat */
+.chat{flex:1;min-height:0;overflow-y:auto;padding:16px 22px 18px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin}
+.msg-u{align-self:flex-end;max-width:78%;background:var(--bubble-user);color:var(--bubble-user-fg);padding:8px 13px;border-radius:15px 15px 4px 15px;font-size:13px;line-height:1.5}
+.u-wrap{align-self:flex-end;max-width:78%;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.u-wrap .msg-u{max-width:100%}
+.u-name{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--l2)}
+.msg-a{align-self:flex-start;max-width:92%;display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.58;color:var(--l1)}
+.ahead{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--l2)}
+.ahead img{width:14px;height:14px;border-radius:3px}
+.tool-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:7px;background:var(--win2);border:.5px solid var(--sep);font-family:var(--mono);font-size:11.5px;color:var(--l2);width:fit-content}
+.tool-chip .add{color:var(--add-fg)}.tool-chip .del{color:var(--del-fg)}
+.msg-a code{font-family:var(--mono);font-size:12px;background:var(--fill2);padding:1px 5px;border-radius:5px}
+.work{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--l2)}
+.work i{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
+.stale{flex:none;margin:8px 16px 0;padding:7px 11px;border-radius:9px;background:var(--orange-bg);color:var(--orange);font-size:12px;display:flex;align-items:center;gap:7px}
+
+/* Request cards */
+.req{align-self:stretch;border-radius:12px;border:.5px solid var(--sep);background:var(--win2);padding:11px 13px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+.req .lab{font-size:11px;font-weight:600;color:var(--orange);display:flex;align-items:center;gap:6px}
+.req .lab.wait{color:var(--l2)}
+.req .q{font-weight:550}
+.req pre{margin:0;font-family:var(--mono);font-size:12px;background:var(--fill);border-radius:7px;padding:7px 10px;color:var(--l1);white-space:pre-wrap}
+.req .acts{display:flex;gap:6px;flex-wrap:wrap}
+.req .note{font-size:11.5px;color:var(--l2)}
+.opt{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;background:var(--fill);font-size:12.5px}
+.opt.dis{color:var(--l2)}
+.opt .rec{font-size:10.5px;padding:1px 6px;border-radius:999px;background:var(--green-bg);color:var(--green);margin-left:auto}
+.field{height:28px;border-radius:7px;border:.5px solid var(--l4);background:var(--win);padding:0 9px;font-size:12.5px;outline:none;width:100%}
+.field:focus{border-color:var(--accent)}
+.field::placeholder{color:var(--l3)}
+
+/* Buttons */
+.btn{height:26px;padding:0 13px;border-radius:999px;background:var(--btn);box-shadow:var(--btn-sh);font-size:13px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;color:var(--l1);flex:none}
+.btn:hover{filter:brightness(.97)}
+.btn.primary{background:var(--accent);color:#fff;box-shadow:none}
+.btn.danger{color:var(--red)}
+.btn.sm{height:22px;padding:0 10px;font-size:12px}
+.btn:disabled{opacity:.42;pointer-events:none}
+.link{color:var(--accent-t);font-size:inherit}
+.link:hover{text-decoration:underline}
+
+/* Composer / observer bar */
+.composer-wrap{flex:none;padding:8px 16px 14px}
+.composer{display:flex;align-items:center;gap:8px;background:var(--win2);border:.5px solid var(--sep);border-radius:13px;padding:9px 9px 9px 13px;font-size:13px;color:var(--l3)}
+.composer span{flex:1}
+.send-btn{width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;opacity:.4}
+.obs-bar{display:flex;align-items:center;gap:9px;background:var(--win2);border:.5px solid var(--sep);border-radius:13px;padding:10px 13px;font-size:13px;color:var(--l2)}
+.obs-bar b{color:var(--l1);font-weight:550}
+.obs-bar .ic{color:var(--l2)}
+.obs-bar .r{margin-left:auto;font-size:12px;color:var(--l3)}
+
+/* Menus */
+.vmenu{position:absolute;z-index:30;min-width:204px;background:var(--menu-solid);border-radius:11px;box-shadow:0 0 0 .5px var(--menu-bd),0 14px 36px rgba(0,0,0,.36),0 2px 6px rgba(0,0,0,.14);padding:5px;right:44px;top:40px}
+.vmenu .mi{display:flex;align-items:center;gap:8px;width:100%;min-height:29px;padding:4px 9px;border-radius:7px;text-align:left;font-size:12.5px;white-space:nowrap;color:var(--l1)}
+.vmenu .mi:hover{background:var(--fill2)}
+.vmenu .mi.new{color:var(--l1)}
+.vmenu .mi .tag,.newtag{margin-left:auto;font-size:10px;padding:0 6px;border-radius:999px;background:var(--accent-bg);color:var(--accent-t);font-weight:500;line-height:16px}
+.vmenu .mi.danger{color:var(--red)}
+.vmenu .msep{height:.5px;background:var(--sep);margin:4px 8px}
+
+/* Share popover */
+.pop{position:absolute;z-index:28;right:10px;top:48px;width:384px;background:var(--menu-solid);border-radius:14px;box-shadow:0 0 0 .5px var(--menu-bd),0 18px 46px rgba(0,0,0,.4),0 3px 8px rgba(0,0,0,.16);padding:14px 14px 12px;display:flex;flex-direction:column;gap:12px;animation:pop .16s var(--ease-spring)}
+@keyframes pop{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
+.pop-h b{display:block;font-size:14px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pop-h p{font-size:12px;color:var(--l2);line-height:1.5;margin-top:3px}
+.plist{display:flex;flex-direction:column;border-radius:10px;background:var(--fill);overflow:hidden}
+.prow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-top:.5px solid var(--sep);min-height:44px}
+.prow:first-child{border-top:0}
+.prow .pt{flex:1;min-width:0}
+.prow .pn{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow .pd{font-size:11.5px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow .pd.live{color:var(--green)}
+.prow .role{font-size:12px;color:var(--l2);flex:none}
+.prow.reqrow{background:color-mix(in srgb,var(--orange) 8%,transparent);align-items:flex-start;flex-wrap:wrap}
+.prow .racts{display:flex;gap:6px;margin-left:38px;width:100%;padding-bottom:2px}
+.sub-h{font-size:11px;font-weight:600;color:var(--l3);margin:2px 2px -6px}
+.inv{border-radius:10px;background:var(--fill);padding:9px 10px;display:flex;flex-direction:column;gap:8px}
+.inv-l{display:flex;align-items:center;gap:8px}
+.inv-url{flex:1;min-width:0;font-family:var(--mono);font-size:11.5px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--win);border-radius:6px;padding:4px 8px;border:.5px solid var(--sep)}
+.inv-s{font-size:11.5px;color:var(--l2);display:flex;align-items:center;gap:8px}
+.inv-s .sp{margin-left:auto;display:flex;gap:12px}
+.qr{align-self:center;padding:8px;background:#fff;border-radius:10px}
+.pop-foot{display:flex;align-items:center;gap:8px}
+.pop-foot .hint{font-size:11.5px;color:var(--l3);flex:1;line-height:1.4}
+.nick{border-radius:10px;background:var(--fill);padding:11px;display:flex;flex-direction:column;gap:8px}
+.nick b{font-size:12.5px;font-weight:600}
+.nick p{font-size:11.5px;color:var(--l2);line-height:1.5}
+.nick .rowx{display:flex;gap:8px;align-items:center}
+
+/* Sheets inside a window */
+.scrim{position:absolute;inset:0;z-index:40;background:rgba(0,0,0,.36);backdrop-filter:blur(5px);display:flex;align-items:flex-start;justify-content:center;padding-top:70px;animation:fade .14s ease-out}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.sheet{width:400px;max-width:calc(100% - 40px);background:var(--win);border-radius:18px;box-shadow:0 0 0 .5px var(--menu-bd),0 20px 60px rgba(0,0,0,.4);padding:22px 24px 18px;animation:pop .2s var(--ease-spring)}
+.sheet h3{font-size:15px;font-weight:600;margin-bottom:4px}
+.sheet .sub{color:var(--l2);font-size:12.5px;line-height:1.55;margin-bottom:14px}
+.sheet-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;align-items:center}
+.sheet-foot .left{margin-right:auto}
+.sheet.center{text-align:center}
+.sheet.center .av{margin:0 auto 10px}
+.facts{border-radius:10px;background:var(--fill);overflow:hidden;text-align:left}
+.fact{display:flex;gap:10px;padding:8px 12px;border-top:.5px solid var(--sep);font-size:12.5px;align-items:baseline}
+.fact:first-child{border-top:0}
+.fact .k{color:var(--l2);width:64px;flex:none}
+.fact .v{flex:1;min-width:0}
+.fact .v small{display:block;color:var(--l2);font-size:11.5px}
+
+/* Signer window (a separate app) */
+.signer-mask{position:absolute;inset:0;z-index:60;background:rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;animation:fade .14s}
+.signer{width:440px;background:var(--menu-solid);border-radius:12px;box-shadow:0 0 0 .5px var(--menu-bd),0 30px 80px rgba(0,0,0,.55);overflow:hidden;font-family:var(--font-ios);animation:pop .2s var(--ease-spring)}
+.signer-tb{height:28px;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:600;color:var(--l2);position:relative}
+.signer-tb .tl{left:10px;top:8px}
+.signer-b{padding:10px 20px 16px;display:flex;flex-direction:column;gap:14px}
+.signer-hero{text-align:center;display:flex;flex-direction:column;align-items:center;gap:5px}
+.signer-hero .shield{width:34px;height:34px;color:var(--accent)}
+.signer-hero small{font-size:11px;color:var(--l2)}
+.signer-hero b{font-size:16.5px;font-weight:600;line-height:1.3}
+.signer-hero p{font-size:12.5px;color:var(--l2);line-height:1.5;max-width:380px}
+.signer .fact .k{width:44px}
+.signer-bar{display:flex;align-items:center;gap:12px;border-top:.5px solid var(--sep);padding-top:13px}
+.touch{width:40px;height:40px;border-radius:50%;color:var(--red);display:flex;align-items:center;justify-content:center;background:var(--red-bg);transition:transform .1s}
+.touch:hover{transform:scale(1.06)}
+.touch svg{width:26px;height:26px;stroke-width:1.3}
+.signer-bar span{font-size:13px;flex:1}
+
+/* macOS notification */
+.notif{position:absolute;z-index:50;right:10px;top:10px;width:330px;border-radius:16px;background:var(--menu-solid);box-shadow:0 0 0 .5px var(--menu-bd),0 14px 40px rgba(0,0,0,.42);padding:11px 13px;display:flex;gap:10px;align-items:flex-start;text-align:left;font-family:var(--font-ios);animation:nin .3s var(--ease-spring)}
+@keyframes nin{from{opacity:0;transform:translateX(30px)}to{opacity:1;transform:none}}
+.notif .app{width:34px;height:34px;border-radius:9px;background:linear-gradient(145deg,#5b79ff,#8f6bf2);flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:16px}
+.notif b{display:block;font-size:13px;font-weight:600}
+.notif span{display:block;font-size:12.5px;color:var(--l2);line-height:1.4}
+
+/* Toast */
+.toast-wrap{position:absolute;left:50%;bottom:74px;transform:translateX(-50%);z-index:55;pointer-events:none}
+.toast{display:inline-flex;align-items:center;gap:9px;padding:8px 13px;border-radius:10px;background:var(--menu-solid);color:var(--l1);font-size:12.5px;box-shadow:0 0 0 .5px var(--menu-bd),0 12px 32px rgba(0,0,0,.42);white-space:nowrap;animation:pop .18s var(--ease-spring)}
+.toast .dot{width:7px;height:7px;border-radius:50%;background:var(--green)}
+
+/* Changes panel (observer) */
+.chg{width:300px;flex:none;border-left:.5px solid var(--sep);display:flex;flex-direction:column;min-height:0;background:var(--win)}
+.chg-tabs{height:36px;flex:none;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:.5px solid var(--sep);font-size:12px}
+.chg-tab{height:24px;padding:0 9px;border-radius:7px;background:var(--fill2);font-weight:500;display:inline-flex;align-items:center}
+.chg-tabs .x{margin-left:auto}
+.chg-files{padding:6px;display:flex;flex-direction:column;gap:1px;border-bottom:.5px solid var(--sep)}
+.chg-f{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:6px;font-family:var(--mono);font-size:11.5px;color:var(--l1)}
+.chg-f.sel{background:var(--fill2)}
+.chg-f span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chg-f .add{color:var(--add-fg)}.chg-f .del{color:var(--del-fg)}
+.diff{flex:1;overflow:auto;font-family:var(--mono);font-size:11px;line-height:1.65;padding:6px 0}
+.diff div{padding:0 10px;white-space:pre}
+.diff .a{background:var(--add-bg);color:var(--add-fg)}.diff .d{background:var(--del-bg);color:var(--del-fg)}
+.diff .h{color:var(--l3)}
+
+/* Gone page */
+.gone{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:30px}
+.gone .ic{width:30px;height:30px;color:var(--l3);margin-bottom:4px}
+.gone b{font-size:15px;font-weight:600}
+.gone p{font-size:12.5px;color:var(--l2);max-width:320px;line-height:1.55;margin-bottom:8px}
+
+/* ---------- iPhone ---------- */
+.ph{width:298px;height:664px}
+.phone{width:372px;height:830px;border-radius:54px;background:var(--bezel);padding:9px;box-shadow:var(--shadow-win);transform:scale(.8);transform-origin:0 0}
+.scr{position:relative;width:100%;height:100%;border-radius:45px;overflow:hidden;background:var(--i-bg);color:var(--i-l1);font-family:var(--font-ios);font-size:15.5px;line-height:1.3;display:flex;flex-direction:column}
+.sbar{height:46px;flex:none;display:flex;align-items:flex-end;justify-content:space-between;padding:0 30px 6px;font-weight:600;font-size:15px}
+.sbar i{width:24px;height:11px;border-radius:3.5px;border:1.2px solid var(--i-l2);position:relative;margin-bottom:4px}
+.sbar i::after{content:"";position:absolute;inset:1.3px;right:5px;background:var(--i-l1);border-radius:1.5px}
+.drawer{flex:1;min-height:0;background:var(--i-menu);display:flex;flex-direction:column}
+.dhead{display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:4px 18px 0 22px}
+.wm{font-size:22px;font-weight:700;letter-spacing:-.02em}
+.drows{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;padding-bottom:24px;display:flex;flex-direction:column;gap:2px}
+.dh{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--i-l2);padding:14px 22px 4px;flex:none;font-weight:500}
+.dh .ic{width:14px;height:14px}
+.dr{display:flex;align-items:center;gap:10px;min-height:50px;margin:0 12px;padding:6px 12px;border-radius:14px;flex:none;text-align:left;width:calc(100% - 24px)}
+.dr:hover{background:var(--i-fill)}
+.dr.pend{color:var(--i-l2)}
+.dr.arrive{animation:arrive 1.2s var(--ease-out)}
+.dr .ico{width:22px;display:flex;justify-content:center;flex:none}
+.dr .ico img{width:20px;height:20px;border-radius:5px}
+.dr .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+.dr .t small{display:block;font-size:12px;color:var(--i-l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dr .x{font-size:13px;color:var(--i-tint);flex:none}
+.ipage{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--i-bg);position:relative}
+.inav{flex:none;display:flex;align-items:center;gap:8px;padding:2px 12px 8px}
+.ibtn{width:38px;height:38px;border-radius:50%;background:var(--i-fill);display:flex;align-items:center;justify-content:center;color:var(--i-l1);flex:none;position:relative}
+.ibtn .ic{width:18px;height:18px;stroke-width:1.7}
+.ibtn .bd{position:absolute;right:-1px;top:-1px;width:10px;height:10px;border-radius:50%;background:var(--orange);box-shadow:0 0 0 2px var(--i-bg)}
+.ibtn .bd.g{background:var(--green)}
+.inav .tt{flex:1;min-width:0;text-align:center}
+.inav .tt b{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inav .tt small{display:block;font-size:11.5px;color:var(--i-l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ichat{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;padding:8px 16px 12px;display:flex;flex-direction:column;gap:12px}
+.ichat .msg-u{font-size:15px;border-radius:19px 19px 5px 19px;padding:9px 14px;max-width:84%}
+.ichat .u-wrap{max-width:84%}
+.ichat .u-name{font-size:12px;color:var(--i-l2)}
+.ichat .msg-a{font-size:15px;color:var(--i-l1);max-width:100%;line-height:1.5}
+.ichat .ahead{font-size:12.5px;color:var(--i-l2)}
+.ichat .tool-chip{background:var(--i-fill);border:0;color:var(--i-l2);font-size:12px}
+.ichat .msg-a code{background:var(--i-fill);font-size:13px}
+.ichat .req{background:var(--i-card);border-color:var(--i-sep);font-size:14.5px;border-radius:16px}
+.ichat .req pre{background:var(--i-fill);font-size:12.5px;color:var(--i-l1)}
+.ichat .req .note,.ichat .req .lab.wait{color:var(--i-l2)}
+.ichat .opt{background:var(--i-fill);font-size:14px}
+.ichat .work{color:var(--i-l2);font-size:13px}
+.ichat .field{background:var(--i-bg);border-color:var(--i-sep);height:34px;font-size:14px}
+.ichat .btn{height:32px;font-size:14px;background:var(--i-fill);box-shadow:none;color:var(--i-l1)}
+.ichat .btn.primary{background:var(--i-tint);color:#fff}
+.istale{flex:none;margin:0 14px 6px;padding:8px 12px;border-radius:12px;background:var(--orange-bg);color:var(--orange);font-size:12.5px}
+.icomp{flex:none;padding:6px 14px 26px}
+.icomp .box{display:flex;align-items:center;gap:8px;min-height:46px;border-radius:23px;background:var(--i-fill);padding:0 8px 0 16px;color:var(--i-l3);font-size:15px}
+.icomp .box span{flex:1}
+.icomp .snd{width:32px;height:32px;border-radius:50%;background:var(--i-tint);opacity:.4;display:flex;align-items:center;justify-content:center;color:#fff}
+.icomp .obs{display:flex;align-items:center;gap:9px;min-height:46px;border-radius:23px;background:var(--i-fill);padding:0 16px;color:var(--i-l2);font-size:14px}
+.icomp .obs b{color:var(--i-l1);font-weight:600}
+.imenu{position:absolute;z-index:20;right:12px;top:44px;width:228px;border-radius:16px;background:var(--i-glass);backdrop-filter:blur(20px);box-shadow:0 0 0 .5px var(--i-glass-bd),0 14px 44px rgba(0,0,0,.4);overflow:hidden;animation:pop .16s var(--ease-spring)}
+.imenu button{display:flex;align-items:center;width:100%;padding:12px 16px;font-size:15.5px;text-align:left;border-top:.5px solid var(--i-sep);color:var(--i-l1)}
+.imenu button:first-child{border-top:0}
+.imenu button.danger{color:var(--red)}
+.imenu button .ic{margin-left:auto;width:17px;height:17px}
+.imenu .gap{height:7px;background:var(--i-fill)}
+.ios-mask{position:absolute;inset:0;z-index:25;background:rgba(0,0,0,.42);display:flex;flex-direction:column;justify-content:flex-end;animation:fade .15s}
+.isheet{background:var(--i-menu);border-radius:30px 30px 45px 45px;padding:8px 16px 30px;max-height:88%;overflow-y:auto;scrollbar-width:none;animation:up .24s var(--ease-spring);display:flex;flex-direction:column;gap:12px}
+@keyframes up{from{transform:translateY(40px);opacity:.6}to{transform:none;opacity:1}}
+.isheet .grab{width:36px;height:5px;border-radius:3px;background:var(--i-l3);align-self:center;margin-bottom:2px}
+.isheet .ih{display:flex;align-items:center;gap:8px}
+.isheet .ih b{flex:1;font-size:17px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.isheet .ih button{color:var(--i-tint);font-size:16px;font-weight:600}
+.isheet p.d{font-size:13.5px;color:var(--i-l2);line-height:1.45;margin-top:-6px}
+.icard{background:var(--i-card);border-radius:18px;overflow:hidden}
+.irow{display:flex;align-items:center;gap:11px;padding:10px 14px;border-top:.5px solid var(--i-sep);min-height:52px;font-size:15.5px}
+.irow:first-child{border-top:0}
+.irow .pt{flex:1;min-width:0}
+.irow .pn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.irow .pd{font-size:12.5px;color:var(--i-l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.irow .pd.live{color:var(--green)}
+.irow .role{font-size:14px;color:var(--i-l2);flex:none}
+.irow.col{flex-direction:column;align-items:stretch;gap:9px}
+.irow .line{display:flex;align-items:center;gap:11px}
+.irow .two{display:flex;gap:8px}
+.ibt{flex:1;height:38px;border-radius:19px;background:var(--i-fill);font-size:15px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--i-l1)}
+.ibt.pri{background:var(--i-tint);color:#fff}
+.ibt.red{color:var(--red)}
+.ibt.big{height:48px;border-radius:24px;font-size:16.5px;font-weight:600;flex:none}
+.isheet .ilab{font-size:12.5px;color:var(--i-l2);margin:2px 14px -6px}
+.isheet .inote{font-size:12.5px;color:var(--i-l2);line-height:1.45;margin:-4px 14px 0}
+.isheet .field{height:42px;border-radius:12px;border:0;background:var(--i-fill);font-size:15.5px;padding:0 13px}
+.isheet .inv-url{background:var(--i-fill);border:0;font-size:12.5px;padding:8px 10px;border-radius:10px;color:var(--i-l2)}
+.ihero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:8px 6px 0}
+.ihero b{font-size:19px;font-weight:650;line-height:1.3}
+.ihero p{font-size:14px;color:var(--i-l2);line-height:1.45}
+.ihero .shield{width:40px;height:40px;color:var(--i-tint)}
+.ifacts .irow{min-height:44px;font-size:14.5px;align-items:baseline}
+.ifacts .k{color:var(--i-l2);width:52px;flex:none}
+.ifacts .v small{display:block;color:var(--i-l2);font-size:12.5px}
+.ibanner{position:absolute;z-index:30;left:8px;right:8px;top:8px;border-radius:24px;background:var(--i-glass);backdrop-filter:blur(20px);box-shadow:0 0 0 .5px var(--i-glass-bd),0 14px 40px rgba(0,0,0,.4);padding:12px 14px;display:flex;gap:11px;align-items:center;text-align:left;animation:down .3s var(--ease-spring)}
+@keyframes down{from{opacity:0;transform:translateY(-30px)}to{opacity:1;transform:none}}
+.ibanner .app{width:38px;height:38px;border-radius:10px;background:linear-gradient(145deg,#5b79ff,#8f6bf2);flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:18px}
+.ibanner b{display:block;font-size:14.5px;font-weight:600}
+.ibanner span{display:block;font-size:14px;color:var(--i-l2);line-height:1.3}
+.igone{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:30px}
+.igone b{font-size:18px;font-weight:650}
+.igone p{font-size:14px;color:var(--i-l2);line-height:1.45;margin-bottom:10px}
+.igone .ic{width:34px;height:34px;color:var(--i-l3)}
+.itoast{position:absolute;z-index:32;left:50%;transform:translateX(-50%);bottom:96px;padding:9px 15px;border-radius:999px;background:var(--i-glass);backdrop-filter:blur(20px);box-shadow:0 0 0 .5px var(--i-glass-bd),0 10px 30px rgba(0,0,0,.4);font-size:13.5px;white-space:nowrap;animation:pop .2s}
+.ichg{background:var(--i-card);border-radius:16px;overflow:hidden}
+.ichg .chg-f{font-size:12.5px;padding:10px 12px;border-radius:0;border-top:.5px solid var(--i-sep);color:var(--i-l1)}
+.ichg .chg-f:first-child{border-top:0}
+.ichg .diff{font-size:11px;max-height:150px;border-top:.5px solid var(--i-sep)}
+
+/* ---------- Settings window ---------- */
+.set-win{position:relative;width:820px;height:560px;max-width:100%;display:grid;grid-template-columns:210px minmax(0,1fr);background:var(--win);border-radius:12px;box-shadow:var(--shadow-win);overflow:hidden;font:13px/1.38 var(--font-mac);color:var(--l1)}
+.set-side{background:var(--side);border-right:.5px solid var(--sep);padding:44px 8px 8px;display:flex;flex-direction:column;gap:1px}
+.set-me{display:flex;gap:10px;align-items:center;width:100%;padding:8px 7px;border-radius:9px;text-align:left}
+.set-me.sel{background:var(--side-sel)}
+.set-me .av{width:34px;height:34px;font-size:15px}
+.set-me b{display:block;font-size:13px;font-weight:600}
+.set-me small{display:block;font-size:11px;color:var(--l2)}
+.set-gap{height:12px}
+.set-side .nav-i{padding:0 7px;height:30px;font-size:13px}
+.set-head{font-size:11px;font-weight:600;color:var(--l3);padding:12px 7px 3px}
+.set-main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
+.set-top{height:44px;flex:none;display:flex;align-items:center;gap:2px;padding:0 14px}
+.set-top h1{margin:0 0 0 6px;font-size:13px;font-weight:600}
+.set-nb{width:26px;height:26px;border-radius:6px;color:var(--l2);display:flex;align-items:center;justify-content:center;opacity:.35}
+.set-body{flex:1;min-height:0;overflow-y:auto;padding:4px 26px 26px;scrollbar-width:thin}
+.form{display:flex;flex-direction:column;gap:21px;max-width:560px;margin:0 auto}
+.fhead{font-size:12px;color:var(--l2);margin:0 0 6px 4px}
+.fgroup{background:var(--win2);border-radius:12px}
+.frow{display:flex;align-items:center;gap:12px;padding:9px 14px;min-height:44px;border-top:.5px solid var(--sep)}
+.frow:first-child{border-top:0}
+.frow.dim{color:var(--l3)}
+.frow.sub{padding-left:54px;min-height:40px}
+.frow .fl{flex:none;min-width:120px}
+.frow .fv{flex:1;min-width:0;display:flex;align-items:center;gap:8px;justify-content:flex-end;color:var(--l2)}
+.ft{flex:1;min-width:0}
+.ft .fn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fdesc{font-size:11.5px;color:var(--l2);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fdesc .live{color:var(--green)}
+.fv-side{display:inline-flex;align-items:center;gap:6px;flex:none;color:var(--l2);font-size:12.5px}
+.ok{color:var(--green);font-size:12.5px}
+.acct-tile{width:28px;height:28px;border-radius:7px;background:var(--fill2);display:flex;align-items:center;justify-content:center;color:var(--l2);flex:none}
+.set-note{margin:-13px 4px 0;color:var(--l2);font-size:12px;line-height:1.5}
+.set-sheet{position:absolute;left:50%;top:60px;transform:translateX(-50%);width:380px;z-index:46}
+.set-scrim{position:absolute;inset:0;background:rgba(0,0,0,.3);backdrop-filter:blur(8px);z-index:45}
+.seg{display:inline-flex;background:var(--fill2);border-radius:8px;padding:2px;gap:2px;font-size:12px;font-weight:400}
+.seg button{padding:3px 10px;border-radius:6px;color:var(--page-fg2)}
+.seg button.on{background:var(--page-card);color:var(--page-fg);box-shadow:0 0 0 .5px var(--page-bd)}
+
+/* ---------- Web pages ---------- */
+.web{width:400px;max-width:100%;border-radius:12px;overflow:hidden;box-shadow:var(--shadow-win);background:var(--web-bg);color:var(--web-fg);font-family:var(--font-ios)}
+.web.wide{width:560px}
+.web-bar{height:38px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--win2);border-bottom:.5px solid var(--sep)}
+.web-bar .tl{position:static}
+.web-url{flex:1;height:24px;border-radius:7px;background:var(--fill2);font-size:11.5px;color:var(--l2);display:flex;align-items:center;justify-content:center;font-family:var(--font-mac);white-space:nowrap;overflow:hidden}
+.web-b{padding:34px 34px 30px;text-align:center}
+.web-logo{font-size:17px;font-weight:700;letter-spacing:-.02em;text-align:left;margin:-14px -14px 34px}
+.web-b h1{font-size:23px;font-weight:500;letter-spacing:-.02em;line-height:1.25}
+.web-b p{font-size:13.5px;color:var(--web-muted);line-height:1.6;margin-top:8px}
+.web-b .wbtn{display:flex;align-items:center;justify-content:center;height:40px;border-radius:10px;background:var(--web-fg);color:var(--web-bg);font-size:14px;font-weight:500;margin-top:18px;width:100%}
+.web-b .wbtn.sec{background:transparent;color:var(--web-fg);box-shadow:inset 0 0 0 1px var(--web-line);margin-top:8px}
+.web-b .q{font-weight:500;color:var(--web-fg);margin-top:22px;font-size:13.5px}
+.web-b .foot{font-size:11.5px;color:var(--web-muted);opacity:.8;margin-top:18px}
+.cons-h{display:flex;align-items:center;gap:18px;height:50px;padding:0 20px;border-bottom:1px solid var(--web-line);font-size:13px;color:var(--web-muted)}
+.cons-h b{color:var(--web-fg);font-size:16px;font-weight:700;letter-spacing:-.02em;margin-right:4px}
+.cons-h .me{margin-left:auto;display:flex;align-items:center;gap:8px}
+.cons-b{padding:22px 24px 26px;text-align:left}
+.cons-b h1{font-size:20px;font-weight:500}
+.cons-b>p{font-size:13px;color:var(--web-muted);margin-top:4px}
+.cons-b h2{font-size:13.5px;font-weight:500;margin:20px 0 8px}
+.cons-card{border:1px solid var(--web-line);border-radius:12px;background:var(--web-surface)}
+.cons-row{display:flex;align-items:center;gap:12px;padding:11px 14px;border-top:1px solid var(--web-line);font-size:13px}
+.cons-row:first-child{border-top:0}
+.cons-row .k{width:72px;color:var(--web-muted);flex:none}
+.cons-row .v{flex:1;min-width:0}
+.cons-row .v small{display:block;color:var(--web-muted);font-size:12px;margin-top:1px}
+.cons-row button{font-size:12.5px;height:28px;padding:0 11px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--web-line)}
+.cons-row input{height:30px;border-radius:8px;border:1px solid var(--web-line);background:var(--web-bg);padding:0 9px;font-size:13px;width:100%;outline:none}
+.attn{width:400px;max-width:100%;border-radius:12px;background:var(--win);box-shadow:var(--shadow-win);padding:14px 16px 12px;font:13px/1.38 var(--font-mac);color:var(--l1)}
+.attn h3{font-size:12px;font-weight:600;color:var(--l2);margin-bottom:8px}
+.attn-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:.5px solid var(--sep)}
+.attn-row:first-of-type{border-top:0}
+.attn-row .ft b{font-weight:500;display:block}
+.attn-row .ft span{font-size:11.5px;color:var(--l2)}
+
+/* Spec table */
+.rules{border-collapse:collapse;margin-top:10px;font-size:13px;width:100%;max-width:1240px}
+.rules td{padding:9px 18px 9px 0;border-bottom:1px solid var(--page-bd);vertical-align:top;line-height:1.6}
+.rules td:first-child{color:var(--page-fg2);white-space:nowrap;width:150px;font-weight:550}
+.rules b{color:var(--page-fg);font-weight:600}
+.rules i{font-style:normal;font-size:11px;padding:1px 7px;border-radius:9px;background:var(--orange-bg);color:var(--orange);margin-left:6px;font-weight:500;white-space:nowrap}
+.rules i.ok{background:var(--green-bg);color:var(--green)}
+
+/* Bottom bar */
+.ctl{position:fixed;left:0;right:0;bottom:0;background:var(--page-card);border-top:1px solid var(--page-bd);padding:8px 16px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;justify-content:center;font-size:12px;z-index:90}
+.ctl .g{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.ctl .g b{color:var(--page-fg2);font-weight:500;margin-right:3px}
+.ctl button{padding:4px 9px;border-radius:7px;background:var(--fill2);color:var(--page-fg);transition:background .12s}
+.ctl button.on{background:var(--accent);color:#fff}
+.ctl button:disabled{opacity:.4;cursor:default}
+/* ---------- Collaborator demo additions ---------- */
+:root{--av-d:#8d7fa6}
+.av.d{background:var(--av-d)}
+.prow{position:relative}
+.plist.vis{overflow:visible}
+.plist.vis .prow:first-child{border-radius:10px 10px 0 0}
+.rolebtn{height:24px;padding:0 7px 0 9px;border-radius:7px;font-size:12px;color:var(--l2);display:inline-flex;align-items:center;gap:3px;flex:none}
+.rolebtn:hover,.rolebtn.on{background:var(--fill2);color:var(--l1)}
+.rolebtn .ic{width:11px;height:11px}
+.vmenu.rm{right:6px;top:38px;min-width:236px}
+.vmenu.up{right:auto;top:auto;left:0;bottom:32px;min-width:292px}
+.vmenu.up.narrow{min-width:190px}
+.vmenu .mgh{font-size:11px;font-weight:600;color:var(--l3);padding:6px 9px 3px}
+.vmenu .mi .ck{width:14px;flex:none;color:var(--accent-t);display:inline-flex}
+.vmenu .mi .tx{display:flex;flex-direction:column;min-width:0;white-space:normal}
+.vmenu .mi .tx small{font-size:11px;color:var(--l2);line-height:1.35}
+.vmenu .mi.dis{opacity:.5;pointer-events:none}
+.vmenu .mfoot{font-size:11px;color:var(--l2);padding:6px 9px 4px;line-height:1.4;border-top:.5px solid var(--sep);margin-top:4px}
+.invite{border-radius:10px;background:var(--fill);padding:10px;display:flex;flex-direction:column;gap:9px}
+.invite .ln{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--l2)}
+.invite .ln>span:first-child{width:56px;flex:none}
+.sg{display:inline-flex;background:var(--fill2);border-radius:8px;padding:2px;gap:2px}
+.sg button{height:22px;padding:0 10px;border-radius:6px;font-size:12px;color:var(--l2)}
+.sg button.on{background:var(--btn);box-shadow:var(--btn-sh);color:var(--l1)}
+.invite .warn,.warnbox{font-size:11.5px;line-height:1.5;color:var(--l2);border-radius:8px;background:var(--orange-bg);padding:7px 9px}
+.invite .warn b,.warnbox b{color:var(--orange);font-weight:600}
+.invite .once{font-size:11.5px;line-height:1.5;color:var(--l2);border-radius:8px;background:var(--win);border:.5px solid var(--sep);padding:7px 9px;display:flex;gap:8px;align-items:flex-start}
+.invite .once .link{flex:none}
+.invite .rowx{display:flex;gap:8px;align-items:center}
+.sysline{align-self:center;font-size:11.5px;color:var(--l3);text-align:center;line-height:1.5}
+.u-name .by{color:var(--l3)}
+.msg-u .att{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.msg-u .att span{font-size:11.5px;background:rgba(255,255,255,.18);border-radius:6px;padding:2px 7px}
+.cmp{background:var(--win2);border:.5px solid var(--sep);border-radius:13px;padding:9px 9px 7px 13px;display:flex;flex-direction:column;gap:6px}
+.cmp input{background:none;border:0;outline:0;font:inherit;font-size:13px;color:var(--l1);width:100%;height:22px;padding:0}
+.cmp input::placeholder{color:var(--l3)}
+.cmp-bar{display:flex;align-items:center;gap:4px;position:relative;margin-left:-6px}
+.cmp-b{height:24px;min-width:24px;padding:0 7px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:5px;font-size:12px;color:var(--l2)}
+.cmp-b:hover,.cmp-b.on{background:var(--fill2);color:var(--l1)}
+.cmp-b img{width:14px;height:14px;border-radius:3px}
+.cmp-b .ic{width:14px;height:14px}
+.cmp-grow{flex:1}
+.cmp-note{font-size:11.5px;color:var(--l3);margin-right:6px}
+.cmp-send{height:26px;min-width:26px;border-radius:13px;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:500;flex:none}
+.cmp-send.txt{padding:0 13px}
+.cmp-stop{width:26px;height:26px;border-radius:50%;background:var(--fill3);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.cmp-stop i{width:9px;height:9px;border-radius:2px;background:var(--l1)}
+.cmp.off{opacity:.62}
+.cmp.off input{pointer-events:none}
+.cnt{min-width:16px;height:16px;padding:0 5px;border-radius:8px;background:var(--orange-bg);color:var(--orange);font-size:10.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.signer-b .facts .fact .v small{display:block}
+/* iPhone */
+.ichat .sysline{font-size:12px;color:var(--i-l3)}
+.icomp .box input{flex:1;min-width:0;background:none;border:0;outline:0;font:inherit;font-size:15px;color:var(--i-l1);height:40px;padding:0}
+.icomp .box input::placeholder{color:var(--i-l3)}
+.icomp .box .pl{width:30px;height:30px;border-radius:50%;background:var(--i-fill2);display:flex;align-items:center;justify-content:center;color:var(--i-l1);flex:none;margin-left:-8px}
+.icomp .box .snd.live{opacity:1}
+.icomp .box .snd.txt{width:auto;padding:0 13px;font-size:14px;font-weight:600}
+.icomp .box .stp{width:32px;height:32px;border-radius:50%;background:var(--i-fill2);display:flex;align-items:center;justify-content:center;flex:none}
+.icomp .box .stp i{width:11px;height:11px;border-radius:2.5px;background:var(--i-l1)}
+.icomp .cap{font-size:12px;color:var(--i-l2);text-align:center;margin-top:6px}
+.icomp .box.off{opacity:.6}
+.irow .rolebtn{height:30px;font-size:14px;color:var(--i-l2)}
+.irow.pick{cursor:pointer}
+.irow.pick .ck{width:20px;color:var(--i-tint);display:inline-flex;flex:none}
+.irow.pick .tx{flex:1;display:flex;flex-direction:column}
+.irow.pick .tx small{font-size:12.5px;color:var(--i-l2)}
+.isheet .sg{align-self:flex-start;background:var(--i-fill)}
+.isheet .sg button{height:30px;font-size:14px;color:var(--i-l2)}
+.isheet .sg button.on{background:var(--i-card);color:var(--i-l1);box-shadow:none}
+.isheet .warnbox{font-size:12.5px;margin:0 2px}
+.who-pick{display:inline-flex;gap:2px}
+.signer .fact .k{width:60px}
+.ifacts .k{width:66px}
+/* Control zone above the composer */
+.dock{flex:none;display:flex;flex-direction:column;gap:8px;padding:6px 16px 0;max-height:340px;overflow-y:auto;scrollbar-width:none}
+.dock.last{padding-bottom:14px}
+.knote{background:var(--menu-solid);border-radius:14px;box-shadow:0 0 0 .5px var(--menu-bd),0 10px 30px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.06);padding:10px 12px 10px 14px;display:flex;flex-direction:column;gap:5px;min-width:0;flex:none}
+button.qtext:hover{color:var(--accent-t)}
+.qx-tag{height:18px;line-height:18px;padding:0 8px;border-radius:999px;background:var(--fill2);font-size:11px;display:inline-flex;align-items:center;gap:3px;flex:none;color:var(--l2)}
+.qx-tag .ic{width:11px;height:11px}
+.qnote{font-size:11px;color:var(--l3);flex:none}
+.qacts{display:inline-flex;gap:6px;flex:none}
+.qacts:empty{display:none}
+.btn.qb{height:24px;padding:0 10px;font-size:12px}
+.dock .req{background:var(--menu-solid);border:0;box-shadow:0 0 0 .5px var(--menu-bd),0 10px 30px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.06);border-radius:14px;flex:none}
+.idock{flex:none;display:flex;flex-direction:column;gap:8px;padding:4px 12px 0;max-height:430px;overflow-y:auto;scrollbar-width:none}
+.idock.last{padding-bottom:26px}
+.idock .knote{background:var(--i-menu);border-radius:20px;padding:11px 13px;box-shadow:0 0 0 .5px var(--i-sep),0 10px 30px rgba(0,0,0,.16);gap:8px}
+.idock .btn{height:30px;font-size:13.5px;background:var(--i-fill);box-shadow:none;color:var(--i-l1)}
+.idock .btn.primary{background:var(--i-tint);color:#fff}
+.idock .req{background:var(--i-menu);border:0;border-radius:20px;font-size:14.5px;box-shadow:0 0 0 .5px var(--i-sep),0 10px 30px rgba(0,0,0,.16);flex:none}
+.idock .req pre{background:var(--i-fill);font-size:12.5px;color:var(--i-l1)}
+.idock .req .note,.idock .req .lab.wait{color:var(--i-l2)}
+.idock .opt{background:var(--i-fill);font-size:14px}
+.knote.wait{padding:6px;gap:1px}
+.wh{display:flex;align-items:center;gap:6px;padding:2px 8px 3px;font-size:11.5px;line-height:18px;color:var(--l2)}
+.wh b{font-weight:600}
+.knote.ask .wh b{color:var(--orange)}
+.wh span{color:var(--l3);font-variant-numeric:tabular-nums}
+.wrows{display:flex;flex-direction:column;gap:1px;max-height:124px;overflow-y:auto;scrollbar-width:none}
+.wrows.has-open{max-height:290px}
+.wrow{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:8px;text-align:left;min-width:0;flex:none;font-size:12.5px;width:100%;color:var(--l1)}
+button.wrow:hover{background:var(--fill2)}
+.wrow b{font-weight:550;flex:none}
+.wrow .wv{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--l2)}
+.wrow .wt{flex:1;min-width:0;font-size:11.5px;color:var(--l3)}
+.wrow>.ic{width:12px;height:12px;color:var(--l3)}
+.wrow.still{padding-right:3px}
+.wdet{border-radius:10px;background:var(--fill);padding:1px 0 8px;display:flex;flex-direction:column;flex:none;margin:1px 0}
+.wdet button.wrow:hover{background:none}
+.wdet-x{padding:1px 12px 0 34px;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--l1);max-height:150px;overflow-y:auto;scrollbar-width:thin}
+.wdet-m{display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px 0 34px}
+.wdet-f{display:flex;align-items:center;gap:6px;padding:10px 8px 0 34px}
+.wdet-f span{flex:1;min-width:0;font-size:11.5px;color:var(--l3)}
+.idock .knote.wait{padding:7px;gap:1px}
+.idock .wh{font-size:12.5px;padding:2px 9px 4px;color:var(--i-l2)}
+.idock .wh span{color:var(--i-l3)}
+.idock .wrow{height:38px;font-size:14.5px;border-radius:13px;padding:0 9px;color:var(--i-l1)}
+.idock button.wrow:hover{background:var(--i-fill)}
+.idock .wrow .wv{color:var(--i-l2)}
+.idock .wrow .wt{font-size:12.5px;color:var(--i-l3)}
+.idock .wrow>.ic{color:var(--i-l3)}
+.idock .wrows{max-height:156px}
+.idock .wrows.has-open{max-height:330px}
+.idock .wdet{background:var(--i-fill);border-radius:14px;padding-bottom:9px}
+.idock .wdet-x{padding:0 12px;font-size:15px;line-height:1.45;color:var(--i-l1);max-height:170px}
+.idock .wdet-m{padding:8px 12px 0}
+.idock .wdet-f{padding:10px 9px 0 12px}
+.idock .wdet-f span{font-size:12.5px;color:var(--i-l3)}
+.idock .wdet .btn{background:var(--i-fill2)}
+.idock .wdet .btn.primary{background:var(--i-tint)}
+.fgroup.vis .frow{position:relative}
+.frow.tap{cursor:pointer}
+.frow.tap:hover{background:var(--fill)}
+.fgroup.vis .frow.tap:first-child{border-radius:12px 12px 0 0}
+.fchev{display:inline-flex;color:var(--l3);transition:transform .15s}
+.fchev.up{transform:rotate(180deg)}
+.frow.sub{min-height:38px}
+.frow .rolebtn{margin-right:-4px}
+.set-win .signer-mask{border-radius:12px}
+.pd .on,.fdesc .on{color:var(--green)}
+.col>b .seg button{padding:3px 7px}
+.u-wrap>.u-name:last-child{color:var(--l3)}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="top-row">
+    <h1>协作者：几个人一起操作一个会话</h1>
+    <span class="badge">协作二期 · 交互原型</span>
+  </div>
+  <p>对应 <b>docs/collaboration-collaborator.md</b> v2。四个人：<b>林夏</b>是会话的拥有者，<b>周屿</b>、<b>顾北</b>、<b>沈棠</b>是被邀请的人。两台设备共用同一份状态，一边操作，另一边马上变化；设备上方可以切换看的是谁。可以跟着提示一步步点，也可以直接在界面里点。输入框可以打字，留空直接点发送会填入一条示例消息。窗口外框、侧边栏、会话页、设置页和签名器按现有产品绘制；邀请流程和一期相同，这里不重复。</p>
+</div>
+
+<div class="sect">
+  <div class="guide" id="guide"></div>
+  <div class="stage-wrap">
+    <div class="col">
+      <b id="macLabel"></b>
+      <div class="mac-win" id="mac"></div>
+    </div>
+    <div class="col">
+      <b id="phoneLabel"></b>
+      <div class="ph"><div class="phone"><div class="scr" id="phone"></div></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="sect">
+  <h2>设置里的变化</h2>
+  <p>「共享」页一个人一行，每个共享只有一个控件：角色，和会话面板里的是同一个菜单。这里改角色、停止共享，上面的会话页也会跟着变。</p>
+  <div class="col">
+    <b>设置窗口 <span class="seg" id="setWho"></span></b>
+    <div class="set-win" id="setWin"></div>
+  </div>
+</div>
+
+<div class="sect">
+  <h2>提醒拥有者的两处</h2>
+  <p>有消息等确认时，「概览 › 需要你处理」里多一行；拥有者不在这个会话里时发一条通知。</p>
+  <div class="stage-wrap" id="webWrap"></div>
+</div>
+
+<div class="sect">
+  <h2>细节规则</h2>
+  <p>绿色是你已经确认的，橙色是我在做原型时补上的，需要你看一眼。</p>
+  <table class="rules" id="rules"></table>
+</div>
+
+<div class="ctl" id="ctl"></div>
+
+<script>
+const LOGOS = {"claude": "data:image/png;base64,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"};
+const I = {
+  sidebar:`<svg class="ic" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11"/></svg>`,
+  search:`<svg class="ic" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>`,
+  plus:`<svg class="ic" viewBox="0 0 16 16"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>`,
+  grid:`<svg class="ic" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg>`,
+  laptop:`<svg class="ic grp-dev" viewBox="0 0 16 16"><rect x="2.5" y="3.2" width="11" height="7.6" rx="1.4"/><path d="M1.3 12.6h13.4"/></svg>`,
+  server:`<svg class="ic grp-dev" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="4.6" rx="1.2"/><rect x="2.5" y="8.9" width="11" height="4.6" rx="1.2"/><circle cx="5" cy="4.8" r=".6" fill="currentColor"/><circle cx="5" cy="11.2" r=".6" fill="currentColor"/></svg>`,
+  phone:`<svg class="ic" viewBox="0 0 16 16"><rect x="4.5" y="1.8" width="7" height="12.4" rx="1.8"/><path d="M7.2 12h1.6"/></svg>`,
+  more:`<svg class="ic" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="12.5" cy="8" r="1.1" fill="currentColor" stroke="none"/></svg>`,
+  info:`<svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5.2" r=".6" fill="currentColor" stroke="none"/></svg>`,
+  panel:`<svg class="ic" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M10 2.5v11"/></svg>`,
+  people:`<svg class="ic" viewBox="0 0 16 16"><circle cx="6" cy="5.6" r="2.3"/><path d="M1.8 13c.3-2.4 2-3.7 4.2-3.7s3.9 1.3 4.2 3.7"/><circle cx="11.4" cy="6.2" r="1.8"/><path d="M11.8 9.6c1.5.2 2.4 1.3 2.6 3"/></svg>`,
+  eye:`<svg class="ic" viewBox="0 0 16 16"><path d="M1.6 8S4 3.8 8 3.8 14.4 8 14.4 8 12 12.2 8 12.2 1.6 8 1.6 8Z"/><circle cx="8" cy="8" r="2"/></svg>`,
+  send:`<svg class="ic sm" viewBox="0 0 16 16"><path d="M8 12.5V3.5M4.2 7.2 8 3.4l3.8 3.8"/></svg>`,
+  check:`<svg class="ic sm" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-6.5"/></svg>`,
+  x:`<svg class="ic sm" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg>`,
+  chevL:`<svg class="ic" viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>`,
+  chevR:`<svg class="ic" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></svg>`,
+  gear:`<svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.8M8 12.4v1.8M1.8 8h1.8M12.4 8h1.8M3.6 3.6l1.3 1.3M11.1 11.1l1.3 1.3M3.6 12.4l1.3-1.3M11.1 4.9l1.3-1.3"/></svg>`,
+  bell:`<svg class="ic" viewBox="0 0 16 16"><path d="M4 11V7.2a4 4 0 0 1 8 0V11l1.2 1.4H2.8L4 11Z"/><path d="M6.6 14h2.8"/></svg>`,
+  key:`<svg class="ic" viewBox="0 0 16 16"><circle cx="5.2" cy="10.8" r="2.7"/><path d="m7.2 8.8 6-6M11 5l1.8 1.8M9.4 6.6l1.4 1.4"/></svg>`,
+  shield:`<svg class="shield" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 4 5v6.2c0 5 3.3 9.2 8 10.8 4.7-1.6 8-5.800 8-10.8V5l-8-3Zm0 5.200a2.600 2.600 0 0 1 1.300 4.850V15.500a1.300 1.300 0 0 1-2.600 0v-3.450A2.600 2.600 0 0 1 12 7.200Z"/></svg>`,
+  touch:`<svg class="ic" viewBox="0 0 24 24"><path d="M6.200 8.200A7 7 0 0 1 12 5c3.900 0 7 3.100 7 7v1.500"/><path d="M5 12c0-.9.150-1.700.450-2.500"/><path d="M8.300 19.500c-.500-1.300-.800-2.700-.800-4.200V12a4.500 4.500 0 0 1 9 0v3.200c0 .9.100 1.800.350 2.600"/><path d="M12 11v4.200c0 1.700.450 3.300 1.200 4.700"/><path d="M5.500 16.800c-.300-1-.500-2.100-.500-3.300"/></svg>`,
+  faceid:`<svg class="ic" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9.500v1.500M15 9.500v1.500M12 9.500v3.500h-1M9 15.200c.800.800 1.800 1.200 3 1.200s2.200-.400 3-1.200"/></svg>`,
+  linkoff:`<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="m6 6 12 12"/></svg>`,
+  share:`<svg class="ic" viewBox="0 0 16 16"><path d="M8 10V2.600M5.200 5 8 2.300 10.800 5"/><path d="M4.200 7.500H3.500a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1h-.700"/></svg>`,
+};
+const HER = `<svg viewBox="8 16 104 104"><path d="M30 53L26 25L50 37Z M90 53L94 25L70 37Z" fill="#cbd3fb"/><path d="M60 30C84 30 100 48 103 72C106 96 92 110 60 110C28 110 14 96 17 72C20 48 36 30 60 30Z" fill="#c3cbf7"/><path d="M46 47H74C86 47 92 55 92 65.500C92 80 82 88 60 88C38 88 28 80 28 65.500C28 55 34 47 46 47Z" fill="#f1f3ff"/><path d="M42.300 64a5.200 5.900 0 1 0 10.400 0a5.200 5.900 0 1 0 -10.400 0Z M67.300 64a5.200 5.900 0 1 0 10.400 0a5.200 5.900 0 1 0 -10.400 0Z" fill="#3c2f3a"/></svg>`;
+Object.assign(I, {
+  doc:`<svg class="ic" viewBox="0 0 16 16"><path d="M4.2 1.8h5l2.6 2.6v9.800H4.2z"/><path d="M9 1.800v3h3"/></svg>`,
+  chevD:`<svg class="ic" viewBox="0 0 16 16"><path d="M4 6.200 8 10l4-3.800"/></svg>`,
+  clock:`<svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.800"/><path d="M8 4.800V8l2.200 1.400"/></svg>`,
+  okc:`<svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.800"/><path d="M5.500 8.200l1.700 1.700 3.300-3.700"/></svg>`,
+});
+
+const SES = {title:"修复登录后重定向丢失查询参数", env:"Mac mini", project:"hermesh-web", agent:"Claude Code"};
+const P = {
+  a:{name:"林夏", hint:"GitHub · l***@gmail.com", dev:"MacBook Pro"},
+  b:{name:"周屿", hint:"GitHub · z***@outlook.com", dev:"周屿的 MacBook Air", own:["给导出接口加限流","整理 README 的部署一节"]},
+  c:{name:"顾北", hint:"Google · g***@gmail.com", dev:"顾北的 Mac Studio", own:["埋点上报改成批量","清理过期的特性开关"]},
+  d:{name:"沈棠", hint:"Apple · s***@icloud.com", dev:"沈棠的 MacBook Pro", own:["登录页改版的设计走查"]},
+};
+const WHO = ["a","b","c","d"];
+const N = w => P[w].name;
+const MODES = [
+  ["supervised","受控审批","每次修改文件、执行命令或调用外部工具前均需确认"],
+  ["autoEdits","自动接受编辑","自动允许工作区内文件修改；执行命令或触碰敏感文件时需确认"],
+  ["auto","智能自动","自动允许工作区编辑与常规编译测试命令；高风险操作需确认"],
+  ["full","完全权限","在环境上限内无阻断执行全部操作"],
+];
+const MODELS = ["Sonnet 5.5","Opus 5.5","Haiku 5.5"];
+const SAMPLE = {
+  a:{text:"README 先不要动，等这两条用例合并后再说。"},
+  b:{text:"站外地址的用例里再补两条：/\\evil.com 和 /@evil.com，这两种写法也要挡住。"},
+  c:{text:"顺便把 README 里「登录流程」那一节更新一下：说明登录后会带着查询参数和 hash 回到原页面，以及 returnTo 只接受站内路径的规则。截图里标红的那段现在的描述是错的。", att:["登录流程.png"], model:"Opus 5.5"},
+  b2:{text:"用例都过了的话，再跑一下 pnpm lint。"},
+};
+const REPLY = {
+  b:`<span class="tool-chip">Edit src/auth/redirect.test.ts <span class="add">+9</span></span><span class="tool-chip">Bash pnpm test src/auth</span>
+    <div>补了两条用例：<code>/\\evil.com</code> 和 <code>/@evil.com</code> 都会被 <code>isSafeReturnTo</code> 拒绝并回到首页。14 个测试全部通过。</div>`,
+  c:`<span class="tool-chip">Edit README.md <span class="add">+11</span> <span class="del">−4</span></span>
+    <div>「登录流程」一节已更新：写明登录后保留查询参数和 hash，<code>returnTo</code> 只接受站内路径。</div>`,
+  b2:`<span class="tool-chip">Bash pnpm lint</span><div>lint 通过，没有新的告警。</div>`,
+  x:`<div>处理好了。</div>`,
+};
+
+const newUi = () => ({panel:false, rmenu:null, plus:false, mpick:false, draft:"", pmodel:null, toast:null, openId:null, edit:null, confirm:null});
+const fresh = () => ({
+  theme:document.documentElement.dataset.theme, mac:"a", ph:"b",
+  role:{b:"collab", c:"observer", d:"observer"}, send:{b:"review", c:"review", d:"review"},
+  mode:"autoEdits", model:"Sonnet 5.5",
+  offline:false, away:false, notifA:null,
+  log:[], props:[], gone:{b:[],c:[],d:[]}, seq:0,
+  run:null, req:null, cmd:"",
+  sign:null, noticeSeen:false, inv:{role:"observer", send:"review"},
+  ui:{a:newUi(), b:newUi(), c:newUi(), d:newUi()},
+  set:"a", setOpen:{}, setMenu:null, setStop:null,
+  more:[{who:"c", title:"支付回调幂等", role:"observer", send:"review"}],
+  f:{},
+});
+let S = fresh();
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const av = (w, cls="") => `<span class="av ${w==="a"?"":w} ${cls}">${N(w).slice(0,1)}</span>`;
+const logo = run => `<span class="slogo ${run?"run":""}"><img src="${LOGOS.claude}" alt="">${run?'<span class="slogo-orbit"></span>':""}</span>`;
+const sm = icon => icon.replace('class="ic"','class="ic sm"');
+const roleOf = w => w==="a" ? "owner" : S.role[w];
+const review = w => w!=="a" && S.role[w]==="collab" && S.send[w]==="review";
+const canWrite = w => w==="a" || S.role[w]==="collab";
+const modeName = () => MODES.find(m => m[0]===S.mode)[1];
+const members = () => WHO.filter(w => w==="a" || S.role[w]!=="none");
+const shown = w => S.mac===w || S.ph===w;
+const online = w => !S.offline && (w==="a" ? !S.away : S.role[w]!=="none");
+const status = w => online(w) ? `<span class="on">在线</span>` : "上次查看：12 分钟前";
+const roleShort = w => ({owner:"拥有者", collab:"协作者", observer:"观察者"}[roleOf(w)]);
+const roleFull = (role, send) => role==="collab" ? `协作者 · ${send==="direct"?"直接发送":"需要我确认"}` : "观察者";
+const pendFor = w => S.props.filter(p => p.who===w).length;
+
+function presence(viewer, bare){
+  const ppl = members().filter(w => w!==viewer), n = ppl.filter(online).length;
+  return `<button class="pres ${bare?"bare":""}" data-act="panel" data-w="${viewer}" title="${n ? `${n} 人在线` : "无人在线"}"><span class="pvs">${ppl.map(w => `<span class="pv ${online(w)?"on":""}">${av(w)}</span>`).join("")}</span></button>`;
+}
+
+/* ---------- Conversation ---------- */
+function userMsg(m, viewer){
+  const att = m.att ? `<div class="att">${m.att.map(a => `<span>${esc(a)}</span>`).join("")}</div>` : "";
+  const bubble = `<div class="msg-u">${esc(m.text)}${att}</div>`;
+  const by = m.by ? `<span class="by">${m.who===viewer?"":"· "}由${viewer==="a"?"你":` ${N("a")} `}确认</span>` : "";
+  if (m.who===viewer) return by ? `<div class="u-wrap"><span class="u-name">${by}</span>${bubble}</div>` : bubble;
+  return `<div class="u-wrap"><span class="u-name">${av(m.who,"xs")}${N(m.who)} ${by}</span>${bubble}</div>`;
+}
+const head = () => `<div class="ahead"><img src="${LOGOS.claude}" alt="">${SES.agent}</div>`;
+function reqCard(viewer){
+  if (!S.req) return "";
+  const own = viewer==="a", a = N("a"), from = S.run && S.run.who!=="a" ? `<span class="n" style="font-weight:500;color:var(--l3)">来自 ${N(S.run.who)} 的消息</span>` : "";
+  if (S.req==="perm") return `<div class="req">
+    <div class="lab ${own?"":"wait"}">${own?"等你批准":`等待 ${a} 处理`}${own?from:""}</div>
+    <div class="q">运行这条命令？</div><pre>${esc(S.cmd)}</pre>
+    ${own?`<div class="acts"><button class="btn primary" data-act="permAllow">允许</button><button class="btn" data-act="permAllow">本会话都允许</button><button class="btn" data-act="permDeny">拒绝</button></div>`
+        :`<div class="note">只有 ${a} 能处理。</div>`}</div>`;
+  const may = canWrite(viewer), asked = S.props.find(p => p.kind==="answer" && p.who===viewer);
+  const opt = (v, t, rec) => `<div class="opt ${may&&!asked?"":"dis"}" ${may&&!asked?`data-act="answer" data-w="${viewer}" data-v="${v}" style="cursor:pointer"`:""}>${t}${rec?'<span class="rec">推荐</span>':""}</div>`;
+  return `<div class="req">
+    <div class="lab ${own?"":"wait"}">${own?`${SES.agent} 问你`:`${SES.agent} 提问`}</div>
+    <div class="q">returnTo 指向站外地址时怎么处理？</div>${opt("回到首页","回到首页",true)}${opt("显示错误页","显示错误页")}
+    <div class="note">${own ? "没人回答的话，到时它会自行判断" : !may ? `等待 ${a} 回答。` : asked ? `你的回答在等 ${a} 确认。` : review(viewer) ? `你的回答由 ${a} 确认后生效。` : "你可以回答。没人回答的话，到时它会自行判断"}</div></div>`;
+}
+function convo(viewer){
+  let h = userMsg({who:"a", text:"登录成功后跳回原页面时，URL 里的查询参数丢了。比如从 /orders?status=paid 被踢到登录页，登录完回到的是 /orders。帮我查一下。"}, viewer);
+  h += `<div class="msg-a">${head()}
+    <span class="tool-chip">Read src/auth/redirect.ts</span>
+    <div>找到原因了：<code>buildReturnUrl</code> 只取了 <code>location.pathname</code>，没有带上 <code>location.search</code>。我改成保留 search 和 hash，并补一个测试。</div>
+    <span class="tool-chip">Edit src/auth/redirect.ts <span class="add">+6</span> <span class="del">−2</span></span>
+    <span class="tool-chip">Edit src/auth/redirect.test.ts <span class="add">+24</span></span></div>`;
+  h += userMsg({who:"a", text:"好。顺便确认一下 returnTo 不能跳到站外。"}, viewer);
+  h += `<div class="msg-a">${head()}<span class="tool-chip">Bash pnpm test src/auth</span>
+    <div>校验已经有了：<code>isSafeReturnTo</code> 只接受以 <code>/</code> 开头、且不以 <code>//</code> 开头的路径。我加了两条用例覆盖站外地址，12 个测试全部通过。</div></div>`;
+  for (const m of S.log) {
+    if (m.q) continue;
+    if (m.t==="u") h += userMsg(m, viewer);
+    else if (m.t==="a") h += `<div class="msg-a">${head()}${REPLY[m.k] || REPLY.x}</div>`;
+    else h += `<div class="sysline">${m.text}</div>`;
+  }
+  if (S.run && !S.req) h += `<div class="msg-a">${head()}<span class="work"><i></i>${SES.agent} 正在工作</span></div>`;
+  return h;
+}
+
+/* ---------- Control zone above the composer: waiting for approval, the queue, the agent's request ---------- */
+// A waiting message is one quiet line: who, and the start of what they wrote. Opening it shows the rest and the buttons.
+function pendRow(p, viewer){
+  const u = S.ui[viewer], mine = p.who===viewer, own = viewer==="a", name = `${N(p.who)}${mine?"（你）":""}`;
+  const open = `data-act="propOpen" data-w="${viewer}" data-v="${p.id}"`;
+  if (u.openId!==p.id) return `<button class="wrow" ${open}>${av(p.who,"xs")}<b>${name}</b><span class="wv">${p.kind==="answer"?"回答提问：":""}${esc(p.text)}</span>${I.chevR}</button>`;
+  const meta = [...(p.att||[]).map(a => `<span class="qx-tag">${sm(I.doc)}${esc(a)}</span>`), ...(p.model && p.model!==S.model ? [`<span class="qx-tag">模型 ${p.model}</span>`] : [])].join("");
+  const acts = own ? `<button class="btn qb" data-act="propDecline" data-v="${p.id}">拒绝</button><button class="btn qb primary" data-act="propSend" data-v="${p.id}">发送</button>`
+    : mine ? `<button class="btn qb" data-act="propEdit" data-w="${viewer}" data-v="${p.id}">编辑</button><button class="btn qb" data-act="propWithdraw" data-w="${viewer}" data-v="${p.id}">撤回</button>` : "";
+  return `<div class="wdet"><button class="wrow" ${open} title="收起">${av(p.who,"xs")}<b>${name}</b><span class="wt">${p.kind==="answer"?`回答 ${SES.agent} 的提问 · `:""}刚刚${p.rev>1?" · 已编辑":""}</span>${I.chevD}</button>
+    <div class="wdet-x">${esc(p.text)}</div>${meta?`<div class="wdet-m">${meta}</div>`:""}
+    <div class="wdet-f"><span>${own ? `发送后按「${modeName()}」执行` : `等待 ${N("a")} 确认`}</span>${acts}</div></div>`;
+}
+function pendCard(viewer){
+  const u = S.ui[viewer], n = S.props.length, own = viewer==="a";
+  let h = "";
+  if (n) h += `<div class="knote wait ${own?"ask":""}"><div class="wh"><b>${own?"等你确认":`等待 ${N("a")} 确认`}</b><span>${n}</span></div>
+      <div class="wrows ${S.props.some(p => p.id===u.openId)?"has-open":""}">${S.props.map(p => pendRow(p, viewer)).join("")}</div></div>`;
+  (S.gone[viewer] || []).forEach((g, i) => { h += `<div class="knote wait"><div class="wrow still">${av("a","xs")}<b>${N("a")} 没有发送这条消息</b><span class="wv" title="${esc(g)}">${esc(g)}</span><button class="btn qb" data-act="goneOk" data-w="${viewer}" data-v="${i}">知道了</button></div></div>`; });
+  return h;
+}
+function queueCard(viewer){
+  const qs = S.log.filter(m => m.q);
+  if (!qs.length) return "";
+  return `<div class="knote wait"><div class="wh"><b>待执行队列</b><span>${qs.length}</span></div><div class="wrows">${qs.map((m, i) => `<div class="wrow still">${av(m.who,"xs")}<b>${N(m.who)}${m.who===viewer?"（你）":""}</b>
+      <span class="wv">${esc(m.text)}</span>${viewer==="a" || m.who===viewer ? `<button class="btn qb" data-act="qCancel" data-v="${i}">移除</button>` : ""}</div>`).join("")}</div></div>`;
+}
+function dock(viewer, ios){
+  const h = pendCard(viewer) + queueCard(viewer) + reqCard(viewer);
+  return h ? `<div class="${ios?"idock":"dock"} ${composerHidden(viewer)?"last":""}">${h}</div>` : "";
+}
+// As in the app: while a request waits for the owner, its card takes the composer's place.
+const composerHidden = viewer => viewer==="a" && !!S.req;
+
+/* ---------- Composer ---------- */
+function modeItems(viewer, ios){
+  const own = viewer==="a";
+  return MODES.map(m => ios
+    ? `<div class="irow pick" ${own?`data-act="setMode" data-v="${m[0]}"`:'style="opacity:.55"'}><span class="ck">${S.mode===m[0]?I.check:""}</span><span class="tx">${m[1]}<small>${m[2]}</small></span></div>`
+    : `<button class="mi ${own?"":"dis"}" data-act="setMode" data-v="${m[0]}"><span class="ck">${S.mode===m[0]?I.check:""}</span><span class="tx">${m[1]}<small>${m[2]}</small></span></button>`).join("");
+}
+function modelItems(viewer, ios){
+  const cur = S.ui[viewer].pmodel || S.model;
+  return MODELS.map(m => ios
+    ? `<div class="irow pick" data-act="setModel" data-w="${viewer}" data-v="${m}"><span class="ck">${cur===m?I.check:""}</span><span class="tx">${m}</span></div>`
+    : `<button class="mi" data-act="setModel" data-w="${viewer}" data-v="${m}"><span class="ck">${cur===m?I.check:""}</span>${m}</button>`).join("");
+}
+const ph = () => S.run ? "继续说，会排到下一轮…" : "继续聊…";
+function macComposer(viewer){
+  const u = S.ui[viewer], a = N("a");
+  if (roleOf(viewer)==="observer") return `<div class="composer-wrap"><div class="obs-bar">${I.eye}<span><b>仅观察</b> · 这是 ${a} 的会话，你不能发送消息</span></div></div>`;
+  if (S.offline && viewer!=="a") return `<div class="composer-wrap"><div class="cmp off"><input disabled placeholder="${a} 的 ${SES.env} 离线，恢复后才能发消息"><div class="cmp-bar"><span class="cmp-b">${I.plus}</span><span class="cmp-grow"></span></div></div></div>`;
+  const rv = review(viewer);
+  const plus = u.plus ? `<div class="vmenu up"><button class="mi">${sm(I.doc)}添加附件…</button><div class="msep"></div><div class="mgh">权限模式</div>${modeItems(viewer)}
+      ${viewer==="a"?"":`<div class="mfoot">权限模式由 ${a} 决定。你的消息按这个会话当前的模式执行。</div>`}</div>` : "";
+  const mp = u.mpick ? `<div class="vmenu up narrow" style="left:30px"><div class="mgh">模型</div>${modelItems(viewer)}</div>` : "";
+  const send = u.edit!=null ? `<button class="cmp-send txt" data-act="submit" data-w="${viewer}">保存</button>`
+    : rv ? `<button class="cmp-send txt" data-act="submit" data-w="${viewer}">提交</button>`
+    : `<button class="cmp-send" data-act="submit" data-w="${viewer}" title="发送">${I.send}</button>`;
+  return `<div class="composer-wrap"><div class="cmp">
+    <input data-draft="${viewer}" value="${esc(u.draft)}" placeholder="${ph()}">
+    <div class="cmp-bar"><button class="cmp-b ${u.plus?"on":""}" data-act="plus" data-w="${viewer}" title="添加附件">${I.plus}</button>
+      <button class="cmp-b ${u.mpick?"on":""}" data-act="mpick" data-w="${viewer}"><img src="${LOGOS.claude}" alt="">${u.pmodel || S.model}${I.chevD}</button>
+      <span class="cmp-grow"></span>${rv ? `<span class="cmp-note">${u.edit!=null?"正在编辑等待确认的消息":`消息由 ${a} 确认后发送`}</span>` : ""}
+      ${S.run ? `<button class="cmp-stop" data-act="stop" data-w="${viewer}" title="停止"><i></i></button>` : ""}${send}${plus}${mp}</div></div></div>`;
+}
+
+/* ---------- Share panel (owner) and who list (others) ---------- */
+function roleMenu(w){
+  const cur = roleOf(w)==="collab" ? `collab:${S.send[w]}` : "observer";
+  const it = (v, t, d) => `<button class="mi" data-act="setRole" data-v="${w}:${v}"><span class="ck">${cur===v?I.check:""}</span><span class="tx">${t}<small>${d}</small></span></button>`;
+  return `<div class="vmenu rm">${it("observer","观察者","只能查看")}${it("collab:review","协作者 · 需要我确认","对方的消息由你确认后发送")}${it("collab:direct","协作者 · 直接发送","对方的消息立即执行")}
+    <div class="msep"></div><button class="mi danger" data-act="remove" data-v="${w}"><span class="ck"></span>移除</button></div>`;
+}
+function peopleRows(ios){
+  const u = S.ui.a, row = ios ? "irow" : "prow";
+  let h = `<div class="${row}">${av("a","md")}<div class="pt"><div class="pn">${N("a")}（你）</div></div><span class="role">拥有者</span></div>`;
+  for (const w of members().filter(w => w!=="a")) {
+    const n = pendFor(w);
+    h += `<div class="${row}">${av(w,"md")}<div class="pt"><div class="pn">${N(w)}</div><div class="pd">${status(w)}${n?` · ${n} 条消息等你确认`:""}</div></div>
+      <button class="rolebtn ${u.rmenu===w?"on":""}" data-act="rmenu" data-v="${w}">${roleFull(S.role[w], S.send[w])}${I.chevD}</button>${!ios && u.rmenu===w ? roleMenu(w) : ""}</div>`;
+  }
+  return h;
+}
+function inviteBox(ios){
+  const v = S.inv, seg = (act, cur, opts) => `<span class="sg">${opts.map(o => `<button class="${cur===o[0]?"on":""}" data-act="${act}" data-v="${o[0]}">${o[1]}</button>`).join("")}</span>`;
+  const once = v.role==="collab" && !S.noticeSeen ? `<div class="${ios?"warnbox":"once"}"><span>协作者的消息由你的 Agent 在这台机器上执行，使用你的模型账号和机器上的凭据。</span>${ios?"":`<button class="link" data-act="noticeOk">知道了</button>`}</div>` : "";
+  const warn = v.role==="collab" && v.send==="direct" ? `<div class="${ios?"warnbox":"warn"}"><b>对方的消息会立即执行。</b>这个会话当前的权限模式：${modeName()}。超出它的操作仍然只有你能批准。</div>` : "";
+  if (ios) return `<div class="ilab">邀请为</div>${seg("invRole", v.role, [["observer","观察者"],["collab","协作者"]])}
+    ${v.role==="collab" ? `<div class="ilab">消息发送</div>${seg("invSend", v.send, [["review","需要我确认"],["direct","直接发送"]])}` : ""}${once}${warn}
+    <button class="ibt pri big" data-act="copy">${I.share}拷贝邀请链接</button><div class="inote" style="text-align:center">每条链接只邀请一个人，对方接受后还要你确认。</div>`;
+  return `<div class="sub-h">邀请</div><div class="invite">
+    <div class="ln"><span>角色</span>${seg("invRole", v.role, [["observer","观察者"],["collab","协作者"]])}</div>
+    ${v.role==="collab" ? `<div class="ln"><span>消息发送</span>${seg("invSend", v.send, [["review","需要我确认"],["direct","直接发送"]])}</div>` : ""}${once}${warn}
+    <div class="rowx"><input class="field" placeholder="对方的邮箱"><button class="btn sm" data-act="mail">发送邀请</button></div></div>`;
+}
+function whoRows(viewer, ios){
+  const row = ios ? "irow" : "prow";
+  return members().map(w => `<div class="${row}">${av(w,"md")}<div class="pt"><div class="pn">${N(w)}${w===viewer?"（你）":""}</div>${w===viewer?"":`<div class="pd">${status(w)}</div>`}</div><span class="role">${roleShort(w)}</span></div>`).join("");
+}
+function signText(){
+  const g = S.sign, n = N(g.who);
+  if (g.role==="observer") return [`把「${n}」改为观察者`, "批准后，对方只能查看，不能再发消息。对方正在执行的一轮会停止，等待确认和排队中的消息作废。"];
+  if (g.send==="direct") return [`让「${n}」直接向这个会话发消息`, "批准后，对方的消息立即由你的 Agent 执行，不再经过你确认。超出权限模式的操作仍然只有你能批准。你可以随时改回来。"];
+  return [`让「${n}」作为协作者参与这个会话`, "批准后，对方可以在这个会话里写消息。每条消息都要你确认后才会发送。你可以随时修改或停止共享。"];
+}
+function signFacts(cls, kv){
+  const g = S.sign, rows = [["对方", `${N(g.who)}<small>${P[g.who].hint}</small>`], ["会话", g.title || SES.title], ["环境", `${SES.env} · ${SES.project}`], ["角色", g.role==="collab"?"协作者":"观察者"]];
+  if (g.role==="collab") rows.push(["消息发送", g.send==="direct"?"直接发送":"需要我确认"]);
+  if (g.role==="collab" && g.send==="direct") rows.push(["权限模式", `${modeName()}<small>这个会话当前的模式，由你决定</small>`]);
+  return rows.map(r => `<div class="${cls}"><span class="k">${r[0]}</span><span class="v">${r[1]}</span></div>`).join("");
+}
+
+/* ---------- Mac ---------- */
+function macSidebar(w){
+  const nav = `<nav class="side-nav">
+    <button class="nav-i">${I.plus}<span>新建任务</span><span class="kbd">⌘N</span></button>
+    <button class="nav-i"><span class="slogo">${HER}</span><span>Her</span></button>
+    <button class="nav-i">${I.grid}<span>概览</span><span class="kbd">⌘1</span></button></nav>
+    <div class="side-h"><span>任务</span></div>`;
+  let list;
+  if (w==="a") {
+    const n = S.props.length;
+    list = `<div class="grp"><div class="grp-h">${I.laptop}<span>MacBook Pro</span><span class="grp-status">这台 Mac</span></div>
+        <div class="srow ${S.away?"sel":""}">${logo()}<div class="smain"><div class="sl1"><span class="stitle">订单列表分页改成游标</span></div></div></div>
+        <div class="srow">${logo()}<div class="smain"><div class="sl1"><span class="stitle">升级 eslint 到 9</span></div></div></div></div>
+      <div class="grp"><div class="grp-h">${I.server}<span>Mac mini</span></div>
+        <div class="srow ${S.away?"":"sel"}" data-act="back">${logo(!!S.run)}<div class="smain"><div class="sl1"><span class="stitle">${SES.title}</span>${n?`<span class="cnt" title="${n} 条消息等你确认">${n}</span>`:`<span class="smeta" title="已共享">${sm(I.people)}</span>`}</div></div></div>
+        <div class="srow">${logo()}<div class="smain"><div class="sl1"><span class="stitle">支付回调幂等</span></div></div></div></div>`;
+  } else {
+    list = `<div class="grp"><div class="grp-h">${I.laptop}<span>${P[w].dev}</span><span class="grp-status">这台 Mac</span></div>
+        ${P[w].own.map(t => `<div class="srow">${logo()}<div class="smain"><div class="sl1"><span class="stitle">${t}</span></div></div></div>`).join("")}</div>`;
+    if (S.role[w]!=="none") list += `<div class="grp"><div class="grp-h">${I.people.replace('class="ic"','class="ic grp-dev"')}<span>与我共享</span></div>
+        <div class="srow sel">${logo(!!S.run)}<div class="smain"><div class="sl1"><span class="stitle">${SES.title}</span></div><div class="sl2">${N("a")} · ${SES.project}${S.offline?" · 离线":""}</div></div></div></div>`;
+  }
+  return `<aside class="side"><div class="side-top"><button class="tb">${I.sidebar}</button><button class="tb side-search">${I.search}</button></div>
+    ${nav}<div class="side-list">${list}</div>
+    <div class="acct"><div class="side-foot">${av(w)}<div class="who">${N(w)}<span>已连接</span></div></div></div></aside>`;
+}
+function macView(w){
+  const u = S.ui[w], a = N("a");
+  const toast = u.toast ? `<div class="toast-wrap"><div class="toast"><span class="dot"></span>${u.toast}</div></div>` : "";
+  if (w!=="a" && S.role[w]==="none") return `<main class="content"><div class="ctool"><div class="ctitle"><h2>${SES.title}</h2></div></div>
+      <div class="gone">${I.linkoff}<b>${a} 已停止共享这个会话</b><p>这台设备上保存的内容已经清除。要再看，需要 ${a} 重新邀请。</p><button class="btn">好</button></div></main>`;
+  if (w==="a" && S.away) {
+    const who = S.notifA;
+    const notif = who ? `<button class="notif" data-act="back"><span class="app">H</span><span><b>${N(who)} 的消息等你确认</b><span>${SES.title}</span></span></button>` : "";
+    return `<main class="content"><div class="ctool"><div class="ctitle"><h2>订单列表分页改成游标</h2><span class="th-where">${I.laptop.replace(' grp-dev','')}MacBook Pro · hermesh-web</span></div><button class="tb">${I.info}</button><button class="tb">${I.more}</button><button class="tb">${I.panel}</button></div>
+      <div class="chat"><div class="msg-u">订单列表现在用 offset 分页，数据多了以后很慢。改成游标分页。</div>
+        <div class="msg-a">${head()}<span class="tool-chip">Edit src/orders/list.ts <span class="add">+31</span> <span class="del">−12</span></span><div>改好了：按 <code>created_at, id</code> 做游标，接口多返回一个 <code>nextCursor</code>。</div></div></div>
+      <div class="composer-wrap"><div class="composer"><span>继续聊…</span><span class="send-btn" style="flex:none">${I.send}</span></div></div>${notif}</main>`;
+  }
+  let pop = "", sheet = "", signer = "";
+  if (u.panel && w==="a") pop = `<div class="pop">
+      <div class="pop-h"><b>邀请协作「${SES.title}」</b><p>观察者只能查看。协作者还能发消息：可以每条由你确认后再发送，也可以直接发送。</p></div>
+      <div class="plist vis">${peopleRows(false)}</div>${inviteBox(false)}
+      <div class="pop-foot"><span class="hint">每条链接只邀请一个人，对方接受后还要你确认。</span><button class="btn primary" data-act="copy">拷贝邀请链接</button><button class="btn" data-act="panel" data-w="a">完成</button></div></div>`;
+  if (u.panel && w!=="a") pop = `<div class="pop who" style="right:120px"><div class="pop-h"><b>谁在线</b><p>能看到这个会话的人，以及谁现在正开着它。</p></div>
+      <div class="plist">${whoRows(w, false)}</div><div class="pop-foot"><span class="hint">名单里的每个人看到的都是这一份。</span><button class="btn" data-act="panel" data-w="${w}">完成</button></div></div>`;
+  if (w==="a" && u.confirm) sheet = `<div class="scrim"><div class="sheet"><h3>停止向「${N(u.confirm)}」共享？</h3><p class="sub">对方将无法再查看，设备上保存的内容也会清除。对方正在执行的一轮会停止，等待确认的消息作废。</p>
+      <div class="sheet-foot"><button class="btn" data-act="revokeNo">取消</button><button class="btn primary" data-act="revokeGo">停止共享</button></div></div></div>`;
+  if (w==="a" && S.sign && !S.sign.set) signer = signerWindow();
+  const r = roleOf(w);
+  const chip = r==="observer" ? `<span class="chip ro">仅观察</span>` : r==="collab" ? `<span class="chip ro">协作者</span>` : "";
+  return `<main class="content">
+    <div class="ctool"><div class="ctitle"><h2>${SES.title}</h2><span class="th-where">${w==="a"?I.server:I.people}${w==="a"?"":`${a} · `}${SES.env} · ${SES.project}</span></div>
+      ${presence(w)}${chip}<button class="tb">${I.info}</button><button class="tb" ${w==="a"?'data-act="panel" data-w="a" title="邀请协作…"':""}>${I.more}</button><button class="tb">${I.panel}</button></div>
+    ${S.offline?`<div class="stale">${w==="a"?"":`${a} 的 `}${SES.env} 离线了，这里是上次读到的内容。</div>`:""}
+    <div class="chat">${convo(w)}</div>${dock(w)}${composerHidden(w) ? "" : macComposer(w)}${pop}${sheet}${toast}</main>${signer}`;
+}
+
+/* ---------- iPhone ---------- */
+const sbar = `<div class="sbar"><span>15:42</span><i></i></div>`;
+function phoneComposer(w){
+  const u = S.ui[w], a = N("a");
+  if (roleOf(w)==="observer") return `<div class="icomp"><div class="obs">${I.eye}<span><b>仅观察</b> · ${a} 的会话</span></div></div>`;
+  if (S.offline && w!=="a") return `<div class="icomp"><div class="box off"><span>${a} 的 ${SES.env} 离线，恢复后才能发消息</span></div></div>`;
+  const rv = review(w);
+  const send = u.edit!=null ? `<button class="snd txt live" data-act="submit" data-w="${w}">保存</button>` : rv ? `<button class="snd txt live" data-act="submit" data-w="${w}">提交</button>` : `<button class="snd live" data-act="submit" data-w="${w}">${I.send}</button>`;
+  return `<div class="icomp"><div class="box"><button class="pl" data-act="plus" data-w="${w}">${I.plus}</button><input data-draft="${w}" value="${esc(u.draft)}" placeholder="${ph()}">
+      ${S.run ? `<button class="stp" data-act="stop" data-w="${w}"><i></i></button>` : ""}${send}</div>
+    ${rv ? `<div class="cap">${u.edit!=null?"正在编辑等待确认的消息":`消息由 ${a} 确认后发送`}</div>` : ""}</div>`;
+}
+function phoneView(w){
+  const u = S.ui[w], a = N("a");
+  const toast = u.toast ? `<div class="itoast">${u.toast}</div>` : "";
+  if (w!=="a" && S.role[w]==="none") return `${sbar}<div class="ipage"><div class="inav"><button class="ibtn">${I.chevL}</button><div class="tt"></div><span style="width:38px"></span></div>
+      <div class="igone">${I.linkoff}<b>${a} 已停止共享这个会话</b><p>这台设备上保存的内容已经清除。要再看，需要 ${a} 重新邀请。</p><button class="ibt pri big" style="align-self:stretch">好</button></div></div>`;
+  if (w==="a" && S.away) {
+    const n = S.props.length, who = S.notifA;
+    return `${sbar}<div class="drawer"><div class="dhead"><span class="wm">Hermesh</span>${av("a","md")}</div><div class="drows">
+      <div class="dh">${I.laptop}MacBook Pro</div>
+      <button class="dr"><span class="ico"><img src="${LOGOS.claude}" alt=""></span><span class="t">订单列表分页改成游标</span></button>
+      <div class="dh">${I.server}Mac mini</div>
+      <button class="dr" data-act="back"><span class="ico"><img src="${LOGOS.claude}" alt=""></span><span class="t">${SES.title}${n?`<small>${n} 条消息等你确认</small>`:""}</span></button>
+      <button class="dr"><span class="ico"><img src="${LOGOS.claude}" alt=""></span><span class="t">支付回调幂等</span></button></div></div>
+      ${who?`<button class="ibanner" data-act="back"><span class="app">H</span><span><b>${N(who)} 的消息等你确认</b><span>${SES.title}</span></span></button>`:""}`;
+  }
+  let sheet = "";
+  if (w==="a" && S.sign && !S.sign.set) { const t = signText(); sheet = `<div class="ios-mask"><div class="isheet"><span class="grab"></span><div class="ih"><b style="text-align:center">需要你确认</b></div>
+      <div class="ihero">${I.shield}<b>${t[0]}</b><p>${t[1]}</p></div><div class="icard ifacts">${signFacts("irow")}</div>
+      <button class="ibt pri big" data-act="sign">${I.faceid}批准</button><button class="ibt big" style="background:none" data-act="signNo">拒绝</button></div></div>`; }
+  else if (w==="a" && u.confirm) sheet = `<div class="ios-mask"><div class="isheet"><span class="grab"></span><div class="ihero"><b>停止向「${N(u.confirm)}」共享？</b><p>对方将无法再查看，设备上保存的内容也会清除。对方正在执行的一轮会停止，等待确认的消息作废。</p></div>
+      <button class="ibt red big" data-act="revokeGo">停止共享</button><button class="ibt big" data-act="revokeNo">取消</button></div></div>`;
+  else if (w==="a" && u.rmenu) { const x = u.rmenu, cur = roleOf(x)==="collab" ? `collab:${S.send[x]}` : "observer";
+    const it = (v, t, d) => `<div class="irow pick" data-act="setRole" data-v="${x}:${v}"><span class="ck">${cur===v?I.check:""}</span><span class="tx">${t}<small>${d}</small></span></div>`;
+    sheet = `<div class="ios-mask"><div class="isheet"><span class="grab"></span><div class="ih"><b>${N(x)}</b><button data-act="rmenu" data-v="${x}">完成</button></div>
+      <div class="icard">${it("observer","观察者","只能查看")}${it("collab:review","协作者 · 需要我确认","对方的消息由你确认后发送")}${it("collab:direct","协作者 · 直接发送","对方的消息立即执行")}</div>
+      <button class="ibt red big" data-act="remove" data-v="${x}">移除</button></div></div>`; }
+  else if (u.panel && w==="a") sheet = `<div class="ios-mask"><div class="isheet"><span class="grab"></span><div class="ih"><b>邀请协作</b><button data-act="panel" data-w="a">完成</button></div>
+      <p class="d">观察者只能查看。协作者还能发消息：可以每条由你确认后再发送，也可以直接发送。</p>
+      <div class="icard">${peopleRows(true)}</div>${inviteBox(true)}</div></div>`;
+  else if (u.panel) sheet = `<div class="ios-mask"><div class="isheet"><span class="grab"></span><div class="ih"><b>谁在线</b><button data-act="panel" data-w="${w}">完成</button></div>
+      <p class="d">能看到这个会话的人，以及谁现在正开着它。名单里的每个人看到的都是这一份。</p><div class="icard">${whoRows(w, true)}</div></div></div>`;
+  else if (u.plus) sheet = `<div class="ios-mask"><div class="isheet"><span class="grab"></span><div class="ih"><b>输入选项</b><button data-act="plus" data-w="${w}">完成</button></div>
+      <div class="icard"><div class="irow">${I.doc}<span>添加附件…</span></div></div>
+      <div class="ilab">模型</div><div class="icard">${modelItems(w, true)}</div>
+      <div class="ilab">权限模式</div><div class="icard">${modeItems(w, true)}</div>
+      ${w==="a"?"":`<div class="inote">权限模式由 ${a} 决定。你的消息按这个会话当前的模式执行。</div>`}</div></div>`;
+  return `${sbar}<div class="ipage">
+    <div class="inav"><button class="ibtn">${I.chevL}</button><div class="tt"><b>${SES.title}</b><small>${w==="a"?"":`${a} · `}${SES.env} · ${SES.project}</small></div>
+      <span class="ibtn wide" style="padding:0 6px">${presence(w, true)}</span><button class="ibtn" data-act="panel" data-w="${w}">${I.more}</button></div>
+    ${S.offline?`<div class="istale">${w==="a"?"":`${a} 的 `}${SES.env} 离线了，这里是上次读到的内容。</div>`:""}
+    <div class="ichat">${convo(w)}</div>${dock(w, true)}${composerHidden(w) ? "" : phoneComposer(w)}${sheet}${toast}</div>`;
+}
+
+/* ---------- Settings and the overview ---------- */
+function signerWindow(){
+  const t = signText();
+  return `<div class="signer-mask"><div class="signer"><div class="signer-tb"><div class="tl"><i></i><i></i><i></i></div>Hermesh 授权</div><div class="signer-b">
+      <div class="signer-hero">${I.shield}<small>Hermesh</small><b>${t[0]}</b><p>${t[1]}</p></div>
+      <div class="facts">${signFacts("fact")}</div>
+      <div class="signer-bar"><button class="touch" data-act="sign" title="点这里模拟 Touch ID">${I.touch}</button><span>用 Touch ID 批准</span><button class="btn" data-act="signNo">拒绝</button></div></div></div></div>`;
+}
+// Everything the owner shares with one person: this session, and any others.
+const sharesOf = w => [...(S.role[w]!=="none" ? [{key:`${w}:m`, title:SES.title, role:S.role[w], send:S.send[w]}] : []),
+  ...S.more.map((m, i) => ({...m, key:`${w}:${i}`})).filter(m => m.who===w && m.role!=="none")];
+function settings(){
+  const who = S.set;
+  const navi = (icon, label, sel) => `<button class="nav-i ${sel?"sel":""}">${icon}<span style="flex:1">${label}</span></button>`;
+  const side = `<aside class="set-side"><div class="tl"><i></i><i></i><i></i></div>
+    <button class="set-me">${av(who)}<span><b>${N(who)}</b><small>账号与设备</small></span></button>
+    <div class="set-gap"></div>${navi(I.gear,"通用")}${navi(I.bell,"通知")}${navi(I.key,"授权")}${navi(I.people,"共享",true)}
+    <div class="set-head">环境</div>
+    ${who==="a"?`<button class="nav-i">${I.laptop}<span>MacBook Pro</span></button><button class="nav-i">${I.server}<span>Mac mini</span></button>`:`<button class="nav-i">${I.laptop}<span>${P[who].dev}</span></button>`}</aside>`;
+  // One control per share: its role. The same menu as in the session's panel, with "停止共享" at the end.
+  const roleCtl = sh => {
+    const cur = sh.role==="collab" ? `collab:${sh.send}` : "observer", open = S.setMenu===sh.key;
+    const it = (v, t, d) => `<button class="mi" data-act="setPick" data-v="${sh.key}|${v}"><span class="ck">${cur===v?I.check:""}</span><span class="tx">${t}<small>${d}</small></span></button>`;
+    return `<button class="rolebtn ${open?"on":""}" data-act="setMenu" data-v="${sh.key}">${roleFull(sh.role, sh.send)}${I.chevD}</button>${open ? `<div class="vmenu rm">
+      ${it("observer","观察者","只能查看")}${it("collab:review","协作者 · 需要我确认","对方的消息由你确认后发送")}${it("collab:direct","协作者 · 直接发送","对方的消息立即执行")}
+      <div class="msep"></div><button class="mi danger" data-act="setStopAsk" data-v="${sh.key}"><span class="ck"></span>停止共享…</button></div>` : ""}`;
+  };
+  const people = who==="a" ? WHO.filter(w => w!=="a" && sharesOf(w).length) : [];
+  const mine = people.map(w => {
+    const list = sharesOf(w);
+    if (list.length===1) return `<div class="frow">${av(w,"md")}<div class="ft"><div class="fn">${N(w)}</div><div class="fdesc">${list[0].title}</div></div>${roleCtl(list[0])}</div>`;
+    const open = !!S.setOpen[w];
+    return `<div class="frow tap" data-act="setOpen" data-v="${w}">${av(w,"md")}<div class="ft"><div class="fn">${N(w)}</div><div class="fdesc">${list.length} 个会话</div></div><span class="fchev ${open?"up":""}">${I.chevD}</span></div>
+      ${open ? list.map(sh => `<div class="frow sub"><div class="ft"><div class="fn">${sh.title}</div></div>${roleCtl(sh)}</div>`).join("") + `<div class="frow sub"><div class="ft"></div><button class="btn sm danger" data-act="setStopAsk" data-v="${w}:all">全部停止共享…</button></div>` : ""}`;
+  }).join("");
+  const r = S.role[who];
+  const theirs = who!=="a" && r!=="none" ? `<div class="frow">${av("a","md")}<div class="ft"><div class="fn">${SES.title}</div>
+      <div class="fdesc">${N("a")} · ${r==="collab" ? "协作者" : "观察者"}</div></div><button class="btn sm">移除…</button></div>` : "";
+  const body = `<div class="form"><div><div class="fhead">我共享出去的</div><div class="fgroup vis">${mine || `<div class="frow dim">你没有共享任何会话。可以在会话的 ⋯ 菜单里共享。</div>`}</div></div>
+    <div><div class="fhead">与我共享</div><div class="fgroup">${theirs || `<div class="frow dim">还没有人与你共享会话。</div>`}</div></div></div>`;
+  let over = "";
+  if (who==="a" && S.setStop) { const w = S.setStop.split(":")[0]; over = `<div class="set-scrim"></div><div class="sheet set-sheet"><h3>停止向「${N(w)}」共享？</h3><p class="sub">对方将无法再查看，设备上保存的内容也会清除。</p>
+      <div class="sheet-foot"><button class="btn" data-act="setStopNo">取消</button><button class="btn primary" data-act="setStopGo">停止共享</button></div></div>`; }
+  else if (who==="a" && S.sign && S.sign.set) over = signerWindow();
+  return `${side}<main class="set-main"><div class="set-top"><span class="set-nb">${I.chevL}</span><span class="set-nb">${I.chevR}</span><h1>共享</h1></div><div class="set-body">${body}</div></main>${over}`;
+}
+function attention(){
+  const ppl = WHO.filter(w => pendFor(w));
+  const rows = ppl.map(w => `<div class="attn-row">${av(w,"md")}<div class="ft" style="flex:1;min-width:0"><b>${N(w)} 的消息等你确认</b><span>「${SES.title}」· ${pendFor(w)} 条</span></div><button class="btn sm">查看</button></div>`).join("");
+  return `<div class="col"><b>概览 › 需要你处理 <i>新增一种行</i></b><div class="attn"><h3>需要你处理</h3>${rows || `<div class="attn-row"><div class="ft"><span>现在没有等你确认的消息。在上面让协作者提交一条，这里会出现一行。</span></div></div>`}</div></div>
+    <div class="col"><b>通知 <i>${N("a")} 不在这个会话里时</i></b><div class="notif" style="position:static;animation:none"><span class="app">H</span><span><b>${N("b")} 的消息等你确认</b><span>${SES.title}</span></span></div>
+      <p style="font-size:12px;color:var(--page-fg2);max-width:330px;line-height:1.5;margin-top:4px">Mac 和 iPhone 都发。同一个人已经有消息在等时，新的不再通知，只更新数量。</p></div>`;
+}
+
+const RULES = [
+  ["角色", `共享的人有两种角色：<b>观察者</b>只能查看；<b>协作者</b>还能在这个会话里发消息。<i class="ok">已确认</i>`],
+  ["消息发送", `每个协作者有一个设置，由拥有者决定：<b>需要我确认</b>（默认）或<b>直接发送</b>。邀请时选，之后可以随时在面板里改，每次修改要验证一次。<i class="ok">已确认</i>`],
+  ["协作者能做的", `发消息（开始、插入当前轮、排到下一轮）、添加附件、选模型、选编码或规划模式、打断、回答 Agent 的提问。<i class="ok">已确认</i>`],
+  ["协作者不能做的", `不能选权限模式，「+」菜单里能看到当前模式但不能改；不能批准权限请求、填写保密信息；没有回滚、分叉、归档、删除、重命名；没有文件面板和终端；「! 命令」不生效。<i class="ok">已确认</i>`],
+  ["等待确认的消息放哪", `不放进对话。固定在输入框上方，和现有的「待执行队列」、权限请求是同一个位置，不随对话滚动。对话只记录已经发给 Agent 的内容。<i class="ok">已确认</i>`],
+  ["一条消息的三个阶段", `<b>等你确认</b> → <b>待执行队列</b>（Agent 正忙时）→ <b>对话</b>。前两个都在输入框上方，一眼能看到每条消息走到哪一步。<i>建议</i>`],
+  ["谁能看到、谁能操作", `会话里的每个人都能实时看到这张卡片，包括其他协作者和观察者。拥有者有「发送」「拒绝」；写这条消息的人有「编辑」「撤回」；其他人只读。<i>待你确认：是否所有人可见</i>`],
+  ["收起时", `每条消息一行，只有头像、名字和一句预览，没有按钮。超过四行在卡片内滚动。<i class="ok">已确认</i>`],
+  ["展开后", `点一行展开，同一时间只展开一条：全文、附件、对方换的模型、发送后按哪个权限模式执行，下面是按钮。拥有者必须展开看过才能点「发送」，不会在只看到半句话时就发出去。<i class="ok">已确认</i>`],
+  ["iPhone 上", `同样的一行预览、点开看详情，卡片在输入框上方。<i>建议</i>`],
+  ["发送之后", `消息进入对话，署对方的名字，并标「由 林夏 确认」；拥有者自己看到的是「由你确认」。所有人同时看到。<i>建议</i>`],
+  ["拒绝之后", `消息从所有人的卡片里消失。写这条消息的人在同一位置看到「林夏 没有发送这条消息」和原文，点「知道了」后消失。不另外通知。<i>建议</i>`],
+  ["编辑", `点「编辑」把原文放回输入框，按钮变成「保存」。保存后卡片标「已编辑」。拥有者确认的是他看到的那一版，对方在这期间改过就要重新确认。<i>建议</i>`],
+  ["权限模式", `协作者的消息按会话当前的权限模式执行；需要确认的消息按拥有者点「发送」那一刻的模式。选「直接发送」时，面板和验证窗口都写出当前模式。<i class="ok">已确认</i>`],
+  ["权限请求", `无论是谁的消息引起的，都只有拥有者能处理。拥有者的卡片上标「来自 周屿 的消息」，其他人看到「等待 林夏 处理」。<i class="ok">已确认</i>`],
+  ["Agent 的提问", `协作者可以回答。需要确认时，回答变成一条等待确认的消息，拥有者发送后生效；直接发送时立即生效。<i class="ok">已确认</i>`],
+  ["打断", `协作者可以打断任何一轮，立即生效，对话里记一行「周屿 打断了这一轮」。<i class="ok">已确认</i>`],
+  ["改为观察者或移除", `对方正在执行的一轮会停止，等待确认的消息作废，对话里记一行。对方的输入框变回「仅观察」，并提示一次。<i class="ok">已确认</i>`],
+  ["拥有者的提醒", `侧边栏这个会话右侧显示等待确认的条数；「概览 › 需要你处理」多一种行；拥有者不在这个会话里时通知一次。<i>建议</i>`],
+  ["顶栏", `协作者的顶栏标「协作者」，观察者仍是「仅观察」。头像不区分角色，角色在「谁在线」名单里看。<i>建议</i>`],
+  ["环境离线", `协作者的输入框不可用，写明原因。不做离线排队。<i class="ok">已确认</i>`],
+  ["第一次邀请协作者", `面板里提示一次：协作者的消息由你的 Agent 在这台机器上执行，使用你的模型账号和机器上的凭据。<i>建议</i>`],
+  ["设置 › 共享", `一个人一行。只共享了一个会话时，这一行直接写会话名；有多个时写「N 个会话」，点开再看。每个共享只有一个控件：角色。菜单和会话面板里的是同一个，最后一项是「停止共享…」。不再显示账号、环境、是否在线。<i>建议</i>`],
+  ["不在原型里的", `邀请链接从拷贝到对方接受、拥有者确认的流程和一期相同，见一期的原型；接受页的标题会按角色写成「邀请你协作一个会话」。「对方正在输入」和人与人之间的聊天这期不做。Android 界面等 iPhone 版稳定后再做。`],
+];
+
+/* ---------- Behaviour ---------- */
+Object.assign(REPLY, {
+  push:`<span class="tool-chip">Bash git push origin fix/login-redirect</span><div>分支已经推送到 <code>origin/fix/login-redirect</code>。</div>`,
+  deny:`<div>好，这条命令我没有运行。</div>`,
+  q:`<span class="tool-chip">Edit src/auth/redirect.ts <span class="add">+3</span> <span class="del">−1</span></span><div>按这个回答处理了：站外的 <code>returnTo</code> 一律回到首页。</div>`,
+});
+let toastTimer = {}, runTimer = null;
+function toast(w, text){ S.ui[w].toast = text; clearTimeout(toastTimer[w]); toastTimer[w] = setTimeout(() => { S.ui[w].toast = null; render(); }, 2600); }
+function nextSample(w){
+  const n = S.f[w] = (S.f[w] || 0) + 1;
+  if (w==="b") return n===1 ? {...SAMPLE.b, k:"b"} : n===2 ? {...SAMPLE.b2, k:"b2"} : {text:"再检查一下有没有漏掉的边界情况。", k:"x"};
+  if (w==="c") return n===1 ? {...SAMPLE.c, k:"c"} : {text:"README 里的示例地址也一起核对一下。", k:"x"};
+  return {...SAMPLE.a, k:"x"};
+}
+function startRun(who, k, hold){
+  S.run = {who, k, hold}; clearTimeout(runTimer);
+  if (!hold) runTimer = setTimeout(() => { if (S.run && !S.req && !S.offline) { finishRun(); render(); } }, 4200);
+}
+function finishRun(reply){
+  const k = reply || (S.run && S.run.k) || "x", at = S.log.findIndex(m => m.q);
+  S.log.splice(at < 0 ? S.log.length : at, 0, {t:"a", k});
+  S.run = null; S.req = null; clearTimeout(runTimer);
+  const q = S.log.find(m => m.q);
+  if (q) { q.q = false; startRun(q.who, q.k); }
+}
+function deliver(m){
+  if (m.model) S.model = m.model;
+  const e = {t:"u", who:m.who, text:m.text, att:m.att, by:m.by, k:m.k || "x"};
+  if (S.run) { e.q = true; S.log.push(e); } else { S.log.push(e); startRun(m.who, e.k); }
+}
+function dropWork(w, why){
+  const n = S.props.filter(p => p.who===w).length;
+  S.props = S.props.filter(p => p.who!==w);
+  S.log = S.log.filter(m => !(m.q && m.who===w));
+  const stopped = S.run && S.run.who===w;
+  if (stopped) { S.run = null; S.req = null; clearTimeout(runTimer); }
+  S.log.push({t:"s", text:`${N("a")} ${why}${stopped?"，正在执行的这一轮已停止":""}${n?`，${n} 条等待确认的消息作废`:""}`});
+  const u = S.ui[w]; u.edit = null; u.draft = ""; u.plus = u.mpick = false;
+}
+const closeMenus = () => { S.setMenu = null; WHO.forEach(w => { const u = S.ui[w]; u.plus = u.mpick = false; if (w==="a") u.rmenu = null; }); };
+
+const ACT = {
+  panel(el){ const u = S.ui[el.dataset.w]; u.panel = !u.panel; u.rmenu = null; },
+  rmenu(el){ const u = S.ui.a; u.rmenu = u.rmenu===el.dataset.v ? null : el.dataset.v; },
+  setRole(el){
+    const [w, role, send] = el.dataset.v.split(":"); S.ui.a.rmenu = null;
+    const same = S.role[w]===role && (role==="observer" || S.send[w]===send);
+    if (!same) S.sign = {who:w, role, send:send || "review"};
+  },
+  sign(){
+    const g = S.sign, was = S.role[g.who]; S.sign = null;
+    if (g.x!=null) { Object.assign(S.more[g.x], {role:g.role, send:g.send}); return; }
+    if (g.role==="observer") { S.role[g.who] = "observer"; dropWork(g.who, `把 ${N(g.who)} 改为观察者`); toast(g.who, `${N("a")} 把你改成了观察者`); }
+    else {
+      S.role[g.who] = "collab"; S.send[g.who] = g.send; S.noticeSeen = true;
+      if (g.send==="review") S.log.filter(m => m.q && m.who===g.who).forEach(m => { S.log.splice(S.log.indexOf(m), 1); S.props.push({id:++S.seq, who:m.who, text:m.text, att:m.att, k:m.k, rev:1}); });
+      toast(g.who, was==="observer" ? `${N("a")} 让你作为协作者参与这个会话` : g.send==="direct" ? `${N("a")} 把你的消息改为直接发送` : `${N("a")} 把你的消息改为需要确认`);
+    }
+    toast("a", `${N(g.who)} 现在是${roleFull(S.role[g.who], S.send[g.who])}`);
+  },
+  signNo(){ S.sign = null; },
+  remove(el){ S.ui.a.rmenu = null; S.ui.a.confirm = el.dataset.v; },
+  revokeNo(){ S.ui.a.confirm = null; },
+  revokeGo(){ const w = S.ui.a.confirm; S.ui.a.confirm = null; S.role[w] = "none"; dropWork(w, `停止了向 ${N(w)} 共享`); S.ui[w].panel = false; },
+  invRole(el){ S.inv.role = el.dataset.v; },
+  invSend(el){ S.inv.send = el.dataset.v; },
+  noticeOk(){ S.noticeSeen = true; },
+  copy(){ if (S.inv.role==="collab") S.noticeSeen = true; toast("a", "已拷贝"); },
+  mail(){ if (S.inv.role==="collab") S.noticeSeen = true; toast("a", "邀请已发送"); },
+  plus(el){ const u = S.ui[el.dataset.w], v = !u.plus; closeMenus(); u.plus = v; },
+  mpick(el){ const u = S.ui[el.dataset.w], v = !u.mpick; closeMenus(); u.mpick = v; },
+  setMode(el){ S.mode = el.dataset.v; closeMenus(); },
+  setModel(el){ const u = S.ui[el.dataset.w]; u.pmodel = el.dataset.v===S.model ? null : el.dataset.v; if (!el.closest("#phone")) closeMenus(); },
+  submit(el){
+    const w = el.dataset.w, u = S.ui[w]; closeMenus();
+    if (!canWrite(w) || (S.offline && w!=="a")) return;
+    if (u.edit!=null) {
+      const p = S.props.find(p => p.id===u.edit);
+      if (p && u.draft.trim()) { p.text = u.draft.trim(); p.rev++; }
+      u.edit = null; u.draft = ""; return;
+    }
+    const typed = u.draft.trim(), m = typed ? {text:typed, k:"x"} : nextSample(w);
+    m.who = w; if (u.pmodel) m.model = u.pmodel; u.draft = ""; u.pmodel = null;
+    if (review(w)) {
+      const first = !pendFor(w);
+      S.props.push({id:++S.seq, who:w, text:m.text, att:m.att, model:m.model, k:m.k, rev:1, fresh:true});
+      if (S.away && first) S.notifA = w;
+    } else deliver(m);
+  },
+  stop(el){
+    const w = el.dataset.w; if (!S.run) return;
+    S.run = null; S.req = null; clearTimeout(runTimer);
+    S.props = S.props.filter(p => p.kind!=="answer");
+    const at = S.log.findIndex(m => m.q), line = {t:"s", text:`${w==="a" ? N("a") : N(w)} 打断了这一轮`};
+    S.log.splice(at < 0 ? S.log.length : at, 0, line);
+    const q = S.log.find(m => m.q); if (q) { q.q = false; startRun(q.who, q.k); }
+  },
+  propOpen(el){ const u = S.ui[el.dataset.w], id = +el.dataset.v; u.openId = u.openId===id ? null : id; },
+  propEdit(el){ const u = S.ui[el.dataset.w], p = S.props.find(p => p.id==el.dataset.v); if (p) { u.edit = p.id; u.draft = p.text; } },
+  propWithdraw(el){ const u = S.ui[el.dataset.w]; S.props = S.props.filter(p => p.id!=el.dataset.v); u.openId = null; if (u.edit==el.dataset.v) { u.edit = null; u.draft = ""; } toast(el.dataset.w, "已撤回"); },
+  propSend(el){
+    const p = S.props.find(p => p.id==el.dataset.v); if (!p) return;
+    S.props = S.props.filter(x => x!==p);
+    WHO.forEach(w => { if (S.ui[w].edit===p.id) { S.ui[w].edit = null; S.ui[w].draft = ""; } });
+    if (p.kind==="answer") {
+      S.props = S.props.filter(x => x.kind!=="answer"); S.req = null;
+      S.log.push({t:"u", who:p.who, text:p.text, by:true}); startRun(S.run ? S.run.who : "a", "q");
+    } else deliver({...p, by:true});
+  },
+  propDecline(el){
+    const p = S.props.find(p => p.id==el.dataset.v); if (!p) return;
+    S.props = S.props.filter(x => x!==p); S.gone[p.who].push(p.text);
+    if (S.ui[p.who].edit===p.id) { S.ui[p.who].edit = null; S.ui[p.who].draft = ""; }
+  },
+  goneOk(el){ S.gone[el.dataset.w].splice(+el.dataset.v, 1); },
+  qCancel(el){ const m = S.log.filter(m => m.q)[+el.dataset.v]; if (m) S.log.splice(S.log.indexOf(m), 1); },
+  answer(el){
+    const w = el.dataset.w, v = el.dataset.v;
+    if (review(w)) { S.props.push({id:++S.seq, who:w, text:v, kind:"answer", rev:1, fresh:true}); if (S.away && pendFor(w)===1) S.notifA = w; return; }
+    S.props = S.props.filter(x => x.kind!=="answer"); S.req = null;
+    S.log.push({t:"u", who:w, text:v}); startRun(S.run ? S.run.who : "a", "q");
+  },
+  permAllow(){ S.req = null; startRun(S.run.who, "push"); },
+  permDeny(){ S.req = null; finishRun("deny"); },
+  back(){ S.away = false; S.notifA = null; },
+  theme(el){ S.theme = el.dataset.v; document.documentElement.dataset.theme = S.theme; },
+  view(el){
+    const [dev, w] = el.dataset.v.split(":"), other = dev==="mac" ? "ph" : "mac";
+    if (S[other]===w) S[other] = S[dev];
+    S[dev] = w;
+  },
+  setWho(el){ S.set = el.dataset.v; S.setMenu = null; },
+  setOpen(el){ const w = el.dataset.v; S.setOpen[w] = !S.setOpen[w]; S.setMenu = null; },
+  setMenu(el){ S.setMenu = S.setMenu===el.dataset.v ? null : el.dataset.v; },
+  setPick(el){
+    const [key, v] = el.dataset.v.split("|"), [w, id] = key.split(":"), [role, send] = v.split(":"); S.setMenu = null;
+    const cur = id==="m" ? {role:S.role[w], send:S.send[w]} : S.more[+id];
+    if (cur.role===role && (role==="observer" || cur.send===send)) return;
+    S.sign = {who:w, role, send:send || "review", set:true, ...(id==="m" ? {} : {x:+id, title:S.more[+id].title})};
+  },
+  setStopAsk(el){ S.setMenu = null; S.setStop = el.dataset.v; },
+  setStopNo(){ S.setStop = null; },
+  setStopGo(){
+    const [w, id] = S.setStop.split(":"); S.setStop = null;
+    if (id==="m" || id==="all") { if (S.role[w]!=="none") { S.role[w] = "none"; dropWork(w, `停止了向 ${N(w)} 共享`); S.ui[w].panel = false; } }
+    S.more.forEach((m, i) => { if (m.who===w && (id==="all" || +id===i)) m.role = "none"; });
+  },
+  scn(el){
+    const v = el.dataset.v;
+    if (v==="offline") { S.offline = !S.offline; if (!S.offline && S.run && !S.run.hold && !S.req) startRun(S.run.who, S.run.k); }
+    else if (v==="away") { S.away = !S.away; if (!S.away) S.notifA = null; ["panel","rmenu","confirm"].forEach(k => S.ui.a[k] = k==="panel" ? false : null); }
+    else if (v==="long") { if (S.run && S.run.hold) finishRun(); else { if (!S.run) S.log.push({t:"u", who:"a", text:"把 src/auth 下的测试整体跑一遍，慢慢来。"}); startRun(S.run ? S.run.who : "a", "x", true); } }
+    else if (v==="perm") {
+      if (S.req==="perm") { S.req = null; finishRun("deny"); return; }
+      if (roleOf("b")!=="collab") return toast("a", `先把 ${N("b")} 设为协作者`);
+      if (!S.run) S.log.push({t:"u", who:"b", text:"测试都过了的话，把分支推上去。", by:review("b")});
+      S.props = S.props.filter(x => x.kind!=="answer");
+      S.run = {who:"b", k:"push"}; clearTimeout(runTimer); S.req = "perm"; S.cmd = "git push origin fix/login-redirect";
+    }
+    else if (v==="question") {
+      if (S.req==="question") { S.req = null; S.props = S.props.filter(x => x.kind!=="answer"); finishRun("x"); return; }
+      if (!S.run) S.log.push({t:"u", who:"a", text:"站外地址的处理方式再确认一下。"});
+      S.run = {who:S.run ? S.run.who : "a", k:"q"}; clearTimeout(runTimer); S.req = "question";
+    }
+  },
+  jump(el){
+    const theme = S.theme; clearTimeout(runTimer); S = fresh(); S.theme = theme; S.g = 0;
+    const v = el.dataset.v;
+    if (v==="pending") { S.g = 5; S.noticeSeen = true; S.role.c = "collab"; ["b","c"].forEach(w => { const m = nextSample(w); S.props.push({id:++S.seq, who:w, text:m.text, att:m.att, model:m.model, k:m.k, rev:1}); }); }
+    if (v==="direct") { S.g = 11; S.noticeSeen = true; S.role.c = "collab"; S.send.b = "direct"; }
+    if (v==="observer") { S.role.b = "observer"; S.role.c = "observer"; }
+  },
+  reset(){ ACT.jump({dataset:{v:"start"}}); },
+  next(){ if (S.g >= TOUR.length - 1) return ACT.reset(); if (!shown("a")) { S.mac = "a"; if (S.ph==="a") S.ph = "b"; } TOUR[S.g].go(); S.g++; },
+};
+
+/* The guided walk. Each step says what to do; "替我做这一步" does it. */
+const firstProp = w => S.props.find(p => p.who===w && p.kind!=="answer");
+const TOUR = [
+  {t:`<b>林夏</b>（拥有者）在 Mac 上点右上角的 ⋯，打开「邀请协作…」面板。周屿已经是协作者，顾北和沈棠是观察者。`, go(){ S.mac = "a"; S.away = false; S.ui.a.panel = true; }},
+  {t:`面板里每个人右侧是角色。点<b>顾北</b>那一行的「观察者」，改成「协作者 · 需要我确认」。`, go(){ S.ui.a.panel = true; S.sign = {who:"c", role:"collab", send:"review"}; }},
+  {t:`每次改角色都要验证。窗口里写明对方、角色和消息发送方式。点红色指纹批准。`, go(){ if (!S.sign) S.sign = {who:"c", role:"collab", send:"review"}; ACT.sign(); }},
+  {t:`关掉面板。<b>周屿</b>在 iPhone 上写一条消息：输入框下面写着「消息由 林夏 确认后发送」，按钮是「提交」。输入框留空直接点，会填入示例消息。`, go(){ S.ui.a.panel = false; S.ph = "b"; ACT.submit({dataset:{w:"b"}}); }},
+  {t:`消息没有进对话，而是出现在输入框上方的「等你确认」里，林夏和周屿同时看到。再让<b>顾北</b>也提交一条，他带了附件，还换了模型。`, go(){ ACT.submit({dataset:{w:"c"}}); }},
+  {t:`输入框上方现在有两行，每行只有谁发的和一句预览，没有按钮。<b>林夏</b>点周屿那一行展开。`, go(){ const p = firstProp("b"); if (p) S.ui.a.openId = p.id; }},
+  {t:`展开后是全文和「发送后按哪个权限模式执行」，下面才是「拒绝」「发送」。周屿在 iPhone 上点开自己那条，看到的是「编辑」「撤回」。<b>林夏</b>点「发送」。`, go(){ const p = firstProp("b"); if (p) ACT.propSend({dataset:{v:p.id}}); }},
+  {t:`消息进入对话，署名周屿，标「由你确认」，Agent 开始执行，所有人同时看到。<b>林夏</b>再点开顾北那条：有附件，还换了模型。点「拒绝」。`, go(){ const p = firstProp("c"); if (p) ACT.propDecline({dataset:{v:p.id}}); S.ph = "c"; }},
+  {t:`iPhone 已切到<b>顾北</b>：他看到「林夏 没有发送这条消息」和原文，点「知道了」后消失。`, go(){ S.ph = "c"; S.gone.c = []; }},
+  {t:`<b>林夏</b>觉得周屿可以放开：在面板里把周屿改成「协作者 · 直接发送」。`, go(){ S.ph = "b"; S.ui.a.panel = true; S.sign = {who:"b", role:"collab", send:"direct"}; }},
+  {t:`验证窗口多了一行「权限模式」，写出这个会话当前的模式。批准。`, go(){ if (!S.sign) S.sign = {who:"b", role:"collab", send:"direct"}; ACT.sign(); S.ui.a.panel = false; }},
+  {t:`<b>周屿</b>收到提示，按钮从「提交」变成发送箭头。再发一条：这次立即执行，不经过林夏。`, go(){ S.ph = "b"; if (S.run) finishRun(); ACT.submit({dataset:{w:"b"}}); }},
+  {t:`周屿的消息让 Agent 要运行一条需要批准的命令。无论谁的消息，都只有<b>林夏</b>能批；周屿看到「等待 林夏 处理」。`, go(){ if (S.req!=="perm") { if (S.run) finishRun(); ACT.scn({dataset:{v:"perm"}}); } }},
+  {t:`<b>林夏</b>点「允许」，Agent 继续。`, go(){ if (S.req==="perm") ACT.permAllow(); }},
+  {t:`最后看收回：<b>林夏</b>把周屿改回观察者。批准后，周屿正在执行的一轮停止，输入框变回「仅观察」，对话里记一行。`, go(){ if (!S.run) { S.log.push({t:"u", who:"b", text:"再把完整的测试跑一遍。"}); startRun("b", "x", true); } S.ui.a.panel = false; S.sign = {who:"b", role:"observer"}; ACT.sign(); }},
+  {t:`走完了。两台设备上方可以切换看的是谁（沈棠一直是观察者）；底部控制条可以换主题、触发 Agent 提问、环境离线等情景。界面里的按钮都能直接点。`, go(){}},
+];
+
+const OVERLAYS = [".pop", ".scrim", ".signer-mask", ".notif", ".ios-mask", ".vmenu", ".ibanner", ".toast", ".itoast"];
+let shownOverlays = new Set();
+function settle(){
+  const now = new Set();
+  for (const host of ["mac", "phone"]) for (const sel of OVERLAYS) {
+    const el = document.querySelector(`#${host} ${sel}`);
+    if (!el) continue;
+    now.add(host + sel);
+    if (shownOverlays.has(host + sel)) [el, ...el.querySelectorAll(".sheet,.isheet,.signer")].forEach(c => { c.style.animation = "none"; });
+  }
+  shownOverlays = now;
+  S.props.forEach(p => { p.fresh = false; });
+}
+function render(){
+  const fe = document.activeElement, focus = fe && fe.dataset && fe.dataset.draft ? (fe.closest("#mac") ? "mac" : "phone") : null, caret = focus ? fe.selectionStart : 0;
+  const pick = dev => `<span class="seg">${WHO.map(w => `<button class="${S[dev==="mac"?"mac":"ph"]===w?"on":""}" data-act="view" data-v="${dev}:${w}">${N(w)}</button>`).join("")}</span>`;
+  const role = w => `<i>${roleShort(w) || "已移除"}</i>`;
+  document.getElementById("macLabel").innerHTML = `Mac ${pick("mac")} ${role(S.mac)}`;
+  document.getElementById("phoneLabel").innerHTML = `iPhone ${pick("ph")} ${role(S.ph)}`;
+  document.getElementById("mac").innerHTML = `<div class="tl"><i></i><i></i><i></i></div>` + macSidebar(S.mac) + macView(S.mac);
+  document.getElementById("phone").innerHTML = phoneView(S.ph);
+  document.querySelectorAll(".chat,.ichat").forEach(c => { c.scrollTop = c.scrollHeight; });
+  settle();
+  if (focus) { const el = document.querySelector(`#${focus} [data-draft]`); if (el) { el.focus(); el.setSelectionRange(caret, caret); } }
+  document.getElementById("setWho").innerHTML = WHO.map(w => `<button class="${S.set===w?"on":""}" data-act="setWho" data-v="${w}">${N(w)}</button>`).join("");
+  document.getElementById("setWin").innerHTML = settings();
+  document.getElementById("webWrap").innerHTML = attention();
+  const st = TOUR[S.g || 0], last = (S.g || 0) >= TOUR.length - 1;
+  document.getElementById("guide").innerHTML = `<span class="n">${(S.g || 0) + 1} / ${TOUR.length}</span><span class="t">${st.t}</span><button data-act="next">${last ? "重新开始" : "替我做这一步"}</button><button class="ghost" data-act="reset">重置</button>`;
+  const on = c => c ? "on" : "";
+  document.getElementById("ctl").innerHTML = `
+    <div class="g"><b>主题</b><button class="${on(S.theme==="light")}" data-act="theme" data-v="light">浅色</button><button class="${on(S.theme==="dark")}" data-act="theme" data-v="dark">深色</button><button class="${on(S.theme==="black")}" data-act="theme" data-v="black">纯黑</button></div>
+    <div class="g"><b>跳到</b><button data-act="jump" data-v="start">开始</button><button data-act="jump" data-v="pending">两条消息等确认</button><button data-act="jump" data-v="direct">周屿直接发送</button><button data-act="jump" data-v="observer">都是观察者（一期）</button></div>
+    <div class="g"><b>情景</b><button class="${on(S.run && S.run.hold)}" data-act="scn" data-v="long">Agent 长时间工作</button><button class="${on(S.req==="perm")}" data-act="scn" data-v="perm">Agent 请求批准</button><button class="${on(S.req==="question")}" data-act="scn" data-v="question">Agent 提问</button><button class="${on(S.offline)}" data-act="scn" data-v="offline">环境离线</button><button class="${on(S.away)}" data-act="scn" data-v="away">拥有者离开这个会话</button></div>`;
+}
+
+document.getElementById("rules").innerHTML = RULES.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("");
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-act]");
+  if (!el) { if (!e.target.closest(".vmenu,[data-draft]") && (S.setMenu || WHO.some(w => S.ui[w].plus || S.ui[w].mpick || S.ui[w].rmenu)) && !e.target.closest(".isheet")) { closeMenus(); render(); } return; }
+  const act = el.dataset.act;
+  if (!el.closest(".vmenu,.isheet") && !["plus","mpick","rmenu","setMenu"].includes(act)) closeMenus();
+  ACT[act](el);
+  render();
+});
+document.addEventListener("input", e => { const w = e.target.dataset && e.target.dataset.draft; if (w) S.ui[w].draft = e.target.value; });
+document.addEventListener("keydown", e => { const w = e.target.dataset && e.target.dataset.draft; if (w && e.key==="Enter" && !e.isComposing) { ACT.submit({dataset:{w}}); render(); } });
+S.g = 0;
+render();
+</script>
+</body>
+</html>

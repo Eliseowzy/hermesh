@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { clone } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { ConnectError } from "@connectrpc/connect";
-import type { Client, Device, GetStatusResponse, Machine, MigrationDecision, MigrationRunningPolicy, PairingDetails, Project, Unreachable, Wake } from "@hermesh/proto/local";
+import type { Client, Device, GetStatusResponse, Machine, MigrationDecision, MigrationRunningPolicy, PairingDetails, Project, Sharing, Unreachable, Wake } from "@hermesh/proto/local";
 import { MigrationPhase } from "@hermesh/proto/local";
 import type { ConnectMethod } from "@hermesh/ui";
 import { RewindMode, SessionSchema, SessionStatus, type AttachmentRef, type ModelSelection, type Session } from "@hermesh/proto/session";
@@ -22,7 +22,7 @@ import {
   type SessionReadState,
   type SessionView,
 } from "@hermesh/core";
-import type { Peek } from "./layout";
+import { clampSidebarWidth, sidebarWidth as defaultSidebarWidth, type Peek } from "./layout";
 import { useFirstRunDone, useProgress } from "./firstrun/progress";
 import { notNow, setNotNow, startPage } from "./start";
 import { useWorld } from "./useWorld";
@@ -44,6 +44,8 @@ export type Data = {
   projectsUnreachable: Unreachable[];
   pairings: PairingDetails[];
   devices: Device[];
+  /** What this owner shares and is shared (docs/collaboration.md); undefined until it comes. */
+  sharing: Sharing | undefined;
 };
 
 export type Selection =
@@ -71,7 +73,8 @@ export type Sheet =
   // Turning MCP connections on (docs/connect-methods.md); then: the sheet it was asked from.
   | { kind: "mcpOn"; then?: "newGrant" }
   | { kind: "addMachine" }
-  | { kind: "addProject"; machineId?: string; agent?: string; then?: (projectId: string, worktree: boolean) => void }
+  | { kind: "addProject"; machineId?: string; agent?: string; then?: (projectId: string, worktree: boolean) => void; group?: { root?: string; id?: string } }
+  | { kind: "projectGroup"; machineId: string; projectId: string }
   | { kind: "addDevice" }
   | { kind: "enterCode" }
   | { kind: "pairing"; code: string; details?: PairingDetails }
@@ -112,6 +115,10 @@ export type Sheet =
   // Without an account (docs/cold-start-prd.md §6.2): what needs one says so first; then signing in.
   | { kind: "needSignIn"; what: "newGrant" | "addMachine" | "enterCode" }
   | { kind: "signIn"; way: "official" | "own" | "join" | "another"; link?: string; then?: "addDevice" }
+  // Sharing a session with another person (docs/collaboration.md §3): its owner's panel, an invite opened here, an observer's list of who is here.
+  | { kind: "share"; machineId: string; sessionId: string; title: string }
+  | { kind: "shareAccept"; url: string }
+  | { kind: "shareWho"; sessionId: string }
   | {
       kind: "migrate";
       sessionId: string;
@@ -148,6 +155,7 @@ type UI = {
   /** The background task open in the background panel. */
   bgTask: string | null;
   sidebar: boolean;
+  sidebarWidth: number;
   peek: Peek;
   view: SessionView;
   viewChosen: boolean;
@@ -220,7 +228,8 @@ export function errorText(e: unknown): string {
   if (needsUpdate(e)) return i18n.t("common:needsUpdate.text");
   const signKey = signingErrorKey(e);
   if (signKey) return i18n.t(`common:signing.${signKey}`);
-  const raw = e instanceof ConnectError ? e.rawMessage : e instanceof Error ? e.message : String(e);
+  // A Connect error's message starts with its code ("[permission_denied] …"); people see the words only.
+  const raw = e instanceof ConnectError ? e.rawMessage : (e instanceof Error ? e.message : String(e)).replace(/^\[[a-z_]+\] /, "");
   const kept = workspaceKeptError(raw);
   if (kept) return kept.path ? i18n.t("common:workspaceKept.textPath", { path: kept.path }) : i18n.t("common:workspaceKept.text");
   return raw;
@@ -243,7 +252,7 @@ export function save(key: string, v: boolean) {
   }
 }
 
-type SavedView = Pick<UI, "selection" | "sidebar" | "view" | "viewChosen" | "archived" | "collapsed" | "pinnedOrder" | "activeOrder" | "sectionOrder">;
+type SavedView = Pick<UI, "selection" | "sidebar" | "sidebarWidth" | "view" | "viewChosen" | "archived" | "collapsed" | "pinnedOrder" | "activeOrder" | "sectionOrder">;
 function parseSectionOrder(raw: unknown): Record<string, string[]> | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const out: Record<string, string[]> = {};
@@ -272,6 +281,7 @@ function savedView(): Partial<SavedView> {
     return {
       selection,
       sidebar: v.sidebar,
+      sidebarWidth: typeof v.sidebarWidth === "number" && Number.isFinite(v.sidebarWidth) ? clampSidebarWidth(v.sidebarWidth) : undefined,
       view: chosen ? sessionView(v.view) : undefined,
       viewChosen: chosen,
       archived: v.archived,
@@ -303,8 +313,8 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
   useEffect(() => noteRelay(relayUp), [relayUp]);
   useEffect(() => syncKnownPrsFromSessions(world.sessions), [world.sessions]);
   const data = useMemo<Data>(
-    () => ({ status, clients: world.clients, machines: world.machines, projects: world.projects, projectsUnreachable: unreachable, pairings: world.pairings, devices: world.devices }),
-    [status, world.clients, world.machines, world.projects, unreachable, world.pairings, world.devices],
+    () => ({ status, clients: world.clients, machines: world.machines, projects: world.projects, projectsUnreachable: unreachable, pairings: world.pairings, devices: world.devices, sharing: world.sharing }),
+    [status, world.clients, world.machines, world.projects, unreachable, world.pairings, world.devices, world.sharing],
   );
   const [pendingArchived, setPendingArchivedState] = useState<Record<string, { archived: boolean; at: Date }>>({});
   const awaitingCleanup = useRef(new Map<string, string>());
@@ -327,6 +337,7 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
     background: false,
     bgTask: null,
     sidebar: true,
+    sidebarWidth: defaultSidebarWidth,
     peek: null,
     view: defaultView(),
     viewChosen: false,
@@ -372,6 +383,7 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
         JSON.stringify({
           selection: ui.selection,
           sidebar: ui.sidebar,
+          sidebarWidth: ui.sidebarWidth,
           view: ui.view,
           viewChosen: ui.viewChosen,
           archived: ui.archived,
@@ -382,7 +394,7 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
         }),
       );
     } catch { /* Main-window context is optional when storage is unavailable. */ }
-  }, [ui.selection, ui.sidebar, ui.view, ui.viewChosen, ui.archived, ui.collapsed, ui.pinnedOrder, ui.activeOrder, ui.sectionOrder]);
+  }, [ui.selection, ui.sidebar, ui.sidebarWidth, ui.view, ui.viewChosen, ui.archived, ui.collapsed, ui.pinnedOrder, ui.activeOrder, ui.sectionOrder]);
   const [width, setWidth] = useState(() => window.innerWidth);
   useEffect(() => {
     const resize = () => setWidth(window.innerWidth);

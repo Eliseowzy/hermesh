@@ -179,7 +179,25 @@
 "Branch" = "Branch";
 "From" = "Basis";
 "Folder" = "Ordner";
+"Working in place in 1 repository" = "Direkt in 1 Repository";
+"Working in place in %lld repositories" = "Direkt in %lld Repositorys";
+"Making a worktree in 1 repository" = "Worktree in 1 Repository wird angelegt";
+"Making worktrees in %lld repositories" = "Worktrees in %lld Repositorys werden angelegt";
+"New branch in 1 repository" = "Neuer Branch in 1 Repository";
+"New branch in %lld repositories" = "Neuer Branch in %lld Repositorys";
+"%@ · from %@" = "%1$@ · von %2$@";
+"%@ · on %@" = "%1$@ · auf %2$@";
+"%@ isn’t in it: its own default base branch" = "%@ fehlt: eigener Standard-Basis-Branch";
 "Stopped before it was done" = "Vor Abschluss gestoppt";
 "%@ updated" = "„%@“ aktualisiert";
 "Now running Hermesh %@." = "Läuft jetzt mit Hermesh %@.";
 "%@ update failed" = "Update von „%@“ fehlgeschlagen";
+
+/* Share notices (docs/collaboration.md §3.1) */
+"Someone" = "Jemand";
+"%@ accepted your invite" = "%@ hat deine Einladung angenommen";
+"They see the session only after you confirm." = "Erst nach deiner Bestätigung sieht die Person die Sitzung.";
+"%@ invited you to observe a session" = "%@ hat dich eingeladen, eine Sitzung zu beobachten";
+"You can observe it once you accept and they confirm." = "Sobald du annimmst und die Person bestätigt, kannst du zusehen.";
+"%@ confirmed the share" = "%@ hat die Freigabe bestätigt";
+"You can now observe the session." = "Du kannst die Sitzung jetzt beobachten.";

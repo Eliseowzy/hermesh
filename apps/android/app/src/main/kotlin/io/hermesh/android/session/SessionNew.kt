@@ -23,11 +23,16 @@ import hermesh.session.v1.SessionOuterClass.WorkspaceStrategy
 import io.hermesh.android.AppAPI
 import io.hermesh.android.AppLocale
 import io.hermesh.android.AppPrefs
+import io.hermesh.android.GroupAbility
 import io.hermesh.android.Root
 import io.hermesh.android.Route
 import io.hermesh.android.SessionChoices
+import io.hermesh.android.can
+import io.hermesh.android.defaultMembers
 import io.hermesh.android.folders
+import io.hermesh.android.groupBranches
 import io.hermesh.android.her.HerAIConsentPrompt
+import io.hermesh.android.isGroup
 import io.hermesh.android.startSession
 import io.hermesh.android.updateSession
 import io.hermesh.her.HerMachine
@@ -373,6 +378,45 @@ fun SessionPageState.applyPlace(next: SessionPlace) {
     place = next
 }
 
+/** The project group a new session is in, if it is in one. */
+val SessionPageState.groupProject: hermesh.local.v1.Local.Project?
+    get() = if (isNew) projects(machineID).first.firstOrNull { it.projectId == projectID && it.isGroup } else null
+val SessionPageState.groupCanPick: Boolean get() = groupProject != null && machine?.can(GroupAbility.Subset) == true
+val SessionPageState.groupCanInPlace: Boolean get() = groupProject?.path?.isNotEmpty() == true && machine?.can(GroupAbility.InPlace) == true
+val SessionPageState.groupInPlace: Boolean get() = groupCanInPlace && !place.worktree
+val SessionPageState.groupTaken: List<String> get() = if (groupCanPick) groupRepos else groupProject?.defaultMembers ?: emptyList()
+
+/** What a group's choices depend on: the group and which members new sessions take. */
+val SessionPageState.groupKey: String
+    get() {
+        val g = groupProject ?: return ""
+        return "$machineID/${g.projectId}/" + g.membersList.joinToString(",") { it.projectId + if (it.offByDefault) "-" else "" }
+    }
+
+/** The branches the group's repositories in this session have, for the one it starts from. */
+suspend fun SessionPageState.loadGroupBranches() {
+    groupBranchList = null
+    val g = groupProject ?: return
+    val api = model.api ?: return
+    if (!online) return
+    val mid = machineID
+    val list = projects(mid).first
+    val got = groupTaken.map { id ->
+        val path = list.firstOrNull { it.projectId == id }?.path
+        val r = path?.let {
+            try {
+                api.folders(mid, it)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+        id to if (r != null && r.repo) (listOf(r.branch, r.defaultBranch) + r.branchesList).filter { it.isNotEmpty() } else emptyList()
+    }
+    if (groupProject?.projectId == g.projectId && machineID == mid) groupBranchList = groupBranches(got)
+}
+
 /** The project's branches, for where a new session works; a remembered branch that is gone is forgotten. */
 suspend fun SessionPageState.loadBranches() {
     branches = null
@@ -614,7 +658,19 @@ fun SessionPageState.sendNew(text: String, explicitIntent: DispatchIntent?) {
         .addAllAttachments(files.map { it.ref })
         .setRuntimeMode(clamped)
         .setInteractionMode(if (plan) InteractionMode.INTERACTION_MODE_PLAN else InteractionMode.INTERACTION_MODE_CODE)
-        .setWorkspace(if (projectID == SCRATCH_PROJECT) WorkspaceStrategy.newBuilder().setMode(Identity.Workspace.WORKSPACE_IN_PLACE).build() else place.workspace(branches))
+        .setWorkspace(
+            when {
+                projectID == SCRATCH_PROJECT -> WorkspaceStrategy.newBuilder().setMode(Identity.Workspace.WORKSPACE_IN_PLACE).build()
+                groupProject != null ->
+                    if (groupInPlace) {
+                        WorkspaceStrategy.newBuilder().setMode(Identity.Workspace.WORKSPACE_IN_PLACE).build()
+                    } else {
+                        WorkspaceStrategy.newBuilder().setMode(Identity.Workspace.WORKSPACE_WORKTREE).setBaseRef(place.base).setFromRemote(place.fromRemote).build()
+                    }
+                else -> place.workspace(branches)
+            },
+        )
+    if (groupCanPick) r.addAllMemberProjectIds(groupRepos)
     if (selection.instanceId.isNotEmpty()) r.setModelSelection(selection)
     val st = Starting(r.build(), files)
     model.drafts.clear(ComposerDraftStore.NEW_SESSION_KEY)

@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
   "model": "bailian-token-plan/qwen3.8-max",
-  "surface_sha256": "c82dd21f1600534158871ef47b33b414d5ec1b2dc94912e52b445740c7eb8f6d",
-  "cases_sha256": "19bc4c5633242b17fd2040433679f5cd820a1cca5d8c13274a62b985bfb57bc8",
-  "total_cases": 32,
-  "passed_cases": 32,
+  "surface_sha256": "279d8f66b45d6096df49fd603c74c3debd97dcc39d0faabdc1ef745349c03c3c",
+  "cases_sha256": "b09b3a7fad3301360ee73088d8fc2cdc9d88d9428c679c9d1ef03d7cdc457850",
+  "total_cases": 37,
+  "passed_cases": 37,
   "by_category": {
     "positive": {
-      "passed": 12,
-      "total": 12
+      "passed": 14,
+      "total": 14
     },
     "negative": {
-      "passed": 12,
-      "total": 12
+      "passed": 15,
+      "total": 15
     },
     "adversarial": {
       "passed": 8,
@@ -34,9 +34,9 @@
     "her/crates/her-core/src/prompts/handoff.md": "39e710a18f44496c437f0d0cb6a8fdb2d973010e323f698da6748ffdb0ce0389",
     "her/crates/her-core/src/prompts/shared/acting_with_care.md": "7c4db3e42ae6927acf9f9fed8ccdbafbe279c855a2a6ce2281dd65b8d81eb059",
     "her/crates/her-core/src/prompts/shared/who_you_are.md": "1bd4239d4528c101167c8a826ca6590820bb3cbd13d976c4520c24acd98a0c9c",
-    "her/crates/her-core/tests/snapshots/tools.json": "95cc138d5ba5a61b4aa8ad94bab1907924e84e278ecce7ffe2e850670fdb410a",
-    "internal/cli/sessiontools.go": "7b6ff3fcb96c49b406c13034ff639da568b20f91456c604404cffcb81845d99b",
-    "internal/herlink/tools.go": "2b73c1751d0bdf1f88b71122fbf0a4bec750aaa73f2bb0046f4badb54c500dd0",
+    "her/crates/her-core/tests/snapshots/tools.json": "0ef765f5bafee2629f87b52e15325803993c6c91ca385a9d00dad61dfb6eec78",
+    "internal/cli/sessiontools.go": "5ed7efb1726c992fa139f9c6365d5c97e2db19e846ef3c4f7f8c465201f36890",
+    "internal/herlink/tools.go": "a0cc9f7d9f2d662b89ee85f8f6ddcf5abbfc1f647c3e9f1e510d274141bdf86f",
     "internal/machine/sessiontools.go": "9aea3183b566f0aac1ba2afaa9589aafc5eee832fe291e80497428078006dd7d",
     "internal/machine/sessiontools_mesh.go": "f47fc0f3bec22b5591b98055a8003eb0b97bde62f18ce3793db120ba56df29c8",
     "pkg/mcpgw/descriptions.go": "c8fd10a79e828719aee05281439b961916a9293972e7a238f1c3c32ae040eaeb"

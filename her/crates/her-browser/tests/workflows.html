@@ -1,0 +1,75 @@
+<!doctype html><meta charset=utf-8><title>Pending</title>
+<main></main>
+<script>
+const [kind, value] = location.search.slice(1).split("-");
+const n = Number(value);
+const main = document.querySelector("main");
+function done(result) {
+  document.title = document.title === "Pending" ? result : "Duplicate";
+}
+function field(label) {
+  const input = document.createElement("input");
+  input.setAttribute("aria-label", label);
+  main.append(input);
+  return input;
+}
+function button(label, action, parent = main) {
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.onclick = action;
+  parent.append(b);
+  return b;
+}
+if (kind === "search") {
+  const term = field("Search");
+  term.oninput = () => main.querySelectorAll("article").forEach(a => a.hidden = a.textContent !== term.value);
+  for (let i = 0; i < 30; i++) {
+    const a = document.createElement("article");
+    a.textContent = "Topic " + i;
+    main.append(a);
+  }
+  button("Read", () => done([...main.querySelectorAll("article:not([hidden])")].map(a => a.textContent).join()));
+} else if (kind === "cart" || kind === "issues") {
+  const list = document.createElement("ul");
+  main.append(list);
+  for (let i = 0; i < 35; i++) {
+    const row = document.createElement("li");
+    list.append(row);
+    row.append("Record [" + i + "]");
+    button(kind === "cart" ? "Remove" : "Open", () => {
+      if (kind === "cart") row.remove();
+      done(kind + i + "/" + list.childElementCount);
+    }, row);
+  }
+} else if (kind === "draft") {
+  const subject = field("Subject");
+  button("Save draft", () => done(subject.value));
+} else if (kind === "sheet") {
+  const table = document.createElement("table");
+  main.append(table);
+  for (let i = 0; i < 25; i++) {
+    const row = table.insertRow();
+    button("Export", () => done("Row " + i), row.insertCell());
+    row.insertCell().textContent = "Record [" + i + "]";
+  }
+} else if (kind === "office") {
+  const filename = field("Filename");
+  button("Rename", () => {
+    const dialog = document.createElement("dialog");
+    main.append(dialog);
+    button("Confirm", () => done(filename.value), dialog);
+    dialog.showModal();
+  });
+  button("Confirm", () => done("Background"));
+} else if (kind === "form") {
+  const box = field("Agree");
+  box.type = "checkbox";
+  const code = field("Code");
+  button("Submit", () => done(box.checked ? code.value : "Missing"));
+} else if (kind === "recovery") {
+  button("Continue", () => done("Wrong")).onmouseenter = e => {
+    e.target.remove();
+    button("Resume " + n, () => done("Recovered " + n));
+  };
+}
+</script>

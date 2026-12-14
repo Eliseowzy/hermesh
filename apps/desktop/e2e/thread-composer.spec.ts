@@ -73,9 +73,9 @@ test("a session on another machine: its folder added as a project, the model pic
     // Add a Project from the project menu: work-mac's folders, browsed from here.
     await pickFrom(page.getByRole("button", { name: "项目" }), page.getByTestId("project-add"));
     const sheet = page.getByRole("dialog", { name: "添加项目" });
-    await expect(sheet.getByRole("group", { name: "环境" }).getByRole("button", { name: "work-mac" })).toHaveAttribute("aria-pressed", "true");
+    await expect(sheet.getByTestId("add-project-machine")).toHaveText("work-mac");
     await expect(sheet.getByTestId("add-project-recent")).toBeVisible();
-    await sheet.getByRole("button", { name: "浏览…" }).click();
+    await sheet.getByRole("button", { name: "浏览其他文件夹…" }).click();
     const browser = sheet.getByTestId("folder-browser");
     await expect(browser.getByRole("button", { name: "主目录" })).toBeVisible();
     await expect(browser.getByRole("button", { name: "进入一个文件夹再选择" })).toBeDisabled();
@@ -85,8 +85,10 @@ test("a session on another machine: its folder added as a project, the model pic
     await expect(browser).toContainText("这是一个 git 仓库，当前分支 main。");
     await snap(page, "composer-browse");
     await browser.getByRole("button", { name: `选择「${name}」` }).click();
-    await expect(sheet.getByLabel("目录")).toHaveValue(repo);
+    // Then what it becomes: a git repository, its own worktree per task.
+    await expect(sheet.getByTestId("add-project-place")).toContainText(name);
     await expect(sheet.getByLabel("项目名")).toHaveValue(name);
+    await expect(sheet.getByRole("radio", { name: /独立 worktree/ })).toHaveAttribute("aria-checked", "true");
     // The agent connected with every project (the fixture's bot) gets this one too: said before adding.
     await expect(sheet.getByTestId("add-project-reach")).toContainText("bot能用这个环境里的所有项目");
     await sheet.getByRole("button", { name: "添加", exact: true }).click();
@@ -437,7 +439,11 @@ test("a new session's branch: a worktree from another branch, and the project's 
     await page.getByRole("button", { name: "在哪个分支上工作" }).click();
     await panel.getByTestId("branch-find").fill("main");
     await expect(panel.getByTestId("branch-item-main")).toBeEnabled();
+    // Esc with a search typed clears the search; a second one closes the menu.
     await page.keyboard.press("Escape");
+    await expect(panel.getByTestId("branch-find")).toHaveValue("");
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
 
     // Uncommitted tracked changes in the folder disable switching to other branches right in the picker; cleaning up re-enables them.
     fs.writeFileSync(path.join(repo, "README.md"), "# dirty\n");
@@ -486,7 +492,8 @@ test("a new session's branch: a worktree from another branch, and the project's 
 async function addProject(page: Page, dir: string, name: string) {
   await pickFrom(page.getByRole("button", { name: "项目" }), page.getByTestId("project-add"));
   const sheet = page.getByRole("dialog", { name: "添加项目" });
-  await sheet.getByLabel("目录").fill(dir);
+  await sheet.getByLabel("搜索最近的仓库，或输入路径").fill(dir);
+  await sheet.getByLabel("搜索最近的仓库，或输入路径").press("Enter");
   await expect(sheet.getByLabel("项目名")).toHaveValue(name);
   await sheet.getByRole("button", { name: "添加", exact: true }).click();
   await expect(sheet).toBeHidden();
@@ -505,23 +512,39 @@ test("Add a Project on another machine from its own folders: a recent repository
     const recent = sheet.getByTestId("add-project-recent");
     await expect(recent.getByRole("button", { name: /~\/code\/recent-app/ })).toBeVisible();
     await expect(recent.getByRole("button", { name: /~\/code\/mono/ })).toBeVisible();
+    await snap(page, "add-pick");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await snap(page, "add-pick-dark");
+    await page.emulateMedia({ colorScheme: "light" });
 
-    // A folder inside a repository: the machine names the repository's top, which the sheet offers instead.
-    await sheet.getByLabel("目录").fill("~/code/mono/web");
+    // Typed into the search, the recent repositories narrow down.
+    const find = sheet.getByLabel("搜索最近的仓库，或输入路径");
+    await find.fill("recent");
+    await expect(recent.getByRole("button")).toHaveCount(1);
+    await expect(recent.getByRole("button")).toContainText("recent-app");
+
+    // A folder inside a repository, its path typed in: it works in place, and the repository's top is offered instead.
+    await find.fill("~/code/mono/web");
+    await find.press("Enter");
     await expect(sheet.getByLabel("项目名")).toHaveValue("web");
-    await sheet.getByRole("button", { name: "添加", exact: true }).click();
+    await expect(sheet.getByTestId("add-how-inPlace")).toContainText("不是 git 仓库");
     const inside = sheet.getByTestId("add-project-inside-repo");
-    await expect(inside).toContainText("这个目录在仓库");
+    await expect(inside).toContainText(/这个目录在仓库 .*code[\\/]mono 里面/);
+    await snap(page, "add-inside");
     await inside.getByRole("button", { name: "改选仓库根" }).click();
-    await expect(sheet.getByLabel("目录")).toHaveValue(/[\\/]code[\\/]mono$/);
+    await expect(sheet.getByTestId("add-project-place").locator(".pj-path")).toHaveText(/code[\\/]mono$/);
     await expect(sheet.getByLabel("项目名")).toHaveValue("mono");
+    await expect(sheet.getByRole("radio", { name: /独立 worktree/ })).toHaveAttribute("aria-checked", "true");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await snap(page, "add-repo-dark");
+    await page.emulateMedia({ colorScheme: "light" });
     await sheet.getByRole("button", { name: "添加", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "已添加项目「mono」" })).toBeVisible();
     await expect(page.getByTestId("launch-project-chip")).toHaveText("mono");
 
     // A new folder, made on work-mac under its home folder, as a git repository; then added.
     await pickFrom(page.getByRole("button", { name: "项目" }), page.getByTestId("project-add"));
-    await sheet.getByRole("button", { name: "浏览…" }).click();
+    await sheet.getByRole("button", { name: "浏览其他文件夹…" }).click();
     const browser = sheet.getByTestId("folder-browser");
     await browser.getByRole("button", { name: /^code/ }).click();
     await expect(browser.getByRole("button", { name: /^recent-app/ })).toBeVisible();
@@ -540,7 +563,7 @@ test("Add a Project on another machine from its own folders: a recent repository
     // Made again, the name is taken; stepping up out of ~ reaches /, and a new folder can be made outside ~ too.
     const volDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "hmvol-")));
     await pickFrom(page.getByRole("button", { name: "项目" }), page.getByTestId("project-add"));
-    await sheet.getByRole("button", { name: "浏览…" }).click();
+    await sheet.getByRole("button", { name: "浏览其他文件夹…" }).click();
     if (process.platform !== "win32") {
       await expect(browser.locator(".pj-crumbs").getByRole("button", { name: "/", exact: true })).toBeVisible();
       await browser.locator(".pj-crumbs").getByRole("button", { name: "/", exact: true }).click();
@@ -563,7 +586,7 @@ test("Add a Project on another machine from its own folders: a recent repository
     await make.getByRole("button", { name: "新建" }).click();
     await expect(browser).toContainText("这是一个 git 仓库");
     await browser.getByRole("button", { name: "选择「vol-app」" }).click();
-    await expect(sheet.getByLabel("目录")).toHaveValue(path.join(volDir, "vol-app"));
+    await expect(sheet.getByTestId("add-project-place")).toContainText(path.join(volDir, "vol-app"));
     await page.keyboard.press("Escape");
   } finally {
     await app.close();

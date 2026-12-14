@@ -512,19 +512,23 @@ final class HerChat {
         return (res["tab"].string ?? tab ?? "1", res["url"].string ?? "")
     }
 
-    func sendLiveInput(sessionID: String, tab: String?, event: JSON) async {
-        guard let c = env else { return }
+    func sendLiveInput(sessionID: String, tab: String?, event: JSON) async throws {
+        guard let c = env else { throw APIError(code: "unavailable", message: "Not connected to environment.") }
         var p: [String: JSON] = ["session_id": .string(sessionID), "event": event]
         if let tab { p["tab"] = .string(tab) }
-        _ = try? await c.call("browser/live_input", .object(p))
+        _ = try await c.call("browser/live_input", .object(p))
     }
 
-    func stopLiveBrowser(sessionID: String, tab: String?) async {
-        guard let c = env else { return }
+    @discardableResult
+    func stopLiveBrowser(sessionID: String, tab: String?) async -> Bool {
+        guard let c = env else { return false }
         var p: [String: JSON] = ["session_id": .string(sessionID)]
         if let tab { p["tab"] = .string(tab) }
-        _ = try? await c.call("browser/live_stop", .object(p))
-        liveFrame = nil
+        do {
+            _ = try await c.call("browser/live_stop", .object(p))
+            liveFrame = nil
+            return true
+        } catch { return false }
     }
 
     /// The conversation's connection, until the task is cancelled: opened with bots/open in its setup, so the

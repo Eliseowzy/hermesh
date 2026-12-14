@@ -69,7 +69,8 @@
     "herTipBody": "点击右侧头像或按 <kbd>{{keys}}</kbd>，在新会话里直接交给 Her，不打乱主会话。",
     "herTipTry": "试试交给 Her",
     "herTipDismiss": "知道了",
-    "herTipClose": "关闭提示"
+    "herTipClose": "关闭提示",
+    "groupOf_other": "项目组 · {{count}} 个仓库"
   },
   "header": {
     "archive": "归档",
@@ -262,5 +263,17 @@
     "failedNote": "执行失败",
     "failedExit": "失败（退出码 {{code}}）",
     "noOutput": "暂无输出"
+  },
+  "group": {
+    "sep": "、",
+    "worktreeHint": "每个仓库各开一个分支和 worktree，不碰你正在改的文件",
+    "inPlaceHint": "直接在项目组的根目录里修改，各仓库用自己当前的分支",
+    "repos": "仓库",
+    "reposOf": "仓库 {{n}}/{{total}}",
+    "reposHead": "这次会话带上的仓库",
+    "ownDefault": "默认分支",
+    "ownDefaultHint": "每个仓库用自己的默认基准分支",
+    "fallbackNote": "没有这个分支的仓库从自己的默认基准分支开始。",
+    "onlyIn": "仅 {{repos}}"
   }
 }

@@ -153,6 +153,8 @@ function useAllowKey(allow: () => void) {
     const onKey = (e: KeyboardEvent) => {
       if (keys.current.blocked || e.defaultPrevented) return;
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.altKey) {
+        const el = document.activeElement;
+        if (el && el !== document.body && el.closest("input,textarea,select,[contenteditable]")) return;
         e.preventDefault();
         keys.current.allow();
       }

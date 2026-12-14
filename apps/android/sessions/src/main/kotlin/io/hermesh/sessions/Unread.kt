@@ -113,7 +113,8 @@ fun unreadCompletedSessionIds(sessions: List<Session>, state: SessionReadState?,
     val trees = allTrees ?: herChildren(sessions)
     val out = HashSet<String>()
     for (s in sessions) {
-        if (!s.isCleanlyCompleted(trees[s.sessionId] ?: emptyList())) continue
+        // A chat place's replies went out on its channel, where the owner sees them; they are no news here.
+        if (s.isChannelPlace || !s.isCleanlyCompleted(trees[s.sessionId] ?: emptyList())) continue
         val seen = state.seenTurns[s.sessionId]
         if (seen != null) {
             if (s.progress.turnCount > seen) out += s.sessionId

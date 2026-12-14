@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cardRoom, conversationMin, layoutOf, setCard, sidebarWidth, type Peek } from "./layout.ts";
+import { cardRoom, clampSidebarWidth, conversationMin, layoutOf, setCard, sidebarMax, sidebarMin, sidebarWidth, type Peek } from "./layout.ts";
 import type { Store } from "./store.tsx";
 
-const at = (width: number, peek: Peek = null, sidebar = true, inspector = true) => layoutOf({ width, peek, sidebar, inspector });
-const both = sidebarWidth + conversationMin + cardRoom; // 1102
-const sidebarOnly = sidebarWidth + conversationMin; // 832
+const at = (width: number, peek: Peek = null, sidebar = true, inspector = true, sw?: number) => layoutOf({ width, peek, sidebar, inspector, sidebarWidth: sw });
+const both = sidebarWidth + conversationMin + cardRoom; // 1118
+const sidebarOnly = sidebarWidth + conversationMin; // 848
 
 test("layoutOf: wide, both sit beside the conversation as the person chose", () => {
   assert.deepEqual(at(1240), { sidebar: "docked", card: "docked" });
@@ -49,4 +49,23 @@ test("setCard: showing or hiding the info card puts the background panel away", 
   const narrow = { width: 900, sidebar: true, inspector: true, peek: null, background: true, set: (p: Record<string, unknown>) => patches.push(p) } as unknown as Store;
   setCard(narrow, true);
   assert.deepEqual(patches.at(-1), { peek: "card", background: false });
+});
+
+test("clampSidebarWidth: bounds width to [sidebarMin, sidebarMax] and leaves conversationMin", () => {
+  assert.equal(sidebarWidth, 288);
+  assert.equal(clampSidebarWidth(120), sidebarMin);
+  assert.equal(clampSidebarWidth(600), sidebarMax);
+  assert.equal(clampSidebarWidth(312.6), 313);
+  assert.equal(clampSidebarWidth(Number.NaN), sidebarWidth);
+  assert.equal(clampSidebarWidth(400, 900), 900 - conversationMin);
+  assert.equal(clampSidebarWidth(400, 700), sidebarMin);
+});
+
+test("layoutOf: respects a custom resized sidebar width", () => {
+  // Wider sidebar (360) pushes breakpoints out to 360 + 560 = 920 and 920 + 270 = 1190.
+  assert.deepEqual(at(919, null, true, true, 360), { sidebar: "hidden", card: "hidden" });
+  assert.deepEqual(at(920, null, true, true, 360), { sidebar: "docked", card: "hidden" });
+  assert.deepEqual(at(1190, null, true, true, 360), { sidebar: "docked", card: "docked" });
+  // Narrower sidebar (220) fits at 800 (220 + 560 = 780).
+  assert.deepEqual(at(800, null, true, true, 220), { sidebar: "docked", card: "hidden" });
 });

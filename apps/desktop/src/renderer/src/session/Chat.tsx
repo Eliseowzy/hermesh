@@ -4,7 +4,7 @@ import type { Client, Machine } from "@hermesh/proto/local";
 import { FailureKind, FileRefKind, QuestionResolution, type AttachmentRef, type Checkpoint, type Failure, type MessageQuote, type ProviderInstance, type Session, type ToolCall, type ToolResult } from "@hermesh/proto/session";
 import {
   agoText, codingAgentTitle, dateOf, failureAdvice, failureHeadline, failureTitle, isArchivable,
-  interrupter, isInterruption, settledQuestionRows, shouldHideChangeFootnote, stepSummary, switchEndpointLabel, toolObject, toolSummary, toolVerb,
+  interrupter, isInterruption, settledQuestionRows, stepSummary, switchEndpointLabel, toolObject, toolSummary, toolVerb,
   turnTimeLine, workspaceDetails, workspaceSwitchFailureCopy, workspaceTitle, type FailedWorkspaceSwitch, type MigrationRow, type ModelSwitchRow, type Step, type WorkspaceRow,
 } from "@hermesh/core";
 import { deliverableLabel, sameImagePath, scanReplyDeliverables, type ReplyDeliverable } from "@hermesh/her-client";
@@ -19,13 +19,14 @@ import { useNow, useStore, useStoreRef } from "../store";
 import { attachmentSnapshot, isImageAttachment, loadAttachmentBlob, opensInApp, subscribeAttachments } from "./attachments";
 import { openBackground } from "./Background";
 import { openAttachmentLightbox } from "./files/ImageLightbox";
-import { openAttachment, openChanges, panelOf, useActiveChangesTurn, useActivePanelPath } from "./files/panel";
+import { openAttachment, useActivePanelPath } from "./files/panel";
 import { Code } from "./Code";
 import { Markdown } from "./Markdown";
 import { TerminalOutput } from "./TerminalOutput";
 import { FilesHomeContext, FilesRunContext, sizeText, useFileInfo } from "./files/files";
 import { fileMenu, openSessionFile } from "./files/open";
 import { partialInput, partialOutput, useToolInput, useToolOutput } from "./output";
+import { BubbleText } from "./BubbleText";
 import { useRowKept, useRowState } from "./useRowState";
 import { useVirtualRows, type VirtualRow, type VirtualRows } from "./useVirtualRows";
 import type { Quote } from "../quoting";
@@ -502,6 +503,7 @@ function RowView({ it, rowKey, end, copyText, live, sessionId, machineId, provid
         <UserBubble
           text={it.text}
           itemId={it.itemId}
+          stateId={rowKey}
           quotes={it.quotes}
           attachments={it.attachments}
           sessionId={sessionId}
@@ -718,10 +720,12 @@ function UserAttachments({ attachments, sessionId, machineId }: { attachments: A
  * owner's agents sent (`from`) is a quiet one with that agent's face on its corner. On hover, who sent it (not the
  * owner), when, and Copy.
  */
-export function UserBubble({ text, itemId, quotes, at, from, attachments, sessionId, machineId, waiting = false, note, onRewind, onFork }: {
+export function UserBubble({ text, itemId, stateId, quotes, at, from, attachments, sessionId, machineId, waiting = false, note, onRewind, onFork }: {
   text: string;
   /** Its turn item: what words selected in it are quoted by (docs/message-select-reply.md). */
   itemId?: string;
+  /** Stable key for remembering whether a long bubble was expanded across virtualized unmounts. */
+  stateId?: string;
   /** What it quotes or marks, sent from the iPhone (docs/message-select-reply.md): each at the bubble's top. */
   quotes?: MessageQuote[];
   at?: Date;
@@ -757,7 +761,7 @@ export function UserBubble({ text, itemId, quotes, at, from, attachments, sessio
               {q.note && <span className="mq-n">{q.note}</span>}
             </button>
           ))}
-          {text !== "" && <span className="bub-t">{text}</span>}
+          {text !== "" && <BubbleText text={text} stateId={stateId ?? itemId} />}
         </div>
       )}
       {note}
@@ -841,7 +845,6 @@ export function AgentText({
   live = false,
   runId = "",
   itemId,
-  sessionId = "",
   checkpoint,
 }: {
   text: string;
@@ -864,27 +867,6 @@ export function AgentText({
     () => (settled && home ? scanReplyDeliverables(text, changedPaths) : []),
     [settled, Boolean(home), text, changedPaths],
   );
-  const showChanges = Boolean(
-    settled &&
-      home &&
-      sessionId &&
-      checkpoint &&
-      checkpoint.runOrdinal > 0 &&
-      (checkpoint.files.some((f) => f.status === "D") ||
-        !shouldHideChangeFootnote(
-          checkpoint.files.map((f) => f.path),
-          deliverables.map((d) => d.path),
-        )),
-  );
-  const stats = useMemo(() => {
-    let add = 0;
-    let del = 0;
-    for (const f of checkpoint?.files ?? []) {
-      add += f.additions;
-      del += f.deletions;
-    }
-    return { add, del, count: checkpoint?.files.length ?? 0 };
-  }, [checkpoint]);
   return (
     <div className={end ? "am end" : "am"} data-reply-key={itemId && !live ? itemId : undefined}>
       {/* Its links open the session's files as its turn left them (docs/session-files.md §6.2). */}
@@ -896,15 +878,6 @@ export function AgentText({
           <ReplyDeliverables items={deliverables} runId={runId} changedPaths={changedPaths} />
         )}
       </FilesRunContext.Provider>
-      {showChanges && checkpoint && (
-        <ReplyChangesFoot
-          sessionId={sessionId}
-          turn={checkpoint.runOrdinal}
-          filesCount={stats.count}
-          additions={stats.add}
-          deletions={stats.del}
-        />
-      )}
       {end && !live && <Copy text={copyText ?? text} at={at} />}
     </div>
   );
@@ -978,41 +951,6 @@ function DeliverableRow({
       <span className={`att-label ${label.mono ? "mono" : ""}`}>{label.text}</span>
       <Icon name="arrowUpRight" className="att-open" />
     </button>
-  );
-}
-
-function ReplyChangesFoot({
-  sessionId,
-  turn,
-  filesCount,
-  additions,
-  deletions,
-}: {
-  sessionId: string;
-  turn: number;
-  filesCount: number;
-  additions: number;
-  deletions: number;
-}) {
-  const { t } = useTranslation("session");
-  const activeTurn = useActiveChangesTurn(sessionId);
-  const active = activeTurn === turn;
-  return (
-    <div className="reply-foot">
-      <button
-        type="button"
-        className={`chg-link ${active ? "active" : ""}`}
-        data-testid="turn-changes-btn"
-        onClick={() => openChanges(panelOf(sessionId), turn)}
-      >
-        <span>{t("files.changesCount", { count: filesCount })}</span>
-        <span className="c-stat">
-          <span className="add">+{additions}</span>
-          {deletions > 0 && <span className="del">−{deletions}</span>}
-        </span>
-        <Icon name="chevR" className="c-chev" />
-      </button>
-    </div>
   );
 }
 

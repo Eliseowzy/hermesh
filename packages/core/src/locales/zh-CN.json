@@ -204,6 +204,12 @@
     "was": "{{branch}}（原来在 {{previous}}）",
     "from": "基于",
     "folder": "目录",
-    "stopped": "没做完就停止了"
+    "stopped": "没做完就停止了",
+    "groupCreating_other": "在 {{count}} 个仓库里新建 worktree",
+    "groupCreated_other": "在 {{count}} 个仓库里新建了分支",
+    "groupKept_other": "在 {{count}} 个仓库里原地工作",
+    "memberFrom": "{{folder}} · 基于 {{base}}",
+    "memberOn": "{{folder}} · 分支 {{branch}}",
+    "memberFellBack": "没有 {{asked}}，用了默认基准分支"
   }
 }

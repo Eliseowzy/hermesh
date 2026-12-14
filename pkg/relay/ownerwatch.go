@@ -129,6 +129,22 @@ func (s *Server) ownerUpdate(t *tenant, sent *relayv1.OwnerUpdate, sentHeads *ma
 	if p := (&relayv1.ListPairingRequestsResponse{Pairings: pairings}); sent.Pairings == nil || !proto.Equal(p, sent.Pairings) {
 		sent.Pairings, u.Pairings = p, p
 	}
+	if s.shareStore() != nil {
+		shares, err := s.listShares(t)
+		if err != nil {
+			return nil, err
+		}
+		if sent.Shares == nil || !proto.Equal(shares, sent.Shares) {
+			sent.Shares, u.Shares = shares, shares
+		}
+		with, err := s.listSharedWith(t.ownerID)
+		if err != nil {
+			return nil, err
+		}
+		if sent.SharedWithMe == nil || !proto.Equal(with, sent.SharedWithMe) {
+			sent.SharedWithMe, u.SharedWithMe = with, with
+		}
+	}
 	var changedStreams []string
 	if *sentHeads == nil {
 		*sentHeads = map[string]uint64{}
@@ -148,7 +164,7 @@ func (s *Server) ownerUpdate(t *tenant, sent *relayv1.OwnerUpdate, sentHeads *ma
 	}
 	slices.Sort(changedStreams)
 	u.DeltaStreams = changedStreams
-	if u.Machines == nil && u.Clients == nil && u.Pairings == nil && len(u.DeltaStreams) == 0 {
+	if u.Machines == nil && u.Clients == nil && u.Pairings == nil && u.Shares == nil && u.SharedWithMe == nil && len(u.DeltaStreams) == 0 {
 		return nil, nil
 	}
 	return u, nil

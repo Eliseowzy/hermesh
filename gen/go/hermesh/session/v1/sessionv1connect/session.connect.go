@@ -75,6 +75,12 @@ const (
 	// SessionServiceManageQueueProcedure is the fully-qualified name of the SessionService's
 	// ManageQueue RPC.
 	SessionServiceManageQueueProcedure = "/hermesh.session.v1.SessionService/ManageQueue"
+	// SessionServiceUpdateProposalProcedure is the fully-qualified name of the SessionService's
+	// UpdateProposal RPC.
+	SessionServiceUpdateProposalProcedure = "/hermesh.session.v1.SessionService/UpdateProposal"
+	// SessionServiceResolveProposalProcedure is the fully-qualified name of the SessionService's
+	// ResolveProposal RPC.
+	SessionServiceResolveProposalProcedure = "/hermesh.session.v1.SessionService/ResolveProposal"
 	// SessionServiceUpdateSessionProcedure is the fully-qualified name of the SessionService's
 	// UpdateSession RPC.
 	SessionServiceUpdateSessionProcedure = "/hermesh.session.v1.SessionService/UpdateSession"
@@ -189,6 +195,12 @@ type SessionServiceClient interface {
 	InterruptSession(context.Context, *v1.InterruptSessionRequest) (*v1.InterruptSessionResponse, error)
 	StopBackgroundTask(context.Context, *v1.StopBackgroundTaskRequest) (*v1.StopBackgroundTaskResponse, error)
 	ManageQueue(context.Context, *v1.ManageQueueRequest) (*v1.ManageQueueResponse, error)
+	// A collaborator edits, withdraws or acknowledges their own message
+	// waiting for the owner.
+	UpdateProposal(context.Context, *v1.UpdateProposalRequest) (*v1.UpdateProposalResponse, error)
+	// The owner sends or declines a collaborator's message. Never open to the
+	// people a session is shared with.
+	ResolveProposal(context.Context, *v1.ResolveProposalRequest) (*v1.ResolveProposalResponse, error)
 	UpdateSession(context.Context, *v1.UpdateSessionRequest) (*v1.UpdateSessionResponse, error)
 	RespondRuntimeRequest(context.Context, *v1.RespondRuntimeRequestRequest) (*v1.RespondRuntimeRequestResponse, error)
 	ListCheckpoints(context.Context, *v1.ListCheckpointsRequest) (*v1.ListCheckpointsResponse, error)
@@ -207,6 +219,8 @@ type SessionServiceClient interface {
 	StopImportJob(context.Context, *v1.StopImportJobRequest) (*v1.ImportJob, error)
 	// Imports the agent's new conversations by itself from now on (docs/session-import.md §2.5).
 	SetAutoImport(context.Context, *v1.SetAutoImportRequest) (*v1.SetAutoImportResponse, error)
+	// Open to collaborators for their messages' attachments, within a limit
+	// (docs/collaboration-collaborator.md §5.8).
 	UploadBlob(context.Context, *v1.UploadBlobRequest) (*v1.UploadBlobResponse, error)
 	DownloadBlob(context.Context, *v1.DownloadBlobRequest) (*v1.DownloadBlobResponse, error)
 	ListOutbox(context.Context, *v1.ListOutboxRequest) (*v1.ListOutboxResponse, error)
@@ -327,6 +341,18 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+SessionServiceManageQueueProcedure,
 			connect.WithSchema(sessionServiceMethods.ByName("ManageQueue")),
+			connect.WithClientOptions(opts...),
+		),
+		updateProposal: connect.NewClient[v1.UpdateProposalRequest, v1.UpdateProposalResponse](
+			httpClient,
+			baseURL+SessionServiceUpdateProposalProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("UpdateProposal")),
+			connect.WithClientOptions(opts...),
+		),
+		resolveProposal: connect.NewClient[v1.ResolveProposalRequest, v1.ResolveProposalResponse](
+			httpClient,
+			baseURL+SessionServiceResolveProposalProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("ResolveProposal")),
 			connect.WithClientOptions(opts...),
 		),
 		updateSession: connect.NewClient[v1.UpdateSessionRequest, v1.UpdateSessionResponse](
@@ -540,6 +566,8 @@ type sessionServiceClient struct {
 	interruptSession          *connect.Client[v1.InterruptSessionRequest, v1.InterruptSessionResponse]
 	stopBackgroundTask        *connect.Client[v1.StopBackgroundTaskRequest, v1.StopBackgroundTaskResponse]
 	manageQueue               *connect.Client[v1.ManageQueueRequest, v1.ManageQueueResponse]
+	updateProposal            *connect.Client[v1.UpdateProposalRequest, v1.UpdateProposalResponse]
+	resolveProposal           *connect.Client[v1.ResolveProposalRequest, v1.ResolveProposalResponse]
 	updateSession             *connect.Client[v1.UpdateSessionRequest, v1.UpdateSessionResponse]
 	respondRuntimeRequest     *connect.Client[v1.RespondRuntimeRequestRequest, v1.RespondRuntimeRequestResponse]
 	listCheckpoints           *connect.Client[v1.ListCheckpointsRequest, v1.ListCheckpointsResponse]
@@ -686,6 +714,24 @@ func (c *sessionServiceClient) StopBackgroundTask(ctx context.Context, req *v1.S
 // ManageQueue calls hermesh.session.v1.SessionService.ManageQueue.
 func (c *sessionServiceClient) ManageQueue(ctx context.Context, req *v1.ManageQueueRequest) (*v1.ManageQueueResponse, error) {
 	response, err := c.manageQueue.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// UpdateProposal calls hermesh.session.v1.SessionService.UpdateProposal.
+func (c *sessionServiceClient) UpdateProposal(ctx context.Context, req *v1.UpdateProposalRequest) (*v1.UpdateProposalResponse, error) {
+	response, err := c.updateProposal.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ResolveProposal calls hermesh.session.v1.SessionService.ResolveProposal.
+func (c *sessionServiceClient) ResolveProposal(ctx context.Context, req *v1.ResolveProposalRequest) (*v1.ResolveProposalResponse, error) {
+	response, err := c.resolveProposal.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -978,6 +1024,12 @@ type SessionServiceHandler interface {
 	InterruptSession(context.Context, *v1.InterruptSessionRequest) (*v1.InterruptSessionResponse, error)
 	StopBackgroundTask(context.Context, *v1.StopBackgroundTaskRequest) (*v1.StopBackgroundTaskResponse, error)
 	ManageQueue(context.Context, *v1.ManageQueueRequest) (*v1.ManageQueueResponse, error)
+	// A collaborator edits, withdraws or acknowledges their own message
+	// waiting for the owner.
+	UpdateProposal(context.Context, *v1.UpdateProposalRequest) (*v1.UpdateProposalResponse, error)
+	// The owner sends or declines a collaborator's message. Never open to the
+	// people a session is shared with.
+	ResolveProposal(context.Context, *v1.ResolveProposalRequest) (*v1.ResolveProposalResponse, error)
 	UpdateSession(context.Context, *v1.UpdateSessionRequest) (*v1.UpdateSessionResponse, error)
 	RespondRuntimeRequest(context.Context, *v1.RespondRuntimeRequestRequest) (*v1.RespondRuntimeRequestResponse, error)
 	ListCheckpoints(context.Context, *v1.ListCheckpointsRequest) (*v1.ListCheckpointsResponse, error)
@@ -996,6 +1048,8 @@ type SessionServiceHandler interface {
 	StopImportJob(context.Context, *v1.StopImportJobRequest) (*v1.ImportJob, error)
 	// Imports the agent's new conversations by itself from now on (docs/session-import.md §2.5).
 	SetAutoImport(context.Context, *v1.SetAutoImportRequest) (*v1.SetAutoImportResponse, error)
+	// Open to collaborators for their messages' attachments, within a limit
+	// (docs/collaboration-collaborator.md §5.8).
 	UploadBlob(context.Context, *v1.UploadBlobRequest) (*v1.UploadBlobResponse, error)
 	DownloadBlob(context.Context, *v1.DownloadBlobRequest) (*v1.DownloadBlobResponse, error)
 	ListOutbox(context.Context, *v1.ListOutboxRequest) (*v1.ListOutboxResponse, error)
@@ -1112,6 +1166,18 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		SessionServiceManageQueueProcedure,
 		svc.ManageQueue,
 		connect.WithSchema(sessionServiceMethods.ByName("ManageQueue")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceUpdateProposalHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceUpdateProposalProcedure,
+		svc.UpdateProposal,
+		connect.WithSchema(sessionServiceMethods.ByName("UpdateProposal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceResolveProposalHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceResolveProposalProcedure,
+		svc.ResolveProposal,
+		connect.WithSchema(sessionServiceMethods.ByName("ResolveProposal")),
 		connect.WithHandlerOptions(opts...),
 	)
 	sessionServiceUpdateSessionHandler := connect.NewUnaryHandlerSimple(
@@ -1336,6 +1402,10 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceStopBackgroundTaskHandler.ServeHTTP(w, r)
 		case SessionServiceManageQueueProcedure:
 			sessionServiceManageQueueHandler.ServeHTTP(w, r)
+		case SessionServiceUpdateProposalProcedure:
+			sessionServiceUpdateProposalHandler.ServeHTTP(w, r)
+		case SessionServiceResolveProposalProcedure:
+			sessionServiceResolveProposalHandler.ServeHTTP(w, r)
 		case SessionServiceUpdateSessionProcedure:
 			sessionServiceUpdateSessionHandler.ServeHTTP(w, r)
 		case SessionServiceRespondRuntimeRequestProcedure:
@@ -1463,6 +1533,14 @@ func (UnimplementedSessionServiceHandler) StopBackgroundTask(context.Context, *v
 
 func (UnimplementedSessionServiceHandler) ManageQueue(context.Context, *v1.ManageQueueRequest) (*v1.ManageQueueResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.ManageQueue is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) UpdateProposal(context.Context, *v1.UpdateProposalRequest) (*v1.UpdateProposalResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.UpdateProposal is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) ResolveProposal(context.Context, *v1.ResolveProposalRequest) (*v1.ResolveProposalResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.ResolveProposal is not implemented"))
 }
 
 func (UnimplementedSessionServiceHandler) UpdateSession(context.Context, *v1.UpdateSessionRequest) (*v1.UpdateSessionResponse, error) {

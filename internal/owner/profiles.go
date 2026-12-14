@@ -259,6 +259,7 @@ func (d *Device) Close() {
 	defer d.mu.Unlock()
 	for _, o := range d.profiles {
 		o.closeConsole()
+		o.dropRelay()
 		o.flushDirtyProjections(true)
 		o.st.db.Close()
 		o.lock.Release()

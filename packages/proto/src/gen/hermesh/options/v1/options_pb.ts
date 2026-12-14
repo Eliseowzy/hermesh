@@ -11,7 +11,7 @@ import { file_google_protobuf_descriptor } from "@bufbuild/protobuf/wkt";
  * Describes the file hermesh/options/v1/options.proto.
  */
 export const file_hermesh_options_v1_options: GenFile = /*@__PURE__*/
-  fileDesc("CiBoZXJtZXNoL29wdGlvbnMvdjEvb3B0aW9ucy5wcm90bxISaGVybWVzaC5vcHRpb25zLnYxKkMKBkFjY2VzcxIWChJBQ0NFU1NfVU5TUEVDSUZJRUQQABIPCgtBQ0NFU1NfUkVBRBABEhAKDEFDQ0VTU19XUklURRACOlQKBmFjY2VzcxIeLmdvb2dsZS5wcm90b2J1Zi5NZXRob2RPcHRpb25zGNGGAyABKA4yGi5oZXJtZXNoLm9wdGlvbnMudjEuQWNjZXNzUgZhY2Nlc3NiBnByb3RvMw", [file_google_protobuf_descriptor]);
+  fileDesc("CiBoZXJtZXNoL29wdGlvbnMvdjEvb3B0aW9ucy5wcm90bxISaGVybWVzaC5vcHRpb25zLnYxKkMKBkFjY2VzcxIWChJBQ0NFU1NfVU5TUEVDSUZJRUQQABIPCgtBQ0NFU1NfUkVBRBABEhAKDEFDQ0VTU19XUklURRACKmUKC1NoYXJlQWNjZXNzEhwKGFNIQVJFX0FDQ0VTU19VTlNQRUNJRklFRBAAEhkKFVNIQVJFX0FDQ0VTU19PQlNFUlZFUhABEh0KGVNIQVJFX0FDQ0VTU19DT0xMQUJPUkFUT1IQAjpUCgZhY2Nlc3MSHi5nb29nbGUucHJvdG9idWYuTWV0aG9kT3B0aW9ucxjRhgMgASgOMhouaGVybWVzaC5vcHRpb25zLnYxLkFjY2Vzc1IGYWNjZXNzOmQKDHNoYXJlX2FjY2VzcxIeLmdvb2dsZS5wcm90b2J1Zi5NZXRob2RPcHRpb25zGNKGAyABKA4yHy5oZXJtZXNoLm9wdGlvbnMudjEuU2hhcmVBY2Nlc3NSC3NoYXJlQWNjZXNzYgZwcm90bzM", [file_google_protobuf_descriptor]);
 
 /**
  * Access classifies an RPC for authorization and audit.
@@ -42,8 +42,47 @@ export const AccessSchema: GenEnum<Access> = /*@__PURE__*/
   enumDesc(file_hermesh_options_v1_options, 0);
 
 /**
+ * ShareAccess is the least a person a session is shared with must be to
+ * call an RPC of a machine (docs/collaboration.md). Unset: no such person
+ * may call it, whatever their share says.
+ *
+ * @generated from enum hermesh.options.v1.ShareAccess
+ */
+export enum ShareAccess {
+  /**
+   * @generated from enum value: SHARE_ACCESS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: SHARE_ACCESS_OBSERVER = 1;
+   */
+  OBSERVER = 1,
+
+  /**
+   * A collaborator of the session the request names, either kind; the
+   * kernel checks that session and what the role lets them do there.
+   *
+   * @generated from enum value: SHARE_ACCESS_COLLABORATOR = 2;
+   */
+  COLLABORATOR = 2,
+}
+
+/**
+ * Describes the enum hermesh.options.v1.ShareAccess.
+ */
+export const ShareAccessSchema: GenEnum<ShareAccess> = /*@__PURE__*/
+  enumDesc(file_hermesh_options_v1_options, 1);
+
+/**
  * @generated from extension: hermesh.options.v1.Access access = 50001;
  */
 export const access: GenExtension<MethodOptions, Access> = /*@__PURE__*/
   extDesc(file_hermesh_options_v1_options, 0);
+
+/**
+ * @generated from extension: hermesh.options.v1.ShareAccess share_access = 50002;
+ */
+export const share_access: GenExtension<MethodOptions, ShareAccess> = /*@__PURE__*/
+  extDesc(file_hermesh_options_v1_options, 1);
 

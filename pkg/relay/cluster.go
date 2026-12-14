@@ -122,7 +122,9 @@ const (
 type ClusterTunnel struct {
 	OwnerID, MachineID string
 	// Epoch is the machine's connection the forwarding node found.
-	Epoch        string
+	Epoch string
+	// Role is ROLE_VISITOR for a tunnel under a share (shares.go); SubjectID
+	// is then the visitor's owner, and OwnerID the machine's.
 	Role         relayv1.Role
 	SubjectID    string
 	GrantID      string
@@ -181,6 +183,8 @@ func (s *Server) onEvent(ownerID string, e Event) {
 		s.reload(t)
 	case EventGrants:
 		s.pushGrants(t)
+	case EventShares:
+		s.sharesChanged(t)
 	case EventCert:
 		s.sendCert(t, e.ID)
 	case EventPush:
@@ -299,6 +303,7 @@ func (s *Server) revocationsChanged(t *tenant, cur *identityv1.RevocationList) {
 	}
 	s.broadcastMachineUpdate(t, &relayv1.MachineUpdate{Update: &relayv1.MachineUpdate_Revocations{Revocations: cur}})
 	s.pushGrants(t)
+	s.sharesChanged(t)
 }
 
 // sendCert gives a machine connected here the cert another node stored for
@@ -422,18 +427,15 @@ func (s *Server) clusterPresence(ownerID string) (*livePresence, bool) {
 }
 
 // forwardTunnel takes a tunnel to a machine another node holds there.
-func (s *Server) forwardTunnel(p *peer, st net.Conn, machineID string) {
-	at, err := s.cluster.Locate(p.t.ownerID, machineID)
+func (s *Server) forwardTunnel(st net.Conn, ct *ClusterTunnel) {
+	at, err := s.cluster.Locate(ct.OwnerID, ct.MachineID)
 	if err != nil || at == nil || at.Node == s.cluster.NodeID() {
 		return
 	}
-	ct := &ClusterTunnel{OwnerID: p.t.ownerID, MachineID: machineID, Epoch: at.Epoch, Role: p.role, SubjectID: p.subject.ID}
-	if g := p.subject.Grant; g != nil {
-		ct.GrantID, ct.GrantVersion = g.GrantId, g.Version
-	}
+	ct.Epoch = at.Epoch
 	fs, err := s.cluster.OpenTunnel(at.Node, ct)
 	if err != nil {
-		s.log.Warn("forwarding a tunnel", "owner", p.t.ownerID, "machine", machineID, "node", at.Node, "err", err)
+		s.log.Warn("forwarding a tunnel", "owner", ct.OwnerID, "machine", ct.MachineID, "node", at.Node, "err", err)
 		return
 	}
 	defer fs.Close()
@@ -448,7 +450,8 @@ func (s *Server) serveForwarded(ct *ClusterTunnel, conn net.Conn) {
 	s.mu.Lock()
 	var machine *peer
 	var rev *identityv1.RevocationList
-	if t := s.tenants[ct.OwnerID]; t != nil {
+	t := s.tenants[ct.OwnerID]
+	if t != nil {
 		machine, rev = t.machines[ct.MachineID], t.revocations
 	}
 	s.mu.Unlock()
@@ -462,6 +465,12 @@ func (s *Server) serveForwarded(ct *ClusterTunnel, conn net.Conn) {
 			return
 		}
 	case relayv1.Role_ROLE_OWNER:
+	case relayv1.Role_ROLE_VISITOR:
+		// SubjectID is the visitor's owner (ROLE_VISITOR); the share may have ended since.
+		if s.sharedMachine(t, ct.SubjectID, ct.MachineID) {
+			s.spliceVisitor(t, conn, machine, ct.MachineID, ct.SubjectID, "")
+		}
+		return
 	default:
 		return
 	}

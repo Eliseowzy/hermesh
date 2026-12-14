@@ -173,8 +173,8 @@ extension HermeshUITests {
         app.buttons["lightbox-close"].tap()
         XCTAssertTrue(lb.waitForNonExistence(timeout: 5))
 
-        // On its side, where the screen is wide (a Pro Max, iPhone Duo open), the menu stands beside the page: the
-        // page's button widens it over the menu, which shrinks to its rail, as a session's page does. Elsewhere, none.
+        // On its side, where the screen is wide (a Pro Max, iPhone Duo open), a pushed file page absorbs into the
+        // session's side panel beside the conversation, the menu yielding to its rail and expanding back once hidden.
         app.terminate()
         XCUIDevice.shared.orientation = .portrait
         app.launchArguments += ["-HermeshTestTurns", "YES"]
@@ -187,35 +187,35 @@ extension HermeshUITests {
         defer { XCUIDevice.shared.orientation = .portrait }
         sleep(2)
         let drawer = app.descendants(matching: .any)["drawer"].firstMatch
+        let rail = app.descendants(matching: .any)["rail"].firstMatch
         let widen = app.descendants(matching: .any)["menu-hide"].firstMatch
-        if drawer.waitForExistence(timeout: 5) && drawer.frame.width > 200 {
-            XCTAssertTrue(widen.waitForExistence(timeout: 5), "the page's button beside the menu")
-            XCTAssertGreaterThan(widen.frame.minX, drawer.frame.maxX, "in the page's bar")
-            let before = app.webViews.firstMatch.frame.width
-            shot("files-page-wide")
-            widen.tap()
-            XCTAssertTrue(app.descendants(matching: .any)["rail"].firstMatch.waitForExistence(timeout: 5), "the menu shrinks to its rail")
-            XCTAssertGreaterThan(app.webViews.firstMatch.frame.width, before + 100, "the page takes the menu's room")
-            XCTAssertFalse(widen.exists, "the rail expands it again, not the page")
-            shot("files-page-widened")
-
-            // The session's side panel: its button beside ⋯; opened empty, 项目文件 with sizes.
-            app.navigationBars.buttons.element(boundBy: 0).tap()
-            tap("session-side-panel", timeout: 10)
-            let panel = app.descendants(matching: .any)["side-panel"].firstMatch
-            XCTAssertTrue(panel.waitForExistence(timeout: 10), "the side panel beside the conversation")
-            XCTAssertTrue(app.descendants(matching: .any)["rail"].firstMatch.exists, "the menu as its rail")
+        let panel = app.descendants(matching: .any)["side-panel"].firstMatch
+        if panel.waitForExistence(timeout: 5) {
             let tabs = app.descendants(matching: .any).matching(identifier: "side-panel-tab")
+            XCTAssertFalse(app.descendants(matching: .any)["session-file-page"].exists, "the narrow file page popped into the side panel")
+            XCTAssertTrue(rail.waitForExistence(timeout: 5), "the menu yields to its rail while the side panel is open")
             XCTAssertEqual(tabs.count, 1)
-            XCTAssertTrue(app.buttons["tree-README.md"].waitForExistence(timeout: 20), "项目文件: the tree alone")
-            // A reply's page: a tab of its own, running; shows document <title> and omits the redundant path sub-bar.
-            tag("docs/demo.html").tap()
             XCTAssertTrue(panel.webViews.firstMatch.staticTexts["第一版"].waitForExistence(timeout: 30), "the page, in its tab")
-            XCTAssertEqual(tabs.count, 2)
             XCTAssertFalse(panel.descendants(matching: .any)["side-panel-path"].firstMatch.exists, "no redundant path bar under page tab")
             XCTAssertTrue(panel.staticTexts["demo.js 读到了"].waitForExistence(timeout: 10), "page tab uses HTML document title")
             XCTAssertTrue(tag("docs/demo.html").isHittable, "the conversation beside it")
             shot("files-panel-page")
+
+            // Closing the tab closes the panel and elastically expands the menu beside the conversation again.
+            tap("side-panel-close")
+            XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "the last tab closed puts the panel away")
+            XCTAssertTrue(drawer.waitForExistence(timeout: 5), "the menu expands back once the panel goes")
+            XCTAssertTrue(widen.waitForExistence(timeout: 5), "the menu's collapse button in the expanded sidebar")
+
+            // The session's side panel: its button beside ⋯; opened empty, 项目文件 with sizes.
+            tap("session-side-panel", timeout: 10)
+            XCTAssertTrue(panel.waitForExistence(timeout: 10), "the side panel beside the conversation")
+            XCTAssertTrue(rail.waitForExistence(timeout: 5), "the menu yields to its rail again")
+            XCTAssertEqual(tabs.count, 1)
+            XCTAssertTrue(app.buttons["tree-README.md"].waitForExistence(timeout: 20), "项目文件: the tree alone")
+            tag("docs/demo.html").tap()
+            XCTAssertTrue(panel.webViews.firstMatch.staticTexts["第一版"].waitForExistence(timeout: 30), "the page, in its tab")
+            XCTAssertEqual(tabs.count, 2)
             // Code at its line, in a tab of its own across the panel's full width; at its foot the unified bottom
             // drawer bar pulls up the tree over the panel, and a file picked there opens in this tab and closes it.
             tag("src/lines.txt", line: 30).tap()
@@ -243,16 +243,18 @@ extension HermeshUITests {
             if app.buttons["side-panel-hide"].exists {
                 tap("side-panel-hide")
                 XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "one-tap hide from enlarged panel")
+                XCTAssertTrue(drawer.waitForExistence(timeout: 5), "the menu expands back when the panel hides")
                 XCTAssertTrue(waitUntil(timeout: 5) { app.buttons["session-info"].isHittable }, "conversation back")
                 tap("session-side-panel")
                 XCTAssertTrue(panel.waitForExistence(timeout: 5), "reopened with all tabs preserved")
+                XCTAssertTrue(rail.waitForExistence(timeout: 5), "the menu yields to its rail again")
                 XCTAssertEqual(tabs.count, 3)
                 XCTAssertTrue(waitUntil(timeout: 5) { app.buttons["session-info"].isHittable }, "split view restored")
             } else {
                 tap("side-panel-max")
                 XCTAssertTrue(waitUntil(timeout: 5) { app.buttons["session-info"].isHittable }, "beside the conversation again")
             }
-            // Swiping right from the panel's leading edge puts it away too.
+            // Swiping right from the panel's leading edge puts it away too, and expands the menu back.
             let grip = app.descendants(matching: .any)["side-panel-edge-grip"].firstMatch
             if grip.waitForExistence(timeout: 5) {
                 let start = grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -262,6 +264,7 @@ extension HermeshUITests {
                 tap("session-side-panel")
                 XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "put away")
             }
+            XCTAssertTrue(drawer.waitForExistence(timeout: 5), "the menu expands back after edge-swipe dismiss")
         } else {
             XCTAssertFalse(widen.exists, "no wide screen here: nothing to widen")
         }
@@ -272,9 +275,11 @@ extension HermeshUITests {
         try join()
         openSession("历史回放验证")
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "已按照定稿方案")).firstMatch.waitForExistence(timeout: 60), "Turn 4 reply")
-        let turnFootBtns = app.buttons.matching(identifier: "turn-changes-btn")
-        let t4Foot = turnFootBtns.containing(NSPredicate(format: "label CONTAINS %@", "改动 4 个文件")).firstMatch
-        XCTAssertTrue(t4Foot.waitForExistence(timeout: 15), "Turn 4 cardless change footnote")
+        XCTAssertEqual(app.buttons.matching(identifier: "turn-changes-btn").count, 0, "per-turn change footnotes retired")
+        let capsuleBranch = app.buttons["session-git-capsule-branch"].firstMatch
+        let capsuleChanges = app.buttons["session-git-capsule-changes"].firstMatch
+        XCTAssertTrue(capsuleBranch.waitForExistence(timeout: 15), "workspace capsule branch segment")
+        XCTAssertTrue(capsuleChanges.waitForExistence(timeout: 15), "workspace capsule changes segment")
         let t3Deliverable = app.buttons["reply-deliverable-session-changes.md"].firstMatch
         reach(t3Deliverable)
         XCTAssertTrue(t3Deliverable.waitForExistence(timeout: 15), "Turn 3 explicit Markdown deliverable")
@@ -284,12 +289,29 @@ extension HermeshUITests {
         XCTAssertFalse(app.buttons["reply-deliverable-architecture.md"].exists, "unchanged architecture.md excluded from deliverables")
         shot("changes-iphone-chat")
 
-        reach(t4Foot)
-        t4Foot.tap()
+        // The branch card pops up over the tail pill: uncommitted changes go all the way to a pull request by default;
+        // project files live in the page's ⋯ menu, so the card has no row for them.
+        reach(capsuleBranch)
+        capsuleBranch.tap()
+        let gitCard = app.descendants(matching: .any)["session-git-popover"].firstMatch
+        XCTAssertTrue(gitCard.waitForExistence(timeout: 10), "branch card opens")
+        let primaryAction = app.buttons["session-git-action-primary"].firstMatch
+        XCTAssertTrue(primaryAction.waitForExistence(timeout: 10), "delivery button")
+        XCTAssertEqual(primaryAction.label, "提交、推送并创建 PR")
+        XCTAssertTrue(app.buttons["session-git-action-more"].exists, "menu of the other delivery actions")
+        XCTAssertFalse(app.buttons["session-git-open-files"].exists, "no project files row")
+        shot("changes-iphone-git-card")
+        let dismiss = app.otherElements["PopoverDismissRegion"].firstMatch
+        if dismiss.exists { dismiss.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap() }
+        XCTAssertTrue(gitCard.waitForNonExistence(timeout: 10), "branch card closes")
+
+        capsuleChanges.tap()
         let changesBrowser = app.descendants(matching: .any)["session-changes-browser"].firstMatch
         XCTAssertTrue(changesBrowser.waitForExistence(timeout: 15), "SessionChangesSheet opens")
         XCTAssertTrue(app.buttons["本次（4）"].waitForExistence(timeout: 10), "This turn (4) segment")
         XCTAssertTrue(app.buttons["全部（7）"].waitForExistence(timeout: 10), "All (7) segment")
+        XCTAssertTrue(app.buttons["changes-row-AGENTS.md"].waitForExistence(timeout: 10), "All (7) shows cumulative changes by default")
+        app.buttons["本次（4）"].tap()
         let filesGoRow = app.buttons["changes-row-internal/kernel/files.go"].firstMatch
         XCTAssertTrue(filesGoRow.waitForExistence(timeout: 10), "Turn 4 file row in directory group")
         shot("changes-iphone-sheet")
@@ -298,8 +320,6 @@ extension HermeshUITests {
         shot("changes-iphone-diff")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(changesBrowser.waitForExistence(timeout: 10), "back to changes sheet")
-        app.buttons["全部（7）"].tap()
-        XCTAssertTrue(app.buttons["changes-row-AGENTS.md"].waitForExistence(timeout: 10), "All (7) shows cumulative changes")
         if app.navigationBars.buttons.count > 0 {
             app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
         } else {

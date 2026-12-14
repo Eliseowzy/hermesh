@@ -1,5 +1,5 @@
 import { SessionStatus, type Session } from "@hermesh/proto/session";
-import { herChildren, isActive, isFailed, updatedDate } from "./sessions";
+import { herChildren, isActive, isChannelPlace, isFailed, updatedDate } from "./sessions";
 import { isInterruption } from "./transcript";
 
 /**
@@ -174,7 +174,8 @@ export function unreadCompletedSessionIds(
   if (!state) return out;
   const trees = allTrees ?? herChildren(sessions);
   for (const s of sessions) {
-    if (!isCleanlyCompleted(s, trees.get(s.sessionId))) continue;
+    // Others asking Her in a group and her answering is no news for the owner (docs/her-channels.md D13).
+    if (isChannelPlace(s) || !isCleanlyCompleted(s, trees.get(s.sessionId))) continue;
     const turns = s.progress?.turnCount ?? 0;
     const seen = state.seenTurns[s.sessionId];
     if (seen !== undefined) {

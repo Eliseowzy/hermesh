@@ -154,6 +154,20 @@ data class WorkspaceRow(
         get() {
             val base = step.baseRef
             val branch = step.branch
+            // A project group's: a worktree in each repository on one branch, or each in place (docs/project-groups.md §3.5).
+            val n = step.membersCount
+            if (n > 0 && state != State.Failed) {
+                val one = n == 1
+                if (step.action == WorkspaceAction.WORKSPACE_ACTION_KEEP) {
+                    return (if (one) L("Working in place in 1 repository") else L("Working in place in %lld repositories", n.toLong())) to ""
+                }
+                if (step.action == WorkspaceAction.WORKSPACE_ACTION_CREATE) {
+                    if (state == State.Running) {
+                        return (if (one) L("Making a worktree in 1 repository") else L("Making worktrees in %lld repositories", n.toLong())) to ""
+                    }
+                    return (if (one) L("New branch in 1 repository") else L("New branch in %lld repositories", n.toLong())) to branch
+                }
+            }
             return when (step.action) {
                 WorkspaceAction.WORKSPACE_ACTION_FETCH ->
                     if (state == State.Running) L("Fetching from the remote") to base else L("Couldn’t fetch from the remote") to base
@@ -185,7 +199,16 @@ data class WorkspaceRow(
                 } else step.branch
                 out += L("Branch") to was
             }
-            if (worktree && step.baseRef.isNotEmpty()) out += L("From") to step.baseRef
+            if (step.membersCount > 0) {
+                // Each repository: its folder, where its worktree starts (or the branch it is on), and when it had no such branch.
+                for (m in step.membersList) {
+                    val value = if (worktree) L("%@ · from %@", m.mount, m.baseRef) else L("%@ · on %@", m.mount, m.baseRef)
+                    val fell = m.baseFellBack && step.baseRef.isNotEmpty()
+                    out += m.projectId to (if (fell) value + " · " + L("%@ isn’t in it: its own default base branch", step.baseRef) else value)
+                }
+            } else if (worktree && step.baseRef.isNotEmpty()) {
+                out += L("From") to step.baseRef
+            }
             if (step.path.isNotEmpty()) out += L("Folder") to step.path
             return out
         }

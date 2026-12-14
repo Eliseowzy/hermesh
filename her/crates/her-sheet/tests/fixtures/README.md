@@ -10,6 +10,3 @@
   `cargo run -p her-sheet --example settle`, as Excel would have saved it (the end-to-end tests
   need a model whose saved values are right).
 - `gen/oo_*.xlsx`: the same kind of files saved again by ONLYOFFICE, for writers other than Excel.
-
-Real models whose licence is unclear stay out of the repository: set `HER_SHEET_CORPUS` to a
-directory of them and the fuzz test includes them.

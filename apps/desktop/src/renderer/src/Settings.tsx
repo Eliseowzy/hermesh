@@ -18,6 +18,8 @@ import { Notifications } from "./settings/Notifications";
 import { NetworkHelp } from "./settings/Network";
 import { ProjectsHelp } from "./settings/Projects";
 import { StorageRefresh } from "./settings/Storage";
+import { canShare } from "./share/model";
+import { SharingSettings } from "./share/SettingsShare";
 import "./settings/settings.css";
 
 /** The environments in the sidebar: this Mac first (whether or not it is one), then by name. */
@@ -72,7 +74,7 @@ export function SettingsWindow() {
     if (!st.status) return;
     return window.hermesh?.onLink((url, another) => {
       const l = parseAppLink(url);
-      if (!l || l.kind === "wake") return;
+      if (!l || l.kind === "wake" || l.kind === "share") return;
       const cur = latest.current;
       const s = cur.status;
       if (cur.sheet?.kind !== "signIn" && !s?.machineOnly && (another || !s?.initialized || s.signedOut)) {
@@ -98,7 +100,7 @@ export function SettingsWindow() {
     return () => document.removeEventListener("keydown", onKey);
   }, [st.sheet]);
 
-  const nav = (p: "general" | "notifications" | "grants", icon: string, extra?: React.ReactNode) => (
+  const nav = (p: "general" | "notifications" | "grants" | "share", icon: string, extra?: React.ReactNode) => (
     <button className={`nav-i ${p === shown ? "sel" : ""}`} aria-current={p === shown ? "page" : undefined} onClick={() => open(p)}>
       <Icon name={icon} />
       <span className="nav-n">{t(`pages.${p}`)}</span>
@@ -128,6 +130,7 @@ export function SettingsWindow() {
           {nav("general", "gear")}
           {nav("notifications", "bell")}
           {!only && nav("grants", "key", soon > 0 && <span className="set-soon">{t("expiringSoon", { count: soon })}</span>)}
+          {!only && canShare(st.sharing) && nav("share", "persons")}
           <div className="set-head">
             {t("pages.envs")}
             {!only && (
@@ -168,6 +171,7 @@ export function SettingsWindow() {
           {shown === "notifications" && <Notifications />}
           {shown === "grants" && <Grants open={item} select={go} />}
           {shown === "account" && <Account />}
+          {shown === "share" && <SharingSettings />}
           {shown === "env" && <Environment key={envId} item={resolved} go={go} openGrants={only ? undefined : () => open("grants")} />}
         </div>
       </main>

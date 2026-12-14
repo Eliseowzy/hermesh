@@ -165,6 +165,7 @@ export class MockServer {
   /** The clock events are stamped with; in the past while the demo's history is written. */
   private clock: number | null = null;
   /** Providers whose key was saved with auth/set. */
+  private readonly browserPaths = new Map<string, boolean>();
   private readonly stored = new Set<string>();
   /** Models shown or hidden with models/show. */
   private readonly selection = new Map<string, boolean>();
@@ -1310,6 +1311,14 @@ export class MockServer {
         return this.customize.configRead(!!(p as P<"config/read">).layers) satisfies R<"config/read">;
       case "browser/status":
         return this.customize.browserStatus() satisfies R<"browser/status">;
+      case "browser/paths": {
+        const q = p as P<"browser/paths">;
+        if (q.action === "enable") this.browserPaths.set(q.origin, true);
+        if (q.action === "pause" && this.browserPaths.has(q.origin)) this.browserPaths.set(q.origin, false);
+        if (q.action === "forget") this.browserPaths.delete(q.origin);
+        if (q.action === "clear") this.browserPaths.clear();
+        return { sites: Array.from(this.browserPaths, ([origin, enabled]) => ({ origin, enabled, paths: [] })) } satisfies R<"browser/paths">;
+      }
       case "browser/site_icon":
         return {} satisfies R<"browser/site_icon">;
       case "config/write": {

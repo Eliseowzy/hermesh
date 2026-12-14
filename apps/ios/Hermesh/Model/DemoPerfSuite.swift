@@ -326,6 +326,29 @@ extension DemoService {
                 $0.createdAt = .init(date: now.addingTimeInterval(Double(-20 + q * 5)))
             })
         }
+        p.checkpoints = [
+            .with {
+                $0.checkpointID = "cp-r80"
+                $0.sessionID = id
+                $0.runID = "r80"
+                $0.runOrdinal = 80
+                $0.createdAt = .init(date: now.addingTimeInterval(-30))
+                $0.files = (1 ... 12).map { fileIdx in
+                    let path: String = switch fileIdx {
+                    case 1: "src/core/Engine.ts"
+                    case 2: "docs/interactive-demo.html"
+                    case 3: "docs/Architecture.md"
+                    default: "src/modules/Pipeline\(fileIdx).ts"
+                    }
+                    return .with {
+                        $0.path = path
+                        $0.status = "M"
+                        $0.additions = 82
+                        $0.deletions = 26
+                    }
+                }
+            },
+        ]
         p.session = world.sessions[0]
         projections[id] = p
     }

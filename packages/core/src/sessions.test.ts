@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { DiffStatSchema, FailureKind, FailureSchema, GitState, GitStatusSchema, PullRequestState, SessionCursorSchema, SessionStatus, UsageSchema, type Session } from "@hermesh/proto/session";
+import { DiffStatSchema, FailureKind, FailureSchema, GitState, GitStatusSchema, HerSourceSchema, PullRequestState, SessionCursorSchema, SessionStatus, UsageSchema, type Session } from "@hermesh/proto/session";
 import { describe, expect, test } from "vitest";
 import {
   createdDate,
@@ -9,6 +9,7 @@ import {
   dateOf,
   dayOf,
   diffBarBlocks,
+  displayTitle,
   hasGitDeliveryBox,
   isActive,
   isArchivable,
@@ -385,6 +386,16 @@ describe("session list", () => {
     expect(createdDate(s)).toEqual(updatedDate(s));
     s.updatedAt = undefined;
     expect(dayOf(s, now)).toBe("earlier");
+  });
+});
+
+describe("a channel place's conversation", () => {
+  test("is titled with the place, not the title Her's task was given", () => {
+    const s = session("g", SessionStatus.IDLE);
+    s.title = "飞书群「前端组」";
+    expect(displayTitle(s)).toBe("飞书群「前端组」");
+    s.herSource = create(HerSourceSchema, { channel: "feishu", placeKind: "group", placeName: "前端组" });
+    expect(displayTitle(s)).toBe("前端组");
   });
 });
 

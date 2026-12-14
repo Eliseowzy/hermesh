@@ -9,6 +9,7 @@ use her_protocol::api::MeshCallParams;
 use her_protocol::api::MeshCallResult;
 use her_protocol::api::MeshDescribeParams;
 use her_protocol::api::MeshDescribeResult;
+use her_protocol::api::MeshHostGroup;
 use her_protocol::api::MeshHostParams;
 use her_protocol::api::MeshNewsParams;
 use her_protocol::api::method;
@@ -19,7 +20,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use serde_json::value::RawValue;
+use std::collections::BTreeMap;
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::OnceLock;
 use std::sync::atomic::AtomicU64;
@@ -74,20 +77,24 @@ impl HostLink {
 #[derive(Default)]
 struct Current {
     link: Option<Arc<HostLink>>,
-    /// None while the host offers no tools.
-    group: Option<Arc<MeshHostParams>>,
-    /// Goes up whenever the group changes.
+    /// Global default `mesh` group; none while the host offers no top-level tools.
+    default_group: Option<Arc<MeshHostGroup>>,
+    /// Additional groups offered by the host, optionally filtered by `scopes`.
+    extra_groups: Vec<Arc<MeshHostGroup>>,
+    /// Additional scopes by conversation session id (for legacy sessions and runtime updates).
+    conversation_scopes: BTreeMap<String, Vec<String>>,
+    /// Goes up whenever the offered groups or conversation scopes change.
     number: u64,
 }
 
-/// The current host and its group, if any: the one that registered last.
+/// The current host and its groups, if any: the one that registered last.
 #[derive(Default)]
 pub(crate) struct MeshHosts {
     current: Mutex<Current>,
 }
 
 impl MeshHosts {
-    /// `link` is the host from now on, with `group`; one without tools leaves no group.
+    /// `link` is the host from now on, with `group`; empty tool lists remove their groups.
     pub(crate) fn set(&self, link: Arc<HostLink>, group: MeshHostParams) {
         let mut current = self.current.lock();
         if let Some(before) = current.link.replace(link.clone())
@@ -95,7 +102,25 @@ impl MeshHosts {
         {
             before.close();
         }
-        current.group = (!group.tools.is_empty()).then(|| Arc::new(group));
+        let mut seen_names = HashSet::new();
+        current.default_group = (!group.tools.is_empty()).then(|| {
+            seen_names.insert(her_core::mesh::GROUP.to_string());
+            Arc::new(MeshHostGroup {
+                name: her_core::mesh::GROUP.to_string(),
+                summary: group.summary,
+                environment: group.environment,
+                guidelines: group.guidelines,
+                tools: group.tools,
+                scopes: Vec::new(),
+            })
+        });
+        current.extra_groups = group
+            .extra_groups
+            .into_iter()
+            .filter(|g| !g.name.trim().is_empty() && !g.tools.is_empty() && seen_names.insert(g.name.clone()))
+            .map(Arc::new)
+            .collect();
+        current.conversation_scopes = group.conversation_scopes;
         current.number += 1;
     }
 
@@ -104,14 +129,31 @@ impl MeshHosts {
         let mut current = self.current.lock();
         if current.link.as_ref().is_some_and(|c| c.id == link.id) {
             current.link = None;
-            current.group = None;
+            current.default_group = None;
+            current.extra_groups.clear();
+            current.conversation_scopes.clear();
             current.number += 1;
         }
     }
 
-    fn group(&self) -> (u64, Option<Arc<MeshHostParams>>) {
+    fn groups_for(&self, place_scopes: &[String], conversation: Option<&str>) -> (u64, Vec<Arc<MeshHostGroup>>) {
         let current = self.current.lock();
-        (current.number, current.group.clone())
+        let mut out = Vec::new();
+        if let Some(g) = &current.default_group {
+            out.push(g.clone());
+        }
+        let conv_scopes = conversation.and_then(|id| current.conversation_scopes.get(id));
+        for g in &current.extra_groups {
+            if g.scopes.is_empty()
+                || g.scopes.iter().any(|s| {
+                    place_scopes.contains(s)
+                        || conv_scopes.is_some_and(|cs| cs.contains(s))
+                })
+            {
+                out.push(g.clone());
+            }
+        }
+        (current.number, out)
     }
 
     /// Sends the host a request and waits for its answer. An error is one sentence for the model.
@@ -143,12 +185,14 @@ pub(crate) struct BotMesh {
     pub(crate) bot: String,
     /// The conversation's session, known once it started.
     pub(crate) conversation: Arc<OnceLock<String>>,
+    /// Scopes carried by the conversation's `place` (empty for main/non-place conversations).
+    pub(crate) place_scopes: Vec<String>,
 }
 
 #[async_trait]
 impl MeshHost for BotMesh {
-    fn group(&self) -> (u64, Option<Arc<MeshHostParams>>) {
-        self.hosts.group()
+    fn groups(&self) -> (u64, Vec<Arc<MeshHostGroup>>) {
+        self.hosts.groups_for(&self.place_scopes, self.conversation.get().map(String::as_str))
     }
 
     async fn describe(&self, name: &str, arguments: &Value) -> Result<MeshDescribeResult, String> {
@@ -170,9 +214,9 @@ impl MeshHost for BotMesh {
 
 impl Server {
     /// The mesh host for a conversation of the bot `id`, whose session `conversation` holds once
-    /// it is known.
-    pub(crate) fn bot_mesh(&self, id: &str, conversation: Arc<OnceLock<String>>) -> Arc<dyn MeshHost> {
-        Arc::new(BotMesh { hosts: self.0.mesh.clone(), bot: id.to_string(), conversation })
+    /// it is known, and whose place activates `place_scopes`.
+    pub(crate) fn bot_mesh(&self, id: &str, conversation: Arc<OnceLock<String>>, place_scopes: Vec<String>) -> Arc<dyn MeshHost> {
+        Arc::new(BotMesh { hosts: self.0.mesh.clone(), bot: id.to_string(), conversation, place_scopes })
     }
 
     /// `mesh/news`: puts the news into the bot's conversation that `mesh/call` named, or its main
@@ -249,35 +293,36 @@ mod tests {
         // News comes only from a host.
         send(&mut writes, json!({"jsonrpc": "2.0", "id": 2, "method": "mesh/news", "params": {"bot": "b", "id": "n", "from": {"id": "w", "name": "W"}, "text": "t"}})).await;
         assert_eq!(next(&mut lines).await["error"]["code"], her_rpc::code::INVALID_REQUEST);
-        assert_eq!(server.0.mesh.group(), (0, None));
+        assert_eq!(server.0.mesh.groups_for(&[], None), (0, Vec::new()));
         send(&mut writes, json!({"jsonrpc": "2.0", "id": 3, "method": "mesh/host", "params": group()})).await;
         assert_eq!(next(&mut lines).await, json!({"jsonrpc": "2.0", "id": 3, "result": {}}));
         (dir, server, lines, writes, connection)
     }
 
     fn call(server: &Server) -> tokio::task::JoinHandle<Result<MeshCallResult, String>> {
-        let mesh = server.bot_mesh("b1", Arc::default());
+        let mesh = server.bot_mesh("b1", Arc::default(), Vec::new());
         tokio::spawn(async move { mesh.call("c7", "start", json!({"workshop": "shed"})).await })
     }
 
     #[tokio::test]
     async fn the_group_is_the_hosts_and_goes_with_it() {
         let (_dir, server, mut lines, mut writes, connection) = hosted().await;
-        let (number, offered) = server.0.mesh.group();
-        let offered = offered.expect("the group");
-        assert_eq!((offered.summary.as_str(), offered.guidelines.len(), offered.tools[0].name.as_str(), offered.tools[0].writes), ("Work in other workshops", 1, "start", true));
+        let (number, offered) = server.0.mesh.groups_for(&[], None);
+        assert_eq!(offered.len(), 1);
+        let offered = &offered[0];
+        assert_eq!((offered.name.as_str(), offered.summary.as_str(), offered.guidelines.len(), offered.tools[0].name.as_str(), offered.tools[0].writes), ("mesh", "Work in other workshops", 1, "start", true));
 
         // Called again, it replaces the group; without tools there is none.
         let mut other = group();
         other["summary"] = json!("Other words");
         send(&mut writes, json!({"jsonrpc": "2.0", "id": 4, "method": "mesh/host", "params": other})).await;
         next(&mut lines).await;
-        let (second, offered) = server.0.mesh.group();
-        assert!(second != number && offered.unwrap().summary == "Other words");
+        let (second, offered) = server.0.mesh.groups_for(&[], None);
+        assert!(second != number && offered.len() == 1 && offered[0].summary == "Other words");
         send(&mut writes, json!({"jsonrpc": "2.0", "id": 5, "method": "mesh/host", "params": {"summary": "", "guidelines": [], "tools": []}})).await;
         next(&mut lines).await;
-        let (third, offered) = server.0.mesh.group();
-        assert!(third != second && offered.is_none());
+        let (third, offered) = server.0.mesh.groups_for(&[], None);
+        assert!(third != second && offered.is_empty());
         // The host is still there for what it is asked.
         let waiting = call(&server);
         let request = next(&mut lines).await;
@@ -286,11 +331,11 @@ mod tests {
 
         send(&mut writes, json!({"jsonrpc": "2.0", "id": 6, "method": "mesh/host", "params": group()})).await;
         next(&mut lines).await;
-        assert!(server.0.mesh.group().1.is_some());
+        assert_eq!(server.0.mesh.groups_for(&[], None).1.len(), 1);
         drop((lines, writes));
         tokio::time::timeout(Duration::from_secs(5), connection).await.unwrap().unwrap();
-        let (last, offered) = server.0.mesh.group();
-        assert!(last != third && offered.is_none(), "the host left with its connection");
+        let (last, offered) = server.0.mesh.groups_for(&[], None);
+        assert!(last != third && offered.is_empty(), "the host left with its connection");
         assert_eq!(call(&server).await.unwrap(), Err("The mesh host is not connected, so these tools cannot run now.".to_string()));
     }
 
@@ -309,7 +354,7 @@ mod tests {
         send(&mut writes, json!({"jsonrpc": "2.0", "id": request["id"], "result": {"output": "{\"ok\":true}", "details": {"session": {"session_id": "s_1"}}}})).await;
         assert_eq!(waiting.await.unwrap(), Ok(MeshCallResult { output: "{\"ok\":true}".into(), is_error: false, details: Some(json!({"session": {"session_id": "s_1"}})) }));
 
-        let mesh = server.bot_mesh("b1", Arc::default());
+        let mesh = server.bot_mesh("b1", Arc::default(), Vec::new());
         let waiting = tokio::spawn(async move { mesh.describe("start", &json!({"workshop": "shed"})).await });
         let request = next(&mut lines).await;
         assert_eq!(request["method"], "mesh/describe");
@@ -345,5 +390,78 @@ mod tests {
         send(&mut writes, json!({"jsonrpc": "2.0", "id": 9, "method": "mesh/news", "params": {"bot": "nobody", "id": "n1", "from": {"id": "w", "name": "W"}, "text": "t"}})).await;
         let answer = next(&mut lines).await;
         assert_eq!((answer["id"].as_i64(), answer["error"]["data"]["kind"].as_str()), (Some(9), Some("bot_not_found")), "{answer}");
+    }
+
+    #[tokio::test]
+    async fn extra_groups_are_filtered_by_place_scopes_and_conversation_scopes() {
+        let (_dir, server, mut lines, mut writes, _connection) = hosted().await;
+        let params = json!({
+            "summary": "Work in other workshops",
+            "guidelines": [],
+            "tools": [{"name": "start", "description": "Start work.", "parameters": {"type": "object"}, "writes": true}],
+            "extra_groups": [
+                {
+                    "name": "feishu",
+                    "summary": "Read Feishu group history and members",
+                    "guidelines": ["Bound to current group."],
+                    "scopes": ["channel:feishu:group"],
+                    "tools": [
+                        {"name": "channel_history", "description": "Read history", "parameters": {"type": "object", "additionalProperties": false}, "writes": false},
+                        {"name": "channel_members", "description": "List members", "parameters": {"type": "object", "additionalProperties": false}, "writes": false}
+                    ]
+                },
+                {
+                    "name": "lark",
+                    "summary": "Read Lark group history",
+                    "guidelines": [],
+                    "scopes": ["channel:lark:group"],
+                    "tools": [
+                        {"name": "channel_history", "description": "Read history", "parameters": {"type": "object", "additionalProperties": false}, "writes": false}
+                    ]
+                }
+            ],
+            "conversation_scopes": {
+                "legacy-feishu-conv": ["channel:feishu:group"]
+            }
+        });
+        send(&mut writes, json!({"jsonrpc": "2.0", "id": 10, "method": "mesh/host", "params": params})).await;
+        assert_eq!(next(&mut lines).await, json!({"jsonrpc": "2.0", "id": 10, "result": {}}));
+
+        let names = |mesh: Arc<dyn MeshHost>| -> Vec<String> {
+            mesh.groups().1.into_iter().map(|g| g.name.clone()).collect()
+        };
+
+        // Main App conversation & unrelated channels (Telegram/WeChat/Feishu DM) see only mesh.
+        assert_eq!(names(server.bot_mesh("b1", Arc::new(OnceLock::from("main-conv".to_string())), vec![])), vec!["mesh"]);
+        assert_eq!(names(server.bot_mesh("b1", Arc::new(OnceLock::from("tg-group".to_string())), vec![])), vec!["mesh"]);
+
+        // New Feishu group sees mesh + feishu immediately via place_scopes even before conversation id is set.
+        assert_eq!(names(server.bot_mesh("b1", Arc::default(), vec!["channel:feishu:group".into()])), vec!["mesh", "feishu"]);
+
+        // Lark group sees mesh + lark, never feishu.
+        assert_eq!(names(server.bot_mesh("b1", Arc::default(), vec!["channel:lark:group".into()])), vec!["mesh", "lark"]);
+
+        // Legacy Feishu group without persisted place_scopes sees mesh + feishu via conversation_scopes.
+        assert_eq!(names(server.bot_mesh("b1", Arc::new(OnceLock::from("legacy-feishu-conv".to_string())), vec![])), vec!["mesh", "feishu"]);
+
+        // Decoupled from mesh grant: empty top-level tools still exposes scoped extra_groups only to matching conversations.
+        let no_mesh_grant = json!({
+            "summary": "",
+            "guidelines": [],
+            "tools": [],
+            "extra_groups": [
+                {
+                    "name": "feishu",
+                    "summary": "Read Feishu group history",
+                    "guidelines": [],
+                    "scopes": ["channel:feishu:group"],
+                    "tools": [{"name": "channel_history", "description": "Read history", "parameters": {"type": "object"}, "writes": false}]
+                }
+            ]
+        });
+        send(&mut writes, json!({"jsonrpc": "2.0", "id": 11, "method": "mesh/host", "params": no_mesh_grant})).await;
+        assert_eq!(next(&mut lines).await, json!({"jsonrpc": "2.0", "id": 11, "result": {}}));
+        assert!(names(server.bot_mesh("b1", Arc::new(OnceLock::from("main-conv".to_string())), vec![])).is_empty());
+        assert_eq!(names(server.bot_mesh("b1", Arc::default(), vec!["channel:feishu:group".into()])), vec!["feishu"]);
     }
 }

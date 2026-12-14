@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/rand"
@@ -10,6 +11,7 @@ import (
 	"encoding/asn1"
 	"errors"
 	"math/big"
+	"sync"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -22,20 +24,46 @@ import (
 // certificates are only ever exchanged between Hermesh peers.
 var credentialsOID = asn1.ObjectIdentifier{2, 25, 0x7f3c9a52, 0x0e1b4a70}
 
+type cachedTLSCert struct {
+	ext       []byte
+	der       []byte
+	refreshAt time.Time
+}
+
+var (
+	tlsCertCacheMu sync.Mutex
+	tlsCertCache   = map[string]cachedTLSCert{}
+)
+
 // TLSCertificate builds an ephemeral self-signed certificate for key that
 // embeds creds. The certificate is only a container for the public key and
-// credentials; verification never relies on X.509 chains.
+// credentials; verification never relies on X.509 chains. Unchanged
+// (key, creds) pairs reuse the signed DER certificate for up to 12 hours of
+// its 24-hour validity window to avoid redundant ECDSA signatures on parallel
+// and repeated handshakes.
 func TLSCertificate(key crypto.Signer, creds *identityv1.Credentials) (tls.Certificate, error) {
 	ext, err := proto.Marshal(creds)
 	if err != nil {
 		return tls.Certificate{}, err
 	}
+	now := time.Now()
+	var cacheKey string
+	if pub, ok := key.Public().(*ecdsa.PublicKey); ok {
+		cacheKey = string(MarshalPublicKey(pub))
+		tlsCertCacheMu.Lock()
+		if hit, ok := tlsCertCache[cacheKey]; ok && now.Before(hit.refreshAt) && bytes.Equal(hit.ext, ext) {
+			der := hit.der
+			tlsCertCacheMu.Unlock()
+			return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil
+		}
+		tlsCertCacheMu.Unlock()
+	}
 	serial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 62))
 	tmpl := &x509.Certificate{
 		SerialNumber:    serial,
 		Subject:         pkix.Name{CommonName: "hermesh"},
-		NotBefore:       time.Now().Add(-time.Hour),
-		NotAfter:        time.Now().Add(24 * time.Hour),
+		NotBefore:       now.Add(-time.Hour),
+		NotAfter:        now.Add(24 * time.Hour),
 		KeyUsage:        x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:     []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
 		ExtraExtensions: []pkix.Extension{{Id: credentialsOID, Value: ext}},
@@ -43,6 +71,18 @@ func TLSCertificate(key crypto.Signer, creds *identityv1.Credentials) (tls.Certi
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.Public(), key)
 	if err != nil {
 		return tls.Certificate{}, err
+	}
+	if cacheKey != "" {
+		tlsCertCacheMu.Lock()
+		if len(tlsCertCache) >= 32 {
+			clear(tlsCertCache)
+		}
+		tlsCertCache[cacheKey] = cachedTLSCert{
+			ext:       ext,
+			der:       der,
+			refreshAt: now.Add(12 * time.Hour),
+		}
+		tlsCertCacheMu.Unlock()
 	}
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil
 }

@@ -171,6 +171,7 @@ async fn bot_with(mode: PermissionMode, memory: Option<&str>, scripts: Vec<Scrip
         bot: Some(BotIdentity {
             id: "b1".into(),
             name: "研究员".into(),
+            place: None,
         }),
     };
     let kernel = Kernel::start(options, deps(&api, &folder, &home)).await.unwrap();

@@ -197,6 +197,6 @@
     "notYet": "Noch nicht gelesen; erscheint nach Anmeldung mit einem Abonnement",
     "stale": "Zeitfenster zurückgesetzt; aktualisiert sich bei der nächsten Prüfung oder Ausführung",
     "notStarted": "Zählung beginnt bei der ersten Nutzung",
-    "foot": "Jeder Anbieter meldet seine eigenen Limits: Beim Öffnen dieser Seite fragt Hermesh Claude Code und Codex auf diesem Mac ab, und auch das Ausführen einer Aufgabe aktualisiert sie. Hermesh reicht die Werte nur weiter und liest deine Konten nicht aus. Für andere Computer werden die zuletzt gemeldeten Werte angezeigt."
+    "foot": "Jeder Anbieter meldet seine eigenen Limits: Beim Öffnen dieser Seite fragt Hermesh Claude Code, Codex und Antigravity auf diesem Mac ab, und auch das Ausführen einer Aufgabe aktualisiert sie. Hermesh reicht die Werte nur weiter und liest deine Konten nicht aus. Für andere Computer werden die zuletzt gemeldeten Werte angezeigt."
   }
 }

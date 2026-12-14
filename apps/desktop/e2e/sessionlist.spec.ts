@@ -818,7 +818,7 @@ test("drag-and-drop places sessions into any slot across done, attention, projec
   // 1. Visual & geometry checks during drag on a selected row:
   //    - Starting a drag (spawning .pin-dropzone) causes 0px layout shift on existing rows.
   //    - .srow.sel.drag-ghost is opaque (alpha === 1) with no action buttons inside.
-  //    - .drop-line stays strictly inside the 272px sidebar and sits between the two target rows.
+  //    - .drop-line stays strictly inside the 288px sidebar and sits between the two target rows.
   const targetSel = rowIn("已结束", "完成 3");
   await targetSel.click();
   await expect(targetSel).toHaveClass(/\bsel\b/);

@@ -1,0 +1,1846 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark" data-style="a" data-view="both">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>会话底部工作区落款重设计原型（iOS &amp; Mac）</title>
+<style>
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="dark"] {
+  --page: #0b0c10;
+  --page-fg: #ececf1;
+  --page-fg2: #8e909e;
+  --page-card: #15161b;
+  --page-bd: rgba(255, 255, 255, 0.085);
+
+  /* Mac canvas */
+  --win: #1c1c20;
+  --win2: #26262b;
+  --side: #222227;
+  --mac-bar: rgba(28, 28, 32, 0.82);
+
+  /* iOS canvas */
+  --ios-bg: #000000;
+  --ios-sheet: rgba(28, 28, 32, 0.94);
+
+  /* Ink & fills */
+  --l1: rgba(255, 255, 255, 0.90);
+  --l2: rgba(255, 255, 255, 0.56);
+  --l3: rgba(255, 255, 255, 0.32);
+  --sep: rgba(255, 255, 255, 0.09);
+  --sep-strong: rgba(255, 255, 255, 0.14);
+  --fill: rgba(255, 255, 255, 0.048);
+  --fill2: rgba(255, 255, 255, 0.085);
+  --fill3: rgba(255, 255, 255, 0.13);
+
+  /* Canvas-integrated tail tokens (NO glass, NO shadow) */
+  --tail-a-bg: rgba(255, 255, 255, 0.024);
+  --tail-a-bd: rgba(255, 255, 255, 0.095);
+  --tail-a-hover: rgba(255, 255, 255, 0.068);
+  --tail-b-bg: rgba(255, 255, 255, 0.052);
+  --tail-b-hover: rgba(255, 255, 255, 0.095);
+  --tail-c-hover: rgba(255, 255, 255, 0.062);
+
+  /* True floating chrome (composer, nav buttons, popover) */
+  --glass: rgba(36, 36, 41, 0.76);
+  --glass-bd: rgba(255, 255, 255, 0.125);
+  --glass-hi: inset 0 0.5px 0 rgba(255, 255, 255, 0.10);
+  --mac-cmp: #25252a;
+  --mac-cmp-bd: rgba(255, 255, 255, 0.11);
+  --pop-bg: #26262c;
+  --pop-bd: rgba(255, 255, 255, 0.12);
+  --pop-sh: 0 0 0 0.5px rgba(255, 255, 255, 0.11), 0 18px 46px rgba(0, 0, 0, 0.52), 0 4px 12px rgba(0, 0, 0, 0.28);
+
+  /* Bubbles & deliverables */
+  --bub-ios: #2c6be0;
+  --bub-mac: rgba(255, 255, 255, 0.08);
+  --deliv-bg: rgba(255, 255, 255, 0.045);
+  --deliv-bd: rgba(255, 255, 255, 0.09);
+
+  /* Semantic git tones */
+  --accent: #4c6ef5;
+  --push: #6fb077;
+  --merge: #9b88cc;
+  --ahead: #76a2d4;
+  --dirty: #cca158;
+  --del: #e27b7b;
+  --scrim: rgba(0, 0, 0, 0.36);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --page: #eaecf2;
+  --page-fg: #181920;
+  --page-fg2: #626574;
+  --page-card: #ffffff;
+  --page-bd: rgba(15, 20, 35, 0.085);
+
+  --win: #ffffff;
+  --win2: #f5f5f8;
+  --side: #f4f5f8;
+  --mac-bar: rgba(255, 255, 255, 0.84);
+
+  --ios-bg: #ffffff;
+  --ios-sheet: rgba(248, 248, 251, 0.96);
+
+  --l1: rgba(0, 0, 0, 0.88);
+  --l2: rgba(0, 0, 0, 0.54);
+  --l3: rgba(0, 0, 0, 0.32);
+  --sep: rgba(0, 0, 0, 0.075);
+  --sep-strong: rgba(0, 0, 0, 0.12);
+  --fill: rgba(0, 0, 0, 0.04);
+  --fill2: rgba(0, 0, 0, 0.07);
+  --fill3: rgba(0, 0, 0, 0.11);
+
+  --tail-a-bg: rgba(0, 0, 0, 0.016);
+  --tail-a-bd: rgba(0, 0, 0, 0.085);
+  --tail-a-hover: rgba(0, 0, 0, 0.052);
+  --tail-b-bg: rgba(0, 0, 0, 0.042);
+  --tail-b-hover: rgba(0, 0, 0, 0.076);
+  --tail-c-hover: rgba(0, 0, 0, 0.052);
+
+  --glass: rgba(255, 255, 255, 0.80);
+  --glass-bd: rgba(0, 0, 0, 0.09);
+  --glass-hi: inset 0 0.5px 0 rgba(255, 255, 255, 0.95);
+  --mac-cmp: #ffffff;
+  --mac-cmp-bd: rgba(0, 0, 0, 0.10);
+  --pop-bg: #ffffff;
+  --pop-bd: rgba(0, 0, 0, 0.095);
+  --pop-sh: 0 0 0 0.5px rgba(0, 0, 0, 0.09), 0 16px 40px rgba(15, 20, 40, 0.16), 0 3px 10px rgba(15, 20, 40, 0.07);
+
+  --bub-ios: #2e6ee0;
+  --bub-mac: #f1f2f6;
+  --deliv-bg: rgba(255, 255, 255, 0.92);
+  --deliv-bd: rgba(0, 0, 0, 0.085);
+
+  --accent: #3d5bff;
+  --push: #248046;
+  --merge: #6e59a5;
+  --ahead: #3569a4;
+  --dirty: #9e6722;
+  --del: #c9373f;
+  --scrim: rgba(0, 0, 0, 0.18);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--page); color: var(--page-fg); font-family: var(--font); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; }
+
+/* ============================================================================
+   TOP CONTROL BAR
+   ============================================================================ */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  background: color-mix(in srgb, var(--page) 86%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 0.5px solid var(--page-bd);
+}
+.topbar-in {
+  max-width: 1420px;
+  margin: 0 auto;
+  padding: 12px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-right: 6px;
+}
+.brand h1 { margin: 0; font-size: 14.5px; font-weight: 600; letter-spacing: -0.01em; }
+.brand span { font-size: 11.5px; color: var(--page-fg2); }
+
+.ctrl-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--page-card);
+  box-shadow: inset 0 0 0 0.5px var(--page-bd);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ctrl-group::-webkit-scrollbar { display: none; }
+.ctrl-btn {
+  border: 0;
+  background: transparent;
+  color: var(--page-fg2);
+  padding: 5px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s, color 0.14s;
+}
+.ctrl-btn:hover { color: var(--page-fg); }
+.ctrl-btn.on {
+  background: var(--fill2);
+  color: var(--page-fg);
+  box-shadow: inset 0 0 0 0.5px var(--page-bd);
+}
+.spacer { flex: 1; min-width: 8px; }
+
+.theme-btn {
+  border: 0;
+  background: var(--page-card);
+  color: var(--page-fg);
+  box-shadow: inset 0 0 0 0.5px var(--page-bd);
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.theme-btn:hover { background: var(--fill2); }
+
+/* ============================================================================
+   MAIN STAGE
+   ============================================================================ */
+.main {
+  max-width: 1420px;
+  margin: 0 auto;
+  padding: 20px 20px 64px;
+}
+.hint-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 11px 15px;
+  border-radius: 12px;
+  background: var(--page-card);
+  box-shadow: inset 0 0 0 0.5px var(--page-bd);
+  margin-bottom: 20px;
+  font-size: 12.5px;
+  color: var(--page-fg2);
+}
+.hint-banner strong { color: var(--page-fg); font-weight: 600; }
+.hint-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--page-fg);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.stage {
+  display: grid;
+  grid-template-columns: 394px minmax(540px, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+[data-view="ios"] .stage { grid-template-columns: minmax(0, 394px); justify-content: center; }
+[data-view="ios"] .mac-col { display: none; }
+[data-view="mac"] .stage { grid-template-columns: minmax(0, 960px); justify-content: center; }
+[data-view="mac"] .ios-col { display: none; }
+
+@media (max-width: 1020px) {
+  .stage { grid-template-columns: 1fr; justify-items: center; }
+  .mac-col { width: 100%; max-width: 780px; }
+}
+
+.dev-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.dev-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+.dev-head h2 { margin: 0; font-size: 13px; font-weight: 600; }
+.dev-head span { font-size: 11.5px; color: var(--page-fg2); }
+
+/* ============================================================================
+   CANVAS-INTEGRATED WORKSPACE TAIL (3 STYLES · SHARED BY iOS & MAC)
+   ============================================================================ */
+.ws-tail-wrap {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* Base pill container */
+.ws-tail {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  transition: background 0.16s var(--ease), border-color 0.16s var(--ease);
+}
+
+.ws-seg {
+  border: 0;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 5.5px;
+  min-width: 0;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.14s var(--ease), color 0.14s var(--ease), transform 0.1s var(--ease);
+}
+.ws-seg:active { transform: scale(0.98); }
+
+.ws-seg-branch {
+  color: var(--l2);
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.ws-seg-branch:hover,
+.ws-seg-branch.on { color: var(--l1); }
+
+.ws-seg-diff {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.ws-ic { width: 13px; height: 13px; flex: none; color: var(--l3); }
+.ws-ic.dirty { color: var(--dirty); }
+.ws-ic.ahead { color: var(--ahead); }
+.ws-ic.pushed { color: var(--push); }
+.ws-ic.merged { color: var(--merge); }
+
+/* Middle-truncated monospace branch text */
+.br-mid {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.2;
+}
+.mac-win .br-mid { max-width: 260px; }
+.br-head {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.br-tail { flex: none; white-space: nowrap; }
+.br-plain {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.pr-num {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--l1);
+  white-space: nowrap;
+}
+.ws-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  flex: none;
+}
+.ws-dot.dirty { background: var(--dirty); }
+.ws-dot.ahead { background: var(--ahead); }
+
+.diff-add { color: var(--push); }
+.diff-del { color: var(--del); }
+.diff-chev { width: 11px; height: 11px; color: var(--l3); margin-left: -1px; flex: none; }
+.ws-sep { width: 0.5px; height: 11px; background: var(--sep-strong); flex: none; }
+.ws-mid-dot { color: var(--l3); font-size: 11px; padding: 0 2px; flex: none; display: none; }
+.ws-arch-badge {
+  font-size: 10.5px;
+  color: var(--l3);
+  margin-left: 8px;
+  white-space: nowrap;
+  flex: none;
+}
+
+/* ---- STYLE A: 细线落款 (Hairline Inset Pill) ---- */
+[data-style="a"] .ws-tail,
+.preview-a .ws-tail {
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--tail-a-bg);
+  box-shadow: inset 0 0 0 0.5px var(--tail-a-bd);
+}
+[data-style="a"] .ws-seg,
+.preview-a .ws-seg {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+}
+[data-style="a"] .ws-seg:hover,
+[data-style="a"] .ws-seg.on,
+.preview-a .ws-seg:hover,
+.preview-a .ws-seg.on {
+  background: var(--tail-a-hover);
+}
+[data-style="a"] .ws-sep,
+.preview-a .ws-sep { margin: 0 1px; }
+[data-style="a"] .diff-chev,
+.preview-a .diff-chev { display: none; }
+
+/* ---- STYLE B: 静谧微垫 (Borderless Recessed Canvas Pill) ---- */
+[data-style="b"] .ws-tail,
+.preview-b .ws-tail {
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--tail-b-bg);
+}
+[data-style="b"] .ws-seg,
+.preview-b .ws-seg {
+  height: 25px;
+  padding: 0 9.5px;
+  border-radius: 999px;
+}
+[data-style="b"] .ws-seg:hover,
+[data-style="b"] .ws-seg.on,
+.preview-b .ws-seg:hover,
+.preview-b .ws-seg.on {
+  background: var(--tail-b-hover);
+}
+[data-style="b"] .ws-sep,
+.preview-b .ws-sep { margin: 0 1px; opacity: 0.75; }
+[data-style="b"] .diff-chev,
+.preview-b .diff-chev { display: none; }
+
+/* ---- STYLE C: 无框排版尾注 (Editorial Sign-off) ---- */
+[data-style="c"] .ws-tail-wrap,
+.preview-c .ws-tail-wrap {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+[data-style="c"] .ws-tail-wrap::before,
+.preview-c .ws-tail-wrap::before {
+  content: "";
+  width: 24px;
+  height: 1px;
+  border-radius: 1px;
+  background: var(--sep-strong);
+  display: block;
+}
+[data-style="c"] .ws-tail,
+.preview-c .ws-tail {
+  margin-left: -7px;
+  gap: 2px;
+  background: transparent;
+}
+[data-style="c"] .ws-seg,
+.preview-c .ws-seg {
+  height: 25px;
+  padding: 0 7px;
+  border-radius: 7px;
+}
+[data-style="c"] .ws-seg:hover,
+[data-style="c"] .ws-seg.on,
+.preview-c .ws-seg:hover,
+.preview-c .ws-seg.on {
+  background: var(--tail-c-hover);
+}
+[data-style="c"] .ws-sep,
+.preview-c .ws-sep { display: none; }
+[data-style="c"] .ws-mid-dot,
+.preview-c .ws-mid-dot { display: inline; }
+[data-style="c"] .diff-chev,
+.preview-c .diff-chev { display: inline; }
+
+/* ============================================================================
+   IPHONE FRAME
+   ============================================================================ */
+.phone {
+  position: relative;
+  width: 390px;
+  max-width: 100%;
+  height: 760px;
+  border-radius: 48px;
+  background: var(--ios-bg);
+  color: var(--l1);
+  overflow: hidden;
+  box-shadow: 0 0 0 8px #1a1a1e, 0 0 0 9px rgba(255,255,255,0.14), 0 24px 60px rgba(0, 0, 0, 0.36);
+}
+.ios-top {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  z-index: 20;
+  padding: 12px 14px 10px;
+  background: linear-gradient(to bottom, var(--ios-bg) 52%, transparent);
+  pointer-events: none;
+}
+.ios-status {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 14px 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ios-island {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 96px;
+  height: 28px;
+  border-radius: 16px;
+  background: #000;
+}
+.ios-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+.ios-gbtn {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--glass);
+  box-shadow: var(--glass-hi), inset 0 0 0 0.5px var(--glass-bd);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  display: grid;
+  place-items: center;
+  color: var(--l1);
+  flex: none;
+}
+.ios-title-pill {
+  flex: 1;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--glass);
+  box-shadow: var(--glass-hi), inset 0 0 0 0.5px var(--glass-bd);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-width: 0;
+  padding: 0 12px;
+}
+.ios-title-pill b { font-size: 13px; font-weight: 600; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ios-title-pill small { font-size: 10.5px; color: var(--l2); line-height: 1.1; }
+
+.ios-scroll {
+  height: 100%;
+  overflow-y: auto;
+  padding: 96px 20px 108px;
+  scroll-behavior: smooth;
+}
+.ios-scroll.archived { padding-bottom: 44px; }
+.ios-scroll::-webkit-scrollbar { display: none; }
+
+.ios-bottom {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  z-index: 20;
+  padding: 18px 12px 24px;
+  background: linear-gradient(to top, var(--ios-bg) 56%, transparent);
+  pointer-events: none;
+}
+.ios-bottom.hidden { display: none; }
+.ios-cmp {
+  pointer-events: auto;
+  height: 48px;
+  border-radius: 24px;
+  padding: 6px;
+  background: var(--glass);
+  box-shadow: var(--glass-hi), inset 0 0 0 0.5px var(--glass-bd), 0 6px 20px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ios-plus {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  background: var(--fill2);
+  display: grid;
+  place-items: center;
+  color: var(--l1);
+  flex: none;
+}
+.ios-ph { flex: 1; font-size: 15px; color: var(--l3); }
+.ios-send {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.ios-home {
+  position: absolute;
+  bottom: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 124px;
+  height: 4.5px;
+  border-radius: 3px;
+  background: var(--l1);
+  opacity: 0.72;
+  z-index: 40;
+  pointer-events: none;
+}
+
+/* iOS Back-to-bottom button */
+.to-end-btn {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%) translateY(8px);
+  z-index: 22;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--glass);
+  box-shadow: var(--glass-hi), inset 0 0 0 0.5px var(--glass-bd), 0 6px 18px rgba(0,0,0,0.22);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  color: var(--l1);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s var(--ease), transform 0.18s var(--ease);
+}
+.to-end-btn.show {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+.phone .to-end-btn { bottom: 84px; }
+.phone.is-archived .to-end-btn { bottom: 26px; }
+.mac-main .to-end-btn { bottom: 118px; }
+.mac-main.is-archived .to-end-btn { bottom: 24px; }
+
+/* iOS Popover & Sheet inside phone */
+.ios-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: var(--scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s;
+}
+.ios-scrim.open { opacity: 1; pointer-events: auto; }
+
+.ios-pop {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  z-index: 34;
+  border-radius: 18px;
+  background: var(--pop-bg);
+  box-shadow: var(--pop-sh);
+  padding: 12px;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.96);
+  transition: opacity 0.16s var(--ease), transform 0.16s var(--ease);
+}
+.ios-pop.open { opacity: 1; pointer-events: auto; transform: scale(1); }
+
+.ios-sheet {
+  position: absolute;
+  left: 6px; right: 6px; bottom: 6px;
+  z-index: 35;
+  border-radius: 36px;
+  background: var(--ios-sheet);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  box-shadow: inset 0 0 0 0.5px var(--glass-bd), 0 -8px 34px rgba(0, 0, 0, 0.32);
+  padding: 8px 16px 26px;
+  transform: translateY(105%);
+  transition: transform 0.28s var(--ease);
+}
+.ios-sheet.open { transform: translateY(0); }
+.sheet-grab { width: 36px; height: 4.5px; border-radius: 3px; background: var(--l3); margin: 0 auto 10px; }
+
+/* ============================================================================
+   MAC WINDOW
+   ============================================================================ */
+.mac-win {
+  position: relative;
+  height: 760px;
+  border-radius: 16px;
+  background: var(--win);
+  color: var(--l1);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 0 0 0.5px var(--page-bd), 0 24px 64px rgba(0, 0, 0, 0.28);
+}
+.mac-titlebar {
+  height: 44px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  gap: 10px;
+  background: var(--mac-bar);
+  border-bottom: 0.5px solid var(--sep);
+  z-index: 12;
+}
+.traffic { display: flex; gap: 7px; margin-right: 6px; }
+.traffic i { width: 11px; height: 11px; border-radius: 50%; display: block; }
+.traffic i:nth-child(1) { background: #ff5f57; }
+.traffic i:nth-child(2) { background: #febc2e; }
+.traffic i:nth-child(3) { background: #28c840; }
+.mac-ttl { font-size: 13px; font-weight: 600; color: var(--l1); }
+.mac-sub { font-size: 11.5px; color: var(--l2); }
+.mac-tb-btn {
+  margin-left: auto;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--l2);
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.mac-tb-btn:hover, .mac-tb-btn.on { background: var(--fill2); color: var(--l1); }
+
+.mac-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+}
+.mac-main {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.mac-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 22px 28px 136px;
+  scroll-behavior: smooth;
+}
+.mac-scroll.archived { padding-bottom: 48px; }
+.mac-col-inner {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.mac-dock {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  padding: 20px 28px 18px;
+  background: linear-gradient(to top, var(--win) 64%, transparent);
+  pointer-events: none;
+  z-index: 10;
+}
+.mac-dock.hidden { display: none; }
+.mac-cmp {
+  pointer-events: auto;
+  max-width: 640px;
+  margin: 0 auto;
+  border-radius: 18px;
+  background: var(--mac-cmp);
+  box-shadow: inset 0 0 0 0.5px var(--mac-cmp-bd), 0 4px 18px rgba(0, 0, 0, 0.14);
+  padding: 12px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mac-cmp-ph { font-size: 13.5px; color: var(--l3); }
+.mac-cmp-bar { display: flex; align-items: center; gap: 8px; color: var(--l2); font-size: 12px; }
+.mac-cmp-pill {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--fill);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--l2);
+  font-size: 11.5px;
+}
+.mac-send {
+  margin-left: auto;
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+
+/* Mac Right SidePanel */
+.mac-side {
+  width: 0;
+  overflow: hidden;
+  background: var(--side);
+  border-left: 0 solid var(--sep);
+  transition: width 0.24s var(--ease), border-width 0.24s var(--ease);
+  display: flex;
+  flex-direction: column;
+  flex: none;
+}
+.mac-side.open {
+  width: 286px;
+  border-left-width: 0.5px;
+}
+.mac-side-in {
+  width: 286px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  gap: 10px;
+}
+
+/* ============================================================================
+   CONVERSATION CONTENT (SHARED PROSE GRAMMAR)
+   ============================================================================ */
+.arch-banner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--fill);
+  color: var(--l2);
+  font-size: 12px;
+  margin-bottom: 18px;
+}
+.turn { margin-bottom: 20px; }
+.turn:last-of-type { margin-bottom: 0; }
+
+.u-row { display: flex; justify-content: flex-end; margin-bottom: 14px; }
+.u-bub {
+  max-width: 82%;
+  padding: 9px 13px;
+  border-radius: 18px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.phone .u-bub { background: var(--bub-ios); color: #fff; }
+.mac-win .u-bub { background: var(--bub-mac); color: var(--l1); border-radius: 14px; font-size: 13.5px; }
+
+.step-line {
+  font-size: 12.5px;
+  color: var(--l3);
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.a-prose {
+  font-size: 14.5px;
+  line-height: 1.62;
+  color: var(--l1);
+}
+.mac-win .a-prose { font-size: 13.5px; }
+.a-prose p { margin: 0 0 10px; }
+.a-prose p:last-child { margin-bottom: 0; }
+.a-prose code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  background: var(--fill2);
+  padding: 1.5px 5px;
+  border-radius: 5px;
+}
+
+.deliv-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+}
+.deliv-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 10px;
+  background: var(--deliv-bg);
+  box-shadow: inset 0 0 0 0.5px var(--deliv-bd);
+  font-size: 12.5px;
+  color: var(--l1);
+}
+.deliv-ic {
+  width: 22px; height: 22px;
+  border-radius: 6px;
+  background: rgba(61, 91, 255, 0.14);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.msg-act {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--l3);
+}
+.msg-act svg { width: 13px; height: 13px; }
+
+/* ============================================================================
+   POPOVER & CHANGES PANEL INTERNALS
+   ============================================================================ */
+.mac-pop-portal {
+  position: fixed;
+  z-index: 90;
+  width: 312px;
+  max-width: calc(100vw - 24px);
+  border-radius: 13px;
+  background: var(--pop-bg);
+  box-shadow: var(--pop-sh);
+  padding: 10px;
+  display: none;
+  animation: popIn 0.14s var(--ease);
+}
+.mac-pop-portal.open { display: block; }
+@keyframes popIn {
+  from { opacity: 0; transform: translateY(4px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+.pop-box {
+  --tone: var(--l2);
+  border-radius: 10px;
+  padding: 10px 11px;
+  background: color-mix(in srgb, var(--tone) 9%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--tone) 20%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.pop-box.dirty { --tone: var(--dirty); }
+.pop-box.pushed { --tone: var(--push); }
+.pop-box.clean { --tone: var(--l2); background: var(--fill); box-shadow: inset 0 0 0 0.5px var(--sep); }
+
+.pop-head { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--tone); }
+.pop-head.clean-t { color: var(--l1); }
+.pop-row { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--l2); min-width: 0; }
+.pop-br {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--l1);
+  background: var(--fill2);
+  padding: 2px 6px;
+  border-radius: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.pop-copy {
+  margin-left: auto;
+  flex: none;
+  border: 0;
+  background: var(--fill2);
+  color: var(--l2);
+  width: 26px; height: 24px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.pop-copy:hover { color: var(--l1); background: var(--fill3); }
+
+.pop-cta-row { display: flex; gap: 7px; margin-top: 9px; }
+.pop-cta {
+  flex: 1;
+  height: 36px;
+  border-radius: 999px;
+  border: 0;
+  background: color-mix(in srgb, var(--dirty) 22%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--dirty) 36%, transparent);
+  color: var(--l1);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.pop-cta.pushed {
+  background: color-mix(in srgb, var(--push) 22%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--push) 36%, transparent);
+}
+.pop-cta:hover { filter: brightness(1.08); }
+.pop-more {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--fill2);
+  color: var(--l1);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+}
+.pop-link {
+  margin-top: 6px;
+  width: 100%;
+  height: 34px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--l1);
+  padding: 0 8px;
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.pop-link:hover { background: var(--fill); }
+
+/* Changes list */
+.chg-top { display: flex; align-items: center; justify-content: space-between; }
+.chg-top b { font-size: 13.5px; }
+.chg-x {
+  border: 0; background: var(--fill2); color: var(--l2);
+  width: 26px; height: 26px; border-radius: 50%; cursor: pointer;
+  display: grid; place-items: center;
+}
+.chg-seg {
+  display: inline-flex; padding: 2px; border-radius: 8px; background: var(--fill);
+  font-size: 11.5px;
+}
+.chg-seg span { padding: 3px 9px; border-radius: 6px; color: var(--l2); }
+.chg-seg span.on { background: var(--fill2); color: var(--l1); font-weight: 550; }
+.chg-file {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 9px; border-radius: 9px; background: var(--fill);
+  font-size: 12px;
+}
+.chg-file code { font-family: var(--mono); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chg-stat { font-family: var(--mono); font-size: 11px; flex: none; display: flex; gap: 4px; }
+
+/* ============================================================================
+   BOTTOM COMPARISON GALLERY (ALL 3 STYLES SIDE BY SIDE)
+   ============================================================================ */
+.gallery {
+  margin-top: 34px;
+  padding-top: 24px;
+  border-top: 0.5px solid var(--page-bd);
+}
+.gallery h2 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+.gallery > p { margin: 0 0 16px; font-size: 12.5px; color: var(--page-fg2); }
+.gal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 900px) {
+  .gal-grid { grid-template-columns: 1fr; }
+}
+.gal-card {
+  border-radius: 16px;
+  background: var(--win);
+  box-shadow: inset 0 0 0 0.5px var(--page-bd);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  cursor: pointer;
+  transition: box-shadow 0.16s, transform 0.16s;
+}
+.gal-card:hover { transform: translateY(-1px); }
+.gal-card.picked { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.gal-card-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gal-card-h b { font-size: 13px; color: var(--l1); }
+.gal-card-h span { font-size: 11px; color: var(--l2); }
+.gal-desc { margin: -8px 0 0; font-size: 12px; color: var(--l2); line-height: 1.5; }
+.gal-samples {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--ios-bg);
+  box-shadow: inset 0 0 0 0.5px var(--sep);
+}
+.gal-samples .ws-tail-wrap { margin-top: 0; }
+
+/* Toast */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%) translateY(16px);
+  z-index: 120;
+  padding: 9px 15px;
+  border-radius: 999px;
+  background: var(--pop-bg);
+  color: var(--l1);
+  box-shadow: var(--pop-sh);
+  font-size: 12.5px;
+  font-weight: 500;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s, transform 0.18s;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <h1>会话尾部工作区落款 · 双端交互原型</h1>
+      <span>去液态玻璃浮层，融入对话画布，随正文自然滚动</span>
+    </div>
+
+    <div class="ctrl-group" id="style-ctrl" role="tablist" aria-label="视觉风格">
+      <button class="ctrl-btn on" data-set-style="a">A · 细线落款</button>
+      <button class="ctrl-btn" data-set-style="b">B · 静谧微垫</button>
+      <button class="ctrl-btn" data-set-style="c">C · 无框尾注</button>
+    </div>
+
+    <div class="ctrl-group" id="scene-ctrl" role="tablist" aria-label="场景切换">
+      <button class="ctrl-btn on" data-scene="main">仅主干 main</button>
+      <button class="ctrl-btn" data-scene="branchDiff">分支 + 改动</button>
+      <button class="ctrl-btn" data-scene="longDiff">超长分支 + 大改动</button>
+      <button class="ctrl-btn" data-scene="pr">PR #217</button>
+      <button class="ctrl-btn" data-scene="short">短对话</button>
+      <button class="ctrl-btn" data-scene="archived">已归档</button>
+    </div>
+
+    <div class="spacer"></div>
+
+    <div class="ctrl-group" id="view-ctrl">
+      <button class="ctrl-btn on" data-set-view="both">双端</button>
+      <button class="ctrl-btn" data-set-view="ios">iPhone</button>
+      <button class="ctrl-btn" data-set-view="mac">Mac</button>
+    </div>
+
+    <button class="theme-btn" id="theme-btn" type="button">切换浅色</button>
+  </div>
+</div>
+
+<div class="main">
+  <div class="hint-banner">
+    <span class="hint-tag">可滚动体验</span>
+    <span>试着在下方 <strong>iPhone</strong> 和 <strong>Mac</strong> 对话框里<strong>上下滚动</strong>：底部的分支/改动落款会跟着对话滚走，输入栏回归清爽单层；点击分支看弹窗（Mac 会按视口自动翻转上下方向，滚动不裁剪），点击 <strong>+X −Y</strong> 展开改动面板。</span>
+  </div>
+
+  <div class="stage">
+    <!-- ==================== iPHONE ==================== -->
+    <div class="dev-col ios-col">
+      <div class="dev-head">
+        <h2>iPhone · 会话流尾部</h2>
+        <span>去液态玻璃 · 与正文 20pt 左对齐</span>
+      </div>
+      <div class="phone" id="phone">
+        <div class="ios-island"></div>
+        <div class="ios-top">
+          <div class="ios-status">
+            <span>19:16</span>
+            <span>5G · 92%</span>
+          </div>
+          <div class="ios-nav">
+            <button class="ios-gbtn" type="button" aria-label="返回">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+            <div class="ios-title-pill">
+              <b id="ios-title">优化会话分支展示</b>
+              <small>HomeBook / hermesh</small>
+            </div>
+            <button class="ios-gbtn" type="button" aria-label="更多">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="ios-scroll" id="ios-scroll"></div>
+
+        <button class="to-end-btn" id="ios-to-end" type="button" aria-label="回到底部">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+        </button>
+
+        <div class="ios-bottom" id="ios-bottom">
+          <div class="ios-cmp">
+            <div class="ios-plus">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            </div>
+            <div class="ios-ph">继续聊...</div>
+            <div class="ios-send">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="ios-scrim" id="ios-scrim"></div>
+        <div class="ios-pop" id="ios-pop"></div>
+        <div class="ios-sheet" id="ios-sheet"></div>
+        <div class="ios-home"></div>
+      </div>
+    </div>
+
+    <!-- ==================== MAC ==================== -->
+    <div class="dev-col mac-col">
+      <div class="dev-head">
+        <h2>Mac · 对话列 `foot` 收尾</h2>
+        <span>去悬浮阴影 · 智能方向 Popover + 右侧改动栏</span>
+      </div>
+      <div class="mac-win" id="mac-win">
+        <div class="mac-titlebar">
+          <div class="traffic"><i></i><i></i><i></i></div>
+          <span class="mac-ttl" id="mac-title">优化会话分支展示</span>
+          <span class="mac-sub">HomeBook / hermesh</span>
+          <button class="mac-tb-btn" id="mac-side-toggle" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+            改动
+          </button>
+        </div>
+
+        <div class="mac-body">
+          <div class="mac-main" id="mac-main">
+            <div class="mac-scroll" id="mac-scroll">
+              <div class="mac-col-inner" id="mac-inner"></div>
+            </div>
+
+            <button class="to-end-btn" id="mac-to-end" type="button" aria-label="回到底部">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+            </button>
+
+            <div class="mac-dock" id="mac-dock">
+              <div class="mac-cmp">
+                <div class="mac-cmp-ph">继续聊，或输入 / 查看命令...</div>
+                <div class="mac-cmp-bar">
+                  <span class="mac-cmp-pill">Claude Opus</span>
+                  <span class="mac-cmp-pill">自动编辑</span>
+                  <div class="mac-send">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <aside class="mac-side" id="mac-side">
+            <div class="mac-side-in" id="mac-side-in"></div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 3 STYLES SIDE-BY-SIDE GALLERY ==================== -->
+  <section class="gallery">
+    <h2>三种「融入背景」风格同屏对比（点击卡片直接切换上方真机预览）</h2>
+    <p>都不再使用液态玻璃和悬浮投影，按从「轻描边轮廓」到「彻底无框化入正文」递进：</p>
+    <div class="gal-grid" id="gal-grid"></div>
+  </section>
+</div>
+
+<div class="mac-pop-portal" id="mac-pop"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const SCENES = {
+  main: {
+    title: "排查 iOS 分支宽度",
+    branch: "main",
+    pr: 0,
+    state: "clean",
+    stateLabel: "工作区干净",
+    ins: 0,
+    del: 0,
+    files: [],
+    short: false,
+    archived: false,
+    github: "https://github.com/hermeshai/hermesh/tree/main"
+  },
+  branchDiff: {
+    title: "优化会话底部落款",
+    branch: "hermesh/welcome",
+    pr: 0,
+    state: "dirty",
+    stateLabel: "3 个文件未提交",
+    ins: 128,
+    del: 45,
+    files: [
+      { path: "apps/ios/Hermesh/Views/Session/SessionGitCapsule.swift", add: 72, del: 28 },
+      { path: "apps/desktop/src/renderer/src/session/GitCapsule.tsx", add: 39, del: 12 },
+      { path: "apps/desktop/src/renderer/src/session/composer.css", add: 17, del: 5 }
+    ],
+    short: false,
+    archived: false,
+    cta: "提交、推送并创建 PR",
+    github: ""
+  },
+  longDiff: {
+    title: "修复超长分支空间分配",
+    branch: "hermesh/fix-ios-session-git-capsule-width-and-diff-layout-priority",
+    pr: 0,
+    state: "dirty",
+    stateLabel: "7 个文件未提交",
+    ins: 1234,
+    del: 567,
+    files: [
+      { path: "apps/ios/Hermesh/Views/Session/SessionGitCapsule.swift", add: 610, del: 240 },
+      { path: "apps/ios/Hermesh/Views/Session/SessionPage.swift", add: 215, del: 98 },
+      { path: "apps/desktop/src/renderer/src/session/GitCapsule.tsx", add: 409, del: 229 }
+    ],
+    short: false,
+    archived: false,
+    cta: "提交、推送并创建 PR",
+    github: ""
+  },
+  pr: {
+    title: "分支快捷交付动作",
+    branch: "hermesh/branch-quick-actions",
+    pr: 217,
+    state: "dirty",
+    stateLabel: "PR #217 · 有新改动未提交",
+    ins: 42,
+    del: 8,
+    files: [
+      { path: "apps/ios/Hermesh/Views/Session/SessionGitCapsule.swift", add: 29, del: 5 },
+      { path: "apps/desktop/src/renderer/src/session/GitCapsule.tsx", add: 13, del: 3 }
+    ],
+    short: false,
+    archived: false,
+    cta: "提交并推送到 PR #217",
+    github: "https://github.com/hermeshai/hermesh/pull/217"
+  },
+  short: {
+    title: "快速确认分支名",
+    branch: "main",
+    pr: 0,
+    state: "clean",
+    stateLabel: "工作区干净",
+    ins: 0,
+    del: 0,
+    files: [],
+    short: true,
+    archived: false,
+    github: "https://github.com/hermeshai/hermesh/tree/main"
+  },
+  archived: {
+    title: "历史会话 · 已归档",
+    branch: "feat/session-tail-signoff",
+    pr: 204,
+    state: "merged",
+    stateLabel: "PR #204 已合并",
+    ins: 214,
+    del: 89,
+    files: [
+      { path: "apps/ios/Hermesh/Views/Session/SessionGitCapsule.swift", add: 118, del: 52 },
+      { path: "apps/desktop/src/renderer/src/session/composer.css", add: 96, del: 37 }
+    ],
+    short: false,
+    archived: true,
+    cta: "",
+    github: "https://github.com/hermeshai/hermesh/pull/204"
+  }
+};
+
+const STATE = {
+  style: "a",
+  scene: "main",
+  theme: "dark",
+  view: "both",
+  macSideOpen: false,
+  iosPopOpen: false,
+  iosSheetOpen: false,
+  macPopOpen: false
+};
+
+const ICON_BRANCH = `<svg class="ws-ic {tone}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="3.5" r="1.6"/><circle cx="11.5" cy="5" r="1.6"/><circle cx="4.5" cy="12.5" r="1.6"/><path d="M4.5 5.2v5.6M11.5 6.7c0 2.5-1.5 3.6-4.5 4.2"/></svg>`;
+const ICON_PR = `<svg class="ws-ic {tone}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="3.8" r="1.6"/><circle cx="4.5" cy="12.2" r="1.6"/><circle cx="11.5" cy="12.2" r="1.6"/><path d="M4.5 5.4v5.2M9.5 3.8h1a1.5 1.5 0 0 1 1.5 1.5v5.3M10.4 2.4 9 3.8l1.4 1.4"/></svg>`;
+const ICON_CHEV = `<svg class="diff-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg>`;
+const ICON_COPY = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="7.5" height="8" rx="1.6"/><path d="M3.5 10.5H3A1.5 1.5 0 0 1 1.5 9V3A1.5 1.5 0 0 1 3 1.5h6A1.5 1.5 0 0 1 10.5 3v.5"/></svg>`;
+
+function splitMiddle(str) {
+  if (str.length <= 18) return `<span class="br-plain">${esc(str)}</span>`;
+  const tailLen = Math.min(13, Math.max(8, Math.floor(str.length * 0.34)));
+  const head = str.slice(0, str.length - tailLen);
+  const tail = str.slice(str.length - tailLen);
+  return `<span class="br-mid"><span class="br-head">${esc(head)}</span><span class="br-tail">${esc(tail)}</span></span>`;
+}
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+}
+
+function renderTailHTML(sc, platform, activeBranch = false, activeDiff = false) {
+  const tone = sc.state === "dirty" ? (sc.pr ? "pushed" : "dirty")
+    : sc.state === "merged" ? "merged"
+    : sc.state === "pushed" ? "pushed" : "";
+  const icon = (sc.pr ? ICON_PR : ICON_BRANCH).replace("{tone}", tone);
+  const leftText = sc.pr
+    ? `<span class="pr-num">#${sc.pr}</span>${sc.state === "dirty" ? `<span class="ws-dot dirty"></span>` : ""}`
+    : splitMiddle(sc.branch);
+  const hasDiff = sc.ins > 0 || sc.del > 0;
+  return `
+    <div class="ws-tail-wrap">
+      <div class="ws-tail">
+        <button type="button" class="ws-seg ws-seg-branch ${activeBranch ? "on" : ""}" data-act="branch" data-plat="${platform}">
+          ${icon}
+          ${leftText}
+        </button>
+        ${hasDiff ? `
+          <span class="ws-sep" aria-hidden="true"></span>
+          <span class="ws-mid-dot" aria-hidden="true">·</span>
+          <button type="button" class="ws-seg ws-seg-diff ${activeDiff ? "on" : ""}" data-act="diff" data-plat="${platform}">
+            <span class="diff-add">+${sc.ins.toLocaleString()}</span>
+            <span class="diff-del">−${sc.del.toLocaleString()}</span>
+            ${ICON_CHEV}
+          </button>
+        ` : ""}
+      </div>
+      ${sc.archived ? `<span class="ws-arch-badge">只读落款</span>` : ""}
+    </div>
+  `;
+}
+
+function renderConversationHTML(sc, platform) {
+  const archNote = sc.archived
+    ? `<div class="arch-banner">已归档 · 工作树已释放，分支与历史改动仍可随时查看</div>`
+    : "";
+
+  const earlierTurns = sc.short ? "" : `
+    <div class="turn">
+      <div class="u-row"><div class="u-bub">现在移动端 iOS 上，这个查看分支的宽度是怎么定的？只显示 main 却那么宽，太奇怪了。</div></div>
+      <div class="step-line">查看了 2 个文件 ›</div>
+      <div class="a-prose">
+        <p>原因在 <code>SessionGitCapsule.swift</code>：SwiftUI 的 <code>.frame(maxWidth: 176)</code> 和 CSS 的 <code>max-width</code> 不同，它会主动抢占空间一直撑满 176pt，即使文本只有 <code>main</code>。</p>
+        <p>改成自定义 <code>CappedWidthLayout</code> 后，短分支紧贴文字，长分支中间省略且优先保住右侧的增删行数。</p>
+      </div>
+      <div class="msg-act">${ICON_COPY}<span>19:10</span></div>
+    </div>
+
+    <div class="turn">
+      <div class="u-row"><div class="u-bub">而且它不应该是一个液态玻璃胶囊悬在输入框上方，应该融入会话内容最底部，跟着正文一起滚动。</div></div>
+      <div class="step-line">对比了 iOS SafeAreaBar 与 Mac ComposerZone ›</div>
+      <div class="a-prose">
+        <p>同意。液态玻璃与悬浮阴影属于控制浮层材质；分支和改动其实代表<strong>当前会话进展落在哪里</strong>，本质上属于内容流的收尾落款。</p>
+        <p>把它移进对话底部并去掉玻璃折射后，上滑回看历史时底部回归干净单层输入框；滑到底部验收或提交 PR 时，就在回复正文下方顺手一点。</p>
+        ${sc.ins > 0 ? `
+          <div class="deliv-row">
+            <span class="deliv-chip">
+              <span class="deliv-ic"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c1.8 1.8 1.8 9.2 0 11M8 2.5c-1.8 1.8-1.8 9.2 0 11"/></svg></span>
+              <span>会话底部工作区落款重设计原型</span>
+            </span>
+          </div>
+        ` : ""}
+      </div>
+      <div class="msg-act">${ICON_COPY}<span>刚刚</span></div>
+    </div>
+  `;
+
+  const shortTurn = sc.short ? `
+    <div class="turn">
+      <div class="u-row"><div class="u-bub">帮我看一下这个仓库现在在哪个分支？</div></div>
+      <div class="a-prose">
+        <p>当前处于 <code>main</code> 分支，工作区干净，没有未提交改动。</p>
+        <p>短对话不满一屏时，工作区落款直接贴在回复下方 14pt，而不是孤零零悬在屏幕底端输入框上面。</p>
+      </div>
+      <div class="msg-act">${ICON_COPY}<span>刚刚</span></div>
+    </div>
+  ` : "";
+
+  const activeBranch = platform === "ios" ? STATE.iosPopOpen : STATE.macPopOpen;
+  const activeDiff = platform === "ios" ? STATE.iosSheetOpen : STATE.macSideOpen;
+
+  return archNote + earlierTurns + shortTurn + renderTailHTML(sc, platform, activeBranch, activeDiff);
+}
+
+function renderPopoverBody(sc) {
+  const cls = sc.state === "dirty" ? "dirty" : sc.state === "merged" || sc.state === "pushed" ? "pushed" : "clean";
+  return `
+    <div class="pop-box ${cls}">
+      <div class="pop-head ${cls === "clean" ? "clean-t" : ""}">
+        <span>${esc(sc.stateLabel)}</span>
+      </div>
+      <div class="pop-row">
+        <span class="pop-br" title="${esc(sc.branch)}">${esc(sc.branch)}</span>
+        <button class="pop-copy" type="button" data-copy="${esc(sc.branch)}" aria-label="复制分支名">${ICON_COPY}</button>
+      </div>
+    </div>
+    ${!sc.archived && sc.cta ? `
+      <div class="pop-cta-row">
+        <button class="pop-cta ${sc.pr ? "pushed" : ""}" type="button" data-cta="${esc(sc.cta)}">${esc(sc.cta)}</button>
+        <button class="pop-more" type="button" data-cta="打开更多交付选项（仅提交 / 草稿 PR）" aria-label="更多操作">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+        </button>
+      </div>
+    ` : ""}
+    ${sc.github ? `
+      <button class="pop-link" type="button" data-cta="在 GitHub 打开 ${esc(sc.pr ? "PR #" + sc.pr : sc.branch)}">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11L11 5M6 5h5v5"/></svg>
+        <span>${sc.pr ? `在 GitHub 打开 PR #${sc.pr}` : "在 GitHub 查看分支"}</span>
+      </button>
+    ` : ""}
+  `;
+}
+
+function renderChangesBody(sc, closeAct) {
+  const rows = sc.files.length
+    ? sc.files.map((f) => `
+        <div class="chg-file">
+          <code title="${esc(f.path)}">${esc(f.path.split("/").pop())}</code>
+          <span class="chg-stat">
+            <span class="diff-add">+${f.add}</span>
+            <span class="diff-del">−${f.del}</span>
+          </span>
+        </div>
+      `).join("")
+    : `<div class="chg-file"><span>当前工作区无文件改动</span></div>`;
+  return `
+    ${closeAct === "ios" ? `<div class="sheet-grab"></div>` : ""}
+    <div class="chg-top">
+      <b>改动 (${sc.files.length})</b>
+      <button class="chg-x" type="button" data-close-changes="${closeAct}">✕</button>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin:8px 0 10px">
+      <div class="chg-seg"><span>本次</span><span class="on">全部 (${sc.files.length})</span></div>
+      <span class="chg-stat"><span class="diff-add">+${sc.ins.toLocaleString()}</span><span class="diff-del">−${sc.del.toLocaleString()}</span></span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:7px">${rows}</div>
+  `;
+}
+
+function renderGallery() {
+  const defs = [
+    {
+      id: "a",
+      name: "A · 细线落款",
+      tag: "推荐 · 平衡最稳",
+      desc: "0.5px 极细描边 + 极淡底色，零投影零玻璃感。既有清晰可点暗示，又稳稳平贴在对话背景上。"
+    },
+    {
+      id: "b",
+      name: "B · 静谧微垫",
+      tag: "无边框 · 柔顺",
+      desc: "去掉外框线，只保留一层与行内代码同频的极淡凹陷微底。视觉极柔和，完全化入画布。"
+    },
+    {
+      id: "c",
+      name: "C · 无框尾注",
+      tag: "极致克制 · 排版流",
+      desc: "彻底去胶囊框，上方 24px 细短线引出分支与改动，像正文落款一样融入对话；hover/点击才轻浮垫片。"
+    }
+  ];
+  const samples = [SCENES.main, SCENES.branchDiff, SCENES.longDiff];
+  document.getElementById("gal-grid").innerHTML = defs.map((d) => `
+    <div class="gal-card preview-${d.id} ${STATE.style === d.id ? "picked" : ""}" data-pick-style="${d.id}">
+      <div class="gal-card-h">
+        <b>${d.name}</b>
+        <span>${d.tag}</span>
+      </div>
+      <p class="gal-desc">${d.desc}</p>
+      <div class="gal-samples">
+        ${samples.map((s) => renderTailHTML(s, "gallery")).join("")}
+      </div>
+    </div>
+  `).join("");
+}
+
+function closeAllPopovers() {
+  STATE.iosPopOpen = false;
+  STATE.macPopOpen = false;
+  document.getElementById("ios-pop").classList.remove("open");
+  document.getElementById("mac-pop").classList.remove("open");
+  if (!STATE.iosSheetOpen) document.getElementById("ios-scrim").classList.remove("open");
+  syncActiveButtons();
+}
+
+function syncActiveButtons() {
+  document.querySelectorAll('[data-act="branch"][data-plat="ios"]').forEach((b) => b.classList.toggle("on", STATE.iosPopOpen));
+  document.querySelectorAll('[data-act="diff"][data-plat="ios"]').forEach((b) => b.classList.toggle("on", STATE.iosSheetOpen));
+  document.querySelectorAll('[data-act="branch"][data-plat="mac"]').forEach((b) => b.classList.toggle("on", STATE.macPopOpen));
+  document.querySelectorAll('[data-act="diff"][data-plat="mac"]').forEach((b) => b.classList.toggle("on", STATE.macSideOpen));
+  document.getElementById("mac-side-toggle").classList.toggle("on", STATE.macSideOpen);
+}
+
+function render(scrollToBottom = false) {
+  const sc = SCENES[STATE.scene];
+  document.documentElement.dataset.theme = STATE.theme;
+  document.documentElement.dataset.style = STATE.style;
+  document.documentElement.dataset.view = STATE.view;
+
+  document.getElementById("ios-title").textContent = sc.title;
+  document.getElementById("mac-title").textContent = sc.title;
+
+  const phone = document.getElementById("phone");
+  const iosScroll = document.getElementById("ios-scroll");
+  const iosBottom = document.getElementById("ios-bottom");
+  phone.classList.toggle("is-archived", sc.archived);
+  iosScroll.classList.toggle("archived", sc.archived);
+  iosBottom.classList.toggle("hidden", sc.archived);
+  iosScroll.innerHTML = renderConversationHTML(sc, "ios");
+
+  const macMain = document.getElementById("mac-main");
+  const macScroll = document.getElementById("mac-scroll");
+  const macInner = document.getElementById("mac-inner");
+  const macDock = document.getElementById("mac-dock");
+  macMain.classList.toggle("is-archived", sc.archived);
+  macScroll.classList.toggle("archived", sc.archived);
+  macDock.classList.toggle("hidden", sc.archived);
+  macInner.innerHTML = renderConversationHTML(sc, "mac");
+
+  if (sc.ins === 0 && sc.del === 0) {
+    STATE.macSideOpen = false;
+    STATE.iosSheetOpen = false;
+  }
+  document.getElementById("mac-side").classList.toggle("open", STATE.macSideOpen);
+  document.getElementById("mac-side-in").innerHTML = renderChangesBody(sc, "mac");
+  document.getElementById("ios-sheet").innerHTML = renderChangesBody(sc, "ios");
+  document.getElementById("ios-sheet").classList.toggle("open", STATE.iosSheetOpen);
+  document.getElementById("ios-scrim").classList.toggle("open", STATE.iosPopOpen || STATE.iosSheetOpen);
+
+  document.querySelectorAll("#style-ctrl .ctrl-btn").forEach((b) => b.classList.toggle("on", b.dataset.setStyle === STATE.style));
+  document.querySelectorAll("#scene-ctrl .ctrl-btn").forEach((b) => b.classList.toggle("on", b.dataset.scene === STATE.scene));
+  document.querySelectorAll("#view-ctrl .ctrl-btn").forEach((b) => b.classList.toggle("on", b.dataset.setView === STATE.view));
+  document.getElementById("theme-btn").textContent = STATE.theme === "dark" ? "切换浅色" : "切换深色";
+
+  renderGallery();
+  syncActiveButtons();
+
+  if (scrollToBottom) {
+    requestAnimationFrame(() => {
+      iosScroll.scrollTop = sc.short ? 0 : iosScroll.scrollHeight;
+      macScroll.scrollTop = sc.short ? 0 : macScroll.scrollHeight;
+      updateToEnd();
+    });
+  } else {
+    updateToEnd();
+  }
+}
+
+function updateToEnd() {
+  const iosScroll = document.getElementById("ios-scroll");
+  const iosAway = iosScroll.scrollHeight - iosScroll.scrollTop - iosScroll.clientHeight > 60;
+  document.getElementById("ios-to-end").classList.toggle("show", iosAway);
+
+  const macScroll = document.getElementById("mac-scroll");
+  const macAway = macScroll.scrollHeight - macScroll.scrollTop - macScroll.clientHeight > 60;
+  document.getElementById("mac-to-end").classList.toggle("show", macAway);
+}
+
+let toastTimer;
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
+}
+
+function openIosPopover(btn) {
+  const sc = SCENES[STATE.scene];
+  const phone = document.getElementById("phone");
+  const pop = document.getElementById("ios-pop");
+  const phoneRect = phone.getBoundingClientRect();
+  const btnRect = btn.getBoundingClientRect();
+  pop.innerHTML = renderPopoverBody(sc);
+  STATE.iosPopOpen = !STATE.iosPopOpen;
+  STATE.iosSheetOpen = false;
+  document.getElementById("ios-sheet").classList.remove("open");
+
+  if (STATE.iosPopOpen) {
+    const relTop = btnRect.top - phoneRect.top;
+    const spaceAbove = relTop - 92;
+    const estHeight = sc.cta ? 150 : 104;
+    if (spaceAbove >= estHeight) {
+      pop.style.top = "auto";
+      pop.style.bottom = `${phoneRect.bottom - btnRect.top + 8}px`;
+    } else {
+      pop.style.bottom = "auto";
+      pop.style.top = `${btnRect.bottom - phoneRect.top + 8}px`;
+    }
+    pop.classList.add("open");
+    document.getElementById("ios-scrim").classList.add("open");
+  } else {
+    closeAllPopovers();
+  }
+  syncActiveButtons();
+}
+
+function openMacPopover(btn) {
+  const sc = SCENES[STATE.scene];
+  const pop = document.getElementById("mac-pop");
+  STATE.macPopOpen = !STATE.macPopOpen;
+  if (!STATE.macPopOpen) {
+    pop.classList.remove("open");
+    syncActiveButtons();
+    return;
+  }
+  pop.innerHTML = renderPopoverBody(sc);
+  pop.classList.add("open");
+  const btnRect = btn.getBoundingClientRect();
+  const popRect = pop.getBoundingClientRect();
+  const left = Math.min(window.innerWidth - popRect.width - 12, Math.max(12, btnRect.left));
+  const spaceAbove = btnRect.top - 64;
+  const top = spaceAbove >= popRect.height + 10
+    ? btnRect.top - popRect.height - 8
+    : Math.min(window.innerHeight - popRect.height - 12, btnRect.bottom + 8);
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+  syncActiveButtons();
+}
+
+document.addEventListener("click", (e) => {
+  const styleBtn = e.target.closest("[data-set-style], [data-pick-style]");
+  if (styleBtn) {
+    STATE.style = styleBtn.dataset.setStyle || styleBtn.dataset.pickStyle;
+    closeAllPopovers();
+    render(false);
+    return;
+  }
+  const sceneBtn = e.target.closest("[data-scene]");
+  if (sceneBtn) {
+    STATE.scene = sceneBtn.dataset.scene;
+    closeAllPopovers();
+    STATE.iosSheetOpen = false;
+    STATE.macSideOpen = false;
+    render(true);
+    return;
+  }
+  const viewBtn = e.target.closest("[data-set-view]");
+  if (viewBtn) {
+    STATE.view = viewBtn.dataset.setView;
+    closeAllPopovers();
+    render(false);
+    return;
+  }
+  if (e.target.closest("#theme-btn")) {
+    STATE.theme = STATE.theme === "dark" ? "light" : "dark";
+    render(false);
+    return;
+  }
+  if (e.target.closest("#ios-to-end")) {
+    const s = document.getElementById("ios-scroll");
+    s.scrollTop = s.scrollHeight;
+    return;
+  }
+  if (e.target.closest("#mac-to-end")) {
+    const s = document.getElementById("mac-scroll");
+    s.scrollTop = s.scrollHeight;
+    return;
+  }
+  if (e.target.closest("#mac-side-toggle")) {
+    STATE.macSideOpen = !STATE.macSideOpen;
+    closeAllPopovers();
+    document.getElementById("mac-side").classList.toggle("open", STATE.macSideOpen);
+    syncActiveButtons();
+    return;
+  }
+  const closeChg = e.target.closest("[data-close-changes]");
+  if (closeChg) {
+    if (closeChg.dataset.closeChanges === "ios") {
+      STATE.iosSheetOpen = false;
+      document.getElementById("ios-sheet").classList.remove("open");
+      document.getElementById("ios-scrim").classList.remove("open");
+    } else {
+      STATE.macSideOpen = false;
+      document.getElementById("mac-side").classList.remove("open");
+    }
+    syncActiveButtons();
+    return;
+  }
+  if (e.target.id === "ios-scrim") {
+    STATE.iosSheetOpen = false;
+    document.getElementById("ios-sheet").classList.remove("open");
+    closeAllPopovers();
+    return;
+  }
+  const copyBtn = e.target.closest("[data-copy]");
+  if (copyBtn) {
+    navigator.clipboard?.writeText(copyBtn.dataset.copy).catch(() => {});
+    showToast(`已复制分支名：${copyBtn.dataset.copy}`);
+    closeAllPopovers();
+    return;
+  }
+  const ctaBtn = e.target.closest("[data-cta]");
+  if (ctaBtn) {
+    showToast(`触发动作：${ctaBtn.dataset.cta}`);
+    closeAllPopovers();
+    return;
+  }
+
+  const seg = e.target.closest("[data-act]");
+  if (seg && seg.dataset.plat !== "gallery") {
+    if (seg.dataset.act === "branch") {
+      if (seg.dataset.plat === "ios") openIosPopover(seg);
+      else openMacPopover(seg);
+    } else if (seg.dataset.act === "diff") {
+      if (seg.dataset.plat === "ios") {
+        STATE.iosPopOpen = false;
+        document.getElementById("ios-pop").classList.remove("open");
+        STATE.iosSheetOpen = !STATE.iosSheetOpen;
+        document.getElementById("ios-sheet").classList.toggle("open", STATE.iosSheetOpen);
+        document.getElementById("ios-scrim").classList.toggle("open", STATE.iosSheetOpen);
+      } else {
+        closeAllPopovers();
+        STATE.macSideOpen = !STATE.macSideOpen;
+        document.getElementById("mac-side").classList.toggle("open", STATE.macSideOpen);
+      }
+      syncActiveButtons();
+    }
+    return;
+  }
+
+  if (!e.target.closest("#mac-pop") && !e.target.closest("#ios-pop")) {
+    closeAllPopovers();
+  }
+});
+
+document.getElementById("ios-scroll").addEventListener("scroll", () => {
+  updateToEnd();
+  if (STATE.iosPopOpen) closeAllPopovers();
+});
+document.getElementById("mac-scroll").addEventListener("scroll", () => {
+  updateToEnd();
+  if (STATE.macPopOpen) closeAllPopovers();
+});
+
+// Default narrow viewport to iPhone view so preview on phone is immediate
+if (window.innerWidth < 760) {
+  STATE.view = "ios";
+}
+render(true);
+</script>
+</body>
+</html>

@@ -1,0 +1,1719 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark" data-radius="soft">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hermesh · 分支与改动双段胶囊精修原型（Mac &amp; iPhone）</title>
+<style>
+@font-face {
+  font-family: "Google Sans Flex";
+  src: url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-flex.ttf") format("truetype");
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: "Google Sans Code";
+  src: url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-code.ttf") format("truetype");
+  font-weight: 300 800;
+}
+
+/* ============================================================================
+   0. OFFICIAL HERMESH DESIGN TOKENS (app.css + brand.css + her.css + files.css)
+   ============================================================================ */
+:root {
+  --font: "Google Sans Flex", "Google Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+  --font-ios: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+  --mono: "Google Sans Code", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-axes: "ROND" 0, "slnt" 0, "wdth" 92;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Official corner scale from app.css */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-ctl: 7px;
+  --r-md: 8px;
+  --r-box: 10px;
+  --r-lg: 10px;
+  --r-card: 12px;
+  --r-panel: 14px;
+}
+
+[data-theme="light"] {
+  --page: #e8eaf0; --page-fg: #1b1c22; --page-fg2: #62646f; --page-bd: rgba(15, 20, 35, 0.08);
+  --bar-bg: rgba(255, 255, 255, 0.86);
+  --win: #ffffff; --win2: #f4f4f7; --win3: #ebebf0;
+  --side: #f4f4f7;
+  --side-sel: rgba(0, 0, 0, 0.075); --side-fg: rgba(0, 0, 0, 0.84); --side-sel-fg: rgba(0, 0, 0, 0.96);
+  --ios-bg: #ffffff; --ios-sheet: rgba(248, 248, 251, 0.97);
+
+  --l1: rgba(0, 0, 0, 0.86);
+  --l2: rgba(0, 0, 0, 0.54);
+  --l3: rgba(0, 0, 0, 0.32);
+  --l4: rgba(0, 0, 0, 0.14);
+  --msg: rgba(0, 0, 0, 0.88);
+  --sep: rgba(0, 0, 0, 0.075);
+  --fill: rgba(0, 0, 0, 0.045);
+  --fill2: rgba(0, 0, 0, 0.075);
+  --fill3: rgba(0, 0, 0, 0.12);
+
+  --accent: #3d5bff; --accent-t: #2d4ae6; --accent-bg: rgba(61, 91, 255, 0.10);
+  --sel: rgba(61, 91, 255, 0.12); --sel-fg: #2a45d8;
+  --green: #17924f; --green-bg: rgba(23, 146, 79, 0.11);
+  --orange: #d0700a; --orange-bg: rgba(230, 126, 10, 0.12);
+  --red: #d7333f; --red-bg: rgba(215, 51, 63, 0.10);
+
+  /* Calibrated GitHub & Diff tokens from app.css */
+  --gh-push: #248046; --gh-push-bg: rgba(36, 128, 70, 0.075);
+  --gh-merge: #6e59a5; --gh-merge-bg: rgba(110, 89, 165, 0.075);
+  --gh-ahead: #3b6ea8; --gh-ahead-bg: rgba(59, 110, 168, 0.075);
+  --gh-dirty: #9e6722; --gh-dirty-bg: rgba(158, 103, 34, 0.075);
+  --add-bg: rgba(23, 146, 79, 0.10); --add-fg: #127443;
+  --del-bg: rgba(215, 51, 63, 0.08); --del-fg: #b82532;
+
+  /* Composer & Capsule shared material (--pill, --cmp-hi, --cmp-lift) */
+  --pill: #ffffff;
+  --pill-bd: rgba(0, 0, 0, 0.10);
+  --cmp-hi: rgba(255, 255, 255, 0.9);
+  --cmp-lift: 0 0.5px 1px rgba(0, 0, 0, 0.05), 0 2px 6px rgba(10, 20, 50, 0.05);
+  --cmp-lift-f: 0 0.5px 1px rgba(0, 0, 0, 0.06), 0 4px 12px rgba(10, 20, 50, 0.08);
+
+  /* Capsule track & active inner plate */
+  --cap-bg: rgba(244, 245, 248, 0.92);
+  --cap-bd: rgba(0, 0, 0, 0.09);
+  --cap-sh: inset 0 0.5px 0 rgba(255, 255, 255, 0.85), 0 1px 2.5px rgba(10, 20, 50, 0.04);
+  --cap-on-bg: #ffffff;
+  --cap-on-sh: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 2.5px rgba(0, 0, 0, 0.07);
+
+  --tq-ans: rgba(255, 255, 255, 0.92);
+  --tq-ans-sh: inset 0 0 0 0.5px rgba(0, 0, 0, 0.085), 0 1px 2px rgba(0, 0, 0, 0.028);
+  --btn: #ffffff; --btn-sh: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 1px 1.5px rgba(0, 0, 0, 0.07);
+  --seg-on: #ffffff;
+  --menu-solid: #f8f8fa; --menu-bd: rgba(0, 0, 0, 0.10);
+  --bar-tint: rgba(255, 255, 255, 0.74);
+  --glass: rgba(255, 255, 255, 0.78);
+  --glass-sh: inset 0 0.5px 0 rgba(255, 255, 255, 0.92), 0 0 0 0.5px rgba(0, 0, 0, 0.09), 0 4px 16px rgba(10, 20, 50, 0.07);
+  --shadow-win: 0 0 0 0.5px rgba(0, 0, 0, 0.16), 0 24px 70px rgba(10, 20, 50, 0.18), 0 8px 22px rgba(10, 20, 50, 0.08);
+  --scrim: rgba(0, 0, 0, 0.22);
+
+  /* FileIcon OKLCH palette (Light) */
+  --fic-folder: #356ee0; --fic-blue: #2563eb; --fic-orange: #d4580f; --fic-green: #168350; --fic-doc: #2d68c4; --fic-cyan: #0084a8;
+}
+
+[data-theme="dark"] {
+  --page: #0d0e12; --page-fg: #ececf1; --page-fg2: #9a9ca8; --page-bd: rgba(255, 255, 255, 0.085);
+  --bar-bg: rgba(20, 20, 24, 0.88);
+  --win: #1e1e21; --win2: #29292d; --win3: #323237;
+  --side: #25252a;
+  --side-sel: rgba(255, 255, 255, 0.105); --side-fg: rgba(255, 255, 255, 0.86); --side-sel-fg: #ffffff;
+  --ios-bg: #0c0c0e; --ios-sheet: rgba(28, 28, 33, 0.96);
+
+  --l1: rgba(255, 255, 255, 0.88);
+  --l2: rgba(255, 255, 255, 0.55);
+  --l3: rgba(255, 255, 255, 0.32);
+  --l4: rgba(255, 255, 255, 0.14);
+  --msg: rgba(255, 255, 255, 0.94);
+  --sep: rgba(255, 255, 255, 0.09);
+  --fill: rgba(255, 255, 255, 0.05);
+  --fill2: rgba(255, 255, 255, 0.085);
+  --fill3: rgba(255, 255, 255, 0.14);
+
+  --accent: #4a66ff; --accent-t: #8fa2ff; --accent-bg: rgba(91, 121, 255, 0.16);
+  --sel: rgba(91, 121, 255, 0.24); --sel-fg: #a9b7ff;
+  --green: #3fcf86; --green-bg: rgba(63, 207, 134, 0.14);
+  --orange: #ffab3d; --orange-bg: rgba(255, 171, 61, 0.14);
+  --red: #ff6670; --red-bg: rgba(255, 102, 112, 0.13);
+
+  /* Calibrated GitHub & Diff tokens from app.css */
+  --gh-push: #57c278; --gh-push-bg: rgba(115, 169, 104, 0.10);
+  --gh-merge: #9d8ad1; --gh-merge-bg: rgba(148, 130, 196, 0.10);
+  --gh-ahead: #779ed2; --gh-ahead-bg: rgba(119, 158, 210, 0.10);
+  --gh-dirty: #d4a353; --gh-dirty-bg: rgba(196, 154, 85, 0.10);
+  --add-bg: rgba(63, 207, 134, 0.12); --add-fg: #58d698;
+  --del-bg: rgba(255, 102, 112, 0.11); --del-fg: #f5717a;
+
+  /* Composer & Capsule shared material (--pill = --win2 in dark mode, composer.css:56) */
+  --pill: #29292d;
+  --pill-bd: rgba(255, 255, 255, 0.105);
+  --cmp-hi: rgba(255, 255, 255, 0.075);
+  --cmp-lift: 0 0.5px 1px rgba(0, 0, 0, 0.30), 0 2px 6px rgba(0, 0, 0, 0.16);
+  --cmp-lift-f: 0 0.5px 1px rgba(0, 0, 0, 0.34), 0 4px 12px rgba(0, 0, 0, 0.24);
+
+  /* Capsule track & active inner plate: recessed quiet track, crisp elevated plate when active */
+  --cap-bg: rgba(41, 41, 46, 0.88);
+  --cap-bd: rgba(255, 255, 255, 0.095);
+  --cap-sh: inset 0 0.5px 0 rgba(255, 255, 255, 0.065), 0 2px 7px rgba(0, 0, 0, 0.22);
+  --cap-on-bg: rgba(255, 255, 255, 0.115);
+  --cap-on-sh: inset 0 0.5px 0 rgba(255, 255, 255, 0.11), 0 1px 2px rgba(0, 0, 0, 0.22);
+
+  --tq-ans: rgba(255, 255, 255, 0.055);
+  --tq-ans-sh: inset 0 0 0 0.5px rgba(255, 255, 255, 0.085);
+  --btn: rgba(255, 255, 255, 0.12); --btn-sh: 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  --seg-on: rgba(255, 255, 255, 0.18);
+  --menu-solid: #2c2c30; --menu-bd: rgba(255, 255, 255, 0.12);
+  --bar-tint: rgba(30, 30, 33, 0.68);
+  --glass: rgba(36, 36, 41, 0.78);
+  --glass-sh: inset 0 0.5px 0 rgba(255, 255, 255, 0.10), 0 0 0 0.5px rgba(255, 255, 255, 0.095), 0 6px 20px rgba(0, 0, 0, 0.38);
+  --shadow-win: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 24px 70px rgba(0, 0, 0, 0.62), 0 8px 22px rgba(0, 0, 0, 0.35);
+  --scrim: rgba(0, 0, 0, 0.48);
+
+  /* FileIcon OKLCH palette (Dark) */
+  --fic-folder: #6ea8fe; --fic-blue: #5c9dff; --fic-orange: #f78c45; --fic-green: #45cf8e; --fic-doc: #79b8ff; --fic-cyan: #2bc0e4;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; }
+body {
+  background: var(--page); color: var(--page-fg);
+  font-family: var(--font); font-size: 13px; font-variation-settings: var(--font-axes);
+  line-height: 1.4; -webkit-font-smoothing: antialiased;
+  min-height: 100vh; padding: 14px 16px 118px;
+}
+:where(code, pre, .mono) { font-family: var(--mono); font-variation-settings: normal; font-weight: 400; }
+button, input { font: inherit; font-variation-settings: inherit; color: inherit; background: none; border: 0; padding: 0; }
+button { cursor: pointer; }
+svg { display: block; flex: none; }
+.ic { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Page Header */
+.hdr {
+  max-width: 1440px; margin: 0 auto 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+.hdr-left { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.hdr h1 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; font-variation-settings: "ROND" 20, "slnt" 0, "wdth" 100; }
+.hdr-sub { font-size: 12.2px; color: var(--page-fg2); }
+.hdr-note {
+  font-size: 11.5px; color: var(--page-fg2); background: var(--fill);
+  padding: 3.5px 10px; border-radius: 999px; box-shadow: inset 0 0 0 0.5px var(--page-bd);
+}
+
+.stage {
+  max-width: 1440px; margin: 0 auto;
+  display: flex; gap: 22px; align-items: flex-start; justify-content: center; flex-wrap: wrap;
+}
+
+/* ============================================================================
+   1. REFINED CONCENTRIC WORKSPACE CAPSULE (.git-cap)
+      Follows her.css .her-cap.seg & app.css .seg:
+      - Outer track has 2px inset padding;
+      - Inner segments have strictly CONCENTRIC border-radius (R_inner = R_outer - 2px):
+        * Pill mode (default): outer 14px (height 28px) -> inner 12px (height 24px)
+        * Squircle mode:       outer 10px (--r-lg)      -> inner 8px (--r-md)
+      - Selected state (.on) is a calm elevated neutral micro-plate (never harsh blue tint
+        clashing with green/red diff numbers, and never a flat-cut half-moon!).
+      - Adjacent hairline divider auto-fades when either neighbor is hovered or active.
+   ============================================================================ */
+.cap-row {
+  display: flex; align-items: center;
+  padding-left: 2px; /* Optically aligns capsule curve with .cmp 18px / 24px corner tangent */
+  position: relative;
+  max-height: 36px; opacity: 1; transform: translateY(0) scale(1);
+  transform-origin: left bottom;
+  transition: opacity 0.2s var(--ease-out), transform 0.22s var(--spring), max-height 0.22s var(--spring), margin 0.22s var(--spring);
+}
+.cap-row.hidden {
+  opacity: 0; transform: translateY(6px) scale(0.97);
+  max-height: 0; margin-bottom: -8px; pointer-events: none;
+}
+
+.git-cap {
+  --cap-r: 14px;
+  --seg-r: 12px;
+  position: relative;
+  display: inline-flex; align-items: center;
+  height: 28px; padding: 2px;
+  border-radius: var(--cap-r);
+  background: var(--cap-bg);
+  box-shadow: 0 0 0 0.5px var(--cap-bd), var(--cap-sh);
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  user-select: none; max-width: 100%;
+  transition: box-shadow 0.16s var(--ease-out);
+}
+/* Optional --r-lg (10px / 8px) concentric mode matching .chg-seg & .mb.th-pickbtn */
+[data-radius="soft"] .git-cap {
+  --cap-r: 10px;
+  --seg-r: 8px;
+}
+
+.phone .git-cap {
+  --cap-r: 15px;
+  --seg-r: 13px;
+  height: 30px; padding: 2px;
+  background: rgba(34, 34, 39, 0.90);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.08), 0 0 0 0.5px rgba(255, 255, 255, 0.085), 0 3px 10px rgba(0, 0, 0, 0.26);
+}
+[data-theme="light"] .phone .git-cap {
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.95), 0 0 0 0.5px rgba(0, 0, 0, 0.085), 0 3px 10px rgba(10, 20, 50, 0.06);
+}
+[data-radius="soft"] .phone .git-cap {
+  --cap-r: 11px;
+  --seg-r: 9px;
+}
+
+.gc-seg {
+  height: 100%;
+  display: inline-flex; align-items: center; gap: 5.5px;
+  padding: 0 9px;
+  border-radius: var(--seg-r);
+  font-size: 12.2px; color: var(--l2);
+  min-width: 0;
+  transition: background 0.13s var(--ease-out), color 0.13s var(--ease-out), box-shadow 0.13s var(--ease-out), transform 0.11s var(--ease-out);
+}
+.gc-seg:hover:not(.on) {
+  background: var(--fill);
+  color: var(--l1);
+}
+.gc-seg:active {
+  transform: scale(0.97);
+}
+/* Refined active plate: calm tactile lift, zero blue clash, full concentric corners */
+.gc-seg.on {
+  background: var(--cap-on-bg);
+  box-shadow: var(--cap-on-sh);
+  color: var(--l1);
+}
+
+/* Whisper hairline separator between segments; dissolves cleanly when either side lights up */
+.gc-sep {
+  width: 1px; height: 11px; margin: 0 1.5px;
+  background: var(--sep); flex: none;
+  transition: opacity 0.13s var(--ease-out);
+}
+.git-cap:has(.gc-seg:hover) .gc-sep,
+.git-cap:has(.gc-seg.on) .gc-sep {
+  opacity: 0;
+}
+
+.gc-ic { width: 13.5px; height: 13.5px; stroke-width: 1.45; flex: none; }
+.gc-ic.open, .gc-ic.pushed { color: var(--gh-push); }
+.gc-ic.merged { color: var(--gh-merge); }
+.gc-ic.dirty { color: var(--gh-dirty); }
+.gc-ic.local { color: var(--l2); }
+
+.gc-ref {
+  font-family: var(--mono); font-size: 12px; font-weight: 460;
+  color: var(--l2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 170px; transition: color 0.13s;
+}
+.gc-ref.pr-num { font-size: 12.2px; font-weight: 500; letter-spacing: -0.01em; }
+.gc-seg:hover .gc-ref, .gc-seg.on .gc-ref { color: var(--l1); }
+
+/* Micro status indicator beside PR/branch */
+.gc-st {
+  width: 13px; height: 13px; flex: none; display: inline-grid; place-items: center;
+}
+.gc-st .ic { width: 13px; height: 13px; stroke-width: 1.45; }
+.gc-st.fail { color: var(--del-fg); }
+.gc-st.pass { color: var(--gh-push); }
+.gc-st.ahead {
+  width: 6px; height: 6px; margin-left: 1px; border-radius: 50%;
+  background: var(--gh-dirty);
+}
+
+.gc-diff {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-family: var(--mono); font-size: 12px; font-weight: 500;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.gc-add { color: var(--add-fg); }
+.gc-del { color: var(--del-fg); }
+
+/* ============================================================================
+   2. NATIVE FLOATING GIT CARD (.git-pop — Reuses app.css .shover-card + .shover-git + .mi)
+   ============================================================================ */
+.git-pop {
+  position: absolute; left: 2px; bottom: calc(100% + 7px); z-index: 40;
+  width: 304px; padding: 8px;
+  border-radius: var(--r-card); /* 12px */
+  background: color-mix(in srgb, var(--menu-solid) 94%, transparent);
+  backdrop-filter: blur(24px) saturate(1.5);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  box-shadow: 0 0 0 0.5px var(--menu-bd), 0 14px 36px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.08);
+  display: flex; flex-direction: column; gap: 5px;
+  transform-origin: left bottom;
+  animation: popUp 0.14s var(--ease-out);
+}
+@keyframes popUp {
+  from { opacity: 0; transform: translateY(4px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Official .shover-git delivery box from app.css:465-520 */
+.shover-git {
+  --git-c: var(--l2);
+  border-radius: var(--r-md); /* 8px */
+  padding: 8px 9px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 0.5px var(--sep);
+  display: flex; flex-direction: column; gap: 5.5px;
+}
+.shover-git.pushed { --git-c: var(--gh-push); background: var(--gh-push-bg); box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--gh-push) 18%, transparent); }
+.shover-git.merged { --git-c: var(--gh-merge); background: var(--gh-merge-bg); box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--gh-merge) 18%, transparent); }
+.shover-git.dirty  { --git-c: var(--gh-dirty); background: var(--gh-dirty-bg); box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--gh-dirty) 18%, transparent); }
+
+.shover-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.shover-top > .ic { width: 14px; height: 14px; color: var(--git-c); flex: none; }
+.shover-state { font-size: 12px; font-weight: 560; color: var(--git-c); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shover-dbar { display: inline-flex; gap: 1.5px; margin-left: auto; }
+.shover-sq { width: 5.5px; height: 5.5px; border-radius: 1.2px; background: var(--fill3); }
+.shover-sq.a { background: var(--gh-push); }
+.shover-sq.d { background: color-mix(in srgb, var(--del-fg) 84%, var(--l2)); }
+
+.shover-pr-title {
+  font-size: 12px; line-height: 1.38; color: var(--l1); font-weight: 460;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.shover-row { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--l2); min-width: 0; }
+.shover-row > .ic { width: 12.5px; height: 12.5px; color: var(--l3); flex: none; }
+.shover-ref {
+  display: inline-flex; align-items: center; height: 19px; padding: 0 5.5px;
+  border-radius: var(--r-xs); /* 4px */
+  background: color-mix(in srgb, var(--win) 55%, var(--fill2));
+  font: 11px/19px var(--mono); color: var(--l1);
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.shover-copy {
+  margin-left: auto; width: 20px; height: 20px; border-radius: var(--r-xs);
+  display: grid; place-items: center; color: var(--l3); flex: none;
+}
+.shover-copy:hover { background: var(--fill2); color: var(--l1); }
+.shover-copy .ic { width: 11.5px; height: 11.5px; }
+
+/* Official .mi menu items (28px height, --r-ctl 7px radius) */
+.pop-menu { display: flex; flex-direction: column; gap: 1px; }
+.mi {
+  height: 28px; padding: 0 8px;
+  border-radius: var(--r-ctl); /* 7px */
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12.5px; color: var(--l1); text-align: left; width: 100%;
+  transition: background 0.1s;
+}
+.mi:hover { background: var(--fill2); }
+.mi > .ic { width: 14px; height: 14px; color: var(--l2); flex: none; }
+.mi:hover > .ic { color: var(--l1); }
+.mi-trail { margin-left: auto; font-size: 11px; color: var(--l3); display: inline-flex; align-items: center; gap: 3px; }
+.mi-trail .ic { width: 11px; height: 11px; }
+
+/* ============================================================================
+   3. MAC WINDOW + SIDEBAR + REAL 18px COMPOSER + REAL SIDEPANEL
+   ============================================================================ */
+.mac {
+  width: 1000px; max-width: 100%; height: 740px;
+  border-radius: 12px; background: var(--win); box-shadow: var(--shadow-win);
+  position: relative; overflow: hidden; display: flex; color: var(--l1);
+}
+.lights { position: absolute; top: 16px; left: 16px; display: flex; gap: 8px; z-index: 12; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; display: block; }
+.lights i:nth-child(2) { background: #febc2e; }
+.lights i:nth-child(3) { background: #28c840; }
+
+/* Official Sidebar (.side, .srow from app.css:368-438) */
+.mside {
+  width: 204px; flex: none; background: var(--side); border-right: 0.5px solid var(--sep);
+  padding: 46px 8px 10px; display: flex; flex-direction: column; gap: 1px;
+}
+@media (max-width: 940px) { .mside { display: none; } }
+.grp-h { font-size: 11.5px; font-weight: 500; color: var(--l3); padding: 10px 10px 4px; }
+.srow {
+  padding: 6px 9px 6px 10px; border-radius: var(--r-md); /* 8px */
+  display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left;
+  color: var(--side-fg);
+}
+.srow:hover { background: var(--fill); }
+.srow.sel { background: var(--side-sel); color: var(--side-sel-fg); font-weight: 500; }
+.srow-l1 { display: flex; align-items: center; gap: 6px; font-size: 13.2px; line-height: 18px; width: 100%; }
+.srow-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srow-l2 { font-size: 11.5px; color: var(--l2); display: flex; align-items: center; gap: 5px; }
+.gmark { color: var(--gh-push); opacity: 0.85; }
+.gmark .ic { width: 13px; height: 13px; }
+
+.spage { flex: 1; min-width: 0; display: flex; position: relative; }
+.scol { flex: 1; min-width: 320px; display: flex; flex-direction: column; position: relative; }
+
+/* Official GlassBar Header (.ctool, 44px, .tb 28x28 radius 8px) */
+.ctool {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 5;
+  height: 44px; padding: 0 12px 0 18px;
+  background: var(--bar-tint); box-shadow: inset 0 -0.5px 0 var(--sep);
+  backdrop-filter: blur(18px) saturate(1.8); -webkit-backdrop-filter: blur(18px) saturate(1.8);
+  display: flex; align-items: center; gap: 4px; user-select: none;
+}
+@media (max-width: 940px) { .ctool { padding-left: 76px; } }
+.ctitle { flex: 1; min-width: 0; display: flex; align-items: center; }
+.ctitle h2 { margin: 0; font-size: 13.8px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.th-where { margin-left: 10px; display: inline-flex; align-items: center; gap: 5px; font-size: 12.2px; color: var(--l3); white-space: nowrap; }
+.th-where .ic { width: 13px; height: 13px; }
+
+.tb {
+  width: 28px; height: 28px; border-radius: var(--r-md); /* 8px */
+  display: grid; place-items: center; color: var(--l2); position: relative;
+}
+.tb:hover, .tb.on { background: var(--fill2); color: var(--l1); }
+.tb .ic { stroke-width: 1.45; }
+.tb-badge {
+  position: absolute; top: 1px; right: 0; min-width: 15px; height: 15px; padding: 0 4px;
+  border-radius: 999px; background: var(--accent); color: #fff;
+  font-size: 10px; font-weight: 600; line-height: 15px; text-align: center;
+  box-shadow: 0 0 0 2px var(--win);
+}
+
+/* Conversation Stream */
+.mscroll { flex: 1; overflow-y: auto; padding: 62px 28px 168px; }
+.mcol { max-width: 620px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.m-turn { display: flex; flex-direction: column; gap: 6px; }
+.m-um {
+  align-self: flex-end; max-width: 82%;
+  background: var(--accent); color: #fff;
+  border-radius: 16px; padding: 8px 13.5px; font-size: 14px; line-height: 1.46;
+}
+.tg-h {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 13.5px; line-height: 20px; color: var(--l2); width: fit-content;
+}
+.tg-h:hover { color: var(--l1); }
+.tg-h .chev { width: 13px; height: 13px; color: var(--l3); }
+
+.m-am { font-size: 14.2px; line-height: 1.62; color: var(--msg); }
+.m-am p { margin: 0 0 5px; }
+.m-am p:last-child { margin: 0; }
+.m-am code { font: 12.4px var(--mono); background: var(--fill2); padding: 1px 5px; border-radius: var(--r-xs); }
+
+/* Official A2 Ceramic Deliverable Pill (files.css:287-301) */
+.att-stack { margin-top: 9px; display: flex; flex-wrap: wrap; gap: 7px; }
+.att-row {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 32px; padding: 5px 11px 5px 6px;
+  border-radius: 9px; background: var(--tq-ans); box-shadow: var(--tq-ans-sh);
+  color: var(--l1); transition: box-shadow 0.14s, transform 0.12s;
+}
+.att-row:hover { box-shadow: inset 0 0 0 0.5px var(--l4), 0 2px 6px rgba(0, 0, 0, 0.06); transform: translateY(-0.5px); }
+.att-row.on { background: var(--sel); color: var(--sel-fg); box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--accent) 32%, transparent); }
+.att-well {
+  width: 22px; height: 22px; border-radius: var(--r-sm); /* 6px */
+  display: grid; place-items: center; flex: none;
+  background: color-mix(in srgb, var(--fic-orange) 12%, transparent); color: var(--fic-orange);
+}
+.att-well.md { background: color-mix(in srgb, var(--fic-doc) 12%, transparent); color: var(--fic-doc); }
+.att-well .ic { width: 14px; height: 14px; stroke-width: 1.6; }
+.att-label { font-size: 13px; font-weight: 500; color: inherit; }
+.att-label.mono { font-family: var(--mono); font-size: 12.2px; }
+
+/* Legacy per-turn change footnote (files.css:304-312, only when comparison toggled) */
+.chg-link {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 26px; padding: 0 7px; margin-left: -7px;
+  border-radius: var(--r-sm); font-size: 13px; color: var(--l2); width: fit-content;
+}
+.chg-link:hover { background: var(--fill); color: var(--l1); }
+.legacy-tag { font-size: 10.5px; padding: 1px 5px; border-radius: var(--r-xs); background: var(--orange-bg); color: var(--orange); }
+
+.msg-act { display: flex; align-items: center; gap: 2px; color: var(--l3); font-size: 11.8px; margin-top: 1px; }
+.msg-act .tb { width: 24px; height: 24px; border-radius: var(--r-sm); color: var(--l3); }
+.msg-act .tb:hover { background: var(--fill); color: var(--l1); }
+.msg-act .tb .ic { width: 13.5px; height: 13.5px; }
+.msg-time { padding-left: 4px; font-variant-numeric: tabular-nums; }
+
+/* Official BackgroundLine (composer.css:194) */
+.bgind {
+  display: inline-flex; align-items: center; gap: 4px;
+  margin-left: -8px; padding: 4px 8px; border-radius: var(--r-sm);
+  font-size: 13px; color: var(--l2); width: fit-content;
+}
+.bgind:hover { background: var(--fill); color: var(--l1); }
+.bgind .ic { width: 13px; height: 13px; color: var(--l3); }
+
+/* Live Checklist Spine while running (composer.css:14-36) */
+.live-turn { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; animation: popUp 0.18s var(--ease-out); }
+.live-step { display: flex; align-items: center; gap: 9px; font-size: 13.8px; color: var(--msg); font-weight: 460; }
+.th-todo-run { position: relative; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-t); flex: none; margin: 0 4px; }
+.th-todo-run::after {
+  content: ""; position: absolute; inset: -4px; border-radius: 50%;
+  border: 1px solid var(--accent-t); animation: th-run 1.6s ease-out infinite;
+}
+@keyframes th-run { from { transform: scale(0.55); opacity: 0.9; } to { transform: scale(1.15); opacity: 0; } }
+
+/* Official Composer Zone & 18px ThreadComposer (her.css:421, 470 + composer.css:95-108) */
+.cmp-zone {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 10;
+  padding: 26px 24px 15px;
+  background: linear-gradient(to bottom, transparent, var(--win) 26px);
+  pointer-events: none;
+}
+.cmp-col {
+  pointer-events: auto; max-width: 640px; margin: 0 auto;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.cmp {
+  background: var(--pill);
+  border-radius: 18px; /* Exact her.css:470 radius */
+  box-shadow: inset 0 0.5px 0 var(--cmp-hi), 0 0 0 0.5px var(--pill-bd), var(--cmp-lift);
+  padding: 7px 8px 8px 9px;
+  display: flex; flex-direction: column; gap: 4px;
+  transition: box-shadow 0.22s var(--ease-out);
+}
+.cmp:focus-within {
+  box-shadow: inset 0 0.5px 0 var(--cmp-hi), 0 0 0 0.5px var(--l4), var(--cmp-lift-f);
+}
+.cmp-in {
+  width: 100%; min-height: 40px; padding: 6px 8px 4px;
+  border: 0; outline: 0; background: none;
+  font-size: 14.5px; line-height: 21px; color: var(--l1);
+}
+.cmp-in::placeholder { color: var(--l3); }
+.th-bar { display: flex; align-items: center; gap: 2px; }
+.cmp-plus {
+  width: 30px; height: 30px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--l3);
+  transition: background 0.14s, color 0.14s, transform 0.12s;
+}
+.cmp-plus:hover { background: var(--fill); color: var(--l1); }
+.cmp-plus:active { transform: scale(0.92); }
+.th-pickbtn {
+  height: 28px; padding: 0 8px; border-radius: var(--r-md); /* 8px */
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12.5px; color: var(--l2);
+}
+.th-pickbtn:hover { background: var(--fill); color: var(--l1); }
+.th-pickbtn .strong { color: var(--l1); font-weight: 460; }
+.th-pickbtn .chev { width: 11px; height: 11px; color: var(--l3); }
+.send {
+  margin-left: auto; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--accent); color: #fff;
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.28), 0 1px 3px rgba(40, 60, 200, 0.36);
+  display: grid; place-items: center; transition: transform 0.12s, background 0.14s;
+}
+.send .ic { width: 15px; height: 15px; stroke-width: 2.2; }
+.send.stop {
+  background: none; color: var(--l1);
+  box-shadow: inset 0 0 0 1.5px var(--l4);
+}
+.send.stop:hover { box-shadow: inset 0 0 0 1.5px var(--l3); }
+.send:active { transform: scale(0.92); }
+
+/* ============================================================================
+   4. OFFICIAL SIDEPANEL (.sfp — files.css:117-159 & 315-364, Two-State List/Diff)
+   ============================================================================ */
+.sfp {
+  width: 48%; min-width: 350px; flex: none;
+  background: var(--win); border-left: 0.5px solid var(--sep);
+  display: flex; flex-direction: column; min-height: 0;
+}
+.sfp-strip {
+  height: 44px; flex: none; display: flex; align-items: center; gap: 2px;
+  padding: 0 10px 0 10px; border-bottom: 0.5px solid var(--sep); user-select: none;
+}
+.sfp-tab {
+  height: 28px; padding: 0 10px; border-radius: var(--r-md); /* 8px */
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12.5px; color: var(--l2);
+}
+.sfp-tab:hover { background: var(--fill); }
+.sfp-tab.on { background: var(--fill2); color: var(--l1); }
+.sfp-fill { flex: 1; }
+
+.sfp-bar {
+  height: 34px; flex: none; padding: 0 8px 0 10px; border-bottom: 0.5px solid var(--sep);
+  display: flex; align-items: center; gap: 6px; font-size: 12px;
+}
+.chg-seg {
+  display: inline-flex; padding: 2px; border-radius: var(--r-md); /* 8px */
+  background: var(--fill);
+}
+.chg-seg button {
+  height: 22px; padding: 0 9px; border-radius: var(--r-sm); /* 6px concentric! */
+  font-size: 11.6px; font-weight: 500; color: var(--l2);
+}
+.chg-seg button:hover { color: var(--l1); }
+.chg-seg button.on { background: var(--seg-on); color: var(--l1); font-weight: 560; box-shadow: var(--btn-sh); }
+.sfp-back {
+  height: 24px; padding: 0 7px; border-radius: var(--r-sm);
+  font-size: 12px; color: var(--l2); white-space: nowrap;
+}
+.sfp-back:hover { background: var(--fill); color: var(--l1); }
+.sfp-path { flex: 1; min-width: 0; font: 11.8px var(--mono); color: var(--l2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sfp-path b { color: var(--l1); font-weight: 500; }
+
+.sfp-body { flex: 1; min-height: 0; display: flex; overflow: hidden; }
+.chg-list-wrap { flex: 1; overflow-y: auto; padding: 8px 8px 18px; }
+.chg-search {
+  height: 28px; padding: 0 8px; margin: 0 2px 6px;
+  border-radius: 7.5px; background: var(--fill);
+  display: flex; align-items: center; gap: 6px; color: var(--l3);
+}
+.chg-search .ic { width: 13.5px; height: 13.5px; }
+.chg-search input { flex: 1; min-width: 0; outline: 0; font-size: 12.3px; color: var(--l1); }
+.chg-search input::placeholder { color: var(--l3); }
+
+.chg-dir {
+  display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 6px;
+  border-radius: var(--r-sm); font-size: 11.5px; font-weight: 550; color: var(--l2);
+}
+.chg-dir-path { flex: 1; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chg-dir-cnt { font: 500 11px var(--mono); color: var(--l3); }
+
+.chg-row {
+  display: flex; align-items: center; gap: 6px; width: 100%; height: 28px;
+  padding: 0 8px 0 18px; border-radius: var(--r-sm); /* 6px */
+  color: var(--l1); text-align: left;
+}
+.chg-row:hover { background: var(--fill); }
+.chg-row.on { background: var(--sel); color: var(--sel-fg); }
+.chg-f-name { flex: 1; min-width: 0; font: 12.1px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chg-f-ext { color: var(--l3); }
+.chg-row.on .chg-f-ext { color: inherit; opacity: 0.78; }
+.chg-f-stat { display: inline-flex; gap: 4px; font: 11.3px var(--mono); font-variant-numeric: tabular-nums; }
+
+.chg-diff { flex: 1; min-width: 0; overflow: auto; padding: 6px 0 18px; font: 11.8px/1.62 var(--mono); }
+.chg-hunk-hdr { padding: 4px 14px; color: var(--l3); background: var(--fill); font-size: 11.2px; }
+.chg-dl { display: flex; white-space: pre; }
+.chg-dl.added { background: var(--add-bg); color: var(--add-fg); }
+.chg-dl.removed { background: var(--del-bg); color: var(--del-fg); }
+.chg-ln { flex: none; width: 38px; padding: 0 10px 0 4px; text-align: right; color: var(--l3); user-select: none; }
+.chg-tx { padding-right: 14px; }
+.chg-rail { width: 164px; flex: none; border-left: 0.5px solid var(--sep); overflow-y: auto; padding: 6px 4px; }
+.chg-rail .chg-row { padding-left: 8px; height: 26px; }
+
+/* ============================================================================
+   5. IPHONE SHELL (Matches SessionPage.swift cornerRadius: 24 & Screenshot)
+   ============================================================================ */
+.phone {
+  width: 384px; height: 740px; border-radius: 50px; background: var(--ios-bg);
+  position: relative; overflow: hidden; flex: none; color: var(--l1); font-family: var(--font-ios);
+  box-shadow: 0 0 0 10px #1c1c1f, 0 0 0 11px rgba(255, 255, 255, 0.12), 0 26px 68px rgba(0, 0, 0, 0.42);
+  display: flex; flex-direction: column;
+}
+.p-island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 112px; height: 31px; border-radius: 18px; background: #000; z-index: 15; }
+.p-nav {
+  padding: 49px 14px 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  z-index: 6; background: linear-gradient(var(--ios-bg) 68%, transparent);
+}
+.p-round {
+  width: 38px; height: 38px; border-radius: 50%;
+  background: var(--glass); box-shadow: var(--glass-sh); backdrop-filter: blur(20px);
+  display: grid; place-items: center;
+}
+.p-cap {
+  height: 40px; flex: 1; max-width: 230px; padding: 0 14px; border-radius: 999px;
+  background: var(--glass); box-shadow: var(--glass-sh); backdrop-filter: blur(20px);
+  display: flex; flex-direction: column; justify-content: center; text-align: center; min-width: 0;
+}
+.p-cap b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
+.p-cap small { font-size: 10.8px; color: var(--l2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.p-scroll {
+  flex: 1; overflow-y: auto; padding: 6px 16px 132px;
+  display: flex; flex-direction: column; gap: 15px; scrollbar-width: none;
+}
+.p-scroll::-webkit-scrollbar { display: none; }
+.p-um {
+  align-self: flex-end; max-width: 84%; background: var(--accent); color: #fff;
+  border-radius: 18px; padding: 8px 13px; font-size: 14.3px; line-height: 1.44;
+}
+.p-am { font-size: 14.8px; line-height: 1.54; color: var(--msg); }
+.p-am p { margin: 0 0 5px; }
+.p-am p:last-child { margin: 0; }
+
+/* Official iOS Composer Dock (SessionPage.swift:1784 RoundedRectangle(cornerRadius: 24), 36x36 circles) */
+.p-dock {
+  position: absolute; left: 14px; right: 14px; bottom: 20px; z-index: 12;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.p-cmp {
+  height: 48px; border-radius: 24px; padding: 6px;
+  background: var(--glass); box-shadow: var(--glass-sh);
+  backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  display: flex; align-items: center; gap: 8px;
+}
+.p-plus {
+  width: 36px; height: 36px; border-radius: 50%; background: var(--fill2);
+  display: grid; place-items: center; color: var(--l1); flex: none;
+}
+.p-in {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: none;
+  font-size: 14.8px; color: var(--l1);
+}
+.p-in::placeholder { color: var(--l3); }
+.p-mic {
+  width: 34px; height: 34px; border-radius: 50%; background: var(--fill);
+  display: grid; place-items: center; color: var(--l2); flex: none;
+}
+.p-send {
+  width: 36px; height: 36px; border-radius: 50%; background: var(--fill2); color: var(--l2);
+  display: grid; place-items: center; flex: none; transition: transform 0.12s, background 0.14s;
+}
+.p-send.ready { background: var(--accent); color: #fff; }
+.p-send:active { transform: scale(0.92); }
+.p-home { position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%); width: 120px; height: 4px; border-radius: 2px; background: var(--l2); opacity: 0.36; z-index: 30; }
+
+/* iPhone Sheet */
+.p-scrim {
+  position: absolute; inset: 0; z-index: 25; background: var(--scrim);
+  backdrop-filter: blur(4px); display: flex; flex-direction: column; justify-content: flex-end;
+  animation: fade 0.15s ease-out;
+}
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+.p-sheet {
+  max-height: 75%; background: var(--ios-sheet); backdrop-filter: blur(28px);
+  border-radius: 26px 26px 0 0; box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.36), inset 0 0.5px 0 rgba(255, 255, 255, 0.1);
+  display: flex; flex-direction: column; overflow: hidden; padding-bottom: 18px;
+  animation: sheetUp 0.22s var(--spring);
+}
+@keyframes sheetUp { from { transform: translateY(36px); } to { transform: none; } }
+.p-grab { width: 36px; height: 4px; border-radius: 2px; background: var(--l4); margin: 8px auto 4px; flex: none; }
+.p-sh-top {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 12px 9px 16px; border-bottom: 0.5px solid var(--sep); font-size: 14px; font-weight: 600;
+}
+.p-sh-body { flex: 1; overflow-y: auto; padding: 10px 12px 8px; display: flex; flex-direction: column; gap: 6px; }
+
+/* Toast */
+.toast {
+  position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 120;
+  padding: 7px 14px; border-radius: 999px;
+  background: color-mix(in srgb, var(--menu-solid) 94%, transparent);
+  backdrop-filter: blur(22px); box-shadow: 0 0 0 0.5px var(--menu-bd), 0 10px 28px rgba(0, 0, 0, 0.24);
+  font-size: 12.5px; color: var(--l1);
+  display: flex; align-items: center; gap: 7px;
+  pointer-events: none; transition: opacity 0.16s, transform 0.16s;
+}
+.toast.hide { opacity: 0; transform: translate(-50%, -6px); }
+
+/* Bottom Control Bar (Uses Hermesh .seg pill track style) */
+.ctl {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 90;
+  background: var(--bar-bg); backdrop-filter: blur(20px); border-top: 0.5px solid var(--page-bd);
+  padding: 8px 16px; display: flex; flex-wrap: wrap; gap: 7px 14px;
+  align-items: center; justify-content: center; font-size: 12px;
+}
+.ctl .g { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.ctl .g b { color: var(--page-fg2); font-weight: 550; margin-right: 2px; }
+.ctl-seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--fill2); gap: 1px; flex-wrap: wrap; }
+.ctl-seg button {
+  height: 24px; padding: 0 9px; border-radius: 7px; font-size: 11.8px; color: var(--l2);
+  transition: background 0.12s, color 0.12s;
+}
+.ctl-seg button:hover:not(.on) { color: var(--l1); }
+.ctl-seg button.on { background: var(--cap-on-bg); color: var(--l1); font-weight: 560; box-shadow: var(--cap-on-sh); }
+.ctl-play {
+  height: 28px; padding: 0 11px; border-radius: 8px;
+  background: var(--accent-bg); color: var(--accent-t); font-weight: 560;
+}
+.ctl-play:hover { filter: brightness(1.06); }
+.ctl-play.running { background: var(--orange-bg); color: var(--orange); }
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <div class="hdr-left">
+    <h1>分支与改动胶囊 · 精修对齐版（Mac &amp; iPhone）</h1>
+    <span class="hdr-sub">同心内嵌圆角（2px 轨道 + 完整圆角抬升态，无直角切边、无蓝底撞色）· 严格对齐 18px / 24px 输入框与真实面板规范</span>
+  </div>
+  <span class="hdr-note">点击胶囊左/右半段观察同心选中态，或在底部切换圆角风格</span>
+</div>
+
+<div id="toast" class="toast hide"></div>
+<div class="stage" id="stage"></div>
+<div class="ctl" id="ctl"></div>
+
+<script>
+const ICONS = {
+  prOpen: `<svg class="ic gc-ic open" viewBox="0 0 16 16"><circle cx="4.5" cy="3.8" r="1.55"/><circle cx="4.5" cy="12.2" r="1.55"/><circle cx="11.5" cy="12.2" r="1.55"/><path d="M4.5 5.4v5.2M11.5 10.6V5.6c0-1.1-.9-1.8-2-1.8H8"/><path d="M9.5 2.2L7.8 3.8l1.7 1.6"/></svg>`,
+  prMerged: `<svg class="ic gc-ic merged" viewBox="0 0 16 16"><circle cx="4.5" cy="3.8" r="1.55"/><circle cx="4.5" cy="12.2" r="1.55"/><circle cx="11.8" cy="8.8" r="1.55"/><path d="M4.5 5.4v5.2M4.5 5.4c0 2.5 2.4 3.4 5.7 3.4"/></svg>`,
+  branchPushed: `<svg class="ic gc-ic pushed" viewBox="0 0 16 16"><circle cx="4.8" cy="3.8" r="1.5"/><circle cx="4.8" cy="12.2" r="1.5"/><circle cx="11.2" cy="5.4" r="1.5"/><path d="M4.8 5.3v5.4M11.2 6.9c0 2.4-2.2 3-6.4 3.7"/></svg>`,
+  branchDirty: `<svg class="ic gc-ic dirty" viewBox="0 0 16 16"><circle cx="4.8" cy="3.8" r="1.5"/><circle cx="4.8" cy="12.2" r="1.5"/><circle cx="11.2" cy="5.4" r="1.5"/><path d="M4.8 5.3v5.4M11.2 6.9c0 2.4-2.2 3-6.4 3.7"/></svg>`,
+  branchLocal: `<svg class="ic gc-ic local" viewBox="0 0 16 16"><circle cx="4.8" cy="3.8" r="1.5"/><circle cx="4.8" cy="12.2" r="1.5"/><circle cx="11.2" cy="5.4" r="1.5"/><path d="M4.8 5.3v5.4M11.2 6.9c0 2.4-2.2 3-6.4 3.7"/></svg>`,
+  gitCommit: `<svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M2 8h3.8M10.2 8H14"/></svg>`,
+  failCircle: `<svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M6 6l4 4M10 6l-4 4"/></svg>`,
+  checkCircle: `<svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M5.4 8.2l1.8 1.8 3.4-3.6"/></svg>`,
+  chevR: `<svg class="ic" viewBox="0 0 16 16"><path d="M6.2 3.8L10.4 8l-4.2 4.2"/></svg>`,
+  chevL: `<svg class="ic" viewBox="0 0 16 16"><path d="M9.8 3.8L5.6 8l4.2 4.2"/></svg>`,
+  chevD: `<svg class="ic chev" viewBox="0 0 16 16"><path d="M4.2 6.2L8 10l3.8-3.8"/></svg>`,
+  copy: `<svg class="ic" viewBox="0 0 16 16"><rect x="5.2" y="5.2" width="8" height="8" rx="1.6"/><path d="M3.2 10.6V3.8c0-.9.7-1.6 1.6-1.6h6.8"/></svg>`,
+  play: `<svg class="ic" viewBox="0 0 16 16"><path d="M5 3.6l7.8 4.4L5 12.4V3.6z"/></svg>`,
+  plus: `<svg class="ic" viewBox="0 0 16 16"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>`,
+  up: `<svg class="ic" viewBox="0 0 16 16"><path d="M8 12.6V3.6M4.2 7.2L8 3.4l3.8 3.8"/></svg>`,
+  stop: `<svg class="ic" style="width:12px;height:12px" viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.6" fill="currentColor" stroke="none"/></svg>`,
+  mic: `<svg class="ic" viewBox="0 0 16 16"><rect x="5.7" y="2.2" width="4.6" height="7.4" rx="2.3"/><path d="M3.6 7.6a4.4 4.4 0 0 0 8.8 0M8 12v2.1"/></svg>`,
+  ext: `<svg class="ic" viewBox="0 0 16 16"><path d="M6.2 3.8h6v6M12 4L4.2 11.8"/></svg>`,
+  folder: `<svg class="ic" style="color:var(--fic-folder)" viewBox="0 0 16 16"><path d="M2.2 4.4c0-.8.6-1.4 1.4-1.4h3l1.4 1.5h4.4c.8 0 1.4.6 1.4 1.4v5.7c0 .8-.6 1.4-1.4 1.4H3.6c-.8 0-1.4-.6-1.4-1.4V4.4z"/></svg>`,
+  folderMono: `<svg class="ic" viewBox="0 0 16 16"><path d="M2.2 4.4c0-.8.6-1.4 1.4-1.4h3l1.4 1.5h4.4c.8 0 1.4.6 1.4 1.4v5.7c0 .8-.6 1.4-1.4 1.4H3.6c-.8 0-1.4-.6-1.4-1.4V4.4z"/></svg>`,
+  fileTs: `<svg class="ic" style="color:var(--fic-blue)" viewBox="0 0 16 16"><path d="M3.5 2.2h6.2l2.8 2.8v8.8H3.5z"/><path d="M9.7 2.2V5h2.8"/></svg>`,
+  fileSwift: `<svg class="ic" style="color:var(--fic-orange)" viewBox="0 0 16 16"><path d="M3.5 2.2h6.2l2.8 2.8v8.8H3.5z"/><path d="M9.7 2.2V5h2.8"/></svg>`,
+  terminal: `<svg class="ic" viewBox="0 0 16 16"><rect x="2" y="2.8" width="12" height="10.4" rx="1.8"/><path d="M4.8 6.2L7.2 8l-2.4 1.8M8.4 10h2.8"/></svg>`,
+  laptop: `<svg class="ic" viewBox="0 0 16 16"><rect x="2.6" y="3.2" width="10.8" height="7.4" rx="1.2"/><path d="M1.4 12.4h13.2"/></svg>`,
+  search: `<svg class="ic" viewBox="0 0 16 16"><circle cx="7.2" cy="7.2" r="4.4"/><path d="M10.5 10.5l3 3"/></svg>`,
+  panel: `<svg class="ic" viewBox="0 0 16 16"><rect x="2" y="2.6" width="12" height="10.8" rx="1.8"/><path d="M9.8 2.8v10.4"/></svg>`,
+  layers: `<svg class="ic" viewBox="0 0 16 16"><path d="M8 2.4l5.6 2.8L8 8 2.4 5.2 8 2.4zM2.4 8.2L8 11l5.6-2.8M2.4 11l5.6 2.8 5.6-2.8"/></svg>`,
+  info: `<svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><path d="M8 7.4v3.6M8 5.1h.01"/></svg>`,
+  more: `<svg class="ic" viewBox="0 0 16 16"><circle cx="3.8" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="12.2" cy="8" r="1.1" fill="currentColor" stroke="none"/></svg>`,
+  web: `<svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><path d="M2.4 8h11.2M8 2.2c1.7 1.6 2.6 3.6 2.6 5.8S9.7 12.2 8 13.8c-1.7-1.6-2.6-3.6-2.6-5.8S6.3 3.8 8 2.2z"/></svg>`,
+  x: `<svg class="ic" viewBox="0 0 16 16"><path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6"/></svg>`,
+  codex: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><rect width="16" height="16" rx="4" fill="#10a37f"/><path d="M5.2 5.6L8 4l2.8 1.6v3.2L8 10.4 5.2 8.8V5.6z" stroke="#fff" stroke-width="1.3"/></svg>`
+};
+
+const SCENARIOS = {
+  pr_fail: {
+    label: "PR #190 · CI 失败",
+    tone: "pushed",
+    icon: "prOpen",
+    refText: "#190",
+    isPr: true,
+    statusBadge: "fail",
+    hasGitHub: true,
+    ghUrl: "https://github.com/hermeshai/hermesh/pull/190",
+    ghActionLabel: "在 GitHub 打开 PR #190",
+    stateTitle: "PR #190 待合入 · 1 项检查未通过",
+    prTitle: "Desktop/iOS: replace project baseline input with branch dropdown",
+    fullBranch: "feat/project-baseline-dropdown",
+    target: "main",
+    sha: "84867f1",
+    subject: "Add remote branch filter to AddProject sheet",
+    add: 6272,
+    del: 1401,
+    bgTasks: 1
+  },
+  pr_ahead: {
+    label: "PR #190 · 本地有新改动",
+    tone: "dirty",
+    icon: "prOpen",
+    refText: "#190",
+    isPr: true,
+    statusBadge: "ahead",
+    hasGitHub: true,
+    ghUrl: "https://github.com/hermeshai/hermesh/pull/190",
+    ghActionLabel: "在 GitHub 打开 PR #190",
+    stateTitle: "PR #190 已关联 · 本地 2 个文件待推送",
+    prTitle: "Desktop/iOS: replace project baseline input with branch dropdown",
+    fullBranch: "feat/project-baseline-dropdown",
+    target: "main",
+    sha: "995d308",
+    subject: "Sync desktop Add.tsx branch picker state",
+    add: 6318,
+    del: 1409,
+    bgTasks: 1
+  },
+  gh_branch: {
+    label: "GitHub 分支（未提 PR）",
+    tone: "pushed",
+    icon: "branchPushed",
+    refText: "feat/baseline-picker",
+    isPr: false,
+    statusBadge: "",
+    hasGitHub: true,
+    ghUrl: "https://github.com/hermeshai/hermesh/compare/feat/baseline-picker?expand=1",
+    ghActionLabel: "在 GitHub 创建 Pull Request",
+    stateTitle: "已推送到远端 · 领先 main 3 个提交",
+    prTitle: "",
+    fullBranch: "feat/baseline-picker",
+    target: "origin",
+    sha: "dce5880",
+    subject: "Extract shared branch list sorting helper",
+    add: 482,
+    del: 96,
+    bgTasks: 0
+  },
+  local_only: {
+    label: "无 GitHub（本地工作树）",
+    tone: "dirty",
+    icon: "branchDirty",
+    refText: "hermesh/s_kou…fm8md",
+    isPr: false,
+    statusBadge: "",
+    hasGitHub: false,
+    ghUrl: "",
+    ghActionLabel: "",
+    stateTitle: "4 个文件未提交 · 本地独立工作树",
+    prTitle: "",
+    fullBranch: "hermesh/s_kouddhys_01m9pr3xphp3rdz8621pcfm8md",
+    target: "main",
+    sha: "6f73c6b",
+    subject: "Initial worktree baseline from main",
+    add: 318,
+    del: 44,
+    bgTasks: 0
+  },
+  qa_clean: {
+    label: "纯问答（0 改动）",
+    tone: "clean",
+    icon: "branchLocal",
+    refText: "main",
+    isPr: false,
+    statusBadge: "",
+    hasGitHub: false,
+    ghUrl: "",
+    ghActionLabel: "",
+    stateTitle: "工作区干净 · 无文件改动",
+    prTitle: "",
+    fullBranch: "main",
+    target: "",
+    sha: "995d308",
+    subject: "iOS: move wide sidebar collapse button into drawer header",
+    add: 0,
+    del: 0,
+    bgTasks: 0
+  }
+};
+
+const CHANGED_GROUPS = [
+  {
+    dir: "apps/desktop/src/renderer/src/sheets",
+    files: [
+      { path: "apps/desktop/src/renderer/src/sheets/Add.tsx", stem: "Add", ext: ".tsx", kind: "ts", add: 184, del: 62, latest: true },
+      { path: "apps/desktop/src/renderer/src/settings/Projects.tsx", stem: "Projects", ext: ".tsx", kind: "ts", add: 142, del: 48, latest: true }
+    ]
+  },
+  {
+    dir: "apps/ios/Hermesh/Views/Sheets",
+    files: [
+      { path: "apps/ios/Hermesh/Views/Sheets/AddSheets.swift", stem: "AddSheets", ext: ".swift", kind: "swift", add: 216, del: 79, latest: true },
+      { path: "apps/ios/Hermesh/Views/Session/SessionPage.swift", stem: "SessionPage", ext: ".swift", kind: "swift", add: 94, del: 31, latest: false }
+    ]
+  },
+  {
+    dir: "packages/core/src",
+    files: [
+      { path: "packages/core/src/gitRefresh.ts", stem: "gitRefresh", ext: ".ts", kind: "ts", add: 68, del: 14, latest: false },
+      { path: "packages/core/src/diff.ts", stem: "diff", ext: ".ts", kind: "ts", add: 52, del: 9, latest: false }
+    ]
+  }
+];
+
+const PROJECT_TREE = [
+  { name: "apps/desktop/src/renderer", dir: true, meta: "" },
+  { name: "apps/ios/Hermesh/Views", dir: true, meta: "" },
+  { name: "internal/kernel/vcs", dir: true, meta: "" },
+  { name: "packages/core/src", dir: true, meta: "" },
+  { name: "proto/hermesh/session/v1/session.proto", dir: false, meta: "64 KB" },
+  { name: "AGENTS.md", dir: false, meta: "1.2 KB" }
+];
+
+let state = {
+  theme: "dark",
+  radius: "soft", // "soft" (10/8px 同心方圆, default) | "pill" (14/12px)
+  scenario: "pr_fail",
+  running: false,
+  leftClickMode: "popover", // "popover" | "direct"
+  legacyFootnotes: false,
+  bonusAdd: 0,
+  bonusDel: 0,
+  extraReply: false,
+  // Mac panel & popover
+  macPopOpen: false,
+  macPanelOpen: true,
+  macPanelTab: "changes", // "changes" | "tree" | "deliverable"
+  macDeliverable: "demo", // "demo" | "spec"
+  macScope: "all", // "turn" | "all"
+  macDiffFile: "",
+  macQuery: "",
+  macDraft: "",
+  // iPhone sheet
+  iosSheet: null, // null | "changes" | "branch" | "tree" | "deliverable"
+  iosDeliverable: "demo",
+  iosScope: "all",
+  iosDiffFile: "",
+  iosDraft: ""
+};
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.innerHTML = msg;
+  el.classList.remove("hide");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add("hide"), 2200);
+}
+
+function fmtNum(n) {
+  return n.toLocaleString("en-US");
+}
+
+function diffBlocks(ins, del) {
+  const total = ins + del;
+  if (total <= 0) return ["", "", "", "", ""];
+  let a = Math.round((ins / total) * 5);
+  if (ins > 0 && a === 0) a = 1;
+  if (del > 0 && a === 5) a = 4;
+  const out = [];
+  for (let i = 0; i < a; i++) out.push("a");
+  for (let i = 0; i < 5 - a; i++) out.push("d");
+  return out;
+}
+
+function simulateSend(fromInput) {
+  if (state.running) return;
+  state.macPopOpen = false;
+  state.iosSheet = null;
+  state.running = true;
+  if (fromInput) {
+    state.macDraft = "";
+    state.iosDraft = "";
+  }
+  render();
+  setTimeout(() => {
+    state.running = false;
+    if (state.scenario !== "qa_clean") {
+      state.bonusAdd += 46;
+      state.bonusDel += 8;
+    }
+    state.extraReply = true;
+    render();
+    showToast("回复完成 · 胶囊平滑回归并更新累计改动");
+  }, 2000);
+}
+
+function handleLeftCapsuleClick(platform) {
+  const sc = SCENARIOS[state.scenario];
+  if (state.leftClickMode === "direct") {
+    if (sc.hasGitHub && sc.ghUrl) {
+      showToast(`${ICONS.ext} 跳转外部浏览器：${sc.ghUrl}`);
+    } else {
+      if (platform === "mac") {
+        state.macPanelOpen = true;
+        state.macPanelTab = "tree";
+      } else {
+        state.iosSheet = "tree";
+      }
+      render();
+      showToast("未关联 GitHub · 已打开「项目文件目录」");
+    }
+    return;
+  }
+  if (platform === "mac") {
+    state.macPopOpen = !state.macPopOpen;
+  } else {
+    state.iosSheet = state.iosSheet === "branch" ? null : "branch";
+  }
+  render();
+}
+
+function handleRightCapsuleClick(platform) {
+  state.macPopOpen = false;
+  if (platform === "mac") {
+    if (state.macPanelOpen && state.macPanelTab === "changes") {
+      state.macPanelOpen = false;
+    } else {
+      state.macPanelOpen = true;
+      state.macPanelTab = "changes";
+    }
+  } else {
+    state.iosSheet = state.iosSheet === "changes" ? null : "changes";
+  }
+  render();
+}
+
+function renderStatusBadge(kind) {
+  if (kind === "fail") return `<span class="gc-st fail" title="CI 检查未通过">${ICONS.failCircle}</span>`;
+  if (kind === "pass") return `<span class="gc-st pass" title="检查已通过">${ICONS.checkCircle}</span>`;
+  if (kind === "ahead") return `<span class="gc-st ahead" title="本地有新改动尚未推送"></span>`;
+  return "";
+}
+
+function renderCapsule(platform) {
+  const sc = SCENARIOS[state.scenario];
+  const totalAdd = sc.add + state.bonusAdd;
+  const totalDel = sc.del + state.bonusDel;
+  const hasDiff = totalAdd > 0 || totalDel > 0;
+
+  const leftActive = platform === "mac" ? state.macPopOpen : state.iosSheet === "branch";
+  const rightActive = platform === "mac"
+    ? (state.macPanelOpen && state.macPanelTab === "changes")
+    : state.iosSheet === "changes";
+
+  return `
+    <div class="cap-row ${state.running ? "hidden" : ""}">
+      ${platform === "mac" && state.macPopOpen ? renderBranchPopover("mac") : ""}
+      <div class="git-cap" role="group" aria-label="分支与文件变更">
+        <button type="button" class="gc-seg ${leftActive ? "on" : ""}"
+          onclick="handleLeftCapsuleClick('${platform}')"
+          title="${sc.hasGitHub ? "查看分支与 PR 状态" : "查看本地工作树与文件目录"}">
+          ${ICONS[sc.icon]}
+          <span class="gc-ref ${sc.isPr ? "pr-num" : ""}">${sc.refText}</span>
+          ${renderStatusBadge(sc.statusBadge)}
+        </button>
+        ${hasDiff ? `
+          <span class="gc-sep" aria-hidden="true"></span>
+          <button type="button" class="gc-seg ${rightActive ? "on" : ""}"
+            onclick="handleRightCapsuleClick('${platform}')"
+            title="查看改动文件列表与 Diff">
+            <span class="gc-diff">
+              <span class="gc-add">+${fmtNum(totalAdd)}</span>
+              ${totalDel > 0 ? `<span class="gc-del">−${fmtNum(totalDel)}</span>` : ""}
+            </span>
+          </button>
+        ` : ""}
+      </div>
+    </div>
+  `;
+}
+
+function renderBranchPopover(platform) {
+  const sc = SCENARIOS[state.scenario];
+  const totalAdd = sc.add + state.bonusAdd;
+  const totalDel = sc.del + state.bonusDel;
+  const blocks = diffBlocks(totalAdd, totalDel);
+
+  return `
+    <div class="${platform === "mac" ? "git-pop" : ""}">
+      <div class="shover-git ${sc.tone}">
+        <div class="shover-top">
+          ${ICONS[sc.icon]}
+          <span class="shover-state">${sc.stateTitle}</span>
+          ${(totalAdd > 0 || totalDel > 0) ? `
+            <span class="shover-dbar" aria-hidden="true">
+              ${blocks.map(b => `<i class="shover-sq ${b}"></i>`).join("")}
+            </span>
+          ` : ""}
+        </div>
+        ${sc.prTitle ? `<div class="shover-pr-title">${sc.prTitle}</div>` : ""}
+        <div class="shover-row">
+          ${ICONS.branchLocal}
+          <code class="shover-ref" title="${sc.fullBranch}">${sc.fullBranch}</code>
+          ${sc.target ? `<span>→ ${sc.target}</span>` : ""}
+          <button type="button" class="shover-copy" title="复制分支名" onclick="showToast('已复制分支：${sc.fullBranch}')">${ICONS.copy}</button>
+        </div>
+        <div class="shover-row">
+          ${ICONS.gitCommit}
+          <code class="mono" style="font-size:11px;color:var(--l2);">${sc.sha}</code>
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${sc.subject}</span>
+        </div>
+      </div>
+
+      <div class="pop-menu" role="menu">
+        ${sc.hasGitHub ? `
+          <button type="button" class="mi" onclick="showToast('${sc.ghActionLabel} · ${sc.ghUrl}'); state.macPopOpen=false; state.iosSheet=null; render();">
+            ${ICONS.ext}
+            <span>${sc.ghActionLabel}</span>
+            <span class="mi-trail">github.com</span>
+          </button>
+        ` : ""}
+        <button type="button" class="mi" onclick="if('${platform}'==='mac'){state.macPanelOpen=true;state.macPanelTab='tree';state.macPopOpen=false;}else{state.iosSheet='tree';} render();">
+          ${ICONS.folderMono}
+          <span>浏览项目文件目录</span>
+        </button>
+        ${platform === "mac" ? `
+          <button type="button" class="mi" onclick="showToast('已在终端打开该会话工作树'); state.macPopOpen=false; render();">
+            ${ICONS.terminal}
+            <span>在终端中打开工作树</span>
+          </button>
+        ` : ""}
+      </div>
+    </div>
+  `;
+}
+
+function updateMacSearch(val) {
+  state.macQuery = val;
+  const box = document.getElementById("mac-chg-groups");
+  if (box) box.innerHTML = renderChangesList(state.macScope, "", "state.macDiffFile='__PATH__';render();");
+}
+
+function renderChangesList(scope, selectedPath, onSelectExpr) {
+  const sc = SCENARIOS[state.scenario];
+  if (sc.add + state.bonusAdd === 0 && sc.del + state.bonusDel === 0) {
+    return `<div style="padding:44px 16px;text-align:center;color:var(--l3);font-size:12.5px;">当前会话暂无文件改动</div>`;
+  }
+  const q = state.macQuery.trim().toLowerCase();
+  const groups = CHANGED_GROUPS.map(g => ({
+    dir: g.dir,
+    files: g.files.filter(f => (scope === "turn" ? f.latest : true) && (!q || f.path.toLowerCase().includes(q)))
+  })).filter(g => g.files.length > 0);
+
+  return groups.map(g => `
+    <div style="margin-bottom:4px;">
+      <div class="chg-dir">
+        ${ICONS.folder}
+        <span class="chg-dir-path">${g.dir}</span>
+        <span class="chg-dir-cnt">${g.files.length}</span>
+      </div>
+      ${g.files.map(f => `
+        <button type="button" class="chg-row ${selectedPath === f.path ? "on" : ""}"
+          onclick="${onSelectExpr.replace("__PATH__", f.path)}">
+          ${f.kind === "swift" ? ICONS.fileSwift : ICONS.fileTs}
+          <span class="chg-f-name">${f.stem}<span class="chg-f-ext">${f.ext}</span></span>
+          <span class="chg-f-stat">
+            <span class="gc-add">+${f.add}</span>
+            ${f.del > 0 ? `<span class="gc-del">−${f.del}</span>` : ""}
+          </span>
+        </button>
+      `).join("")}
+    </div>
+  `).join("");
+}
+
+function renderSingleDiff(filePath) {
+  const base = filePath.split("/").pop();
+  return `
+    <div class="chg-diff">
+      <div class="chg-hunk-hdr">@@ -82,7 +82,9 @@ export function AddProjectSheet({ machineId }: Props)</div>
+      <div class="chg-dl"><span class="chg-ln">82</span><span class="chg-tx">   const branches = useProjectBranches(machineId, projectPath);</span></div>
+      <div class="chg-dl"><span class="chg-ln">83</span><span class="chg-tx">   const defaultBase = branches?.default || "main";</span></div>
+      <div class="chg-dl removed"><span class="chg-ln">84</span><span class="chg-tx">-  &lt;Field label={t("project.baseline")} value={baseRef} onChange={setBaseRef} /&gt;</span></div>
+      <div class="chg-dl added"><span class="chg-ln">84</span><span class="chg-tx">+  &lt;BranchDropdown label={t("project.baseline")} branches={branches} value={baseRef || defaultBase} onChange={setBaseRef} /&gt;</span></div>
+      <div class="chg-dl added"><span class="chg-ln">85</span><span class="chg-tx">+  &lt;RemoteStartRow checked={fromRemote} onChange={setFromRemote} /&gt;</span></div>
+      <div class="chg-dl"><span class="chg-ln">86</span><span class="chg-tx">   return &lt;SheetFooter file="${base}" onSubmit={saveProject} /&gt;;</span></div>
+    </div>
+  `;
+}
+
+function openDeliverable(platform, kind) {
+  if (platform === "mac") {
+    state.macPanelOpen = true;
+    state.macPanelTab = "deliverable";
+    state.macDeliverable = kind;
+  } else {
+    state.iosSheet = "deliverable";
+    state.iosDeliverable = kind;
+  }
+  render();
+}
+
+function renderDeliverables(platform) {
+  const macOn = (k) => platform === "mac" && state.macPanelOpen && state.macPanelTab === "deliverable" && state.macDeliverable === k;
+  const iosOn = (k) => platform === "ios" && state.iosSheet === "deliverable" && state.iosDeliverable === k;
+  return `
+    <div class="att-stack">
+      <button type="button" class="att-row ${macOn("demo") || iosOn("demo") ? "on" : ""}" onclick="openDeliverable('${platform}','demo')">
+        <span class="att-well">${ICONS.web}</span>
+        <span class="att-label">添加项目表单 · 基线分支下拉交互 Demo</span>
+      </button>
+      <button type="button" class="att-row ${macOn("spec") || iosOn("spec") ? "on" : ""}" onclick="openDeliverable('${platform}','spec')">
+        <span class="att-well md">${ICONS.fileTs}</span>
+        <span class="att-label mono">project-baseline-branch-spec.md</span>
+      </button>
+    </div>
+  `;
+}
+
+function renderDeliverablePreview(kind) {
+  if (kind === "spec") {
+    return `
+      <div class="chg-list-wrap" style="padding:14px 18px;font-size:13px;line-height:1.65;color:var(--l1);">
+        <h3 style="margin:0 0 8px;font-size:15px;">添加项目基线分支下拉改造方案</h3>
+        <p style="margin:0 0 8px;color:var(--l2);">每轮回复中模型显式推送的文档、HTML 原型、PDF 与图片附件依然随当轮消息流推送展示，点击直接在面板 / 抽屉内预览，与输入框上方的分支改动胶囊各司其职。</p>
+        <div style="padding:8px 11px;border-radius:8px;background:var(--fill);font:11.8px/1.55 var(--mono);color:var(--l2);">
+          1. 默认读取远端 origin/HEAD 作为默认分支<br/>
+          2. 支持按关键字即时筛选本地与远端分支<br/>
+          3. 非 Git 普通文件夹自动隐藏基线分支项
+        </div>
+      </div>
+    `;
+  }
+  return `
+    <div class="chg-list-wrap" style="padding:18px;display:flex;flex-direction:column;gap:10px;">
+      <div style="padding:14px;border-radius:10px;background:var(--fill);box-shadow:inset 0 0 0 .5px var(--sep);">
+        <div style="font-size:12px;color:var(--l2);margin-bottom:6px;">隔离沙盒实时网页预览（WebContentsView / WKWebView）</div>
+        <div style="font-size:13.5px;font-weight:560;margin-bottom:10px;">添加项目 · 选择默认基线分支</div>
+        <div style="height:30px;padding:0 10px;border-radius:7px;background:var(--win);box-shadow:inset 0 0 0 .5px var(--l4);display:flex;align-items:center;justify-content:space-between;font:12px var(--mono);">
+          <span>origin/main（默认）</span>
+          ${ICONS.chevD}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderTreeContent() {
+  return `
+    <div class="chg-list-wrap">
+      ${PROJECT_TREE.map(item => `
+        <button type="button" class="chg-row" style="padding-left:10px;" onclick="showToast('打开预览：${item.name}')">
+          ${item.dir ? ICONS.folder : ICONS.fileTs}
+          <span class="chg-f-name">${item.name}</span>
+          ${item.meta ? `<span class="mono" style="font-size:11px;color:var(--l3);">${item.meta}</span>` : ""}
+        </button>
+      `).join("")}
+    </div>
+  `;
+}
+
+function renderMac() {
+  const sc = SCENARIOS[state.scenario];
+  const totalAdd = sc.add + state.bonusAdd;
+  const totalDel = sc.del + state.bonusDel;
+
+  return `
+    <div class="mac" onclick="if(state.macPopOpen && !event.target.closest('.cap-row')){state.macPopOpen=false;render();}">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <aside class="mside">
+        <div class="grp-h">今天</div>
+        <button class="srow sel">
+          <div class="srow-l1">
+            <span class="srow-t">添加项目基线分支改造</span>
+            ${sc.hasGitHub ? `<span class="gmark">${ICONS.prOpen}</span>` : ""}
+          </div>
+          <div class="srow-l2"><span>hermesh · HomeBook</span></div>
+        </button>
+        <button class="srow">
+          <div class="srow-l1"><span class="srow-t">iPad 宽屏侧栏弹性收折</span></div>
+          <div class="srow-l2"><span>hermesh · HomeBook</span></div>
+        </button>
+        <button class="srow">
+          <div class="srow-l1"><span class="srow-t">多设备漫游流式重连优化</span></div>
+          <div class="srow-l2"><span>hermesh · CloudBox</span></div>
+        </button>
+      </aside>
+
+      <div class="spage">
+        <div class="scol">
+          <div class="ctool">
+            <div class="ctitle">
+              <h2>添加项目基线分支改造</h2>
+              <span class="th-where">${ICONS.laptop}<span>HomeBook · hermesh</span></span>
+            </div>
+            ${sc.bgTasks > 0 ? `<button class="tb" title="后台任务" onclick="showToast('后台运行中：pnpm --filter @hermesh/desktop dev')">${ICONS.layers}<span class="tb-badge">${sc.bgTasks}</span></button>` : ""}
+            <button class="tb" title="会话环境信息 (⌥⌘0)">${ICONS.info}</button>
+            <button class="tb" title="更多">${ICONS.more}</button>
+            <button class="tb ${state.macPanelOpen ? "on" : ""}" title="右侧面板" onclick="state.macPanelOpen=!state.macPanelOpen;render();">${ICONS.panel}</button>
+          </div>
+
+          <div class="mscroll">
+            <div class="mcol">
+              <div class="m-turn">
+                <div class="m-um">先把添加项目里的手填基线输入框梳理一下，做个分支下拉原型看看。</div>
+                <button class="tg-h"><span>读取了 4 个文件，编辑了 1 个文件</span>${ICONS.chevR}</button>
+                <div class="m-am">
+                  <p>已整理好添加项目表单的基线分支下拉原型与方案说明（每轮显式推送的交付物附件完整保留）：</p>
+                  ${renderDeliverables("mac")}
+                </div>
+                ${state.legacyFootnotes && totalAdd > 0 ? `
+                  <button class="chg-link" onclick="handleRightCapsuleClick('mac')">
+                    <span>改动 3 个文件</span>
+                    <span class="mono" style="font-size:12px;"><span class="gc-add">+512</span></span>
+                    <span class="legacy-tag">旧每轮落款</span>
+                  </button>
+                ` : ""}
+                <div class="msg-act">
+                  <button class="tb" title="拷贝">${ICONS.copy}</button>
+                  <span class="msg-time">12 分钟前</span>
+                </div>
+              </div>
+
+              <div class="m-turn">
+                <div class="m-um">手机端的分支选择交互很顺手，电脑端添加项目弹窗也按这个方向同步一下？</div>
+                <button class="tg-h"><span>编辑了 5 个文件，运行了 2 条命令</span>${ICONS.chevR}</button>
+                <div class="m-am">
+                  <p>要按这个方向改电脑端的添加项目表单，并把基线换成分支下拉吗？</p>
+                </div>
+                ${state.legacyFootnotes && totalAdd > 0 ? `
+                  <button class="chg-link" onclick="handleRightCapsuleClick('mac')">
+                    <span>改动 5 个文件</span>
+                    <span class="mono" style="font-size:12px;"><span class="gc-add">+420</span> <span class="gc-del">−141</span></span>
+                    <span class="legacy-tag">旧每轮落款</span>
+                  </button>
+                ` : ""}
+                <div class="msg-act">
+                  <button class="tb" title="拷贝">${ICONS.copy}</button>
+                  <button class="tb" title="朗读">${ICONS.play}</button>
+                  <span class="msg-time">刚刚</span>
+                </div>
+              </div>
+
+              ${state.extraReply && !state.running ? `
+                <div class="m-turn">
+                  <div class="m-um">好，按这个改，顺便把远端分支过滤加上。</div>
+                  <button class="tg-h"><span>编辑了 2 个文件，运行了 1 条命令</span>${ICONS.chevR}</button>
+                  <div class="m-am">
+                    <p>已完成电脑端 <code>Add.tsx</code> 与项目设置页的分支下拉替换，支持本地与远端分支实时过滤。</p>
+                  </div>
+                  <div class="msg-act">
+                    <button class="tb" title="拷贝">${ICONS.copy}</button>
+                    <span class="msg-time">刚刚</span>
+                  </div>
+                </div>
+              ` : ""}
+
+              ${state.running ? `
+                <div class="m-turn">
+                  <div class="m-um">好，按这个改，顺便把远端分支过滤加上。</div>
+                  <div class="live-turn">
+                    <div class="live-step"><span class="th-todo-run"></span><span>正在更新 <code>Add.tsx</code> 并运行类型检查… <span style="color:var(--l3);font-size:12.5px;">1/2</span></span></div>
+                  </div>
+                </div>
+              ` : ""}
+
+              ${sc.bgTasks > 0 ? `
+                <button type="button" class="bgind" onclick="showToast('展开右侧后台任务面板')">
+                  <span>${sc.bgTasks} 个正在运行的任务</span>
+                  ${ICONS.chevR}
+                </button>
+              ` : ""}
+            </div>
+          </div>
+
+          <div class="cmp-zone">
+            <div class="cmp-col">
+              ${renderCapsule("mac")}
+              <div class="cmp">
+                <input class="cmp-in" placeholder="${state.running ? "补充指令引导当前轮，或排队下一轮…" : "继续对话，或输入 / 调用技能…"}"
+                  value="${state.macDraft}"
+                  oninput="state.macDraft=this.value"
+                  onkeydown="if(event.key==='Enter'){event.preventDefault();simulateSend(true);}" />
+                <div class="th-bar">
+                  <button class="cmp-plus" title="添加文件与权限模式">${ICONS.plus}</button>
+                  <button class="th-pickbtn">
+                    ${ICONS.codex}
+                    <span class="strong">GPT-5.4</span>
+                    <span style="color:var(--l3)">· 高</span>
+                    ${ICONS.chevD}
+                  </button>
+                  <button class="send ${state.running ? "stop" : ""}" title="${state.running ? "停止当前轮" : "发送"}"
+                    onclick="${state.running ? "state.running=false;render();" : "simulateSend(true)"}">
+                    ${state.running ? ICONS.stop : ICONS.up}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        ${state.macPanelOpen ? `
+          <aside class="sfp">
+            <div class="sfp-strip">
+              ${state.macPanelTab === "deliverable" ? `
+                <button class="sfp-tab on">${state.macDeliverable === "demo" ? "基线分支下拉 Demo" : "project-baseline-branch-spec.md"}</button>
+              ` : ""}
+              <button class="sfp-tab ${state.macPanelTab === "changes" ? "on" : ""}" onclick="state.macPanelTab='changes';render();">改动</button>
+              <button class="sfp-tab ${state.macPanelTab === "tree" ? "on" : ""}" onclick="state.macPanelTab='tree';render();">项目文件</button>
+              <span class="sfp-fill"></span>
+              <button class="tb" title="关闭面板" onclick="state.macPanelOpen=false;render();">${ICONS.x}</button>
+            </div>
+            ${state.macPanelTab === "deliverable" ? `
+              <div class="sfp-bar">
+                <span class="sfp-path">docs/<b>${state.macDeliverable === "demo" ? "add-project-baseline-demo.html" : "project-baseline-branch-spec.md"}</b></span>
+                <span style="color:var(--l3);font-size:11.4px;">当轮附件预览</span>
+              </div>
+              <div class="sfp-body">${renderDeliverablePreview(state.macDeliverable)}</div>
+            ` : state.macPanelTab === "changes" ? (
+              state.macDiffFile ? `
+                <div class="sfp-bar">
+                  <button class="sfp-back" onclick="state.macDiffFile='';render();">← 列表</button>
+                  <span class="sfp-path">${state.macDiffFile.slice(0, state.macDiffFile.lastIndexOf("/") + 1)}<b>${state.macDiffFile.split("/").pop()}</b></span>
+                  <span class="mono" style="font-size:11.5px;"><span class="gc-add">+184</span> <span class="gc-del">−62</span></span>
+                </div>
+                <div class="sfp-body">
+                  ${renderSingleDiff(state.macDiffFile)}
+                  <div class="chg-rail">
+                    ${CHANGED_GROUPS.flatMap(g => g.files).map(f => `
+                      <button class="chg-row ${state.macDiffFile === f.path ? "on" : ""}" onclick="state.macDiffFile='${f.path}';render();">
+                        ${f.kind === "swift" ? ICONS.fileSwift : ICONS.fileTs}
+                        <span class="chg-f-name">${f.stem}<span class="chg-f-ext">${f.ext}</span></span>
+                      </button>
+                    `).join("")}
+                  </div>
+                </div>
+              ` : `
+                <div class="sfp-bar">
+                  <div class="chg-seg">
+                    <button class="${state.macScope === "turn" ? "on" : ""}" onclick="state.macScope='turn';render();">本次 (3)</button>
+                    <button class="${state.macScope === "all" ? "on" : ""}" onclick="state.macScope='all';render();">全部 (6)</button>
+                  </div>
+                  <span class="sfp-fill"></span>
+                  ${totalAdd > 0 ? `
+                    <span class="mono" style="font-size:11.5px;padding-right:4px;">
+                      <span class="gc-add">+${fmtNum(totalAdd)}</span>
+                      ${totalDel > 0 ? `<span class="gc-del"> −${fmtNum(totalDel)}</span>` : ""}
+                    </span>
+                  ` : ""}
+                </div>
+                <div class="sfp-body">
+                  <div class="chg-list-wrap">
+                    ${totalAdd > 0 ? `
+                      <div class="chg-search">
+                        ${ICONS.search}
+                        <input placeholder="筛选改动文件…" value="${state.macQuery}" oninput="updateMacSearch(this.value)" />
+                      </div>
+                    ` : ""}
+                    <div id="mac-chg-groups">${renderChangesList(state.macScope, "", "state.macDiffFile='__PATH__';render();")}</div>
+                  </div>
+                </div>
+              `
+            ) : `
+              <div class="sfp-bar">
+                <span class="sfp-path"><b>${sc.fullBranch}</b></span>
+                <span style="color:var(--l3);font-size:11.5px;">工作树目录</span>
+              </div>
+              <div class="sfp-body">${renderTreeContent()}</div>
+            `}
+          </aside>
+        ` : ""}
+      </div>
+    </div>
+  `;
+}
+
+function renderPhone() {
+  const sc = SCENARIOS[state.scenario];
+  const totalAdd = sc.add + state.bonusAdd;
+  const totalDel = sc.del + state.bonusDel;
+
+  return `
+    <div class="phone">
+      <div class="p-island"></div>
+      <div class="p-nav">
+        <button class="p-round" aria-label="返回">${ICONS.chevL}</button>
+        <div class="p-cap">
+          <b>添加项目基线分支改造</b>
+          <small>hermesh · HomeBook</small>
+        </div>
+        <button class="p-round" aria-label="更多">${ICONS.more}</button>
+      </div>
+
+      <div class="p-scroll">
+        <div class="p-um">先把基线分支下拉做个原型和方案文档看看。</div>
+        <div class="p-am">
+          <p>原型与方案文档已生成，可直接点开预览：</p>
+          ${renderDeliverables("ios")}
+        </div>
+
+        <div class="p-um">手机端的分支选择很顺手，电脑端也同步一下？</div>
+        <div class="tg-h"><span>编辑了 5 个文件</span>${ICONS.chevR}</div>
+        <div class="p-am">
+          <p>要按这个方向改电脑端的添加项目表单，并把基线换成分支下拉吗？</p>
+        </div>
+        ${state.legacyFootnotes && totalAdd > 0 ? `
+          <button class="chg-link" onclick="handleRightCapsuleClick('ios')">
+            <span>改动 5 个文件</span>
+            <span class="mono" style="font-size:12px;"><span class="gc-add">+420</span> <span class="gc-del">−141</span></span>
+            <span class="legacy-tag">旧落款</span>
+          </button>
+        ` : ""}
+        <div class="msg-act">
+          <button class="tb">${ICONS.copy}</button>
+          <button class="tb">${ICONS.play}</button>
+        </div>
+
+        ${state.extraReply && !state.running ? `
+          <div class="p-um">好，按这个改，顺便把远端分支过滤加上。</div>
+          <div class="p-am"><p>已完成电脑端分支下拉改造并通过验证。</p></div>
+        ` : ""}
+
+        ${state.running ? `
+          <div class="p-um">好，按这个改，顺便把远端分支过滤加上。</div>
+          <div class="live-turn">
+            <div class="live-step"><span class="th-todo-run"></span><span>正在编辑文件并检查…</span></div>
+          </div>
+        ` : ""}
+
+        ${sc.bgTasks > 0 ? `
+          <button type="button" class="bgind" onclick="showToast('iPhone 底部弹出：后台任务列表')">
+            <span>${sc.bgTasks} 个正在运行的任务</span>
+            ${ICONS.chevR}
+          </button>
+        ` : ""}
+      </div>
+
+      <div class="p-dock">
+        ${renderCapsule("ios")}
+        <div class="p-cmp">
+          <button class="p-plus" aria-label="添加">${ICONS.plus}</button>
+          <input class="p-in" placeholder="${state.running ? "运行中，输入以引导…" : "输入 / 使用命令"}"
+            value="${state.iosDraft}"
+            oninput="state.iosDraft=this.value"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();simulateSend(true);}" />
+          <button class="p-mic" aria-label="语音">${ICONS.mic}</button>
+          <button class="p-send ${!state.running ? "ready" : ""}"
+            onclick="${state.running ? "state.running=false;render();" : "simulateSend(true)"}">
+            ${state.running ? ICONS.stop : ICONS.up}
+          </button>
+        </div>
+      </div>
+
+      ${state.iosSheet ? `
+        <div class="p-scrim" onclick="if(event.target===this){state.iosSheet=null;state.iosDiffFile='';render();}">
+          <div class="p-sheet">
+            <div class="p-grab"></div>
+            <div class="p-sh-top">
+              ${state.iosSheet === "changes" && state.iosDiffFile ? `
+                <button class="sfp-back" onclick="state.iosDiffFile='';render();">← 改动列表</button>
+              ` : `
+                <span>${state.iosSheet === "changes" ? "文件改动" : state.iosSheet === "tree" ? "项目文件" : state.iosSheet === "deliverable" ? (state.iosDeliverable === "demo" ? "基线分支下拉 Demo" : "project-baseline-branch-spec.md") : "分支与交付"}</span>
+              `}
+              <button class="tb" onclick="state.iosSheet=null;state.iosDiffFile='';render();">${ICONS.x}</button>
+            </div>
+            <div class="p-sh-body">
+              ${state.iosSheet === "deliverable" ? renderDeliverablePreview(state.iosDeliverable) : ""}
+              ${state.iosSheet === "branch" ? renderBranchPopover("ios") : ""}
+              ${state.iosSheet === "tree" ? renderTreeContent() : ""}
+              ${state.iosSheet === "changes" ? (
+                state.iosDiffFile ? renderSingleDiff(state.iosDiffFile) : `
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:0 4px 6px;">
+                    <div class="chg-seg">
+                      <button class="${state.iosScope === "turn" ? "on" : ""}" onclick="state.iosScope='turn';render();">本次 (3)</button>
+                      <button class="${state.iosScope === "all" ? "on" : ""}" onclick="state.iosScope='all';render();">全部 (6)</button>
+                    </div>
+                    <span class="mono" style="font-size:12px;">
+                      <span class="gc-add">+${fmtNum(totalAdd)}</span>
+                      ${totalDel > 0 ? `<span class="gc-del"> −${fmtNum(totalDel)}</span>` : ""}
+                    </span>
+                  </div>
+                  ${renderChangesList(state.iosScope, "", "state.iosDiffFile='__PATH__';render();")}
+                `
+              ) : ""}
+            </div>
+          </div>
+        </div>
+      ` : ""}
+
+      <div class="p-home"></div>
+    </div>
+  `;
+}
+
+function renderControls() {
+  return `
+    <div class="g">
+      <b>场景：</b>
+      <div class="ctl-seg">
+        ${Object.entries(SCENARIOS).map(([k, v]) => `
+          <button class="${state.scenario === k ? "on" : ""}" onclick="state.scenario='${k}';state.macPopOpen=false;state.iosSheet=null;render();">${v.label}</button>
+        `).join("")}
+      </div>
+    </div>
+    <div class="g">
+      <b>圆角：</b>
+      <div class="ctl-seg">
+        <button class="${state.radius === "soft" ? "on" : ""}" onclick="state.radius='soft';document.documentElement.dataset.radius='soft';render();">同心方圆 (10/8px · 默认)</button>
+        <button class="${state.radius === "pill" ? "on" : ""}" onclick="state.radius='pill';document.documentElement.dataset.radius='pill';render();">同心胶囊 (14/12px)</button>
+      </div>
+    </div>
+    <div class="g">
+      <button class="ctl-play ${state.running ? "running" : ""}" onclick="${state.running ? "state.running=false;render();" : "simulateSend(false)"}">
+        ${state.running ? "⏹ 运行中（胶囊已收起）" : "▶ 模拟发送（看收起/浮现）"}
+      </button>
+    </div>
+    <div class="g">
+      <b>左段点击：</b>
+      <div class="ctl-seg">
+        <button class="${state.leftClickMode === "popover" ? "on" : ""}" onclick="state.leftClickMode='popover';render();">分支卡片</button>
+        <button class="${state.leftClickMode === "direct" ? "on" : ""}" onclick="state.leftClickMode='direct';state.macPopOpen=false;render();">直跳 / 开目录</button>
+      </div>
+    </div>
+    <div class="g">
+      <b>历史落款：</b>
+      <div class="ctl-seg">
+        <button class="${!state.legacyFootnotes ? "on" : ""}" onclick="state.legacyFootnotes=false;render();">已收敛</button>
+        <button class="${state.legacyFootnotes ? "on" : ""}" onclick="state.legacyFootnotes=true;render();">旧落款对比</button>
+      </div>
+    </div>
+    <div class="g">
+      <b>外观：</b>
+      <div class="ctl-seg">
+        <button class="${state.theme === "dark" ? "on" : ""}" onclick="state.theme='dark';document.documentElement.dataset.theme='dark';render();">深色</button>
+        <button class="${state.theme === "light" ? "on" : ""}" onclick="state.theme='light';document.documentElement.dataset.theme='light';render();">浅色</button>
+      </div>
+    </div>
+  `;
+}
+
+function render() {
+  document.getElementById("stage").innerHTML = renderMac() + renderPhone();
+  document.getElementById("ctl").innerHTML = renderControls();
+}
+
+render();
+</script>
+</body>
+</html>

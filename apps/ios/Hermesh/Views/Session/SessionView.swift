@@ -175,15 +175,7 @@ struct StepView: View, Equatable {
             let settled = replyEnd && !live && !session.isHerConversation
             let changedPaths = settled ? checkpoint.map { $0.files.filter { $0.status != "D" }.map(\.path) } : nil
             let deliverables = settled ? scanReplyDeliverables(text, changedPaths: changedPaths) : []
-            let hasDeletedFiles = checkpoint?.files.contains(where: { $0.status == "D" }) ?? false
-            let showChanges = settled
-                && checkpoint != nil
-                && (checkpoint?.runOrdinal ?? 0) > 0
-                && (hasDeletedFiles || !shouldHideChangeFootnote(
-                    changedPaths: checkpoint?.files.map(\.path) ?? [],
-                    deliverablePaths: deliverables.map(\.path)
-                ))
-            let hasExtraRows = (settled && !deliverables.isEmpty) || showChanges
+            let hasExtraRows = settled && !deliverables.isEmpty
             VStack(alignment: .leading, spacing: hasExtraRows ? 6 : 2) {
                 AgentWords(seq: seq, text: text, live: live)
                 if settled, !deliverables.isEmpty {
@@ -194,9 +186,6 @@ struct StepView: View, Equatable {
                         items: deliverables,
                         changedPaths: changedPaths
                     )
-                }
-                if showChanges, let cp = checkpoint {
-                    ReplyChangesFootnote(sessionID: session.sessionID, checkpoint: cp)
                 }
                 if let copyText, !copyText.isEmpty, !live {
                     ReplyCopyButton(text: copyText)
@@ -571,6 +560,7 @@ struct PromptBubble<Sender: View>: View {
     @State private var opening: String?
     @State private var lightbox: SessionLightboxPresentation?
     @Environment(\.sessionQuoting) private var quoting
+    @Environment(\.conversationScrollBox) private var scrollBox
     @Environment(\.dynamicTypeSize) private var typeSize
 
     @ViewBuilder private var bubbleMenu: some View {
@@ -667,6 +657,7 @@ struct PromptBubble<Sender: View>: View {
 
     /// The bubble's pictures in the Lightbox, from the one tapped; one that could not be read says why there.
     private func openPicture(_ att: Hermesh_Session_V1_AttachmentRef) {
+        guard scrollBox?.allowTap() != false else { return }
         hideKeyboard()
         let pictures = attachments.filter(isSessionImageAttachment)
         lightbox = SessionLightboxPresentation(sessionID: sessionID, machineID: machineID, run: "", items: pictures.map(LightboxItem.attachment),
@@ -674,13 +665,13 @@ struct PromptBubble<Sender: View>: View {
     }
 
     private func open(_ att: Hermesh_Session_V1_AttachmentRef) {
+        guard scrollBox?.allowTap() != false else { return }
         hideKeyboard()
         // A page, Markdown, code or text: shown by the app, as a reply's file is (a tab of the side panel on a wide
         // screen, a page of its own on a narrow one); the rest in Quick Look.
         if attachmentOpensInApp(att) {
             if model.wide != nil, !sessionID.isEmpty {
                 model.sessionFiles.model(sessionID, api: model.api).openTab(run: "", path: att.name, attachment: att)
-                model.menuRail = true
             } else {
                 model.path.append(.sessionAttachment(sessionID, machineID, att))
             }
@@ -698,15 +689,14 @@ struct PromptBubble<Sender: View>: View {
     private var words: some View {
         let _ = typeSize
         let can = seq > 0 && quoting?.canQuote == true
-        return Text(markedWords(text, marks: quoting?.marks[seq] ?? [], flash: quoting?.flash.flatMap { $0.seq == seq ? $0.text : nil }))
-            .lineSpacing(3)
-            .overlay {
-                SelectableRun(document: plainDocument(text), whole: true,
-                              selecting: MessageSelecting(tint: from == nil ? .white : .tintColor,
-                                                          reply: can ? { w, partial in quote(w, partial, mark: false) } : nil,
-                                                          mark: can ? { w, partial in quote(w, partial, mark: true) } : nil,
-                                                          message: wholeMessage))
-            }
+        let flash = quoting?.flash.flatMap { $0.seq == seq ? $0.text : nil }
+        return CollapsibleBubbleText(text: text, attributed: markedWords(text, marks: quoting?.marks[seq] ?? [], flash: flash), flash: flash) {
+            SelectableRun(document: plainDocument(text), whole: true,
+                          selecting: MessageSelecting(tint: from == nil ? .white : .tintColor,
+                                                      reply: can ? { w, partial in quote(w, partial, mark: false) } : nil,
+                                                      mark: can ? { w, partial in quote(w, partial, mark: true) } : nil,
+                                                      message: wholeMessage))
+        }
     }
 
     /// 整条消息 ›: Copy, and from a turn's own message, Rewind to Here… and Fork from Here.
@@ -827,12 +817,18 @@ struct SessionBar: View {
 
     /// The title capsule's width on every session, in points: a long title ends in …, and Session Info says it whole.
     static let titleWidth: CGFloat = 220
+    /// The people a shared session's bar shows, at most two of them.
+    static let facesWidth: CGFloat = 60
 
     var body: some View {
-        let wide = model.wide != nil && session != nil
+        // A session another owner shares with this one: watched only (docs/collaboration.md §3.2).
+        let observing = session.map { model.sharedSession($0.sessionID) != nil } ?? false
+        let wide = model.wide != nil && session != nil && !observing
+        // Who else can see the owner's session, lit while they have it open (§3.4); an observer's are in its bar.
+        let faces = observing ? [] : session.map { model.faces(of: $0.sessionID) } ?? []
         // As wide on the left as on the right, so the title is in the middle.
-        let buttons = 1 + (wide ? 1 : 0)
-        let side: CGFloat = sideBars ? 0 : CGFloat(buttons) * 44 + CGFloat(buttons - 1) * 8
+        let buttons = 1 + (wide || observing ? 1 : 0)
+        let side: CGFloat = sideBars ? 0 : CGFloat(buttons) * 44 + CGFloat(buttons - 1) * 8 + (faces.isEmpty ? 0 : Self.facesWidth + 8)
         HStack(spacing: 8) {
             HStack(spacing: 8) {
                 if sideBars {
@@ -850,7 +846,20 @@ struct SessionBar: View {
             if let session { title(session).layoutPriority(1) } else if let starting { capsule(starting.title, starting.place).layoutPriority(1) }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                if let session, !sideBars {
+                if let session, !sideBars, observing {
+                    ObserverButtons(session: session)
+                } else if let session, !sideBars {
+                    if !faces.isEmpty {
+                        Button { model.sheet = .share(session.sessionID) } label: {
+                            ShareFaces(faces: Array(faces.prefix(2)), size: 24)
+                                .frame(width: Self.facesWidth, height: 44)
+                                .glassEffect(.regular.interactive(), in: .capsule)
+                                .contentShape(.capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(ShareFaces.label(faces))
+                        .accessibilityIdentifier("share-faces")
+                    }
                     if wide { SidePanelButton(sessionID: session.sessionID) }
                     Menu {
                         SessionMore(session: session, renaming: $renaming, deleting: $deleting, backgroundTasks: backgroundTasks)
@@ -873,8 +882,10 @@ struct SessionBar: View {
 
     private func title(_ s: Session) -> some View {
         let m = model.machines.first { $0.machineID == s.machineID }
+        let place = "\(model.machineName(s.machineID))/\(s.projectID)"
+        let sharer = model.sharedSession(s.sessionID).map { personName($0.sharer) }
         return Button { model.sheet = .sessionInfo(s.sessionID) } label: {
-            capsule(s.displayTitle, "\(model.machineName(s.machineID))/\(s.projectID)", machine: m)
+            capsule(s.displayTitle, sharer.map { "\($0) · \(place)" } ?? place, machine: m)
         }
         .buttonStyle(.plain)
         .accessibilityHint(Text("Session Info"))
@@ -961,7 +972,52 @@ private struct SidePanelButton: View {
         } else {
             files.panelOpen = true
         }
-        if files.panelOpen { model.menuRail = true }
+    }
+}
+
+/// An observer's buttons in a shared session's bar (docs/collaboration.md §3.2): its code changes, and ⋯ with
+/// only Remove This Share.
+private struct ObserverButtons: View {
+    @Environment(AppModel.self) private var model
+    let session: Session
+    @State private var removing = false
+
+    var body: some View {
+        Button { model.sheet = .sessionChanges(session.sessionID, 0) } label: { BarIcon(systemImage: "plusminus") }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Changes")
+            .accessibilityIdentifier("observer-changes")
+        Menu {
+            Button("Remove This Share…", systemImage: "person.crop.circle.badge.minus", role: .destructive) { removing = true }
+                .accessibilityIdentifier("share-remove")
+        } label: {
+            BarIcon(systemImage: "ellipsis")
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("session-more")
+        .alert(Text("Remove this share?"), isPresented: $removing) {
+            Button("Cancel", role: .cancel) {}
+            Button("Remove", role: .destructive) { remove() }.accessibilityIdentifier("share-remove-go")
+        } message: {
+            Text("You can no longer see this session, and what this device saved of it is cleared. To see it again, \(personName(model.sharedSession(session.sessionID)?.sharer)) needs to invite you again.")
+        }
+    }
+
+    private func remove() {
+        guard let shared = model.sharedSession(session.sessionID) else { return }
+        // Leaving it is no news to show on its page (SharedGoneView).
+        model.droppingShare = session.sessionID
+        Task {
+            do {
+                try await model.dropShare(shared.shareID)
+                model.leaveSession(session.sessionID)
+                model.show(String(localized: "Removed the share"))
+            } catch {
+                model.droppingShare = ""
+                model.report(error)
+            }
+        }
     }
 }
 
@@ -975,19 +1031,12 @@ private struct SessionMore: View {
 
     var body: some View {
         let machine = model.machines.first { $0.machineID == session.machineID }
-        if let machine, machine.canShowRemoteDesktopInMenu {
-            Button("Remote Desktop", systemImage: "display") {
-                model.openRemoteDesktop(machine)
-            }
-            .accessibilityIdentifier("session-remote-desktop")
-            Divider()
-        }
+        // What to look at; what moves the session on; then SessionActions: pin, rename, archive; delete.
         // The session's folder (docs/session-files.md §4, §15): a level at a time on a narrow screen; on a wide one,
         // pulls up the bottom tree drawer over an open file tab or starts 项目文件 in the side panel.
         Button("Project Files", systemImage: "folder") {
             if model.wide != nil {
                 model.sessionFiles.model(session.sessionID, api: model.api).showProjectFiles()
-                model.menuRail = true
             } else {
                 model.path.append(.sessionFolder(session.sessionID, ""))
             }
@@ -1008,14 +1057,79 @@ private struct SessionMore: View {
             }
             .accessibilityIdentifier("session-background-tasks")
         }
-        if !session.isHerConversation && session.progress.turnCount > 0 {
+        let forks = !session.isHerConversation && session.progress.turnCount > 0
+        let remote = machine?.canShowRemoteDesktopInMenu == true
+        // Her's conversations are the owner's alone (docs/collaboration.md §3.1).
+        let invite = !session.isHerConversation && model.canShare
+        if invite || forks || ContinueOnItems.shown(session, model) || !addable(machine).isEmpty || remote {
+            Divider()
+        }
+        if invite {
+            Button("Invite to Collaborate…", systemImage: "person.badge.plus") { model.sheet = .share(session.sessionID) }
+                .accessibilityIdentifier("session-share")
+        }
+        if forks {
             Button("Fork Session", systemImage: "arrow.triangle.branch") {
                 Task { await forkWholeSession(session, model: model) }
             }
             .disabled(!(machine.map { $0.online || $0.local } ?? true))
             .accessibilityIdentifier("session-fork")
         }
-        SessionActions(session: session, renaming: $renaming, deleting: $deleting)
+        ContinueOnItems(session: session)
+        addRepository(machine)
+        if let machine, remote {
+            Button("Remote Desktop", systemImage: "display") {
+                model.openRemoteDesktop(machine)
+            }
+            .accessibilityIdentifier("session-remote-desktop")
+        }
+        Divider()
+        SessionActions(session: session, continueOn: false, renaming: $renaming, deleting: $deleting)
+    }
+}
+
+extension SessionMore {
+    /// A project group session's: another of the group's repositories, added while it is idle (docs/project-groups.md §4.3.7).
+    /// The group's repositories the session can still add.
+    func addable(_ machine: Machine?) -> [String] {
+        let have = session.workspaceStrategy.members
+        let group = have.isEmpty ? nil : model.projects.first { $0.machineID == session.machineID && $0.projectID == session.projectID }
+        return session.status != .archived && machine?.can(.subset) == true
+            ? (group?.members.map(\.projectID) ?? []).filter { id in !have.contains { $0.projectID == id } } : []
+    }
+
+    @ViewBuilder func addRepository(_ machine: Machine?) -> some View {
+        let addable = addable(machine)
+        if !addable.isEmpty {
+            let busy = [.preparing, .running, .waitingInput].contains(session.status)
+            Menu {
+                ForEach(addable, id: \.self) { id in
+                    Button(id) {
+                        Task {
+                            do {
+                                var r = Hermesh_Session_V1_UpdateSessionRequest()
+                                r.commandID = UUID().uuidString
+                                r.machineID = session.machineID
+                                r.sessionID = session.sessionID
+                                r.addMemberProjectIds = [id]
+                                _ = try await model.api?.updateSession(r)
+                                model.show(String(localized: "Added \(id); the agent hears of it on the next turn"))
+                            } catch {
+                                model.report(error)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                if busy {
+                    Label { Text("Add Repository"); Text("Once the session is idle") } icon: { Image(systemName: "folder.badge.plus") }
+                } else {
+                    Label("Add Repository", systemImage: "folder.badge.plus")
+                }
+            }
+            .disabled(busy || !(machine.map { $0.online || $0.local } ?? false))
+            .accessibilityIdentifier("session-add-repo")
+        }
     }
 }
 
@@ -1035,9 +1149,9 @@ private func forkWholeSession(_ session: Session, model: AppModel) async {
     }
 }
 
-/// With the system's bars on the side (iPhone Duo): a session's buttons there, as every page's are. When unfolded
-/// on its side (`model.wide != nil`), window and contextual side-panel tools group into vertical Liquid Glass capsules
-/// along the trailing bar, keeping Hide Side Panel pinned and merging file actions into a single sectioned `⋯` menu.
+/// With the system's bars on the side (iPhone Duo): a session's page-level buttons sit in the system's right vertical
+/// bar, while an open side panel owns its own top-right strip (matching iPad, Pro Max landscape, and Mac). When the
+/// side panel is closed on a wide screen, `sidebar.right` appears above the pure session `⋯` menu to open it.
 private struct SessionSideItems: ToolbarContent {
     @Environment(AppModel.self) private var model
     let session: Session?
@@ -1049,122 +1163,43 @@ private struct SessionSideItems: ToolbarContent {
     var body: some ToolbarContent {
         if isRoot { MenuToolbarItem() }
         if let session {
-            if #available(iOS 27.1, *), model.wide != nil {
-                SessionDuoWideItems(session: session, files: model.sessionFiles.model(session.sessionID, api: model.api),
-                                    renaming: $renaming, deleting: $deleting, backgroundTasks: backgroundTasks)
-            } else {
+            let files = model.sessionFiles.model(session.sessionID, api: model.api)
+            let showPanelButton = model.wide != nil && !files.panelOpen
+            if #available(iOS 27.1, *) {
+                if showPanelButton {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        SidePanelButton(sessionID: session.sessionID, inBar: true)
+                    }
+                    .axisBehavior(.verticalPreferred)
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        SessionMore(session: session, renaming: $renaming, deleting: $deleting, backgroundTasks: backgroundTasks)
-                    } label: {
-                        Image(systemName: "ellipsis")
+                    moreMenu(session)
+                }
+                .axisBehavior(.verticalPreferred)
+            } else {
+                if showPanelButton {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        SidePanelButton(sessionID: session.sessionID, inBar: true)
                     }
-                    .accessibilityLabel("More")
-                    .accessibilityIdentifier("session-more")
-                    .sessionDialogs(session, renaming: $renaming, deleting: $deleting)
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    moreMenu(session)
                 }
             }
         }
     }
-}
 
-@available(iOS 27.1, *)
-private struct SessionDuoWideItems: ToolbarContent {
-    @Environment(AppModel.self) private var model
-    let session: Session
-    @Bindable var files: SessionFilesModel
-    @Binding var renaming: Bool
-    @Binding var deleting: Bool
-    let backgroundTasks: SessionBar.BackgroundTasks?
-
-    private var activeIndex: Int? { files.tabs.firstIndex { $0.id == files.activeTab } }
-    private var activeTab: PanelTab? { activeIndex.map { files.tabs[$0] } }
-    private var sourceable: Bool {
-        guard let t = activeTab, t.kind == .files, !t.path.isEmpty else { return false }
-        let v = fileView(t.path)
-        return v == .markdown || v == .svg
-    }
-
-    var body: some ToolbarContent {
-        // `.topBarTrailing` with `.visibilityPriority(.high)` (not `.topBarPinnedTrailing`): UIKit's
-        // `pinnedTrailingGroup` is a single `UIBarButtonItemGroup?` slot, while SwiftUI emits one group per
-        // child inside `ToolbarItemGroup`, dropping the second button (`side-panel-max`) on Duo's vertical bar.
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            SidePanelButton(sessionID: session.sessionID, inBar: true)
-            if files.panelOpen {
-                Button {
-                    files.panelMax.toggle()
-                } label: {
-                    Image(systemName: files.panelMax ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                }
-                .accessibilityLabel(files.panelMax ? String(localized: "Shrink") : String(localized: "Enlarge"))
-                .accessibilityIdentifier("side-panel-max")
-            }
+    private func moreMenu(_ session: Session) -> some View {
+        Menu {
+            SessionMore(session: session, renaming: $renaming, deleting: $deleting, backgroundTasks: backgroundTasks)
+        } label: {
+            Image(systemName: "ellipsis")
         }
-        .visibilityPriority(.high)
-        .axisBehavior(.verticalPreferred)
-        if files.panelOpen {
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Menu {
-                    Button("Changes", systemImage: "plus.forwardslash.minus") { files.openChanges() }
-                    Button("Project Files", systemImage: "list.bullet.indent") { files.openProject() }
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .accessibilityLabel(String(localized: "New Tab"))
-                .accessibilityIdentifier("side-panel-new")
-                if let i = activeIndex, sourceable {
-                    Button {
-                        files.tabs[i].source.toggle()
-                    } label: {
-                        Image(systemName: files.tabs[i].source ? "eye" : "chevron.left.forwardslash.chevron.right")
-                    }
-                    .accessibilityLabel(files.tabs[i].source ? String(localized: "Preview") : String(localized: "Source"))
-                    .accessibilityIdentifier("file-source")
-                }
-            }
-            .axisBehavior(.verticalPreferred)
-        }
-        ToolbarSpacer(.fixed, placement: .topBarTrailing)
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-                if files.panelOpen, let tab = activeTab {
-                    if let a = tab.attachment {
-                        Section(fileBaseName(a.name)) {
-                            Button("Share…", systemImage: "square.and.arrow.up") {
-                                Task {
-                                    files.sharing = await SessionAttachmentStore.shared.previewURL(api: model.api, sessionID: files.sessionID,
-                                                                                                   machineID: session.machineID, ref: a)
-                                }
-                            }
-                            .accessibilityIdentifier("file-share")
-                        }
-                        Section(String(localized: "Current Session")) {
-                            SessionMore(session: session, renaming: $renaming, deleting: $deleting, backgroundTasks: backgroundTasks)
-                        }
-                    } else if !tab.path.isEmpty {
-                        Section(tab.kind == .page ? tab.path : fileBaseName(tab.path)) {
-                            SessionFileMenu(sessionID: files.sessionID, run: tab.run, path: tab.path,
-                                            folder: files.folders[tab.id] ?? "", sharing: $files.sharing)
-                        }
-                        Section(String(localized: "Current Session")) {
-                            SessionMore(session: session, renaming: $renaming, deleting: $deleting, backgroundTasks: backgroundTasks)
-                        }
-                    } else {
-                        SessionMore(session: session, renaming: $renaming, deleting: $deleting, backgroundTasks: backgroundTasks)
-                    }
-                } else {
-                    SessionMore(session: session, renaming: $renaming, deleting: $deleting, backgroundTasks: backgroundTasks)
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-            }
-            .accessibilityLabel("More")
-            .accessibilityIdentifier("session-more")
-            .sessionDialogs(session, renaming: $renaming, deleting: $deleting)
-        }
-        .axisBehavior(.verticalPreferred)
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("session-more")
+        .sessionDialogs(session, renaming: $renaming, deleting: $deleting)
     }
 }
 
@@ -1324,6 +1359,14 @@ struct LiveBar<Lead: View, Words: View>: View {
 final class ConversationScrollBox {
     weak var view: UIScrollView?
     var onWindow: (() -> Void)?
+
+    func allowTap() -> Bool {
+        ConversationScrollTapGuard.guardOn(view)?.allowTap() ?? true
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var conversationScrollBox: ConversationScrollBox?
 }
 
 /// Finds the UIScrollView hosting the conversation content.
@@ -1344,7 +1387,9 @@ struct ConversationScrollFinder: UIViewRepresentable {
         private func attachScrollView() {
             var v = superview
             while let view = v, !(view is UIScrollView) { v = view.superview }
-            box.view = v as? UIScrollView
+            let sv = v as? UIScrollView
+            box.view = sv
+            if let sv { ConversationScrollTapGuard.attach(to: sv) }
             if window != nil { box.onWindow?() }
         }
         override func didMoveToSuperview() {
@@ -1767,6 +1812,7 @@ private struct AgentWords: View {
 private struct ReplyDeliverablesStack: View {
     @Environment(AppModel.self) private var model
     @Environment(\.sessionFiles) private var envFiles
+    @Environment(\.conversationScrollBox) private var scrollBox
     let sessionID: String
     let machineID: String
     let runID: String
@@ -1838,11 +1884,11 @@ private struct ReplyDeliverablesStack: View {
     }
 
     private func openDeliverable(path: String, title: String) {
+        guard scrollBox?.allowTap() != false else { return }
         hideKeyboard()
         if model.wide != nil {
             let files = envFiles ?? model.sessionFiles.model(sessionID, api: model.api)
             files.openTab(run: runID, path: path, pageTitle: title)
-            model.menuRail = true
         } else {
             model.path.append(.sessionFile(sessionID, runID, path, 0, 0))
         }
@@ -1938,50 +1984,5 @@ private struct DeliverablePillsWrap: Layout {
             }
         }
         return rows
-    }
-}
-
-private struct ReplyChangesFootnote: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.sessionFiles) private var envFiles
-    let sessionID: String
-    let checkpoint: Hermesh_Session_V1_Checkpoint
-
-    var body: some View {
-        let count = checkpoint.files.count
-        let add = checkpoint.files.reduce(0) { $0 + Int($1.additions) }
-        let del = checkpoint.files.reduce(0) { $0 + Int($1.deletions) }
-        let turn = Int(checkpoint.runOrdinal)
-
-        Button {
-            hideKeyboard()
-            if model.wide != nil {
-                let files = envFiles ?? model.sessionFiles.model(sessionID, api: model.api)
-                files.openChanges(turn: turn)
-                model.menuRail = true
-            } else {
-                model.sheet = .sessionChanges(sessionID, turn)
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Text(count == 1 ? String(localized: "Changed 1 file") : String(localized: "Changed \(count) files"))
-                    .foregroundStyle(.secondary)
-                HStack(spacing: 4) {
-                    Text("+\(add)").foregroundStyle(.green)
-                    if del > 0 {
-                        Text("−\(del)").foregroundStyle(.red)
-                    }
-                }
-                .font(.footnote.monospaced())
-                Image(systemName: "chevron.forward")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .font(.subheadline)
-            .padding(.vertical, 2)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("turn-changes-btn")
     }
 }

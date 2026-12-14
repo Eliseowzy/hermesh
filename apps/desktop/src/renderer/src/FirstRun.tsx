@@ -45,7 +45,7 @@ function ColdStart() {
     () =>
       window.hermesh?.onLink((url, another) => {
         const l = parseAppLink(url);
-        if (!l || l.kind === "wake" || openState.current.open || (!another && openState.current.signedIn)) return;
+        if (!l || l.kind === "wake" || l.kind === "share" || openState.current.open || (!another && openState.current.signedIn)) return;
         setWay({ way: another ? "another" : "official", link: url });
       }),
     [],

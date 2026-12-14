@@ -11,6 +11,14 @@ import "hermesh/session/v1/session.proto";
 service MachineService {
   rpc GetInfo(GetInfoRequest) returns (GetInfoResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_OBSERVER;
+  }
+  // The agents and models a session's message may name, without accounts,
+  // paths or settings: for a collaborator's model menu, as ListProviders is
+  // the owner's (docs/collaboration-collaborator.md §5.4).
+  rpc ListSessionModels(ListSessionModelsRequest) returns (ListSessionModelsResponse) {
+    option (hermesh.options.v1.access) = ACCESS_READ;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_COLLABORATOR;
   }
   rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
@@ -22,6 +30,7 @@ service MachineService {
   // knows the watch is in place.
   rpc Watch(WatchRequest) returns (stream WatchResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_OBSERVER;
   }
   // PullWork sends the work this machine counted that changed since
   // after, for the keys the caller may read: whole hours, keys and
@@ -70,6 +79,40 @@ message WatchResponse {
   google.protobuf.Timestamp sent_at = 9;
   // Every message: where the machine's counts of work are (PullWork).
   uint64 work_seq = 10;
+  // Who the watcher's shared sessions are shared with and who has each open
+  // now (docs/collaboration.md §3.4): the whole list, in the first message
+  // and whenever it changed (unset: as before).
+  SessionPresenceList presence = 11;
+}
+
+message SessionPresenceList {
+  repeated SessionPresence sessions = 1;
+}
+
+// SessionPresence is one shared session's people: who can see it besides
+// its owner, and who has it open now (an event stream of it, on any
+// device). The owner's devices get every shared session; a person a session
+// is shared with gets the sessions shared with them.
+message SessionPresence {
+  string session_id = 1;
+  // The owner has it open.
+  bool owner_online = 2;
+  // The people it is shared with. A person watching finds themself in it.
+  repeated SessionViewer viewers = 3;
+}
+
+message SessionViewer {
+  // The person's owner id.
+  string owner_id = 1;
+  // The name their share carries: what the owner saw when signing.
+  string label = 2;
+  bool online = 3;
+  // To the owner's devices only: the share, and when the person last had
+  // the session open (unset: never, or it is open now).
+  string share_id = 4;
+  google.protobuf.Timestamp last_seen = 5;
+  // What their share lets them do in this session.
+  hermesh.identity.v1.ShareRole role = 6;
 }
 
 message PullWorkRequest {
@@ -519,6 +562,13 @@ message Project {
   bool repo = 9;
   // Normalized Git repository identity for cross-environment matching.
   RepoIdentity repo_identity = 10;
+  // A project group's members (docs/project-groups.md §4.1.2); empty for a
+  // project. A group's path is its root folder, empty without one; its
+  // workspace is WORKSPACE_WORKTREE: each session has its own worktrees (a
+  // group with a root folder may also work in it in place, §4.7); repo is
+  // whether every member's folder is a repository now (false: a member was
+  // moved, §4.11).
+  repeated hermesh.identity.v1.ProjectGroupMember members = 11;
 }
 
 message ListProjectsResponse {
@@ -531,6 +581,11 @@ service MachineAdminService {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
   }
   rpc PushRevocations(PushRevocationsRequest) returns (PushRevocationsResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
+  // Newer versions of shares the owner changed (another role), to take
+  // effect before the relay's set brings them.
+  rpc PushShares(PushSharesRequest) returns (PushSharesResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
   }
   // The git repositories under the home folder, for Add a Project: read
@@ -702,7 +757,12 @@ message ReleaseWorkspacesResponse {
   StorageCleanupStatus cleanup = 4;
 }
 
-message ListReposRequest {}
+message ListReposRequest {
+  // A folder to look in, two levels down, for a project group's members
+  // ("~/…" or a full path); empty: the home folder (docs/project-groups.md
+  // §3.2). Machines with "project_group_root".
+  string under = 1;
+}
 
 message ListReposResponse {
   repeated Repo repos = 1;
@@ -806,6 +866,31 @@ message PushRevocationsRequest {
 
 message PushRevocationsResponse {
   bool applied = 1;
+}
+
+message PushSharesRequest {
+  repeated hermesh.identity.v1.Signed shares = 1;
+}
+
+message PushSharesResponse {
+  // Every share pushed is the version the machine holds now.
+  bool applied = 1;
+}
+
+message ListSessionModelsRequest {
+  string session_id = 1;
+}
+
+message ListSessionModelsResponse {
+  repeated SessionAgentModels agents = 1;
+}
+
+message SessionAgentModels {
+  string instance_id = 1;
+  string driver = 2;
+  string acp_flavor = 3;
+  string display_name = 4;
+  repeated hermesh.session.v1.ModelCatalogEntry models = 5;
 }
 
 message SetHerGrantRequest {

@@ -148,6 +148,8 @@ private fun HerPageBody(chat: HerChat, machine: HerMachine) {
     var browsing by remember { mutableStateOf<Boolean?>(null) }
     // Her remembers nothing yet: the Memory card says so, as her settings' row did.
     var memoryEmpty by remember { mutableStateOf<Boolean?>(null) }
+    // Her's chat channels, for their card.
+    var channels by remember { mutableStateOf<io.hermesh.her.HerChannels?>(null) }
     // Moves each time the page shows again, back from one of its pages: what the cards say is read again.
     var shown by remember { mutableIntStateOf(0) }
     val connectors = remember { HerConnectorsState(chat) }
@@ -168,6 +170,11 @@ private fun HerPageBody(chat: HerChat, machine: HerMachine) {
         if (herAnswers(machine.her, "browser/status") != false) browsing = runCatching { chat.abilities.browser() }.getOrNull()?.controlling
         val bot = chat.bot
         if (chat.envUp && bot != null && herAnswers(machine.her, "bots/memory") != false) memoryEmpty = runCatching { HerMemory.load(chat, bot.id) }.getOrNull()?.isEmpty
+        // The channels again every ten seconds while the tab shows: nothing says when they change.
+        while (herAnswers(machine.her, "channels/list") != false) {
+            runCatching { chat.channels.list() }.getOrNull()?.let { channels = it }
+            kotlinx.coroutines.delay(10_000)
+        }
     }
     val name = chat.bot?.name ?: "Her"
 
@@ -226,7 +233,7 @@ private fun HerPageBody(chat: HerChat, machine: HerMachine) {
             ) { t ->
                 when (t) {
                     HerTab.WORK -> WorkTab(chat, machine)
-                    HerTab.ABILITIES -> AbilitiesTab(machine, connectors, searching, browsing, memoryEmpty)
+                    HerTab.ABILITIES -> AbilitiesTab(machine, connectors, searching, browsing, memoryEmpty, channels)
                     HerTab.SETTINGS -> SettingsTab(chat, machine, granting, { granting = it }, { fullAccess = true }, ::setMode, clearFrom) { clearing = true }
                 }
             }
@@ -293,7 +300,7 @@ private fun WorkTab(chat: HerChat, machine: HerMachine) {
 // Abilities
 
 @Composable
-private fun AbilitiesTab(machine: HerMachine, connectors: HerConnectorsState, searching: Boolean?, browsing: Boolean?, memoryEmpty: Boolean?) {
+private fun AbilitiesTab(machine: HerMachine, connectors: HerConnectorsState, searching: Boolean?, browsing: Boolean?, memoryEmpty: Boolean?, channels: io.hermesh.her.HerChannels?) {
     val model = LocalModel.current
     val lacksMemory = herAnswers(machine.her, "bots/memory") == false
     val lacksSkills = herAnswers(machine.her, "skills/list") == false
@@ -307,6 +314,15 @@ private fun AbilitiesTab(machine: HerMachine, connectors: HerConnectorsState, se
             HerEntryCard(L("Skills"), "book", "her-skills", if (lacksSkills) HerEntryStatus.Attention(L("Needs Update")) else null) { model.path = model.path + Route.HerSkills }
         }
         HerConnectorTray(connectors)
+        if (herAnswers(machine.her, "channels/list") != false) {
+            val status = when (val c = channels?.card) {
+                is io.hermesh.her.HerChannelsCard.Attention -> HerEntryStatus.Attention(L("%lld need attention", c.count))
+                is io.hermesh.her.HerChannelsCard.On -> HerEntryStatus.Plain(L("%lld connected", c.count))
+                io.hermesh.her.HerChannelsCard.Empty -> HerEntryStatus.Plain(L("None Yet"))
+                null -> null
+            }
+            HerEntryCardBody(Modifier.fillMaxWidth(), L("Channels"), "bubble.left.and.text.bubble.right", "her-channels", status) { model.path = model.path + Route.HerChannels }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             HerEntryCard(L("Web Search"), "magnifyingglass", "her-search", searching?.let(::onOff)) { model.path = model.path + Route.HerSearch }
             HerEntryCard(L("Browser"), "macwindow", "her-browser", browsing?.let(::onOff)) { model.path = model.path + Route.HerBrowser }

@@ -184,6 +184,10 @@ func (n *Machine) herStatus() *machinev1.HerStatus {
 	st := n.her.Status()
 	st.Enabled = on
 	st.ClientPublicKey = n.herClientKey()
+	if st.Running {
+		// The chat channels are hermeshd's, answered beside her's own (channels_call.go).
+		st.Methods = append(st.Methods, channelMethods...)
+	}
 	n.mu.Lock()
 	st.Mesh = n.mesh.grant != nil
 	st.Data = n.herData
@@ -195,6 +199,9 @@ func (n *Machine) herStatus() *machinev1.HerStatus {
 // text, the screen's the name of a device, and direct_addrs internal/public
 // endpoints, for the owner's devices only.
 func (n *Machine) statusFor(p *Principal) *machinev1.MachineStatus {
+	if p != nil && p.Kind == PrincipalVisitor {
+		return n.visitorStatus()
+	}
 	st := n.Status()
 	if p == nil || p.Kind != PrincipalOwner {
 		st.Her, st.Screen, st.DirectAddrs, st.DirectQuicAddrs, st.NetworkProxy, st.Update = nil, nil, nil, nil, nil, nil

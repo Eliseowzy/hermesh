@@ -175,6 +175,20 @@ test("iOS Swift and Localizable.xcstrings checks pass on HEAD and reject histori
     ).length,
     0,
   );
+  assert.equal(
+    checkSwiftFile(
+      "Views/Links/NewStorage.swift",
+      'List {\n  Button { open() } label: {\n    Text("Row").foregroundStyle(.primary)\n  }\n}',
+    ).length,
+    1,
+  );
+  assert.equal(
+    checkSwiftFile(
+      "Views/Links/NewStorage.swift",
+      'List {\n  Button { open() } label: {\n    Text("Row").foregroundStyle(.primary)\n  }\n  .tint(.primary)\n}',
+    ).length,
+    0,
+  );
 
   // SwiftPM .lproj bundle parity, source coverage, and format-specifier guard
   const zhSample = parseDotStrings('"Hello %@" = "你好 %@";\n');

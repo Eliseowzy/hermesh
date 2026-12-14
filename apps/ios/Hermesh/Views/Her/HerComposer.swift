@@ -33,6 +33,16 @@ struct HerComposer: View {
     /// The words Insert as Text just put into the field: no paste, though as long as one.
     @State private var putBack: String?
 
+    /// Where the words go: Her, or the group or person of a chat place's conversation, as they go out there.
+    private var placeholder: String {
+        // A place's conversation is the one this chat is for (her session, the session's provider ref).
+        let place = chat.conversation.flatMap { ref in ref.isEmpty ? nil : model.sessions.first { $0.providerSessionRef == ref && $0.isChannelPlace } }
+        if let src = place?.herSource {
+            return src.placeKind == "group" ? String(localized: "Message “\(src.placeName)”") : String(localized: "Message \(src.placeName)")
+        }
+        return String(localized: "Message \(chat.bot?.name ?? "Her")")
+    }
+
     var body: some View {
         let draft = chat.draft
         VStack(alignment: .leading, spacing: 8) {
@@ -113,7 +123,7 @@ struct HerComposer: View {
                     }
                     .sheet(isPresented: $connectors) { HerConnectorsSheet(chat: chat, machine: machine) }
                     ComposerTextView(
-                        placeholder: noModel ? String(localized: "I can reply once a model is connected") : String(localized: "Message \(chat.bot?.name ?? "Her")"),
+                        placeholder: noModel ? String(localized: "I can reply once a model is connected") : placeholder,
                         text: $chat.draft.text,
                         isFocused: $focused,
                         minLines: 1,

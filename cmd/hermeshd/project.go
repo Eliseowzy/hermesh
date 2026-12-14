@@ -100,6 +100,30 @@ func projectCommand(dataDir *string, openMachine func() (*machine.Machine, error
 	add.Flags().StringVar(&agents, "agents", "", "ignored: every agent provider works in every project")
 	_ = add.Flags().MarkHidden("agents")
 
+	var groupDesc string
+	group := &cobra.Command{
+		Use:   "group <name> <project> <project>...",
+		Short: "Make a project group: sessions in it take a worktree of each project, on one branch",
+		Long: `Make or change a project group (docs/project-groups.md): two or more of this
+machine's projects, each a Git repository. A session in the group works in one
+folder holding a worktree of each, all on the same branch. Setting it again
+changes its projects for new sessions; "project remove <name>" removes it.`,
+		Example: `  hermeshd project group shop shop-api shop-web`,
+		Args:    cobra.MinimumNArgs(3),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			g := &identityv1.SetProjectGroup{ProjectId: args[0], Description: groupDesc}
+			for _, m := range args[1:] {
+				g.Members = append(g.Members, &identityv1.ProjectGroupMember{ProjectId: m})
+			}
+			if _, err := apply(cmd.Context(), &identityv1.AdminCommand{Command: &identityv1.AdminCommand_SetProjectGroup{SetProjectGroup: g}}); err != nil {
+				return err
+			}
+			fmt.Printf("✓ Project group “%s”: %s\n", args[0], strings.Join(args[1:], ", "))
+			return nil
+		},
+	}
+	group.Flags().StringVar(&groupDesc, "description", "", "what the group is, for agents choosing where to work")
+
 	remove := &cobra.Command{
 		Use:   "remove <name>",
 		Short: "Stop using a project (the folder stays)",
@@ -137,18 +161,30 @@ func projectCommand(dataDir *string, openMachine func() (*machine.Machine, error
 					return err
 				}
 				for _, p := range ps {
-					projects = append(projects, &machinev1.Project{ProjectId: p.ID, Path: p.Path})
+					mp := &machinev1.Project{ProjectId: p.ID, Path: p.Path}
+					for _, m := range p.Members {
+						mp.Members = append(mp.Members, &identityv1.ProjectGroupMember{ProjectId: m})
+					}
+					projects = append(projects, mp)
 				}
 			}
 			if len(projects) == 0 {
 				fmt.Println("No projects yet: hermeshd project add <folder>")
 			}
 			for _, p := range projects {
-				fmt.Printf("%-20s %s\n", p.ProjectId, p.Path)
+				where := p.Path
+				if len(p.Members) > 0 {
+					var ids []string
+					for _, m := range p.Members {
+						ids = append(ids, m.ProjectId)
+					}
+					where = "group: " + strings.Join(ids, ", ")
+				}
+				fmt.Printf("%-20s %s\n", p.ProjectId, where)
 			}
 			return nil
 		},
 	}
-	project.AddCommand(add, remove, list)
+	project.AddCommand(add, group, remove, list)
 	return project
 }

@@ -1,6 +1,6 @@
 // The settings window's pages (#settings/<page>[/<item>], docs/settings-environments.md §4.3).
 
-export const settingsPages = ["account", "general", "notifications", "grants", "env"] as const;
+export const settingsPages = ["account", "general", "notifications", "grants", "share", "env"] as const;
 export type SettingsPage = (typeof settingsPages)[number];
 
 /**

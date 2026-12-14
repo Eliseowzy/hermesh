@@ -187,4 +187,22 @@
 "Branch" = "브랜치";
 "From" = "기준";
 "Folder" = "폴더";
+"Working in place in 1 repository" = "저장소 1개에서 제자리 작업";
+"Working in place in %lld repositories" = "저장소 %lld개에서 제자리 작업";
+"Making a worktree in 1 repository" = "저장소 1개에 worktree를 만드는 중";
+"Making worktrees in %lld repositories" = "저장소 %lld개에 worktree를 만드는 중";
+"New branch in 1 repository" = "저장소 1개에 새 브랜치";
+"New branch in %lld repositories" = "저장소 %lld개에 새 브랜치";
+"%@ · from %@" = "%1$@ · %2$@ 기준";
+"%@ · on %@" = "%1$@ · 브랜치 %2$@";
+"%@ isn’t in it: its own default base branch" = "%@이(가) 없어 기본 기준 브랜치 사용";
 "Stopped before it was done" = "완료되기 전에 중지되었습니다";
+
+/* Share notices (docs/collaboration.md §3.1) */
+"Someone" = "누군가";
+"%@ accepted your invite" = "%@ 님이 초대를 수락했습니다";
+"They see the session only after you confirm." = "확인해야 상대가 이 세션을 볼 수 있습니다.";
+"%@ invited you to observe a session" = "%@ 님이 세션 관찰에 초대했습니다";
+"You can observe it once you accept and they confirm." = "수락하고 상대가 확인하면 관찰할 수 있습니다.";
+"%@ confirmed the share" = "%@ 님이 공유를 확인했습니다";
+"You can now observe the session." = "이제 이 세션을 관찰할 수 있습니다.";

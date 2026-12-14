@@ -572,3 +572,49 @@ func TestImportFromAnAgentThatCannot(t *testing.T) {
 		t.Fatalf("asked the agent %d times", w.drv.lists)
 	}
 }
+
+// A conversation begun in a project group's root folder is imported as an in-place session
+// of the group, with all its projects (docs/project-groups.md §4.10 item 6).
+func TestImportIntoGroupRoot(t *testing.T) {
+	ctx := context.Background()
+	w := newImportWorld(t, 0)
+	root := filepath.Join(t.TempDir(), "shop")
+	groupRepo(t, root, "api")
+	groupRepo(t, root, "web")
+	for _, id := range []string{"api", "web"} {
+		if err := w.eng.SyncWorkspace("shop-"+id, filepath.Join(root, id), "main", identityv1.Workspace_WORKSPACE_WORKTREE, "", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.eng.SyncGroup("shop", root, "", []string{"shop-api", "shop-web"}, []string{"shop-web"}); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	w.drv.add(conv("thr_shop", root, "Across the shop", at,
+		runtime.NativeTurn{ID: "t1", Prompt: "Change both.", Replies: []string{"Done."}, Status: sessionv1.RunStatus_RUN_STATUS_COMPLETED, StartedAt: at, CompletedAt: at.Add(time.Minute)}))
+	folders := w.list(&sessionv1.ListImportableSessionsRequest{InstanceId: "importable"})
+	found := false
+	for _, f := range folders.GetFolders() {
+		if realDir(f.Path) == realDir(root) {
+			found = f.ProjectId == "shop"
+		}
+	}
+	if !found {
+		t.Fatalf("the root folder is not the group's: %v", folders.GetFolders())
+	}
+	imp, err := w.eng.ImportSession(ctx, w.owner, &sessionv1.ImportSessionRequest{ProjectId: "shop", InstanceId: "importable", NativeId: "thr_shop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	strat := imp.Session.GetWorkspaceStrategy()
+	if strat.GetMode() != identityv1.Workspace_WORKSPACE_IN_PLACE || len(strat.GetMembers()) != 2 || strat.GetMembers()[1].Mount != "web" {
+		t.Fatalf("strategy: %v", strat)
+	}
+	if _, err := w.eng.DispatchMessage(ctx, w.owner, &sessionv1.DispatchMessageRequest{SessionId: imp.Session.SessionId, Text: "Go on."}); err != nil {
+		t.Fatal(err)
+	}
+	p := waitForSessionStatus(t, w.eng, w.owner, imp.Session.SessionId, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if len(p.Session.GetGitStatus().GetMembers()) != 2 {
+		t.Errorf("git status: %v", p.Session.GetGitStatus())
+	}
+}

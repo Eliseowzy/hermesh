@@ -62,3 +62,16 @@ import Testing
     #expect(groups[1].additions == 446 && groups[1].deletions == 0)
     #expect(groupChangedFiles(groups.flatMap(\.files), query: "manager").map(\.files.count) == [1])
 }
+
+@Test func groupChangesByRepoPutsEachRepositoryFirst() {
+    #expect(groupChangesByRepo([ChangedFileEntry(path: "a.go", additions: 1, deletions: 0)]) == nil)
+    let repos = groupChangesByRepo([
+        ChangedFileEntry(path: "web/form.ts", additions: 3, deletions: 1, projectID: "shop-web"),
+        ChangedFileEntry(path: "api/order.go", additions: 5, deletions: 0, projectID: "shop-api"),
+        ChangedFileEntry(path: "web/a/b.ts", additions: 1, deletions: 0, projectID: "shop-web"),
+    ])
+    #expect(repos?.map(\.projectID) == ["shop-web", "shop-api"])
+    #expect(repos?[0].dirs.map(\.dir) == ["web", "web/a"])
+    #expect(repos?[0].additions == 4 && repos?[0].deletions == 1)
+    #expect(groupChangesByRepo(repos?.flatMap { $0.dirs.flatMap(\.files) } ?? [], query: "order")?.map(\.projectID) == ["shop-api"])
+}

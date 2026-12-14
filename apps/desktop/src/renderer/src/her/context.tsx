@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import type { BotSummary, Methods } from "@hermesh/her-protocol";
 import type { Machine } from "@hermesh/proto/local";
+import type { HerSource } from "@hermesh/proto/session";
 import type { ProgressTaskRef } from "../store";
 import type { Environment } from "./connection";
 
@@ -14,7 +15,7 @@ export type RoutinesRoute = { routine?: string; run?: string };
  * The one place beside the conversation: Her's page (docs/her-panel-demo.html; "settings", for what it was), and the
  * pages her cards and rows open there, each with a way back: her memory, her routines, the files she sent, her
  * skills (one of them by its folder), web search, the browsers, her model (a provider's models by its id), her
- * environment and its storage. Progress is a page of its own, and the console a window.
+ * environment and its storage, and her chat channels: adding one, an account, and one of its places. Progress is a page of its own, and the console a window.
  */
 export type Panel =
   | null
@@ -29,7 +30,11 @@ export type Panel =
   | { kind: "model" }
   | { kind: "provider"; id: string }
   | { kind: "environment" }
-  | { kind: "storage" };
+  | { kind: "storage" }
+  | { kind: "channels" }
+  | { kind: "channelAdd"; channel: "weixin" | "feishu" | "telegram" | "lark" | "feishuByHand" }
+  | { kind: "channelAccount"; id: string }
+  | { kind: "channelPlace"; account: string; place: string };
 
 /** A sheet over the page: another environment, full access for Her, or browser / computer setup. */
 export type HerSheet =
@@ -47,6 +52,8 @@ export type Her = {
    * (docs/her-conversations.md §3.2). Undefined on her page.
    */
   conversation?: string;
+  /** Where the conversation shown is, when it is a place on a chat channel (docs/her-channels.md §4.6). */
+  source?: HerSource;
   /** What the page's drafts, outbox and composer are kept by: the environment, and the conversation when there is one. */
   key: string;
   /** Every environment. */

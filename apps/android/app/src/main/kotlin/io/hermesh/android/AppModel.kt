@@ -1216,8 +1216,11 @@ class AppModel(demo: DemoService? = null) {
     }
 
     /** Where a session is, wherever it is listed: its project and the machine it runs on; a conversation with Her, which has no project, the machine alone. */
-    fun listLine(s: Session): String =
-        if (s.isHerConversation) machineName(s.machineId) else "${s.projectId} · ${machineName(s.machineId)}"
+    fun listLine(s: Session): String = when {
+        s.hasHerSource() -> io.hermesh.android.her.herPlaceLine(s, machineName(s.machineId))
+        s.isHerConversation -> machineName(s.machineId)
+        else -> "${s.projectId} · ${machineName(s.machineId)}"
+    }
 
     /** The work a conversation with Her sent, nested in the list or not: archived with it (docs/her-conversations.md D14). */
     fun sentFrom(s: Session): List<Session> {
@@ -1885,6 +1888,11 @@ class AppModel(demo: DemoService? = null) {
         signer.expect(Expectation.Types(setOf(SigningPreview.ADMIN_COMMAND)))
         api?.removeProject(machine, project)
         SessionChoices.forgetProjectChoices(machine, project)
+    }
+
+    suspend fun setProjectGroup(machine: String, group: Identity.SetProjectGroup) {
+        signer.expect(Expectation.Types(setOf(SigningPreview.ADMIN_COMMAND)))
+        api?.setProjectGroup(machine, group)
     }
 
     /** Adds p again, working another way (adding again changes it). A project is for every agent provider (docs/settings-environments.md §5.6). */

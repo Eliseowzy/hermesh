@@ -254,6 +254,7 @@ struct WakesSection: View {
                             .font(.subheadline).foregroundStyle(w.state == "on" ? .green : .red)
                     }
                 }
+                .tint(.primary)
                 .accessibilityIdentifier("wake-\(w.name)")
             }
         } header: {

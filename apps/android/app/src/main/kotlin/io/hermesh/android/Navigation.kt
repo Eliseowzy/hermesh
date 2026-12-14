@@ -60,6 +60,12 @@ sealed class Route {
     data class HerConnector(val name: String) : Route()
     data class HerConnectorTools(val name: String) : Route()
     data class HerConnectorGroup(val id: String) : Route()
+    /** Her's chat channels (docs/her-channels.md §4.6). */
+    data object HerChannels : Route()
+    /** Adding one: "feishu", "telegram", "lark" or "feishuByHand". */
+    data class HerChannelAdd(val channel: String) : Route()
+    data class HerChannelAccount(val id: String) : Route()
+    data class HerChannelPlace(val account: String, val place: String) : Route()
     /** The work Her sent out (docs/her-team.md §15), from her page's top. */
     data object Progress : Route()
     data class ProgressAgent(val id: String) : Route()
@@ -111,6 +117,9 @@ sealed class SheetKind {
     data object AddDevice : SheetKind()
     /** Machine id; from a new session, which takes it. */
     data class AddProject(val machine: String, val forSession: Boolean = false) : SheetKind()
+    /** A new project group on a machine: of the repositories in root, or of its Git projects when root is empty. */
+    /** keeping: an in-place project of root that becomes the group, keeping its name (§4.7). */
+    data class AddGroup(val machine: String, val root: String = "", val forSession: Boolean = false, val keeping: String = "") : SheetKind()
     data object Search : SheetKind()
     /** Cross-environment session move confirmation and resolver (session id, target machine id). */
     data class MigrateSession(val session: String, val target: String) : SheetKind()

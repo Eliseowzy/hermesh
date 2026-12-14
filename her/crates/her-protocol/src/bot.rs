@@ -467,6 +467,24 @@ pub struct BotConversationNewParams {
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking: Option<ThinkingLevel>,
+    /// The conversation is a place on a chat channel: a group, or someone's direct chat with the
+    /// bot (docs/her-channels.md §6.3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<BotPlaceParams>,
+}
+
+/// A place on a chat channel a conversation is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BotPlaceParams {
+    /// What the place is called where a search of the bot's conversations names it, such as
+    /// 飞书群「前端组」.
+    pub label: String,
+    /// What the bot is told of the place, after its system prompt: who is there, who sees what
+    /// it sends, how messages name who said them.
+    pub note: String,
+    /// Host tool scopes this place activates (e.g. `["channel:feishu:group"]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scopes: Vec<String>,
 }
 
 /// One of a bot's conversations besides its main one.

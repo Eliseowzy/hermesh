@@ -63,15 +63,8 @@ type screenStatus struct {
 // direct_addrs against o.relay so Computer Control signaling doesn't wait.
 func (o *Owner) screenMachine(ctx context.Context, machineID string) (c *peer.Client, n *peer.Machine, tunnelWait time.Duration, err error) {
 	started := time.Now()
-	o.mu.Lock()
-	probe := o.recheck
-	o.mu.Unlock()
-	if probe != nil {
-		select {
-		case <-probe:
-		case <-ctx.Done():
-			return nil, nil, time.Since(started).Round(time.Millisecond), ctx.Err()
-		}
+	if err := o.waitRecheck(ctx, machineID); err != nil {
+		return nil, nil, time.Since(started).Round(time.Millisecond), err
 	}
 	o.mu.Lock()
 	c = o.client

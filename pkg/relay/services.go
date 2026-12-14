@@ -26,7 +26,8 @@ type publicService struct{ s *Server }
 
 func (p *publicService) GetInfo(ctx context.Context, req *relayv1.GetInfoRequest) (*relayv1.GetInfoResponse, error) {
 	s := p.s
-	resp := &relayv1.GetInfoResponse{RelayId: s.relayID, ProtocolVersion: transport.ProtocolVersion, Hosted: s.cfg.Hosted, ConsoleUrl: s.cfg.ConsoleURL}
+	resp := &relayv1.GetInfoResponse{RelayId: s.relayID, ProtocolVersion: transport.ProtocolVersion, Hosted: s.cfg.Hosted, ConsoleUrl: s.cfg.ConsoleURL,
+		Sharing: s.shareStore() != nil, ShareByEmail: s.shareStore() != nil && s.cfg.MailShareInvite != nil}
 	if owner := s.singleOwner(); owner != "" {
 		resp.OwnerId, resp.Claimed = owner, true
 		if t, err := s.tenantFor(owner); err == nil {
@@ -469,6 +470,11 @@ func (n *machineControl) WatchUpdates(ctx context.Context, _ *relayv1.WatchUpdat
 	if g := s.machineGrants(t, p.subject.ID); g != nil {
 		stream.Send(&relayv1.MachineUpdate{Update: &relayv1.MachineUpdate_Grants{Grants: g}})
 	}
+	if s.shareStore() != nil {
+		if ms := s.machineShares(t, p.subject.ID); ms != nil {
+			stream.Send(&relayv1.MachineUpdate{Update: &relayv1.MachineUpdate_Shares{Shares: ms}})
+		}
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -709,6 +715,7 @@ func (o *ownerControl) EraseOwner(ctx context.Context, req *relayv1.EraseOwnerRe
 	if err := es.EraseOwner(t.ownerID, order.EraseId, req.Order, t.trust.RootChain(), time.Now()); err != nil {
 		return nil, err
 	}
+	o.s.dropShares(t.ownerID)
 	o.s.erased(t.ownerID)
 	return &relayv1.EraseOwnerResponse{}, nil
 }
@@ -720,6 +727,12 @@ func (o *ownerControl) GetAccount(ctx context.Context, _ *relayv1.GetAccountRequ
 	}
 	if o.s.cfg.AccountAvatar != nil {
 		res.AvatarUrl = o.s.cfg.AccountAvatar(peerFrom(ctx).t.ownerID)
+	}
+	if o.s.cfg.AccountName != nil {
+		res.Name = o.s.cfg.AccountName(peerFrom(ctx).t.ownerID)
+	}
+	if o.s.cfg.AccountEmail != nil {
+		res.Email = o.s.cfg.AccountEmail(peerFrom(ctx).t.ownerID)
 	}
 	return res, nil
 }

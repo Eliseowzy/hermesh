@@ -9,12 +9,21 @@ import type { Store } from "./store";
 // still be asked for: it then shows over the conversation instead of beside
 // it (a peek) until it is put away, or the selection changes.
 
-/** Widths (px): the sidebar's column, the room the info card keeps on the conversation's right. */
-export const sidebarWidth = 272;
+/** Widths (px): the sidebar's default and drag bounds, the room the info card keeps on the conversation's right. */
+export const sidebarWidth = 288;
+export const sidebarMin = 200;
+export const sidebarMax = 420;
 export const cardRoom = 270;
 
 /** The least a conversation needs: a composer with its controls, and a message column that still reads as one. */
 export const conversationMin = 560;
+
+/** Clamp a sidebar width into [sidebarMin, sidebarMax], keeping at least `conversationMin` when a window width is given. */
+export function clampSidebarWidth(width: number, windowWidth?: number): number {
+  if (!Number.isFinite(width)) return sidebarWidth;
+  const max = windowWidth === undefined ? sidebarMax : Math.max(sidebarMin, Math.min(sidebarMax, windowWidth - conversationMin));
+  return Math.round(Math.min(max, Math.max(sidebarMin, width)));
+}
 
 /** What is over the conversation for now, though there is no room for it beside it. */
 export type Peek = "sidebar" | "card" | null;
@@ -27,11 +36,12 @@ export type Layout = {
 };
 
 /** The layout at the window's width, as the person's choices and the peek have it. */
-export function layoutOf(st: Pick<Store, "sidebar" | "inspector" | "peek" | "width">): Layout {
+export function layoutOf(st: Pick<Store, "sidebar" | "inspector" | "peek" | "width"> & { sidebarWidth?: number }): Layout {
+  const sw = st.sidebarWidth === undefined ? sidebarWidth : clampSidebarWidth(st.sidebarWidth);
   const width = st.width;
-  const sidebarFits = width >= sidebarWidth + conversationMin;
+  const sidebarFits = width >= sw + conversationMin;
   const sidebar = sidebarFits ? (st.sidebar ? "docked" : "hidden") : st.peek === "sidebar" ? "over" : "hidden";
-  const content = width - (sidebar === "docked" ? sidebarWidth : 0);
+  const content = width - (sidebar === "docked" ? sw : 0);
   // The card gives way first: where the expanded sidebar has room, the card has too.
   const cardFits = sidebarFits && content >= conversationMin + cardRoom;
   const card = cardFits ? (st.inspector ? "docked" : "hidden") : st.peek === "card" ? "over" : "hidden";

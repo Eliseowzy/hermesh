@@ -63,6 +63,8 @@ type HerLocalProject struct {
 	Address   string
 	Workspace string
 	Repo      bool
+	// A project group's member projects, and those its sessions leave out unless asked for.
+	Members, MembersOff []string
 }
 
 // HerLocalTopology is this machine's own static mesh view (agents and projects).
@@ -473,7 +475,7 @@ func (n *Machine) herLocalTopology() *HerLocalTopology {
 			if p.Workspace == identityv1.Workspace_WORKSPACE_IN_PLACE {
 				ws = "in_place"
 			}
-			projects = append(projects, HerLocalProject{Address: name + "/" + p.ID, Workspace: ws, Repo: isRepoTop(p.Path)})
+			projects = append(projects, HerLocalProject{Address: name + "/" + p.ID, Workspace: ws, Repo: p.Group() || isRepoTop(p.Path), Members: p.Members, MembersOff: p.Off})
 		}
 	}
 	return &HerLocalTopology{
@@ -485,15 +487,26 @@ func (n *Machine) herLocalTopology() *HerLocalTopology {
 	}
 }
 
-// herMeshNow is what serves her's mesh tools: her link, while Her is on
-// and holds a grant.
-func (n *Machine) herMeshNow() herhost.Mesh {
+// herLinkNow returns Her's mesh link while Her is on and holds a grant.
+func (n *Machine) herLinkNow() HerLink {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.mesh.link == nil || n.mesh.grant == nil || !n.herOn {
 		return nil
 	}
 	return n.mesh.link
+}
+
+// herMeshNow is what serves her's host tools: both her mesh link (while she holds a grant)
+// and channel-scoped deferred tool groups (independent of mesh grant), while Her is on.
+func (n *Machine) herMeshNow() herhost.Mesh {
+	n.mu.Lock()
+	on := n.herOn
+	n.mu.Unlock()
+	if !on {
+		return nil
+	}
+	return &hostToolsMux{n: n}
 }
 
 // startHerLink follows Her's inbox and offers her the tools, while Her is

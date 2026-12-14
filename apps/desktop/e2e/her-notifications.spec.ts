@@ -6,9 +6,16 @@ import { expect, test } from "@playwright/test";
 import type { BrowserWindow } from "electron";
 import { fixture, launch, navTo, openWork, thisComputer } from "./app";
 
-type Hook = { mainWindow(): BrowserWindow; notifications(): { id: string; body: string }[] };
+type Hook = {
+  mainWindow(): BrowserWindow;
+  notifications(): { id: string; body: string }[];
+  tray(): { view: { state: string } };
+  perfSnapshot(opts?: { windowMs?: number }): Promise<{ countersAfter: { watchReconnects: number } }>;
+};
 declare const hermeshTest: Hook;
 declare const shownNotices: string[];
+declare const shownNativeIds: string[];
+declare let failNextNoticeShow: boolean;
 
 test("Her notifications follow the visible, focused conversation", async () => {
   test.setTimeout(180_000);
@@ -17,9 +24,15 @@ test("Her notifications follow the visible, focused conversation", async () => {
     // Record what reaches Electron, even when reading the chat immediately withdraws a notice.
     await app.evaluate(({ Notification }) => {
       const shown: string[] = [];
-      Object.assign(globalThis, { shownNotices: shown });
+      const ids: string[] = [];
+      Object.assign(globalThis, { shownNotices: shown, shownNativeIds: ids, failNextNoticeShow: false });
       const show = Notification.prototype.show;
       Notification.prototype.show = function () {
+        if ((globalThis as unknown as { failNextNoticeShow: boolean }).failNextNoticeShow) {
+          (globalThis as unknown as { failNextNoticeShow: boolean }).failNextNoticeShow = false;
+          throw new Error("synthetic Windows toast rejection");
+        }
+        ids.push((this as unknown as { id: string }).id);
         shown.push(this.body);
         show.call(this);
       };
@@ -110,6 +123,33 @@ test("Her notifications follow the visible, focused conversation", async () => {
     await send("[[mock:ask:synthetic question|yes|no]] hi");
     await expect(replies.filter({ hasText: "synthetic question" })).toBeVisible();
     await expect.poll(() => app.evaluate(() => shownNotices)).toContainEqual(expect.stringContaining("synthetic question"));
+
+    // Windows enforces <= 64 UTF-16 code units on Electron Notification.id (`her-<26>-<36>` is 67).
+    const nativeIds = await app.evaluate(() => shownNativeIds);
+    expect(nativeIds.length).toBeGreaterThan(0);
+    for (const id of nativeIds) {
+      expect(id.length).toBeGreaterThan(0);
+      expect(id.length).toBeLessThanOrEqual(64);
+      expect(id).toMatch(/^[A-Za-z0-9_-]+$/);
+    }
+
+    // Even if OS notification posting throws synchronously, Watch must not abort/reconnect or drop tray status (#192).
+    const reconnectsBefore = await app.evaluate(async () => (await hermeshTest.perfSnapshot({ windowMs: 1 })).countersAfter.watchReconnects);
+    await page.evaluate(() => window.hermesh?.setPreferences({ notifyHerReply: true }));
+    await app.evaluate(() => { failNextNoticeShow = true; });
+    await send("[[mock:send:rejected toast synthetic reply]] hi", other.bot.id);
+    await expect.poll(async () => (await current())?.her?.latest?.text).toBe("rejected toast synthetic reply");
+    await new Promise((r) => setTimeout(r, 1500));
+    const afterReject = await app.evaluate(async () => ({
+      reconnects: (await hermeshTest.perfSnapshot({ windowMs: 1 })).countersAfter.watchReconnects,
+      trayState: hermeshTest.tray().view.state,
+    }));
+    expect(afterReject.reconnects).toBe(reconnectsBefore);
+    expect(afterReject.trayState).not.toBe("daemon");
+
+    await send("[[mock:send:recovered toast synthetic reply]] hi", other.bot.id);
+    await expect.poll(() => app.evaluate(() => shownNotices)).toContain("recovered toast synthetic reply");
+    expect(await app.evaluate(async () => (await hermeshTest.perfSnapshot({ windowMs: 1 })).countersAfter.watchReconnects)).toBe(reconnectsBefore);
   } finally {
     await app.close();
   }

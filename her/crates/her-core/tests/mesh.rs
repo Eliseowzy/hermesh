@@ -34,6 +34,7 @@ use her_protocol::PermissionMode;
 use her_protocol::TaskTrigger;
 use her_protocol::api::MeshCallResult;
 use her_protocol::api::MeshDescribeResult;
+use her_protocol::api::MeshHostGroup;
 use her_protocol::api::MeshHostParams;
 use her_protocol::api::MeshTool;
 use her_tools::BashTool;
@@ -56,7 +57,7 @@ const GUIDELINE: &str = "A workshop works on alone: never wait for it.";
 /// no answer.
 #[derive(Default)]
 struct Host {
-    group: Mutex<(u64, Option<Arc<MeshHostParams>>)>,
+    groups: Mutex<(u64, Vec<Arc<MeshHostGroup>>)>,
     described: Mutex<Vec<(String, Value)>>,
     called: Mutex<Vec<(String, String, Value)>>,
     /// The host left after the turn's request went out.
@@ -65,8 +66,26 @@ struct Host {
 
 impl Host {
     fn offer(&self, group: Option<MeshHostParams>) {
-        let mut current = self.group.lock();
-        *current = (current.0 + 1, group.map(Arc::new));
+        let groups = group
+            .into_iter()
+            .filter(|g| !g.tools.is_empty())
+            .map(|g| {
+                Arc::new(MeshHostGroup {
+                    name: her_core::mesh::GROUP.into(),
+                    summary: g.summary,
+                    environment: g.environment,
+                    guidelines: g.guidelines,
+                    tools: g.tools,
+                    scopes: Vec::new(),
+                })
+            })
+            .collect();
+        self.offer_groups(groups);
+    }
+
+    fn offer_groups(&self, groups: Vec<Arc<MeshHostGroup>>) {
+        let mut current = self.groups.lock();
+        *current = (current.0 + 1, groups);
     }
 }
 
@@ -82,13 +101,14 @@ fn group() -> MeshHostParams {
         environment: None,
         guidelines: vec![GUIDELINE.into()],
         tools: vec![tool("look", "See what a workshop holds.", false), tool("start", "Start work in a workshop.", true), tool("broken", "Never works.", false)],
+        ..Default::default()
     }
 }
 
 #[async_trait]
 impl MeshHost for Host {
-    fn group(&self) -> (u64, Option<Arc<MeshHostParams>>) {
-        self.group.lock().clone()
+    fn groups(&self) -> (u64, Vec<Arc<MeshHostGroup>>) {
+        self.groups.lock().clone()
     }
 
     async fn describe(&self, name: &str, arguments: &Value) -> Result<MeshDescribeResult, String> {
@@ -165,7 +185,7 @@ async fn her(mode: PermissionMode, offered: bool) -> Harness {
         project_root: None,
         trusted: false,
         interactive_approvals: true,
-        bot: Some(BotIdentity { id: "b1".into(), name: "Her".into() }),
+        bot: Some(BotIdentity { id: "b1".into(), name: "Her".into(), place: None }),
     };
     let kernel = Kernel::start(options, deps(&api, &folder, &home, &host)).await.unwrap();
     Harness { kernel, api, host, home, _dir: dir }
@@ -671,6 +691,7 @@ async fn strict_schema_rejects_missing_or_unknown_fields_before_reaching_host() 
             }),
             writes: true,
         }],
+        ..Default::default()
     }));
     h.api.push(call("bad", "session_send", json!({"project": "studio/pay", "prompt": "add test"})));
     h.api.push(send_last("said", "done"));
@@ -678,4 +699,80 @@ async fn strict_schema_rejects_missing_or_unknown_fields_before_reaching_host() 
     let (err_text, is_err) = result_of(&res.events, "bad");
     assert!(is_err && err_text.contains("missing required [session_id, message]") && err_text.contains("unknown [project, prompt]"), "{err_text}");
     assert!(h.host.described.lock().is_empty() && h.host.called.lock().is_empty(), "malformed call must not hit host");
+}
+
+#[tokio::test]
+async fn dynamic_scoped_channel_group_loads_via_tool_search_and_blocks_target_override_args() {
+    let mut h = her(PermissionMode::Manual, false).await;
+    h.host.offer_groups(vec![Arc::new(MeshHostGroup {
+        name: "feishu".into(),
+        summary: "Read earlier messages and list members of the current Feishu group chat".into(),
+        environment: None,
+        guidelines: vec!["Bound by the server to the current group chat.".into()],
+        scopes: vec!["channel:feishu:group".into()],
+        tools: vec![
+            MeshTool {
+                name: "channel_history".into(),
+                description: "Read earlier messages from the current group chat.".into(),
+                parameters: json!({
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "limit": {"type": "integer"},
+                        "page_token": {"type": "string"}
+                    }
+                }),
+                writes: false,
+            },
+            MeshTool {
+                name: "channel_members".into(),
+                description: "List members of the current group chat.".into(),
+                parameters: json!({
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "query": {"type": "string"},
+                        "limit": {"type": "integer"}
+                    }
+                }),
+                writes: false,
+            },
+        ],
+    })]);
+
+    h.api.push(Script::tool_call("s1", "tool_search", json!({"server": "feishu"})));
+    // Attempting to inject chat_id must fail kernel schema validation before reaching host.
+    h.api.push(call("bad_idor", "channel_history", json!({"chat_id": "oc_other", "limit": 5})));
+    // Valid read-only call runs without approval and reaches host.
+    h.api.push(call("ok_hist", "channel_history", json!({"limit": 10})));
+    h.api.push(send_last("done", "checked history"));
+
+    let res = h.kernel.run(prompt("earlier messages?")).await.unwrap();
+    let reqs = h.api.requests();
+    assert!(reqs[0].system.contains("- feishu: Read earlier messages"), "{}", reqs[0].system);
+    assert!(!reqs[0].system.contains("- mesh:"), "mesh group should not appear when not offered");
+
+    let (search_text, search_err) = result_of(&res.events, "s1");
+    assert!(!search_err && search_text.contains("Group feishu:") && search_text.contains("channel_history") && search_text.contains("channel_members"), "{search_text}");
+
+    let (idor_text, idor_err) = result_of(&res.events, "bad_idor");
+    assert!(idor_err && idor_text.contains("unknown [chat_id]"), "{idor_text}");
+
+    let (ok_text, ok_err) = result_of(&res.events, "ok_hist");
+    assert!(!ok_err && ok_text == "channel_history done", "{ok_text}");
+
+    let called = h.host.called.lock().clone();
+    assert_eq!(called.len(), 1, "only valid call should reach host: {called:?}");
+    assert_eq!(called[0].1, "channel_history");
+    assert_eq!(called[0].2, json!({"limit": 10}));
+
+    // Unscoped session (no groups offered) sees no feishu group and cannot call channel_history.
+    let mut clean = her(PermissionMode::Manual, false).await;
+    clean.api.push(call("blocked", "channel_history", json!({"limit": 5})));
+    clean.api.push(send_last("done2", "none"));
+    let res2 = clean.kernel.run(prompt("check")).await.unwrap();
+    assert!(!clean.api.requests()[0].system.contains("- feishu"));
+    let (_, blocked_err) = result_of(&res2.events, "blocked");
+    assert!(blocked_err);
+    assert!(clean.host.called.lock().is_empty());
 }

@@ -69,7 +69,9 @@
     "herTipBody": "Klicke auf Hers Avatar oder drücke <kbd>{{keys}}</kbd>, um eine eigene Unterhaltung mit Her zu starten, ohne den Hauptchat zu überladen.",
     "herTipTry": "Her ausprobieren",
     "herTipDismiss": "Verstanden",
-    "herTipClose": "Tipp schließen"
+    "herTipClose": "Tipp schließen",
+    "groupOf_one": "Projektgruppe · {{count}} Repository",
+    "groupOf_other": "Projektgruppe · {{count}} Repositorys"
   },
   "header": {
     "archive": "Archivieren",
@@ -267,5 +269,17 @@
     "failedNote": "Fehlgeschlagen",
     "failedExit": "Fehlgeschlagen (Exit {{code}})",
     "noOutput": "Noch keine Ausgabe"
+  },
+  "group": {
+    "sep": ", ",
+    "worktreeHint": "Jedes Repository bekommt einen eigenen Branch und Worktree; deine Ordner bleiben unberührt",
+    "inPlaceHint": "Ändert direkt im Stammordner der Gruppe, jedes Repository auf seinem aktuellen Branch",
+    "repos": "Repositorys",
+    "reposOf": "Repositorys {{n}}/{{total}}",
+    "reposHead": "Repositorys dieser Sitzung",
+    "ownDefault": "Standard-Branches",
+    "ownDefaultHint": "Jedes Repository startet von seinem eigenen Standard-Basis-Branch",
+    "fallbackNote": "Repositorys ohne diesen Branch starten von ihrem eigenen Standard-Basis-Branch.",
+    "onlyIn": "nur {{repos}}"
   }
 }

@@ -12,6 +12,7 @@
 iPhone Duo 外屏单手态含右侧系统竖栏后，列表内容列有效宽度仅约 `320pt`。SwiftUI 的 `LabeledContent` 一旦检测到左侧 `label` 与右侧 `content` 理想宽度之和超出列宽，会自动退化为**左对齐垂直堆叠**，导致按钮或右侧数值（如 `8.7 GB`）掉到左下角。
 
 1. **禁止在 `LabeledContent` 值闭包内放置 `Button`**（由 `lint-swift` 静态阻断）：所有可点击动作行必须使用全行 `Button` + 显式 `HStack`，或标准详情钻取行。
+   - **全行 `Button` 必须附加 `.tint(.primary)`**（由 `lint-swift` 静态阻断）：`List` / `Form` 的默认按钮样式会把行内基础前景色设为 `.tint`（`AccentColor`），导致 `.foregroundStyle(.primary / .secondary / .tertiary)` 层级样式全被染成蓝色（且在 `Button` 外包 `.foregroundStyle(.primary)` 会被列表样式覆盖失效）。凡是承载数据条目、详情钻取（`chevron.right`）或单选/多选项的 `Button` 行，必须在 `Button` 上声明 `.tint(.primary)`，行内需保留主题蓝的图标（如选中 `checkmark`、文件夹图标）则显式使用 `Color.accentColor`。
 2. **长标题 + 右侧数值列必须用显式 `HStack` + `.fixedSize()`**：
    - 左侧标题列设置 `.frame(maxWidth: .infinity, alignment: .leading)` 与 `.lineLimit(1)`；
    - 右侧数值与 `chevron.right` 组合必须声明 `.fixedSize(horizontal: true, vertical: false)` 与 `.monospacedDigit()`，确保在 5 种语言与最窄视口下右侧列严格对齐。

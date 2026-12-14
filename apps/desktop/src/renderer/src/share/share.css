@@ -1,0 +1,88 @@
+/* Sharing a session with another person (docs/collaboration.md §3), as docs/session-share-demo.html draws it. */
+
+.pav{overflow:hidden}
+.pav img{width:100%;height:100%;object-fit:cover}
+.pav.pav-xs{width:16px;height:16px;font-size:9px}
+.pav.pav-md{width:28px;height:28px;font-size:13px}
+.pav.pav-lg{width:44px;height:44px;font-size:19px}
+
+.pres{height:26px;padding:0 4px;border-radius:999px;display:inline-flex;align-items:center;flex:none;margin-right:4px;border:0;background:none;cursor:default;transition:background .12s}
+.pres:hover{background:var(--fill2)}
+.pvs{display:inline-flex}
+.pv{position:relative;margin-left:-6px;border-radius:50%;box-shadow:0 0 0 1.5px var(--win);display:inline-flex}
+.pv:first-child{margin-left:0}
+.pv .pav{width:20px;height:20px;font-size:10px}
+.pv:not(.on) .pav{opacity:.42;filter:saturate(.3)}
+.pv.on::after{content:"";position:absolute;right:-1px;bottom:-1px;width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 1.5px var(--win)}
+
+.share-chip{height:24px;padding:0 9px;border-radius:999px;background:var(--fill);color:var(--l2);font-size:12px;display:inline-flex;align-items:center;flex:none;margin-right:4px}
+
+.share-panel{display:flex;flex-direction:column;gap:12px}
+.share-panel .sub{margin-top:4px}
+.share-panel .sheet-foot{margin-top:4px}
+/* Making a link is the panel's second way to invite: a plain button at the foot's left, Done alone on the right. */
+.share-panel .linkbtn{background:none;box-shadow:none;color:var(--accent-t);padding:0 8px 0 4px}
+.share-panel .linkbtn:hover{background:var(--fill);filter:none}
+.share-panel .waitline{padding:4px 0}
+
+.plist{display:flex;flex-direction:column;border-radius:10px;background:var(--fill);overflow:hidden}
+.prow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-top:.5px solid var(--sep);min-height:44px}
+.prow:first-child{border-top:0}
+.prow .pt{flex:1;min-width:0}
+.prow .pn{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow .pd{font-size:11.5px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow .pd.live{color:var(--green)}
+.prow .role{font-size:12px;color:var(--l2);flex:none}
+.prow.reqrow{background:color-mix(in srgb,var(--orange) 8%,transparent);flex-wrap:wrap}
+.prow .racts{display:flex;gap:6px;margin-left:38px;width:100%;padding-bottom:2px}
+.sub-h{font-size:11px;font-weight:600;color:var(--l3);margin:2px 2px -6px}
+
+.inv{border-radius:10px;background:var(--fill);padding:9px 10px;display:flex;flex-direction:column;gap:8px}
+.inv-l{display:flex;align-items:center;gap:8px}
+.inv-url{flex:1;min-width:0;font-family:var(--mono);font-size:11.5px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--win);border-radius:6px;padding:4px 8px;border:.5px solid var(--sep);user-select:text}
+.inv-s{font-size:11.5px;color:var(--l2);display:flex;align-items:center;gap:8px}
+.inv-s .sp{margin-left:auto;display:flex;gap:12px}
+.inv .qr{align-self:center;border-radius:10px;overflow:hidden;width:148px;height:148px}
+.inv .qr svg{width:100%;height:100%;display:block}
+
+.nick{border-radius:10px;background:var(--fill);padding:11px;display:flex;flex-direction:column;gap:8px}
+.nick b{font-size:12.5px;font-weight:600}
+.nick p{font-size:11.5px;color:var(--l2);line-height:1.5;margin:0}
+.nick .rowx{display:flex;gap:8px;align-items:center}
+.nick .rowx .field{flex:1}
+
+.share-center{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px}
+.share-center .sub{margin:0}
+.share-center .from{margin:-4px 0 2px;font-size:11.5px;color:var(--l3)}
+.share-center .sheet-foot{align-self:stretch}
+.share-center .facts{align-self:stretch;text-align:left;border-radius:10px;background:var(--fill);padding:10px 12px;margin-top:6px}
+.share-center .fact{display:flex;gap:12px;align-items:flex-start}
+.share-center .fact .k{font-size:12px;color:var(--l2);flex:none;padding-top:6px;min-width:64px}
+.share-center .fact .v{flex:1;display:flex;flex-direction:column;gap:5px}
+.share-center .fact small{font-size:11.5px;color:var(--l3)}
+
+.obs-bar{display:flex;align-items:center;gap:9px;background:var(--win2);border:.5px solid var(--sep);border-radius:13px;padding:10px 13px;font-size:13px;color:var(--l2)}
+.obs-bar b{color:var(--l1);font-weight:550}
+.obs-bar .ic{color:var(--l2);flex:none}
+
+.share-stale{flex:none;margin:8px 16px 0;padding:7px 11px;border-radius:9px;background:color-mix(in srgb,var(--orange) 12%,transparent);color:var(--orange);font-size:12px}
+
+.share-gone{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:30px}
+.share-gone .ic{width:30px;height:30px;color:var(--l3);margin-bottom:4px}
+.share-gone b{font-size:15px;font-weight:600}
+.share-gone p{font-size:12.5px;color:var(--l2);max-width:320px;line-height:1.55;margin:0 0 8px}
+
+/* A request on a shared session: shown, not answered here (§3.2). */
+.share-req{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.share-req-lab{font-size:11px;font-weight:600;color:var(--l2)}
+.share-req-note{font-size:11.5px;color:var(--l2)}
+.share-ro{border:0;margin:0;padding:0;min-width:0}
+.share-ro button,.share-ro input,.share-ro textarea{pointer-events:none}
+
+.srow.pend{color:var(--l2);cursor:default}
+.mailinv{display:flex;flex-direction:column;gap:6px}
+.mailinv .rowx{display:flex;gap:8px}
+.mailinv .rowx .field{flex:1;min-width:0}
+.mailinv .note{margin:0;font-size:11.5px;color:var(--l3);line-height:1.5}
+.mailav{background:var(--fill);color:var(--l2);display:inline-flex;align-items:center;justify-content:center}
+.mailav svg{width:15px;height:15px}

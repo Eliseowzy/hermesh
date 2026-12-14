@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>邀请协作面板重排 · Hermesh Demo</title>
+<style>
+/* Values from apps/desktop/src/styles/app.css (dark and light) and share/share.css. */
+:root{
+  --font:"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  --mono:"Google Sans Code",ui-monospace,"SF Mono",Menlo,Monaco,Consolas,monospace;
+  --fs-text:13px;--r-ctl:7px;
+}
+[data-theme=dark]{
+  --page:#0d0e12;--page-fg:#ececf1;--page-fg2:#9a9ca8;--page-card:#16171b;--page-bd:rgba(255,255,255,.08);
+  --desk:#141418;
+  --win:#1e1e21;--win2:#29292d;
+  --l1:rgba(255,255,255,.88);--l2:rgba(255,255,255,.55);--l3:rgba(255,255,255,.32);--l4:rgba(255,255,255,.14);
+  --sep:rgba(255,255,255,.09);--fill:rgba(255,255,255,.05);--fill2:rgba(255,255,255,.085);
+  --accent:#4a66ff;--accent-t:#8fa2ff;--accent-bg:rgba(91,121,255,.16);
+  --green:#3fcf86;--orange:#ffab3d;--red:#ff6670;
+  --btn:rgba(255,255,255,.12);--btn-sh:0 0 0 .5px rgba(255,255,255,.08);
+  --field:rgba(255,255,255,.06);--field-bd:rgba(255,255,255,.16);
+  --menu-bd:rgba(255,255,255,.12);--scrim:rgba(0,0,0,.4);
+  --toast:#2c2c30;
+}
+[data-theme=light]{
+  --page:#e8eaf0;--page-fg:#1b1c22;--page-fg2:#62646f;--page-card:#fff;--page-bd:rgba(0,0,0,.08);
+  --desk:#f4f4f7;
+  --win:#ffffff;--win2:#f4f4f7;
+  --l1:rgba(0,0,0,.86);--l2:rgba(0,0,0,.54);--l3:rgba(0,0,0,.32);--l4:rgba(0,0,0,.14);
+  --sep:rgba(0,0,0,.075);--fill:rgba(0,0,0,.045);--fill2:rgba(0,0,0,.075);
+  --accent:#3d5bff;--accent-t:#2d4ae6;--accent-bg:rgba(61,91,255,.10);
+  --green:#17924f;--orange:#c96a08;--red:#d7333f;
+  --btn:#ffffff;--btn-sh:0 0 0 .5px rgba(0,0,0,.14),0 1px 1.5px rgba(0,0,0,.08);
+  --field:#ffffff;--field-bd:rgba(0,0,0,.16);
+  --menu-bd:rgba(0,0,0,.10);--scrim:rgba(0,0,0,.22);
+  --toast:#ffffff;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--page-fg);font:14px/1.5 var(--font);-webkit-font-smoothing:antialiased;padding-bottom:80px}
+button{font:inherit;color:inherit;cursor:pointer}
+h1,h2,h3,p{margin:0}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ic.sm{width:14px;height:14px}
+
+/* Page */
+.top{max-width:1180px;margin:0 auto;padding:26px 24px 4px}
+.top-row{display:flex;align-items:center;gap:10px}
+.top h1{font-size:20px;font-weight:650}
+.theme{margin-left:auto;display:flex;gap:2px;background:var(--page-card);border:1px solid var(--page-bd);border-radius:9px;padding:2px}
+.theme button{border:0;background:none;padding:3px 10px;border-radius:7px;font-size:12px;color:var(--page-fg2)}
+.theme button.on{background:var(--fill2);color:var(--page-fg)}
+.top p{color:var(--page-fg2);font-size:13px;margin-top:8px;max-width:980px;line-height:1.65}
+.top p b{color:var(--page-fg);font-weight:550}
+.sect{max-width:1180px;margin:0 auto;padding:0 24px}
+.sect>h2{font-size:15.5px;font-weight:650;margin:34px 0 4px}
+.sect>p{font-size:13px;color:var(--page-fg2);max-width:980px;line-height:1.6;margin-bottom:14px}
+.row{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:8px}
+.col>b{font-size:12.5px;font-weight:600;color:var(--page-fg2)}
+.col>b i{font-style:normal;font-weight:500;font-size:11px;padding:1px 7px;border-radius:9px;background:var(--fill2);margin-left:6px}
+.col>small{font-size:12px;color:var(--page-fg2);max-width:528px;line-height:1.55}
+
+/* Step guide */
+.guide{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.guide button{height:28px;padding:0 12px;border-radius:8px;border:1px solid var(--page-bd);background:var(--page-card);color:var(--page-fg);font-size:12.5px}
+.guide button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+
+/* A dimmed window behind the sheet, as the app shows a sheet over its window */
+.stage{position:relative;width:536px;max-width:100%;border-radius:12px;background:var(--desk);overflow:hidden;box-shadow:0 0 0 .5px var(--page-bd),0 18px 50px rgba(0,0,0,.25);padding:28px 0 32px}
+.stage::before{content:"";position:absolute;inset:0;background:var(--scrim)}
+.stage.tall{padding-bottom:64px}
+
+/* The app's sheet, button and field */
+.sheet{position:relative;margin:0 auto;width:480px;background:var(--win);border-radius:18px;box-shadow:0 0 0 .5px var(--menu-bd),0 20px 60px rgba(0,0,0,.35);padding:22px 24px 18px;font:13px/1.38 var(--font);color:var(--l1);text-align:left}
+.sheet h3{margin:0 0 4px;font-size:15px;font-weight:600}
+.sheet .sub{margin:4px 0 0;color:var(--l2);font-size:12.5px;line-height:1.55}
+.sheet-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:4px;align-items:center}
+.sheet-foot .left{margin-right:auto}
+.btn{height:26px;padding:0 13px;border-radius:999px;border:0;background:var(--btn);box-shadow:var(--btn-sh);font-size:var(--fs-text);display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;color:var(--l1);flex:none}
+.btn:hover{filter:brightness(1.08)}
+.btn.primary{background:var(--accent);color:#fff;box-shadow:0 1px 2px rgba(40,60,200,.3)}
+.btn.destructive{background:var(--red);color:#fff;box-shadow:none}
+.btn.sm{height:22px;padding:0 10px;font-size:12px}
+.btn:disabled{opacity:.42;pointer-events:none}
+.btn.plain{background:none;box-shadow:none;color:var(--accent-t);padding:0 8px 0 4px}
+.btn.plain:hover{background:var(--fill);filter:none}
+.btn.plain.done{color:var(--green)}
+.link{border:0;background:none;padding:0;color:var(--accent-t);font-size:inherit}
+.field{height:26px;border-radius:var(--r-ctl);border:0;box-shadow:inset 0 0 0 1px var(--field-bd);background:var(--field);padding:0 9px;font:var(--fs-text) var(--font);color:var(--l1);outline:none;width:100%}
+.field:focus{box-shadow:inset 0 0 0 1px var(--accent),0 0 0 3px var(--accent-bg)}
+.field::placeholder{color:var(--l3)}
+.av{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:600;flex:none}
+
+/* share.css */
+.share-panel{display:flex;flex-direction:column;gap:12px}
+.share-panel .sheet-foot .hint{font-size:11.5px;color:var(--l3);flex:1;line-height:1.4}
+.plist{display:flex;flex-direction:column;border-radius:10px;background:var(--fill);overflow:hidden}
+.prow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-top:.5px solid var(--sep);min-height:44px}
+.prow:first-child{border-top:0}
+.prow .pt{flex:1;min-width:0}
+.prow .pn{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow .pd{font-size:11.5px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow .pd.live{color:var(--green)}
+.prow .role{font-size:12px;color:var(--l2);flex:none}
+.prow.reqrow{background:color-mix(in srgb,var(--orange) 8%,transparent);flex-wrap:wrap}
+.prow .racts{display:flex;gap:6px;margin-left:38px;width:100%;padding-bottom:2px}
+.pav-md{width:28px;height:28px;font-size:13px}
+.sub-h{font-size:11px;font-weight:600;color:var(--l3);margin:2px 2px -6px}
+.inv{border-radius:10px;background:var(--fill);padding:9px 10px;display:flex;flex-direction:column;gap:8px}
+.inv-l{display:flex;align-items:center;gap:8px}
+.inv-url{flex:1;min-width:0;font-family:var(--mono);font-size:11.5px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--win);border-radius:6px;padding:4px 8px;border:.5px solid var(--sep)}
+.inv-s{font-size:11.5px;color:var(--l2);display:flex;align-items:center;gap:8px}
+.inv-s .sp{margin-left:auto;display:flex;gap:12px}
+.inv .qr{align-self:center;border-radius:10px;overflow:hidden;width:148px;height:148px;background:#fff;padding:10px}
+.inv .qr svg{width:100%;height:100%;display:block}
+.inv .once{font-size:11.5px;color:var(--l3);line-height:1.45}
+.nick{border-radius:10px;background:var(--fill);padding:11px;display:flex;flex-direction:column;gap:8px}
+.nick b{font-size:12.5px;font-weight:600}
+.nick p{font-size:11.5px;color:var(--l2);line-height:1.5;margin:0}
+.rowx{display:flex;gap:8px;align-items:center}
+.rowx .field{flex:1;min-width:0}
+.mailinv{display:flex;flex-direction:column;gap:6px}
+.mailinv .note{margin:0;font-size:11.5px;color:var(--l3);line-height:1.5}
+.mailav{background:var(--fill2);color:var(--l2)}
+.mailav .ic{width:15px;height:15px}
+.waitline{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--l2);padding:4px 0}
+.spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--fill2);border-top-color:var(--accent);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Toast */
+.toast{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:var(--toast);color:var(--l1);box-shadow:0 0 0 .5px var(--menu-bd),0 8px 24px rgba(0,0,0,.3);border-radius:999px;padding:6px 14px;font-size:12.5px;white-space:nowrap;z-index:3;animation:tin .2s ease-out}
+@keyframes tin{from{opacity:0;transform:translate(-50%,6px)}}
+
+/* Annotation chips */
+.mark{outline:1.5px dashed color-mix(in srgb,var(--orange) 70%,transparent);outline-offset:3px;border-radius:8px}
+
+.changes{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px;max-width:1100px}
+.chg{background:var(--page-card);border:1px solid var(--page-bd);border-radius:12px;padding:12px 14px;font-size:12.5px;line-height:1.6;color:var(--page-fg2)}
+.chg b{display:block;color:var(--page-fg);font-weight:600;font-size:13px;margin-bottom:2px}
+.chg em{font-style:normal;color:var(--orange)}
+.copy{border-collapse:collapse;font-size:12.5px;max-width:1100px;width:100%;background:var(--page-card);border:1px solid var(--page-bd);border-radius:12px;overflow:hidden}
+.copy th,.copy td{text-align:left;vertical-align:top;padding:8px 12px;border-top:1px solid var(--page-bd);line-height:1.55}
+.copy th{border-top:0;color:var(--page-fg2);font-weight:600;font-size:12px}
+.copy td:first-child{color:var(--page-fg2);white-space:nowrap;width:120px}
+.copy td:nth-child(2){color:var(--page-fg2)}
+.copy td:nth-child(3){color:var(--page-fg)}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="top-row">
+    <h1>邀请协作面板 · 布局重排</h1>
+    <div class="theme" id="theme"><button data-t="dark" class="on">深色</button><button data-t="light">浅色</button></div>
+  </div>
+  <p>会话 <b>⋯ › 邀请协作…</b> 打开的面板。功能不变，只调整布局并精简文案：<b>按邮箱邀请放在最上面</b>，<b>链接放到底栏左侧</b>，每处只留一行必要的说明。</p>
+</div>
+
+<div class="sect">
+  <h2>现在与建议</h2>
+  <p>虚线框标出改动的位置。</p>
+  <div class="row">
+    <div class="col"><b>现在</b><div class="stage"><div class="sheet" id="nowSheet"></div></div></div>
+    <div class="col"><b>建议</b><div class="stage"><div class="sheet" id="newSheet"></div></div></div>
+  </div>
+</div>
+
+<div class="sect">
+  <h2>可操作原型</h2>
+  <p>可以直接输入、点击；上方按钮切换几种典型状态。人名和邮箱是虚构的。</p>
+  <div class="guide" id="guide">
+    <button data-s="fresh" class="on">刚打开（第一次邀请）</button>
+    <button data-s="linked">已生成链接</button>
+    <button data-s="busy">有人请求、有邮件邀请待接受</button>
+    <button data-s="noMail">邮件邀请不可用</button>
+  </div>
+  <div class="stage tall" id="liveStage"><div class="sheet" id="liveSheet"></div></div>
+</div>
+
+<div class="sect">
+  <h2>文案对照</h2>
+  <table class="copy">
+    <tr><th>位置</th><th>现在</th><th>建议</th></tr>
+    <tr><td>标题</td><td>共享「…」</td><td>邀请协作「…」</td></tr>
+    <tr><td>说明</td><td>观察者能看到这个会话的全部对话、命令输出和代码改动，不能发消息或做任何操作。</td><td>对方只能查看，不能发消息或操作。</td></tr>
+    <tr><td>邮件邀请</td><td>小标题「通过邮件邀请」<br>邮件里会显示你的邮箱 …@gmail.com 和昵称。</td><td>（去掉小标题）<br>邮件会显示你的邮箱和昵称。</td></tr>
+    <tr><td>链接按钮</td><td>邀请观察者…（蓝色主按钮）</td><td>拷贝邀请链接（底栏左侧，点一下即生成并拷贝）</td></tr>
+    <tr><td>链接说明</td><td>等待对方打开 · 7 天内有效，只能用一次<br>每条链接只邀请一个人，对方接受后还要你确认。</td><td>仅限一人 · 7 天内有效</td></tr>
+    <tr><td>待接受的邮件邀请</td><td>小标题「已发邮件邀请」<br>等待对方接受 · 还有 6 天有效</td><td>小标题「待接受」<br>还有 6 天</td></tr>
+    <tr><td>来自邮件的请求</td><td>领取了发往 x@… 的邀请</td><td>经邮件邀请 · x@…</td></tr>
+    <tr><td>昵称确认</td><td>对方会看到你的昵称<br>昵称和头像来自你的 Hermesh 账号，只展示给你共享或邀请的人。以后可以在「设置 › 账号与设备」里修改。</td><td>对方会看到你的昵称</td></tr>
+    <tr><td>等待批准</td><td>在「Hermesh 授权」窗口里批准共享给 {name}。</td><td>在「Hermesh 授权」窗口中批准</td></tr>
+    <tr><td>移除确认</td><td>对方会立即无法查看这个会话，对方设备上保存的内容也会清除。已经看到的内容无法收回。</td><td>对方将无法再查看，设备上保存的内容也会清除。</td></tr>
+  </table>
+</div>
+
+<script>
+const I = {
+  mail:'<rect x="2" y="3.4" width="12" height="9.2" rx="1.6"/><path d="M2.6 4.4L8 8.6l5.4-4.2"/>',
+  link:'<path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.8.8M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.8-.8"/>',
+  check:'<path d="M3.5 8.4l3 3 6-6.6"/>',
+};
+const icon = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 16 16" aria-hidden="true">${I[n]}</svg>`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+const TITLE = "MovieClaw v0.53.0 正式发版推进";
+const ME = { name: "yipengfei", color: "#6f7f9e", email: "yipengfei329@gmail.com" };
+const LINK = "https://hermesh.io/s#key=Qm9vZ2xlLWtleS1mb3ItZGVtbw&offer=of_7c2e91d4&owner=ow_3fa81c&relay=https%3A%2F%2Frelay.hermesh.io";
+const looksLikeEmail = (s) => /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(s.trim());
+
+const av = (p, md = true) => `<span class="av ${md ? "pav-md" : ""}" style="background:${p.color}">${esc(p.name.slice(0, 1).toUpperCase())}</span>`;
+const row = (p, { me = false, role, status = "", live = false, tail = "" }) => `
+  <div class="prow">${av(p)}<div class="pt"><div class="pn">${esc(me ? `${p.name}（你）` : p.name)}</div>${status ? `<div class="pd ${live ? "live" : ""}">${esc(status)}</div>` : ""}</div>
+  <span class="role">${role}</span>${tail}</div>`;
+
+/* ---------- Static: the panel as it is today ---------- */
+document.getElementById("nowSheet").innerHTML = `
+<div class="share-panel">
+  <div><h3>共享「${TITLE}」</h3><p class="sub">观察者能看到这个会话的全部对话、命令输出和代码改动，不能发消息或做任何操作。</p></div>
+  <div class="plist">${row(ME, { me: true, role: "拥有者" })}</div>
+  <div class="mailinv mark">
+    <div class="sub-h">通过邮件邀请</div>
+    <div class="rowx"><input class="field" placeholder="对方的邮箱" tabindex="-1"><button class="btn" disabled>发送邀请</button></div>
+    <p class="note">邮件里会显示你的邮箱 ${ME.email} 和昵称。</p>
+  </div>
+  <div class="sheet-foot">
+    <span class="hint mark">每条链接只邀请一个人，对方接受后还要你确认。</span>
+    <button class="btn primary mark" tabindex="-1">邀请观察者…</button>
+    <button class="btn" tabindex="-1">完成</button>
+  </div>
+</div>`;
+
+/* ---------- The proposed panel, drawn from a state ---------- */
+function panel(s) {
+  const busy = !!s.signing;
+  const parts = [];
+  if (s.revoking) {
+    return `
+      <h3>停止向「${esc(s.revoking.name)}」共享？</h3>
+      <p class="sub" style="margin-bottom:14px">对方将无法再查看，设备上保存的内容也会清除。</p>
+      <div class="sheet-foot" style="margin-top:18px">
+        <button class="btn" data-a="revokeCancel">取消</button>
+        <button class="btn primary destructive" data-a="revokeGo">停止共享</button>
+      </div>`;
+  }
+  parts.push(`<div><h3 class="${s.marks ? "mark" : ""}">邀请协作「${TITLE}」</h3><p class="sub">对方只能查看，不能发消息或操作。</p></div>`);
+  if (s.byEmail && s.nick === null) {
+    const ok = looksLikeEmail(s.email);
+    parts.push(`
+      <div class="mailinv ${s.marks ? "mark" : ""}">
+        <div class="rowx"><input class="field" type="email" ${s.static ? 'tabindex="-1"' : 'id="email"'} placeholder="对方的邮箱" value="${esc(s.email)}"><button class="btn ${ok ? "primary" : ""}" data-a="send" ${ok && !busy ? "" : "disabled"}>发送邀请</button></div>
+        <p class="note">邮件会显示你的邮箱和昵称。</p>
+      </div>`);
+  }
+  const people = [row(ME, { me: true, role: "拥有者" })].concat(
+    s.shares.map((p, i) => row(p, { role: "观察者", status: p.status, live: p.live, tail: `<button class="btn sm" data-a="remove" data-i="${i}" ${busy ? "disabled" : ""}>移除</button>` })),
+  );
+  parts.push(`<div class="plist">${people.join("")}</div>`);
+  if (s.requests.length) {
+    parts.push(`<div class="sub-h">待确认</div><div class="plist">${s.requests.map((r, i) => `
+      <div class="prow reqrow">${av(r)}<div class="pt"><div class="pn">${esc(r.name)} 接受了邀请，等你确认</div><div class="pd">${esc(r.hint)}</div>${r.email ? `<div class="pd">经邮件邀请 · ${esc(r.email)}</div>` : ""}</div>
+        <div class="racts"><button class="btn sm primary" data-a="approve" data-i="${i}" ${busy ? "disabled" : ""}>确认…</button><button class="btn sm" data-a="decline" data-i="${i}" ${busy ? "disabled" : ""}>拒绝</button></div></div>`).join("")}</div>`);
+  }
+  if (s.emailed.length) {
+    parts.push(`<div class="sub-h">待接受</div><div class="plist">${s.emailed.map((e, i) => `
+      <div class="prow"><span class="av pav-md mailav">${icon("mail")}</span><div class="pt"><div class="pn">${esc(e.email)}</div><div class="pd">还有 ${e.days} 天</div></div>
+        <button class="btn sm" data-a="withdraw" data-i="${i}" ${busy ? "disabled" : ""}>撤回</button></div>`).join("")}</div>`);
+  }
+  if (s.signing) parts.push(`<div class="waitline"><span class="spin"></span>在「Hermesh 授权」窗口中批准</div>`);
+  if (s.nick !== null) {
+    parts.push(`
+      <div class="nick"><b>对方会看到你的昵称</b>
+        <div class="rowx"><input class="field" id="nick" maxlength="32" placeholder="昵称" value="${esc(s.nick)}"><button class="btn primary" data-a="nickGo" ${s.nick.trim() ? "" : "disabled"}>继续</button></div></div>`);
+  }
+  if (s.invite) {
+    parts.push(`<div class="sub-h">邀请链接</div>
+      <div class="inv ${s.marks ? "mark" : ""}">
+        <div class="inv-l"><span class="inv-url">${esc(LINK)}</span><button class="btn sm" data-a="copy">${s.copied ? "已拷贝" : "拷贝链接"}</button></div>
+        ${s.qr ? `<div class="qr">${qrSvg()}</div>` : ""}
+        <div class="inv-s"><span>仅限一人 · 7 天内有效</span><span class="sp"><button class="link" data-a="qr">${s.qr ? "收起二维码" : "二维码"}</button></span></div>
+      </div>`);
+  }
+  const left = !s.invite && s.nick === null
+    ? `<button class="btn plain left ${s.marks ? "mark" : ""}" data-a="link" ${busy ? "disabled" : ""}>${icon("link", "sm")}拷贝邀请链接</button>`
+    : "";
+  parts.push(`<div class="sheet-foot">${left}<button class="btn" data-a="close">完成</button></div>`);
+  return `<div class="share-panel">${parts.join("")}</div>`;
+}
+
+/* A fixed QR-like picture: the real panel draws the link's QR code. */
+function qrSvg() {
+  const n = 25, cells = [];
+  let x = 2463534242;
+  const rnd = () => ((x ^= x << 13), (x ^= x >>> 17), (x ^= x << 5), (x >>> 0) / 4294967296);
+  const finder = (r, c) => [[0, 0], [0, n - 7], [n - 7, 0]].some(([a, b]) => r >= a && r < a + 7 && c >= b && c < b + 7);
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    let on;
+    if (finder(r, c)) {
+      const [a, b] = r < 7 ? (c < 7 ? [0, 0] : [0, n - 7]) : [n - 7, 0];
+      const i = r - a, j = c - b;
+      on = i === 0 || i === 6 || j === 0 || j === 6 || (i >= 2 && i <= 4 && j >= 2 && j <= 4);
+    } else on = rnd() < 0.48;
+    if (on) cells.push(`<rect x="${c}" y="${r}" width="1.02" height="1.02"/>`);
+  }
+  return `<svg viewBox="0 0 ${n} ${n}" fill="#111">${cells.join("")}</svg>`;
+}
+
+/* ---------- Static proposed panel ---------- */
+document.getElementById("newSheet").innerHTML = panel({ byEmail: true, nick: null, email: "", shares: [], requests: [], emailed: [], invite: false, marks: true, static: true });
+
+/* ---------- Live prototype ---------- */
+const people = {
+  lan: { name: "林岚", color: "#7b9384", status: "在线", live: true },
+  zhou: { name: "周一鸣", color: "#a08e74", status: "上次查看：2 小时前" },
+  he: { name: "何舟", color: "#8a7fa0", hint: "GitHub · h***@outlook.com" },
+  bai: { name: "白露", color: "#7a95a6", hint: "Google · b***@gmail.com", email: "bailu@example.com" },
+};
+const presets = {
+  fresh: () => ({ byEmail: true, nickShown: false, shares: [], requests: [], emailed: [] }),
+  linked: () => ({ byEmail: true, nickShown: true, shares: [people.lan], requests: [], emailed: [], invite: true, copied: true }),
+  busy: () => ({ byEmail: true, nickShown: true, shares: [people.lan, people.zhou], requests: [people.he, people.bai], emailed: [{ email: "chen.qiao@example.com", days: 6 }] }),
+  noMail: () => ({ byEmail: false, nickShown: true, shares: [people.lan], requests: [], emailed: [] }),
+};
+let S, toastTimer;
+function reset(name) {
+  S = Object.assign({ nick: null, email: "", invite: false, copied: false, qr: false, signing: "", revoking: null, then: "link", toast: "" }, presets[name]());
+  draw();
+}
+const liveSheet = document.getElementById("liveSheet");
+const liveStage = document.getElementById("liveStage");
+function draw(focus) {
+  liveSheet.innerHTML = panel(S);
+  liveStage.querySelector(".toast")?.remove();
+  if (S.toast) liveStage.insertAdjacentHTML("beforeend", `<div class="toast">${esc(S.toast)}</div>`);
+  if (focus) {
+    const el = document.getElementById(focus);
+    if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  }
+}
+function toast(t) {
+  S.toast = t;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { S.toast = ""; liveStage.querySelector(".toast")?.remove(); }, 2200);
+}
+function makeLink() { S.invite = true; S.copied = true; S.qr = false; }
+function sendEmail() {
+  const to = S.email.trim().toLowerCase();
+  const already = S.emailed.some((e) => e.email === to);
+  if (!already) S.emailed.push({ email: to, days: 7 });
+  toast(already ? `已经邀请过 ${to}，对方还没有接受` : `已发送邀请到 ${to}`);
+  S.email = "";
+}
+function asked(what) {
+  S.then = what;
+  if (!S.nickShown) { S.nick = ME.name; draw("nick"); return; }
+  what === "email" ? sendEmail() : makeLink();
+  draw();
+}
+
+// Typing only updates its button, so the field keeps focus and input methods work.
+liveSheet.addEventListener("input", (e) => {
+  if (e.target.id === "email") {
+    S.email = e.target.value;
+    const ok = looksLikeEmail(S.email), b = liveSheet.querySelector('[data-a="send"]');
+    b.disabled = !ok || !!S.signing;
+    b.classList.toggle("primary", ok);
+  }
+  if (e.target.id === "nick") {
+    S.nick = e.target.value;
+    liveSheet.querySelector('[data-a="nickGo"]').disabled = !S.nick.trim();
+  }
+});
+liveSheet.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  if (e.target.id === "email" && looksLikeEmail(S.email)) asked("email");
+  if (e.target.id === "nick" && S.nick.trim()) liveSheet.querySelector('[data-a="nickGo"]').click();
+});
+liveSheet.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-a]");
+  if (!b) return;
+  const i = +b.dataset.i;
+  switch (b.dataset.a) {
+    case "send": return asked("email");
+    case "link": return asked("link");
+    case "nickGo":
+      S.nickShown = true; S.nick = null;
+      S.then === "email" ? sendEmail() : makeLink();
+      return draw();
+    case "copy": S.copied = true; return draw();
+    case "qr": S.qr = !S.qr; return draw();
+    case "withdraw": toast(`已撤回发给 ${S.emailed[i].email} 的邀请`); S.emailed.splice(i, 1); return draw();
+    case "decline": toast(`已拒绝 ${S.requests[i].name} 的请求`); S.requests.splice(i, 1); return draw();
+    case "approve": {
+      const r = S.requests[i];
+      S.signing = r.name; draw();
+      return setTimeout(() => {
+        S.signing = ""; S.requests.splice(S.requests.indexOf(r), 1);
+        S.shares.push({ name: r.name, color: r.color, status: "还没有打开过" });
+        toast(`已共享给 ${r.name}`); draw();
+      }, 1400);
+    }
+    case "remove": S.revoking = S.shares[i]; return draw();
+    case "revokeCancel": S.revoking = null; return draw();
+    case "revokeGo": toast(`已停止向 ${S.revoking.name} 共享`); S.shares.splice(S.shares.indexOf(S.revoking), 1); S.revoking = null; return draw();
+    case "close": return reset(document.querySelector("#guide .on").dataset.s);
+  }
+});
+document.getElementById("guide").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  document.querySelectorAll("#guide button").forEach((x) => x.classList.toggle("on", x === b));
+  reset(b.dataset.s);
+});
+document.getElementById("theme").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  document.documentElement.dataset.theme = b.dataset.t;
+  document.querySelectorAll("#theme button").forEach((x) => x.classList.toggle("on", x === b));
+});
+reset("fresh");
+</script>
+</body>
+</html>

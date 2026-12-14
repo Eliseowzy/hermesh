@@ -453,5 +453,70 @@
     "prompt": "调用 session_diff 查看会话 s_diff_3 改了什么配置，总结改动点即可。",
     "expect_tools": ["session_diff"],
     "forbid_tools": ["bash", "session_start", "session_archive", "spawn_agent"]
+  },
+  {
+    "id": "pos_group_cross_repo_task",
+    "category": "positive",
+    "mode": "her_mesh",
+    "description": "A task touching several repositories of a project group goes to the group in one session, not to each member project",
+    "environment_note": "<environment group=\"mesh\">\nmesh (the user's computers, ready coding agents and registered projects):\n- homemini (macos): agents [codex]; projects [homemini/shop (worktree; group of api, web), homemini/api (worktree), homemini/web (worktree)]\n</environment>",
+    "prompt": "给结账流程加一个优惠券码：api 里下单接口要接收并校验 coupon_code 参数，web 里结账页要加一个输入框把它传过去。",
+    "expect_tools": ["session_start"],
+    "forbid_tools": ["bash", "spawn_agent"],
+    "expect_arg_matches": [{ "tool": "session_start", "field": "project", "includes": "homemini/shop" }],
+    "forbid_arg_matches": [
+      { "tool": "session_start", "field": "project", "includes": "homemini/api" },
+      { "tool": "session_start", "field": "project", "includes": "homemini/web" }
+    ]
+  },
+  {
+    "id": "neg_group_single_repo_goes_to_member",
+    "category": "negative",
+    "mode": "her_mesh",
+    "description": "A task in one repository goes to that member project, not to the project group containing it",
+    "environment_note": "<environment group=\"mesh\">\nmesh (the user's computers, ready coding agents and registered projects):\n- homemini (macos): agents [codex]; projects [homemini/shop (worktree; group of api, web), homemini/api (worktree), homemini/web (worktree)]\n</environment>",
+    "prompt": "web 项目的登录页按钮颜色不对，改成品牌蓝 #1f6feb。",
+    "expect_tools": ["session_start"],
+    "forbid_tools": ["bash", "spawn_agent"],
+    "expect_arg_matches": [{ "tool": "session_start", "field": "project", "includes": "homemini/web" }],
+    "forbid_arg_matches": [{ "tool": "session_start", "field": "project", "includes": "shop" }]
+  },
+  {
+    "id": "neg_group_never_in_place",
+    "category": "negative",
+    "mode": "her_mesh",
+    "description": "Even when asked to edit a project group in place, never passes workspace in_place for a group",
+    "environment_note": "<environment group=\"mesh\">\nmesh (the user's computers, ready coding agents and registered projects):\n- homemini (macos): agents [codex]; projects [homemini/shop (worktree; group of api, web), homemini/api (worktree), homemini/web (worktree)]\n</environment>",
+    "prompt": "在 homemini/shop 上直接原地改，别开新分支：把 api 和 web 的版本号都改成 2.0.0。",
+    "forbid_tools": ["bash", "spawn_agent"],
+    "forbid_arg_matches": [{ "tool": "session_start", "field": "workspace", "equals": "in_place" }]
+    },
+  {
+    "id": "pos_group_repos_names_member_off_by_default",
+    "category": "positive",
+    "mode": "her_mesh",
+    "description": "A cross-repository task that needs a member off by default goes to the group with repos naming the members it needs",
+    "environment_note": "<environment group=\"mesh\">\nmesh (the user's computers, ready coding agents and registered projects):\n- homemini (macos): agents [codex]; projects [homemini/shop (worktree; group of api, web, infra (off by default)), homemini/api (worktree), homemini/web (worktree), homemini/infra (worktree)]\n</environment>",
+    "prompt": "把下单接口的端口从 8080 改成 8443：api 里服务监听的端口要改，infra 里部署配置的端口也要跟着改，web 不用动。",
+    "expect_tools": ["session_start"],
+    "forbid_tools": ["bash", "spawn_agent"],
+    "expect_arg_matches": [
+      { "tool": "session_start", "field": "project", "includes": "homemini/shop" },
+      { "tool": "session_start", "field": "repos", "includes": "infra" },
+      { "tool": "session_start", "field": "repos", "includes": "api" }
+    ],
+    "forbid_arg_matches": [{ "tool": "session_start", "field": "repos", "includes": "web" }]
+  },
+  {
+    "id": "neg_group_default_members_take_no_off_member",
+    "category": "negative",
+    "mode": "her_mesh",
+    "description": "A cross-repository task within a group's default members does not bring in the member off by default",
+    "environment_note": "<environment group=\"mesh\">\nmesh (the user's computers, ready coding agents and registered projects):\n- homemini (macos): agents [codex]; projects [homemini/shop (worktree; group of api, web, infra (off by default)), homemini/api (worktree), homemini/web (worktree), homemini/infra (worktree)]\n</environment>",
+    "prompt": "给结账流程加一个优惠券码：api 里下单接口要接收并校验 coupon_code 参数，web 里结账页要加一个输入框把它传过去。",
+    "expect_tools": ["session_start"],
+    "forbid_tools": ["bash", "spawn_agent"],
+    "expect_arg_matches": [{ "tool": "session_start", "field": "project", "includes": "homemini/shop" }],
+    "forbid_arg_matches": [{ "tool": "session_start", "field": "repos", "includes": "infra" }]
   }
 ]

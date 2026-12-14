@@ -13,6 +13,10 @@ public enum Need: Hashable, Identifiable, Sendable {
     case question(String)
     /// A request to connect, by its code.
     case pairing(String)
+    /// Someone asks to observe a session this device shared (docs/collaboration.md §3.1), by the offer's id.
+    case shareRequest(String)
+    /// An invite to observe someone's session, sent to this account's email address (§4.10), by the offer's id.
+    case shareInvite(String)
     /// A session's last turn failed.
     case failed(String)
     /// A grant about to end, by its id.
@@ -29,6 +33,8 @@ public enum Need: Hashable, Identifiable, Sendable {
         switch self {
         case .question(let id): "q:" + id
         case .pairing(let code): "p:" + code
+        case .shareRequest(let id): "sr:" + id
+        case .shareInvite(let id): "si:" + id
         case .failed(let id): "f:" + id
         case .expiring(let id): "g:" + id
         case .guide: "guide"
@@ -40,11 +46,12 @@ public enum Need: Hashable, Identifiable, Sendable {
 }
 
 /// What needs the owner, the most pressing first: someone or something that
-/// waits (questions, the latest first; then requests to connect), what went
-/// wrong, then reminders.
-public func needs(team: TeamState, pairings: [String], expiring: [String], guide: Bool, herOff: Bool, notificationsOff: Bool,
-                  secondDevice: Bool) -> [Need] {
-    team.waiting.map { .question($0.sessionID) } + pairings.map(Need.pairing) + team.failed.map { .failed($0.sessionID) }
+/// waits (questions, the latest first; then requests to connect, then people
+/// asking to observe or inviting this owner to), what went wrong, then reminders.
+public func needs(team: TeamState, pairings: [String], shareRequests: [String] = [], shareInvites: [String] = [], expiring: [String],
+                  guide: Bool, herOff: Bool, notificationsOff: Bool, secondDevice: Bool) -> [Need] {
+    team.waiting.map { .question($0.sessionID) } + pairings.map(Need.pairing) + shareRequests.map(Need.shareRequest)
+        + shareInvites.map(Need.shareInvite) + team.failed.map { .failed($0.sessionID) }
         + expiring.map(Need.expiring) + (guide ? [.guide] : []) + (herOff ? [.herOff] : [])
         + (notificationsOff ? [.notificationsOff] : []) + (secondDevice ? [.secondDevice] : [])
 }
@@ -62,7 +69,7 @@ public func deckFront(_ needs: [Need], was id: String?, at index: Int) -> Int {
 public func arrived(_ needs: [Need], before: [String]) -> Need? {
     needs.first { need in
         switch need {
-        case .question, .pairing: !before.contains(need.id)
+        case .question, .pairing, .shareRequest, .shareInvite: !before.contains(need.id)
         default: false
         }
     }

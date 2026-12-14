@@ -30,12 +30,6 @@ const limitsEvery = time.Minute
 func (n *Machine) loadLimits() {
 	n.limits = map[string]*machinev1.AgentLimits{}
 	for _, name := range append(AgentNames(), "fake") {
-		if name == "antigravity" {
-			// Clear any snapshot previously fetched via `agy -p /usage --output-format json`,
-			// which is disabled pending an official compliant quota query API.
-			_ = n.st.Delete(kLimits + name)
-			continue
-		}
 		if b, _ := n.st.Get(kLimits + name); len(b) > 0 {
 			l := &machinev1.AgentLimits{}
 			if proto.Unmarshal(b, l) == nil {
@@ -50,7 +44,11 @@ func (n *Machine) loadLimits() {
 func (n *Machine) noteLimits(agent string, said rt.Limits) {
 	l := &machinev1.AgentLimits{Plan: said.Plan, ObservedAt: timestamppb.Now()}
 	for _, w := range said.Windows {
-		l.Windows = append(l.Windows, &machinev1.LimitWindow{Minutes: w.Minutes, UsedPercent: w.UsedPercent, ResetsAt: timestamppb.New(w.ResetsAt), Group: w.Group})
+		var resetsAt *timestamppb.Timestamp
+		if !w.ResetsAt.IsZero() {
+			resetsAt = timestamppb.New(w.ResetsAt)
+		}
+		l.Windows = append(l.Windows, &machinev1.LimitWindow{Minutes: w.Minutes, UsedPercent: w.UsedPercent, ResetsAt: resetsAt, Group: w.Group})
 	}
 	n.mu.Lock()
 	old := n.limits[agent]

@@ -77,6 +77,12 @@ func (l *Local) FindRepos(ctx context.Context) []*machinev1.Repo {
 	return l.n.FindRepos(ctx)
 }
 
+// PushShares takes newer versions of the owner's shares, as their devices
+// push them; it reports whether each is now the version held.
+func (l *Local) PushShares(shares []*identityv1.Signed) bool {
+	return l.n.pushShares(shares)
+}
+
 // PushRevocations applies the owner's revocations (and a longer root chain),
 // as the owner's devices push them.
 func (l *Local) PushRevocations(r *identityv1.RevocationList, chain *identityv1.RootChain) {
@@ -186,6 +192,12 @@ func (l *Local) Diff(ctx context.Context, req *sessionv1.GetDiffRequest) (*sessi
 
 // WorkSeq is where this machine's work counts are (work.go).
 func (l *Local) WorkSeq() int64 { return l.n.st.WorkSeq() }
+
+// SessionPresence is who the machine's shared sessions are shared with and
+// who has each open now, as its owner's devices are told (shares.go).
+func (l *Local) SessionPresence() *machinev1.SessionPresenceList {
+	return l.n.presenceFor(&Principal{Kind: PrincipalOwner})
+}
 
 // CountWork adds up this machine's work counts over a range (work.go), in
 // process: the owner device it runs on reads them here, never copies them.

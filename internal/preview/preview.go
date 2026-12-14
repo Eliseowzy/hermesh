@@ -188,6 +188,15 @@ func card(r *localv1.SigningRequest, h Hints, reissue bool, w words) (Card, erro
 			return Card{}, err
 		}
 		return admin(m, h, r.Type, w)
+	case identity.MessageType(&identityv1.Share{}):
+		m := &identityv1.Share{}
+		if err := strict(r, m); err != nil {
+			return Card{}, err
+		}
+		if identity.ShareSupported(m) != nil {
+			return Card{}, &Refused{r.Type, "a kind of share this signer doesn't know"}
+		}
+		return shareCard(m, h, w), nil
 	case identity.MessageType(&identityv1.EraseOrder{}):
 		m := &identityv1.EraseOrder{}
 		if err := strict(r, m); err != nil {
@@ -288,6 +297,37 @@ func root(c *identityv1.RootCert, h Hints, confirmed bool, w words) Card {
 	return Card{Title: w.f("Update your list of trusted devices"), Lines: lines, Why: w.f("The list above becomes your trusted devices.")}
 }
 
+// shareCard tells a share of one session with another person
+// (docs/collaboration.md §4.3). The person's name is the one signed.
+func shareCard(s *identityv1.Share, h Hints, w words) Card {
+	lines := []string{w.f("Person: %s", s.GetPersonOwnerId()), w.f("Session: %s", s.GetSessionId())}
+	if name, ok := h.MachineNames[s.MachineId]; ok {
+		lines = append(lines, w.f("Machines: %s", name))
+	} else {
+		lines = append(lines, w.f("Machine ID: %s", s.MachineId))
+	}
+	why := w.f("They can read this session in full, as it goes: the conversation, command output and code changes. They can't send messages or change anything. You can stop sharing at any time.")
+	switch s.Role {
+	case identityv1.ShareRole_SHARE_ROLE_COLLABORATOR:
+		lines = append(lines, w.f("Role: collaborator — each message waits for you to send it"))
+		why = w.f("They can read this session in full, as it goes, and write messages to its agent. Each message waits until you send it; nothing runs before. You can change this or stop sharing at any time.")
+	case identityv1.ShareRole_SHARE_ROLE_COLLABORATOR_DIRECT:
+		lines = append(lines, w.f("Role: collaborator — messages run at once"))
+		why = w.f("They can read this session in full, as it goes, and send messages that your agent runs at once on this machine, with your model account and this machine's access. They can't approve permissions or change settings. You can change this or stop sharing at any time.")
+	default:
+		lines = append(lines, w.f("Role: observer (read only)"))
+	}
+	if s.ExpiresAt != nil {
+		lines = append(lines, w.f("Expires: %s", s.ExpiresAt.AsTime().Local().Format(w.f(time.DateOnly))))
+	}
+	who := cmpOr(s.GranteeLabel, s.GetPersonOwnerId())
+	title := w.f("Share a session with “%s”", who)
+	if s.Version > 1 {
+		title = w.f("Change sharing with “%s”", who)
+	}
+	return Card{Title: title, Lines: lines, Why: why, Warning: w.f("Approve only if you know this person.")}
+}
+
 func machineCard(m *identityv1.MachineCert, h Hints, reissue, confirmed bool, w words) Card {
 	id := w.f("Machine ID: %s", m.MachineId)
 	if name, ok := h.MachineNames[m.MachineId]; ok {
@@ -382,6 +422,24 @@ func admin(c *identityv1.AdminCommand, h Hints, typ string, w words) (Card, erro
 		}
 		return Card{Title: w.f("Add project “%s” to %s", p.ProjectId, target), Lines: lines,
 			Why: w.f("Agents with access can start tasks there and read and write its files.")}, nil
+	case *identityv1.AdminCommand_SetProjectGroup:
+		g := x.SetProjectGroup
+		var all, off []string
+		for _, m := range g.Members {
+			all = append(all, m.ProjectId)
+			if m.OffByDefault {
+				off = append(off, m.ProjectId)
+			}
+		}
+		lines := []string{w.f("Repositories: %s", strings.Join(all, w.f(", ")))}
+		if g.RootPath != "" {
+			lines = append(lines, w.f("Root folder: %s", g.RootPath))
+		}
+		if len(off) > 0 {
+			lines = append(lines, w.f("Left out of new sessions: %s", strings.Join(off, w.f(", "))))
+		}
+		return Card{Title: w.f("Set up project group “%s” on %s", g.ProjectId, target), Lines: lines,
+			Why: w.f("New sessions in it work in these repositories together; the repositories themselves are not changed.")}, nil
 	case *identityv1.AdminCommand_RemoveProject:
 		return Card{Title: w.f("Remove project “%s” from %s", x.RemoveProject.ProjectId, target),
 			Why: w.f("Agents can no longer start tasks there; its files stay.")}, nil

@@ -54,3 +54,15 @@ export function signingErrorKey(e: unknown): "declined" | "unavailable" | "timed
   if (raw.includes("timed out waiting for the signer to create a root key")) return "keyTimedOut";
   return undefined;
 }
+
+/**
+ * Maps hermeshd's and the center's refusals of an invite link (internal/owner/shares.go,
+ * pkg/relay/shares.go) to their localized key under `share:accept.*`, or undefined for any other error.
+ */
+export function inviteErrorKey(e: unknown): "ownLink" | "otherServer" | "badLink" | undefined {
+  const raw = e instanceof ConnectError ? e.rawMessage : e instanceof Error ? e.message : String(e);
+  if (raw.startsWith("this is your own link")) return "ownLink";
+  if (raw.startsWith("this link is from another server")) return "otherServer";
+  if (raw === "not a share link") return "badLink";
+  return undefined;
+}

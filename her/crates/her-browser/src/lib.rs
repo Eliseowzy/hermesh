@@ -4,9 +4,11 @@
 //! kernel; the tools and the approval policy live in her-core.
 
 pub mod cdp;
+pub mod experience;
 pub mod input;
 pub mod launch;
 pub mod methods;
+pub mod paths;
 pub mod policy;
 pub mod pool;
 pub mod router;

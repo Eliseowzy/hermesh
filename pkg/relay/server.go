@@ -59,8 +59,27 @@ type Config struct {
 	// for the owner's own trusted devices: its email.
 	Account func(ownerID string) string
 	// AccountAvatar is that account's picture, a URL ("" for none), for the
-	// owner's own trusted devices to show.
+	// owner's own trusted devices to show, and those of the people it
+	// shares with.
 	AccountAvatar func(ownerID string) string
+	// AccountName is the name the account chose for others to see ("" for
+	// none), and AccountProvider what it signs in with ("github", "google",
+	// "apple", "email"): shown to the people it shares with, or asks to.
+	AccountName     func(ownerID string) string
+	AccountProvider func(ownerID string) string
+	// SetAccountName changes that name, and returns it as stored.
+	SetAccountName func(ownerID, name string) (string, error)
+	// MailShareInvite emails a share link (hosted mode; nil: invites go by
+	// link only). It reports false, with no error, for one it chose not to
+	// send (the address refuses them): the sharer is not told. Its errors
+	// are the sharer's to see. OwnerByEmail is the owner whose account has
+	// that address, if any, to tell its devices of an invite.
+	MailShareInvite func(ctx context.Context, m ShareInviteMail) (sent bool, err error)
+	OwnerByEmail    func(email string) string
+	// AccountEmail is the address of the account an owner belongs to, as
+	// verified when it signed in ("" for none; never a name in its place):
+	// invites go out from it, and those sent to it are the owner's.
+	AccountEmail func(ownerID string) string
 	// Claim links a new owner in hosted mode (the code is the account's
 	// one-time link code). The root and device certs are already checked
 	// for self-consistency; the hook must call RegisterOwner.
@@ -107,6 +126,7 @@ type Server struct {
 	messageMem   memoryMessages
 	messageLimit *limiter
 	pairLimit    *limiter
+	shareLimit   *limiter
 	messageHook  func(ownerID, inbox string, ring *string)
 	ownerHook    func(ownerID string)
 	eraseHooks   []func(ownerID string)
@@ -125,7 +145,7 @@ type Server struct {
 }
 
 // tenant is one owner's live state. Peers of different owners never see or
-// reach each other.
+// reach each other, except under a share (shares.go).
 type tenant struct {
 	ownerID     string
 	trust       *identity.Trust
@@ -139,6 +159,10 @@ type tenant struct {
 	ownerWatchers map[chan struct{}]struct{}
 	// inboxWatchers are woken when a message arrives for their inbox.
 	inboxWatchers map[string]map[chan struct{}]struct{}
+	// sharedWith is the owners this one shares with, and visitors their
+	// tunnels to its machines held here (shares.go).
+	sharedWith map[string]bool
+	visitors   map[*visitorTunnel]struct{}
 	// On a node of several: the Backend's version of the root chain and
 	// revocations held here, and when the tenant was last loaded or used.
 	version uint64
@@ -185,6 +209,7 @@ func New(cfg Config) (*Server, error) {
 	s.noticeLimit = s.newLimiter("notices", noticesPerMinute, time.Minute)
 	s.messageLimit = s.newLimiter("messages", messagesPerMinute, time.Minute)
 	s.pairLimit = s.newLimiter("message-pairs", pairPerHour, time.Hour)
+	s.shareLimit = s.newLimiter("share-calls", shareCallsPerMinute, time.Minute)
 	if s.store == nil {
 		if cfg.Hosted {
 			return nil, errors.New("a hosted relay needs a Backend")
@@ -343,7 +368,13 @@ func (s *Server) loadTenant(ownerID string) (*tenant, error) {
 	t = &tenant{ownerID: ownerID, trust: trust, machines: map[string]*peer{}, peers: map[*peer]struct{}{},
 		reported: map[string]*relayv1.ReportStatusRequest{}, lastSeen: map[string]time.Time{},
 		watchers: map[string]map[*updates]struct{}{}, revocations: rev, ownerWatchers: map[chan struct{}]struct{}{},
-		version: version, used: time.Now()}
+		visitors: map[*visitorTunnel]struct{}{}, version: version, used: time.Now()}
+	if shares, _, err := s.sharesBy(t); err == nil {
+		t.sharedWith = map[string]bool{}
+		for _, sh := range shares {
+			t.sharedWith[sh.GetPersonOwnerId()] = true
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if cur := s.tenants[ownerID]; cur != nil {
@@ -410,6 +441,7 @@ func (s *Server) acceptRootChain(t *tenant, c *identityv1.RootChain) error {
 	}
 	s.chainChanged(t)
 	s.publish(t.ownerID, Event{Kind: EventChain})
+	s.visitorChanged(t.ownerID)
 	return nil
 }
 
@@ -658,6 +690,7 @@ func (s *Server) admit(h *relayv1.Hello, nonce []byte) (*peer, error) {
 		s.store.SetRootChain(t.ownerID, t.trust.RootChain())
 		s.broadcastMachineUpdate(t, &relayv1.MachineUpdate{Update: &relayv1.MachineUpdate_RootChain{RootChain: t.trust.RootChain()}})
 		s.publish(t.ownerID, Event{Kind: EventChain})
+		s.visitorChanged(t.ownerID)
 	}
 	want := map[relayv1.Role]identity.SubjectKind{
 		relayv1.Role_ROLE_MACHINE: identity.SubjectMachine,
@@ -787,6 +820,9 @@ func (s *Server) register(p *peer) {
 	if old != nil {
 		old.sess.Close()
 	}
+	if p.role == relayv1.Role_ROLE_MACHINE {
+		s.wakeSharedWith(t)
+	}
 	if s.cluster != nil {
 		if err := s.cluster.Connected(t.ownerID, s.presenceOf(p)); err != nil {
 			s.log.Warn("recording a connection", "owner", t.ownerID, "subject", p.subject.ID, "err", err)
@@ -809,6 +845,9 @@ func (s *Server) unregister(p *peer) {
 	s.wakeOwnerLocked(t)
 	s.mu.Unlock()
 	p.sess.Close()
+	if p.role == relayv1.Role_ROLE_MACHINE {
+		s.wakeSharedWith(t)
+	}
 	if s.cluster != nil {
 		if err := s.cluster.Disconnected(t.ownerID, s.presenceOf(p)); err != nil {
 			s.log.Warn("recording a disconnection", "owner", t.ownerID, "subject", p.subject.ID, "err", err)
@@ -841,6 +880,13 @@ func (s *Server) handleStream(p *peer, st net.Conn) {
 		ctx := context.WithValue(context.Background(), peerKey{}, p)
 		transport.ServeH2(ctx, st, s.controlMux(p.role))
 	case relayv1.StreamKind_STREAM_KIND_TUNNEL:
+		if h.SharerOwnerId != "" && h.SharerOwnerId != p.t.ownerID {
+			defer st.Close()
+			if p.role == relayv1.Role_ROLE_OWNER {
+				s.visitorTunnel(p, st, h.SharerOwnerId, h.MachineId)
+			}
+			return
+		}
 		s.handleTunnel(p, st, h.MachineId)
 	default:
 		st.Close()
@@ -899,7 +945,11 @@ func (s *Server) handleTunnel(p *peer, st net.Conn, machineID string) {
 	s.mu.Unlock()
 	if machine == nil {
 		if s.cluster != nil {
-			s.forwardTunnel(p, st, machineID)
+			ct := &ClusterTunnel{OwnerID: p.t.ownerID, MachineID: machineID, Role: p.role, SubjectID: p.subject.ID}
+			if g := p.subject.Grant; g != nil {
+				ct.GrantID, ct.GrantVersion = g.GrantId, g.Version
+			}
+			s.forwardTunnel(st, ct)
 		}
 		return
 	}
@@ -983,7 +1033,7 @@ func (s *Server) applyRevocations(t *tenant, in *identityv1.RevocationList) erro
 				stranded = append(stranded, g.GrantId)
 			}
 		}
-		MergeRevocations(cur, &identityv1.RevocationList{RevokedGrantIds: stranded})
+		MergeRevocations(cur, &identityv1.RevocationList{RevokedGrantIds: stranded, RevokedShareIds: s.sharesOnRemovedMachines(t, cur)})
 	}
 	var cur *identityv1.RevocationList
 	if u, ok := s.store.(RevocationsUpdater); ok {
@@ -1017,6 +1067,7 @@ func (s *Server) applyRevocations(t *tenant, in *identityv1.RevocationList) erro
 		}
 	}
 	s.dropInboxes(t, gone, in.RevokedMachineIds)
+	s.forgetRevokedShares(t, cur)
 	s.mu.Lock()
 	t.revocations = cur
 	var kick []*peer
@@ -1034,6 +1085,7 @@ func (s *Server) applyRevocations(t *tenant, in *identityv1.RevocationList) erro
 	}
 	s.broadcastMachineUpdate(t, &relayv1.MachineUpdate{Update: &relayv1.MachineUpdate_Revocations{Revocations: cur}})
 	s.pushGrants(t)
+	s.sharesChanged(t)
 	s.publish(t.ownerID, Event{Kind: EventRevocations})
 	return nil
 }
@@ -1073,12 +1125,21 @@ func MergeRevocations(cur, in *identityv1.RevocationList) {
 	}
 	add(&cur.RevokedGrantIds, in.RevokedGrantIds)
 	add(&cur.RevokedMachineIds, in.RevokedMachineIds)
+	add(&cur.RevokedShareIds, in.RevokedShareIds)
 	if cur.MinGrantVersions == nil {
 		cur.MinGrantVersions = map[string]uint64{}
 	}
 	for k, v := range in.MinGrantVersions {
 		if v > cur.MinGrantVersions[k] {
 			cur.MinGrantVersions[k] = v
+		}
+	}
+	for k, v := range in.MinShareVersions {
+		if cur.MinShareVersions == nil {
+			cur.MinShareVersions = map[string]uint64{}
+		}
+		if v > cur.MinShareVersions[k] {
+			cur.MinShareVersions[k] = v
 		}
 	}
 	if cur.OwnerId == "" {
@@ -1363,6 +1424,7 @@ func (s *Server) OwnerOnline(ownerID string) bool {
 // its backend: its devices are disconnected, and admitted no more, on
 // every node.
 func (s *Server) ForgetOwner(ownerID string) {
+	s.dropShares(ownerID)
 	s.forget(ownerID)
 	if s.cluster != nil {
 		s.publish(ownerID, Event{Kind: EventForgotten})

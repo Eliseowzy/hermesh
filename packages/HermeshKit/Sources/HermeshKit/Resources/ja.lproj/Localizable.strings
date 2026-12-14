@@ -119,6 +119,11 @@
 "Reissue the grant of “%@”" = "「%@」のアクセス権を再発行";
 "Remove Her’s connector “%@” from %@" = "%2$@からHerのコネクタ「%1$@」を削除";
 "Remove project “%@” from %@" = "%2$@からプロジェクト「%1$@」を削除";
+"Repositories: %@" = "リポジトリ: %@";
+"Root folder: %@" = "ルートフォルダ: %@";
+"Left out of new sessions: %@" = "新しいセッションに既定で含めない: %@";
+"Set up project group “%@” on %@" = "%2$@にプロジェクトグループ「%1$@」を設定";
+"Once approved, new sessions in this project group work in these repositories together; the repositories themselves are not changed." = "承認すると、このプロジェクトグループの新しいセッションはこれらのリポジトリでまとめて作業します。リポジトリ自体は変更されません。";
 "Remove trusted device “%@”" = "信頼済みデバイス「%@」を削除";
 "Rename %@ to “%@”" = "%1$@の名前を「%2$@」に変更";
 /* %@ is a program's file name */
@@ -217,3 +222,14 @@
 "Update network proxy for %@ (%@)" = "%1$@のネットワークプロキシを更新（%2$@）";
 "Update Hermesh on %@" = "%@ の Hermesh をアップデート";
 "Downloads and installs the latest signed Hermesh release on this environment." = "この環境に署名済みの最新 Hermesh リリースをダウンロードしてインストールします。";
+"Share a session with “%@”" = "セッションを「%@」と共有";
+"Role: observer (read only)" = "役割：オブザーバー（閲覧のみ）";
+"Role: collaborator — each message waits for you to send it" = "役割：コラボレーター（各メッセージはあなたの送信待ち）";
+"Role: collaborator — messages run at once" = "役割：コラボレーター（メッセージはすぐに実行）";
+"Change sharing with “%@”" = "「%@」との共有を変更";
+"Once approved, they can read this session in full, as it goes, and write messages to its agent. Each message waits until you send it; nothing runs before. You can change this or stop sharing at any time." = "承認すると、相手はこのセッションのすべてをリアルタイムで閲覧でき、エージェントへのメッセージを書けます。各メッセージはあなたが送信するまで待機し、それまで何も実行されません。共有はいつでも変更・停止できます。";
+"Once approved, they can read this session in full, as it goes, and send messages that your agent runs at once on this machine, with your model account and this machine’s access. They can’t approve permissions or change settings. You can change this or stop sharing at any time." = "承認すると、相手はこのセッションのすべてをリアルタイムで閲覧でき、メッセージを送れます。メッセージはあなたのエージェントがこの環境で、あなたのモデルアカウントとこの環境の権限ですぐに実行します。相手は権限の承認や設定の変更はできません。共有はいつでも変更・停止できます。";
+"Person: %@" = "相手：%@";
+"Session: %@" = "セッション：%@";
+"Once approved, they can read this session in full, as it goes: the conversation, command output and code changes. They can’t send messages or change anything. You can stop sharing at any time." = "承認すると、相手はこのセッションのすべて（会話、コマンドの出力、コードの変更）をリアルタイムで閲覧できます。メッセージの送信や変更はできません。共有はいつでも停止できます。";
+"Approve only if you know this person." = "相手を知っている場合にのみ承認してください。";

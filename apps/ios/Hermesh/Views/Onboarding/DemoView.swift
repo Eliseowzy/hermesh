@@ -30,7 +30,14 @@ struct DemoView: View {
                 .padding(.horizontal, 18).padding(.vertical, 10)
                 .background(.regularMaterial)
             }
-            .task { await model.start() }
+            .task {
+                #if DEBUG
+                if let offer = DemoService.shareNoticeOffer {
+                    Task { try? await Task.sleep(for: .seconds(2)); await model.openShareNotice(offer: offer) }
+                }
+                #endif
+                await model.start()
+            }
             .onChange(of: phase) { _, p in
                 if p == .active { model.foreground() }
                 else if p == .background { model.background() }

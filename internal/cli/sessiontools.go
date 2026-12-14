@@ -285,6 +285,8 @@ func (a *app) toolProjectList(cmd *cobra.Command, machineFlag string) error {
 				Workspace:      workspaceName(p.Workspace),
 				Repo:           p.Repo,
 				Base:           p.Base,
+				Members:        memberNames(p),
+				MembersOff:     membersOff(p),
 				ActiveSessions: p.ActiveSessions,
 				Platform:       st.GetPlatform(),
 				Agents:         agents,

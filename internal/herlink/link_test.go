@@ -405,6 +405,7 @@ func TestEnvironmentFormattingAndOfflinePreservation(t *testing.T) {
 					{Address: "studio-m3/nebula-pay", Workspace: "worktree", Repo: true},
 					{Address: "studio-m3/homebook", Workspace: "in_place", Repo: true},
 					{Address: "studio-m3/ops-playbook", Workspace: "in_place", Repo: false},
+					{Address: "studio-m3/shop", Workspace: "worktree", Repo: true, Members: []string{"nebula-pay", "homebook"}},
 				},
 			}
 		},
@@ -413,7 +414,7 @@ func TestEnvironmentFormattingAndOfflinePreservation(t *testing.T) {
 
 	env0 := l.Group().Environment
 	for _, want := range []string{
-		"- studio-m3 (macos, this computer): agents [codex, antigravity]; projects [studio-m3/nebula-pay (worktree), studio-m3/homebook (in_place, git), studio-m3/ops-playbook (in_place)]",
+		"- studio-m3 (macos, this computer): agents [codex, antigravity]; projects [studio-m3/nebula-pay (worktree), studio-m3/homebook (in_place, git), studio-m3/ops-playbook (in_place), studio-m3/shop (worktree; group of nebula-pay, homebook)]",
 		"`mesh` group",
 		"`tool_search`",
 	} {
@@ -426,7 +427,8 @@ func TestEnvironmentFormattingAndOfflinePreservation(t *testing.T) {
 	projDoc := []byte(`{"ok":true,"projects":[
 		{"project":"studio-m3/nebula-pay","machine":"studio-m3","machine_id":"m_local","workspace":"worktree","repo":true,"platform":"darwin/arm64","agents":[{"name":"codex"}]},
 		{"project":"ubuntu-nas/media-indexer","machine":"ubuntu-nas","machine_id":"m_nas","workspace":"worktree","repo":true,"platform":"linux/amd64","agents":[{"name":"kiro"},{"name":"gemini"}]},
-		{"project":"ubuntu-nas/home-repo","machine":"ubuntu-nas","machine_id":"m_nas","workspace":"in_place","repo":true,"platform":"linux/amd64","agents":[{"name":"kiro"}]}
+		{"project":"ubuntu-nas/home-repo","machine":"ubuntu-nas","machine_id":"m_nas","workspace":"in_place","repo":true,"platform":"linux/amd64","agents":[{"name":"kiro"}]},
+		{"project":"ubuntu-nas/media","machine":"ubuntu-nas","machine_id":"m_nas","workspace":"worktree","repo":true,"members":["media-indexer","home-repo"],"platform":"linux/amd64","agents":[{"name":"kiro"}]}
 	],"offline":[]}`)
 	if !l.rememberProjectTopology(projDoc, false) {
 		t.Fatal("expected first remote topology update to report changed")
@@ -443,7 +445,7 @@ func TestEnvironmentFormattingAndOfflinePreservation(t *testing.T) {
 		t.Fatal("transient offline state should preserve cached remote projects/agents without churn")
 	}
 	env1 := l.Group().Environment
-	if !strings.Contains(env1, "- ubuntu-nas (linux): agents [kiro, gemini]; projects [ubuntu-nas/media-indexer (worktree), ubuntu-nas/home-repo (in_place, git)]") {
+	if !strings.Contains(env1, "- ubuntu-nas (linux): agents [kiro, gemini]; projects [ubuntu-nas/media-indexer (worktree), ubuntu-nas/home-repo (in_place, git), ubuntu-nas/media (worktree; group of media-indexer, home-repo)]") {
 		t.Fatalf("offline preservation lost ubuntu-nas details:\n%s", env1)
 	}
 

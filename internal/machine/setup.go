@@ -131,6 +131,55 @@ func (n *Machine) FindRepos(ctx context.Context) []*machinev1.Repo {
 	return FindRepos(ctx, roots...)
 }
 
+// ReposUnder lists the Git repositories in a folder, two levels down, by path: a project
+// group's members in its root folder (docs/project-groups.md §3.2). under is "~/…" or a
+// full path; the folder itself is not one of them.
+func ReposUnder(ctx context.Context, under string) ([]*machinev1.Repo, error) {
+	home, _ := os.UserHomeDir()
+	dir, err := fullPath(home, under)
+	if err != nil {
+		return nil, err
+	}
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("no folder %s", under))
+	}
+	var repos []*machinev1.Repo
+	var walk func(dir string, depth int)
+	walk = func(dir string, depth int) {
+		entries, err := os.ReadDir(dir)
+		if err != nil || ctx.Err() != nil {
+			return
+		}
+		for _, e := range entries {
+			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") || repoSkip[e.Name()] || len(repos) >= repoLimit {
+				continue
+			}
+			path := filepath.Join(dir, e.Name())
+			if r := repoAt(home, path); r != nil {
+				repos = append(repos, r)
+			} else if depth < 2 {
+				walk(path, depth+1)
+			}
+		}
+	}
+	walk(dir, 1)
+	sort.SliceStable(repos, func(i, j int) bool { return repos[i].Path < repos[j].Path })
+	return repos, nil
+}
+
+// fullPath is a folder as the person writes it ("~", "~/…" or a full path), in full.
+func fullPath(home, path string) (string, error) {
+	switch {
+	case path == "~":
+		return home, nil
+	case strings.HasPrefix(path, "~/"):
+		return filepath.Join(home, path[2:]), nil
+	case !filepath.IsAbs(path):
+		return "", connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%q is not a full path", path))
+	}
+	return filepath.Clean(path), nil
+}
+
 // repoAt describes the repository at path, nil if it is none.
 func repoAt(home, path string) *machinev1.Repo {
 	git := filepath.Join(path, ".git")
@@ -446,6 +495,9 @@ func (n *Machine) TestAgent(ctx context.Context, name string) (*machinev1.TestAg
 // isRepoTop: path is the top level of a git repository now (its .git a
 // folder, or a worktree's .git file), read from the file system alone.
 func isRepoTop(path string) bool {
+	if path == "" {
+		return false
+	}
 	_, err := os.Stat(filepath.Join(path, ".git"))
 	return err == nil
 }

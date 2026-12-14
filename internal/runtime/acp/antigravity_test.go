@@ -817,10 +817,23 @@ func TestAgyUsage(t *testing.T) {
 	if got := usageFrom(b); got == nil || got.Plan != "" || !slices.Equal(got.Windows, want) {
 		t.Fatalf("limits: %+v", got)
 	}
+	// agy 1.5.28+ omits reset_time on unstarted windows and omits remaining_fraction when unavailable.
+	modern := `{"command":{"name":"usage","data":{"groups":[` +
+		`{"name":"Gemini Models","buckets":[{"window":"5h","remaining_fraction":0.98,"reset_time":"2026-12-14T11:00:50Z"},{"window":"weekly"}]},` +
+		`{"name":"Claude and GPT models","buckets":[{"window":"weekly","remaining_fraction":1},{"window":"5h","remaining_fraction":1}]}]}}}`
+	wantModern := []runtime.LimitWindow{
+		{Minutes: 300, UsedPercent: 2, ResetsAt: at("2026-12-14T11:00:50Z"), Group: "Gemini Models"},
+		{Minutes: 300, UsedPercent: 0, Group: "Claude and GPT models"},
+		{Minutes: 10080, UsedPercent: 0, Group: "Claude and GPT models"},
+	}
+	if got := usageFrom([]byte(modern)); got == nil || !slices.Equal(got.Windows, wantModern) {
+		t.Fatalf("modern limits: %+v", got)
+	}
 	for _, out := range []string{
 		`{"status":"SUCCESS","response":"ok"}`,
 		`{"command":{"name":"credits","data":{"groups":[{"name":"x","buckets":[{"window":"5h","remaining_fraction":1,"reset_time":"2026-11-24T22:37:18Z"}]}]}}}`,
 		`{"command":{"name":"usage","data":{"groups":[{"name":"x","buckets":[{"window":"monthly","remaining_fraction":1,"reset_time":"2026-11-24T22:37:18Z"}]}]}}}`,
+		`{"command":{"name":"usage","data":{"groups":[{"name":"x","buckets":[{"window":"5h","remaining_fraction":1,"reset_time":"not-a-time"}]}]}}}`,
 		`not json`,
 	} {
 		if l := usageFrom([]byte(out)); l != nil {
@@ -890,43 +903,104 @@ func TestInProgressAsyncLaunchPollsTaskLogImmediately(t *testing.T) {
 	}
 }
 
-func TestAntigravityReadLimitsDisabled(t *testing.T) {
+func TestAntigravityReadLimitsOnDemandAndCooldown(t *testing.T) {
 	_, _, _ = isolateAntigravityEnv(t)
 	usage, err := os.ReadFile(filepath.Join("testdata", "agy-1.5.16-usage.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	binDir := t.TempDir()
-	installFakeBinary(t, binDir, agyExeName(), "acp", "agy 1.5.16")
+	installFakeBinary(t, binDir, agyExeName(), "acp", "agy 1.5.30")
 	setFakeFile(t, binDir, "fakeacp.usage", string(usage))
 	argsLog := filepath.Join(t.TempDir(), "args.log")
 	t.Setenv("FAKE_ACP_ARGS_LOG", argsLog)
 	t.Setenv("FAKE_ACP_STATE", t.TempDir())
 
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	p := &Provider{
 		Agent:   antigravityAgent(goruntime.GOOS),
 		PathEnv: binDir,
+		now:     func() time.Time { return now },
 	}
-	countUsageCalls := func() int {
+	countUsageCalls := func() (subcmd, legacy int) {
 		t.Helper()
-		var n int
 		for _, args := range readArgsLog(t, argsLog) {
+			if len(args) >= 2 && args[0] == "usage" && args[1] == "--json" {
+				subcmd++
+			}
 			if len(args) >= 2 && args[0] == "-p" && args[1] == "/usage" {
-				n++
+				legacy++
 			}
 		}
-		return n
+		return subcmd, legacy
 	}
 
+	// Routine Discover must NOT query usage.
 	info := p.Discover(context.Background())
 	if !info.Available || !info.LoggedIn || info.Limits != nil {
 		t.Fatalf("Discover should not populate Limits: %+v", info)
 	}
-	if lim := p.ReadLimits(context.Background()); lim != nil {
-		t.Fatalf("ReadLimits should be disabled (nil), got %+v", lim)
+	if subcmd, legacy := countUsageCalls(); subcmd != 0 || legacy != 0 {
+		t.Fatalf("Discover invoked usage %d/%d times, want 0/0", subcmd, legacy)
 	}
-	if n := countUsageCalls(); n != 0 {
-		t.Fatalf("`agy -p /usage` invoked %d times, want 0", n)
+
+	// Explicit ReadLimits runs `agy usage --json` once and parses all 4 windows.
+	lim := p.ReadLimits(context.Background())
+	if lim == nil || len(lim.Windows) != 4 {
+		t.Fatalf("first ReadLimits: %+v", lim)
+	}
+	if subcmd, legacy := countUsageCalls(); subcmd != 1 || legacy != 0 {
+		t.Fatalf("after first ReadLimits, usage calls = %d/%d, want 1/0", subcmd, legacy)
+	}
+
+	// Within the 60s cooldown, ReadLimits does not re-run `agy`.
+	now = now.Add(30 * time.Second)
+	if again := p.ReadLimits(context.Background()); again != nil {
+		t.Fatalf("within cooldown, expected nil, got %+v", again)
+	}
+	if subcmd, legacy := countUsageCalls(); subcmd != 1 || legacy != 0 {
+		t.Fatalf("within cooldown, usage calls = %d/%d, want 1/0", subcmd, legacy)
+	}
+
+	// Past the 60s cooldown, ReadLimits runs `agy usage --json` again.
+	now = now.Add(31 * time.Second)
+	if fresh := p.ReadLimits(context.Background()); fresh == nil || len(fresh.Windows) != 4 {
+		t.Fatalf("after cooldown, ReadLimits = %+v", fresh)
+	}
+	if subcmd, legacy := countUsageCalls(); subcmd != 2 || legacy != 0 {
+		t.Fatalf("after cooldown, usage calls = %d/%d, want 2/0", subcmd, legacy)
+	}
+
+	// Older agy without the `usage` subcommand falls back to `-p /usage --output-format json`.
+	t.Setenv("FAKE_ACP_USAGE_LEGACY", "1")
+	now = now.Add(61 * time.Second)
+	if fallback := p.ReadLimits(context.Background()); fallback == nil || len(fallback.Windows) != 4 {
+		t.Fatalf("legacy fallback ReadLimits = %+v", fallback)
+	}
+	if subcmd, legacy := countUsageCalls(); subcmd != 3 || legacy != 1 {
+		t.Fatalf("after legacy fallback, usage calls = %d/%d, want 3/1", subcmd, legacy)
+	}
+
+	// API-key / non-unknown-subcommand failure does NOT fall back to `-p /usage`.
+	t.Setenv("FAKE_ACP_USAGE_LEGACY", "")
+	setFakeFile(t, binDir, "fakeacp.usage", "")
+	now = now.Add(61 * time.Second)
+	if none := p.ReadLimits(context.Background()); none != nil {
+		t.Fatalf("api-key failure ReadLimits = %+v, want nil", none)
+	}
+	if subcmd, legacy := countUsageCalls(); subcmd != 4 || legacy != 1 {
+		t.Fatalf("after api-key failure, usage calls = %d/%d, want 4/1", subcmd, legacy)
+	}
+
+	// Non-antigravity and standalone ACP servers never invoke usage queries.
+	other := &Provider{Agent: Agent{Name: "gemini", Command: "gemini", Args: []string{"--acp"}}, PathEnv: binDir}
+	if l := other.ReadLimits(context.Background()); l != nil {
+		t.Fatalf("non-antigravity ReadLimits: %+v", l)
+	}
+	standalone := installFakeBinary(t, t.TempDir(), standaloneExeName(), "", "1.4.5")
+	pStandalone := &Provider{Agent: antigravityAgent(goruntime.GOOS), Binary: standalone}
+	if l := pStandalone.ReadLimits(context.Background()); l != nil {
+		t.Fatalf("standalone ReadLimits: %+v", l)
 	}
 }
 

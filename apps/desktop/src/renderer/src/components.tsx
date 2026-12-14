@@ -128,6 +128,11 @@ export type MenuEntry = {
   submenu?: (MenuEntry | null)[];
 };
 
+/** A menu's groups with `sep` between them; a group with nothing in it leaves no line. */
+export function menuGroups<T>(groups: (T | null | undefined | false)[][], sep: T): T[] {
+  return groups.map((g) => g.filter((it): it is T => !!it)).filter((g) => g.length > 0).flatMap((g, i) => (i ? [sep, ...g] : g));
+}
+
 /**
  * A menu drawn over the page (opaque), under the element it opened from and
  * aligned to its left or right edge (above it when there is no room below).

@@ -7,6 +7,8 @@ import { herDataKept } from "../her/environments";
 import { Icon } from "../icons";
 import { useStore } from "../store";
 import { copy, More } from "./common";
+import { canShare } from "../share/model";
+import { NicknameRow } from "../share/SettingsShare";
 
 /**
  * Account & Devices: who this Mac belongs to and where it connects, the
@@ -77,6 +79,7 @@ export function Account() {
         <div className="fhead">{t("account.sectionAccount")}</div>
         <div className="fgroup">
           {signedIn ? (
+            <>
             <div className="frow acct-row">
               <span className="av" aria-hidden="true">{user.slice(0, 1).toUpperCase()}</span>
               <div className="ft">
@@ -86,6 +89,8 @@ export function Account() {
               <span className="ok">{s?.hosted ? t("account.signedIn") : t("account.connected")}</span>
               <button className="btn sm" onClick={signOut}>{t("account.signOut")}</button>
             </div>
+            {canShare(st.sharing) && <NicknameRow />}
+            </>
           ) : (
             <div className={canUseAnother ? "frow acct-row acct-return" : "frow acct-row"}>
               <span className="av out" aria-hidden="true"><Icon name="user" /></span>

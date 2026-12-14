@@ -523,19 +523,24 @@ test("sidebar multi-state matrix: pinned, Her, trees, active, waiting, failed, u
       codingTitleX,
       herSoloLogoX: herSolo.querySelector(".slogo")!.getBoundingClientRect().left,
       herSoloTitleX: herSolo.querySelector(".stitle")!.getBoundingClientRect().left,
-      treeTwistRight: herTree.querySelector(".twist")!.getBoundingClientRect().right,
       treeLogoLeft: herTree.querySelector(".slogo")!.getBoundingClientRect().left,
       treeLogoRight: herTree.querySelector(".slogo")!.getBoundingClientRect().right,
       treeTitleX: herTree.querySelector(".stitle")!.getBoundingClientRect().left,
+      treeTitleRight: herTree.querySelector(".stitle")!.getBoundingClientRect().right,
+      treeTwistLeft: herTree.querySelector(".sl1 > .twist")!.getBoundingClientRect().left,
+      treeTwistRight: herTree.querySelector(".sl1 > .twist")!.getBoundingClientRect().right,
+      treeRowRight: herTree.getBoundingClientRect().right,
       kidTitleX: kidRow.querySelector(".stitle")!.getBoundingClientRect().left,
     };
   });
   expect(Math.abs(geom.codingTitleX - geom.grpX)).toBeLessThanOrEqual(1);
   expect(Math.abs(geom.herSoloLogoX - geom.grpX)).toBeLessThanOrEqual(1);
   expect(Math.abs(geom.herSoloTitleX - (geom.grpX + 22))).toBeLessThanOrEqual(1.5);
-  expect(geom.treeTwistRight).toBeLessThanOrEqual(geom.treeLogoLeft + 0.5);
+  expect(Math.abs(geom.treeLogoLeft - geom.grpX)).toBeLessThanOrEqual(1);
   expect(geom.treeLogoRight).toBeLessThanOrEqual(geom.treeTitleX);
-  expect(Math.abs(geom.treeTitleX - (geom.grpX + 36))).toBeLessThanOrEqual(1.5);
+  expect(Math.abs(geom.treeTitleX - (geom.grpX + 22))).toBeLessThanOrEqual(1.5);
+  expect(geom.treeTwistLeft).toBeGreaterThanOrEqual(geom.treeTitleRight - 0.5);
+  expect(geom.treeTwistRight).toBeLessThanOrEqual(geom.treeRowRight + 1);
   expect(Math.abs(geom.kidTitleX - (geom.grpX + 18))).toBeLessThanOrEqual(1.5);
 
   // CHECK 3: Vertical light-sheet alignment (--shine-x) across Coding row, Standalone Her row, Her Tree parent row, and Child row!
@@ -590,26 +595,66 @@ test("sidebar multi-state matrix: pinned, Her, trees, active, waiting, failed, u
   await pickView(/显示/, "显示", "元数据", "menuitemcheckbox");
   await snap(page, "matrix-04-metadata-on");
 
-  const metaChecks = await list.locator(".srow[data-session-id]").evaluateAll((els) =>
-    els.map((el) => {
+  const metaChecks = await list.locator(".srow[data-session-id]").evaluateAll((els) => {
+    const grpX = els[0]?.closest(".side-sessions")?.querySelector(".grp-t")?.getBoundingClientRect().left ?? 0;
+    return els.map((el) => {
       const sl1 = el.querySelector(".sl1")!.getBoundingClientRect();
       const stitle = el.querySelector(".stitle")!.getBoundingClientRect();
       const sl2 = el.querySelector(".sl2")!.getBoundingClientRect();
-      const slogo = el.querySelector(":scope > .slogo")?.getBoundingClientRect();
-      const twist = el.querySelector(":scope > .twist")?.getBoundingClientRect();
+      const outerLogoCount = el.querySelectorAll(":scope > .slogo").length;
+      const metaLogo = el.querySelector(".sl2 > .slogo.slogo-meta")?.getBoundingClientRect();
+      const twist = el.querySelector(".sl1 > .twist")?.getBoundingClientRect();
       return {
+        id: el.dataset.sessionId!,
+        isTree: el.classList.contains("tree"),
+        isChild: el.hasAttribute("data-child"),
         title: stitle.width,
         dxTitleSl2: Math.abs(stitle.left - sl2.left),
-        logoCenterDy: slogo ? Math.abs((slogo.top + slogo.height / 2) - (sl1.top + sl1.height / 2)) : 0,
+        dxTitleGrp: Math.abs(stitle.left - grpX),
+        outerLogoCount,
+        metaLogoW: metaLogo?.width ?? 0,
+        metaLogoCenterDy: metaLogo ? Math.abs((metaLogo.top + metaLogo.height / 2) - (sl2.top + sl2.height / 2)) : 0,
         twistCenterDy: twist ? Math.abs((twist.top + twist.height / 2) - (sl1.top + sl1.height / 2)) : 0,
+        twistRightOfTitle: twist ? twist.left >= stitle.right - 0.5 : true,
       };
-    }),
-  );
+    });
+  });
   for (const m of metaChecks) {
+    const sess = allSessionsById.get(m.id);
     expect(m.dxTitleSl2).toBeLessThanOrEqual(1);
-    expect(m.logoCenterDy, "Her .slogo stays vertically centered on line 1 when metadata line 2 is shown").toBeLessThanOrEqual(1.5);
+    expect(m.outerLogoCount, "Metadata mode moves Her .slogo into line 2 so titles stay flush-left").toBe(0);
+    if (!m.isChild) {
+      expect(m.dxTitleGrp, "Top-level rows (including Her trees) align their title flush with the group heading in metadata mode").toBeLessThanOrEqual(1);
+    }
+    if (sess?.agent === "her") {
+      expect(m.metaLogoW, "Her row shows 13px .slogo.slogo-meta in metadata line 2").toBe(13);
+      expect(m.metaLogoCenterDy, "Her .slogo-meta stays vertically centered on line 2").toBeLessThanOrEqual(1.5);
+    } else if (sess) {
+      expect(m.metaLogoW, "Coding row has no .slogo-meta in metadata mode").toBe(0);
+    }
     expect(m.twistCenterDy, "Tree .twist stays vertically centered on line 1 when metadata line 2 is shown").toBeLessThanOrEqual(1.5);
+    expect(m.twistRightOfTitle, "Tree .twist sits on the trailing right side of line 1").toBe(true);
   }
+  // Hover a Her tree row in metadata mode: action icons appear immediately left of .twist without overlapping.
+  const hoveredTreeRow = list.locator(".srow.tree").first();
+  await hoveredTreeRow.hover();
+  await snap(page, "matrix-04b-metadata-tree-hover");
+  const hoverGeom = await hoveredTreeRow.evaluate((el) => {
+    const acts = el.querySelector(".rowacts")!.getBoundingClientRect();
+    const twist = el.querySelector(".sl1 > .twist")!.getBoundingClientRect();
+    const row = el.getBoundingClientRect();
+    return {
+      actsW: acts.width,
+      actsRight: acts.right,
+      twistLeft: twist.left,
+      twistRight: twist.right,
+      rowRight: row.right,
+    };
+  });
+  expect(hoverGeom.actsW).toBeGreaterThan(20);
+  expect(hoverGeom.actsRight).toBeLessThanOrEqual(hoverGeom.twistLeft + 0.5);
+  expect(hoverGeom.twistRight).toBeLessThanOrEqual(hoverGeom.rowRight + 1);
+  await page.mouse.move(0, 0);
   await pickView(/显示/, "显示", "元数据", "menuitemcheckbox");
 
   // CHECK 6: Groupings — By Date (interleaved Her + coding), By Project (.grp-add & .grp-more alignment), By Environment (.grp-dev badge)

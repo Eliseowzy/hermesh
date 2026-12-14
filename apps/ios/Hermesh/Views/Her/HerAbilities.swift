@@ -107,6 +107,7 @@ private struct HerSkillsList: View {
                                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                             }
                         }
+                        .tint(.primary)
                     }
                 }
                 Section {
@@ -345,7 +346,7 @@ private struct HerSkillView: View {
                             Button { open(s, f) } label: {
                                 LabeledContent(f.path) { Text(herBytes(Int64(f.size))) }
                             }
-                            .foregroundStyle(.primary)
+                            .tint(.primary)
                         }
                     } else if let filesFailed {
                         Text("Could not read the files: \(filesFailed)").foregroundStyle(.secondary)

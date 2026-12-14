@@ -106,6 +106,9 @@ class SessionPageState(val model: AppModel, val sessionID: String, val isRoot: B
     var place by mutableStateOf(SessionPlace())
     var branches by mutableStateOf<SessionBranches?>(null)
     var pickingBranch by mutableStateOf(false)
+    /** A project group's: the repositories this session takes, and the branches it can start from (null while read). */
+    var groupRepos by mutableStateOf(emptyList<String>())
+    var groupBranchList by mutableStateOf<List<io.hermesh.android.GroupBranch>?>(null)
     var selection by mutableStateOf(ModelSelection.getDefaultInstance())
     var mode by mutableStateOf(RuntimeMode.RUNTIME_MODE_AUTO)
     var plan by mutableStateOf(false)

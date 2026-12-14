@@ -34,6 +34,7 @@ pub enum CdpError {
 /// An event; `session` is the flattened target session it belongs to, none for the browser.
 #[derive(Clone, Debug)]
 pub struct CdpEvent {
+    pub received: std::time::Instant,
     pub session: Option<String>,
     pub method: String,
     pub params: Value,
@@ -105,10 +106,16 @@ impl Conn {
         }
         self.touch();
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        let mut message = json!({ "id": id, "method": method, "params": params });
-        if let Some(session) = session {
-            message["sessionId"] = Value::String(session.to_string());
+        #[derive(serde::Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Command<'a> {
+            id: u64,
+            method: &'a str,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            session_id: Option<&'a str>,
+            params: Value,
         }
+        let message = Command { id, method, session_id: session, params };
         let (tx, rx) = oneshot::channel();
         self.pending.lock().insert(id, (method.to_string(), tx));
         let mut bytes = serde_json::to_vec(&message).expect("a JSON value serializes");
@@ -125,7 +132,10 @@ impl Conn {
             self.close();
             return Err(CdpError::Closed);
         }
-        match tokio::time::timeout(timeout, rx).await {
+        let started = std::time::Instant::now();
+        let response = tokio::time::timeout(timeout, rx).await;
+        tracing::trace!(method, elapsed_us = started.elapsed().as_micros() as u64, "CDP response");
+        match response {
             Ok(Ok(result)) => result,
             Ok(Err(_)) => Err(CdpError::Closed),
             Err(_) => {
@@ -174,7 +184,7 @@ impl Conn {
         }
     }
 
-    fn resolve(&self, message: &Value) {
+    fn resolve(&self, mut message: Value) {
         let Some(id) = message.get("id").and_then(Value::as_u64) else {
             return;
         };
@@ -187,7 +197,7 @@ impl Conn {
                 code: error.get("code").and_then(Value::as_i64).unwrap_or(0),
                 message: error.get("message").and_then(Value::as_str).unwrap_or("unknown error").to_string(),
             }),
-            None => Ok(message.get("result").cloned().unwrap_or(Value::Null)),
+            None => Ok(message.get_mut("result").map(Value::take).unwrap_or(Value::Null)),
         };
         let _ = reply.send(result);
     }
@@ -195,36 +205,28 @@ impl Conn {
 
 async fn read_loop(conn: Arc<Conn>, mut reader: impl AsyncRead + Unpin, events: mpsc::UnboundedSender<CdpEvent>) {
     let mut buffer: Vec<u8> = Vec::with_capacity(64 << 10);
-    let mut chunk = vec![0u8; 64 << 10];
-    'read: loop {
-        let n = match reader.read(&mut chunk).await {
-            Ok(0) | Err(_) => break,
-            Ok(n) => n,
-        };
+    loop {
         let start = buffer.len();
-        buffer.extend_from_slice(&chunk[..n]);
+        if !matches!(reader.read_buf(&mut buffer).await, Ok(1..)) {
+            break;
+        }
         let mut from = 0;
-        let mut scan = start;
-        while let Some(end) = memchr(&buffer[scan..]).map(|i| scan + i) {
+        for offset in memchr::memchr_iter(0, &buffer[start..]) {
+            let end = start + offset;
             dispatch(&conn, &buffer[from..end], &events);
             from = end + 1;
-            scan = from;
         }
         buffer.drain(..from);
         if buffer.len() > MAX_MESSAGE {
             tracing::warn!("CDP message over {MAX_MESSAGE} bytes; closing the connection");
-            break 'read;
+            break;
         }
     }
     conn.close();
 }
 
-fn memchr(bytes: &[u8]) -> Option<usize> {
-    bytes.iter().position(|b| *b == 0)
-}
-
 fn dispatch(conn: &Conn, bytes: &[u8], events: &mpsc::UnboundedSender<CdpEvent>) {
-    let message: Value = match serde_json::from_slice(bytes) {
+    let mut message: Value = match serde_json::from_slice(bytes) {
         Ok(message) => message,
         Err(err) => {
             tracing::debug!(%err, "ignored a CDP message that is not JSON");
@@ -232,16 +234,17 @@ fn dispatch(conn: &Conn, bytes: &[u8], events: &mpsc::UnboundedSender<CdpEvent>)
         }
     };
     if message.get("id").is_some() {
-        conn.resolve(&message);
+        conn.resolve(message);
         return;
     }
     let Some(method) = message.get("method").and_then(Value::as_str) else {
         return;
     };
     let _ = events.send(CdpEvent {
+        received: std::time::Instant::now(),
         session: message.get("sessionId").and_then(Value::as_str).map(str::to_string),
         method: method.to_string(),
-        params: message.get("params").cloned().unwrap_or(Value::Null),
+        params: message.get_mut("params").map(Value::take).unwrap_or(Value::Null),
     });
 }
 

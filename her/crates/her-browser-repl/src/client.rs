@@ -354,8 +354,11 @@ mod tests {
                 }
                 "query_ax" => {
                     let n = self.query_count.fetch_add(1, Ordering::Relaxed);
-                    if self.delay_show && n < 2 {
+                    if self.delay_show && n == 0 {
                         return Ok(json!([]));
+                    }
+                    if self.delay_show && n == 1 {
+                        return Ok(json!([{ "ref": "hidden", "role": "button", "name": "Next", "visible": false }]));
                     }
                     let role = params["role"].as_str().unwrap_or("");
                     if role == "listitem" {

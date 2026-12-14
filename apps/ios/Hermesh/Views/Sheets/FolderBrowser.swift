@@ -50,6 +50,7 @@ struct FolderBrowser: View {
                             }
                             .contentShape(Rectangle())
                         }
+                        .tint(.primary)
                         .opacity(f.name.hasPrefix(".") ? 0.6 : 1)
                         .accessibilityIdentifier("folder-\(f.name)")
                     }
@@ -220,7 +221,7 @@ struct FolderLabel: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: "folder.fill").font(large ? .title : .title2).foregroundStyle(.tint)
+            Image(systemName: "folder.fill").font(large ? .title : .title2).foregroundStyle(Color.accentColor)
                 .overlay(alignment: .bottomTrailing) {
                     if repo || protected {
                         Image(systemName: repo ? "arrow.triangle.branch" : "lock.fill")

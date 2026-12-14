@@ -30,14 +30,16 @@ test("Remote Desktop (Scheme B): tucked into ⋯ for remote environments only, s
     await expect(localMenu).toBeHidden();
 
     // 2. Remote session ("远端任务" on work-mac, Her not enabled): still no exposed top-bar display button,
-    //    but ⋯ offers 远程桌面 as its very first item, and Inspector offers the subtle quick icon.
+    //    but ⋯ offers 远程桌面 last among what moves the session on, before 置顶; and Inspector offers the subtle quick icon.
     await openSession(page, "远端任务");
     await expect(page.locator(".ctool").getByRole("button", { name: "远程桌面" })).toHaveCount(0);
     await expect(page.getByTestId("inspector-screen-btn")).toBeVisible();
     await page.getByTestId("toolbar-more-btn").click();
     const remoteMenu = page.getByRole("menu", { name: "更多操作" });
     await expect(remoteMenu).toBeVisible();
-    await expect(remoteMenu.getByRole("menuitem").first()).toHaveText("远程桌面");
+    const names = (await remoteMenu.getByRole("menuitem").allTextContents()).map((n) => n.trim());
+    expect(names.indexOf("远程桌面")).toBe(names.findIndex((n) => n === "置顶" || n === "取消置顶") - 1);
+    await expect(remoteMenu.getByRole("menuitem").last()).toHaveText("删除…");
 
     // 3. Click 远程桌面 -> Signer confirms OpenScreen -> split ScreenPanel renders live 640x400 H.264 video.
     await remoteMenu.getByRole("menuitem", { name: "远程桌面" }).click();

@@ -34,8 +34,11 @@ fun dateOf(ts: Timestamp, set: Boolean = true): Instant? = if (set && ts.seconds
 
 val distantPast: Instant = Instant.ofEpochSecond(-62_135_596_800)
 
-/** The title, or the project for a session from an older machine. */
-val Session.displayTitle get() = title.ifEmpty { projectId }
+/** The title, or the project for a session from an older machine; a chat place's conversation is the place's name (docs/her-channels.md §4.6). */
+val Session.displayTitle get() = if (hasHerSource() && herSource.placeName.isNotEmpty()) herSource.placeName else title.ifEmpty { projectId }
+
+/** Her's conversation for a group or someone else's chat on one of her chat channels: named after the place, not renamed, never unread, and cleared rather than deleted. */
+val Session.isChannelPlace get() = hasHerSource()
 
 /** Queued follow-up turns held until the owner resumes, edits or withdraws them. */
 val Session.isQueuePaused get() = status == SessionStatus.SESSION_STATUS_QUEUED && queueHeld

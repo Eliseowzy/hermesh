@@ -115,9 +115,15 @@ func (o *Owner) herOn(ctx context.Context, machineID string) (herMachine, error)
 		o.log.Debug("owner: her tunnel ready", "machine", machineID, "path", n.Path(), "after_ms", time.Since(started).Milliseconds(), "rtt_ms", durToMs(n.RTT()))
 	}
 	return herRemote{
-		her:       n.Her,
-		http:      n.HTTP(),
-		rtt:       n.RTT,
+		her:    n.Her,
+		http:   n.HTTP(),
+		rtt:    n.RTT,
+		heard:  n.Heard,
+		direct: n.IsDirect(),
+		probeLive: func(pctx context.Context) bool {
+			_, err := n.Info.GetInfo(pctx, &machinev1.GetInfoRequest{})
+			return err == nil
+		},
 		forget:    func() { o.forgetMachineConn(c, machineID, n) },
 		onTimeout: func() { go o.probeOrForgetMachineConn(c, machineID, n) },
 		replaced: func() bool {
@@ -140,6 +146,9 @@ type herRemote struct {
 	her       herv1connect.HerServiceClient
 	http      *http.Client
 	rtt       func() time.Duration
+	heard     func() time.Time
+	direct    bool
+	probeLive func(context.Context) bool
 	forget    func()
 	onTimeout func()
 	replaced  func() bool
@@ -189,6 +198,9 @@ func (r herRemote) HerOpen(ctx context.Context, req *herv1.OpenRequest, send fun
 
 func (r herRemote) HerCall(ctx context.Context, req *herv1.CallRequest) (*herv1.CallResponse, error) {
 	res, err := r.her.Call(ctx, req)
+	if err != nil && (errors.Is(err, context.DeadlineExceeded) || connect.CodeOf(err) == connect.CodeDeadlineExceeded) {
+		r.timeout()
+	}
 	return res, r.failed(ctx, err)
 }
 
@@ -651,16 +663,86 @@ func (o *Owner) HerOpen(ctx context.Context, machineID string, req *herv1.OpenRe
 	}
 }
 
+func isIdempotentHerRead(method string) bool {
+	switch method {
+	case "models/list", "bots/list", "bots/get", "bots/status",
+		"conversations/list", "conversations/get", "skills/list",
+		"memory/list", "settings/get":
+		return true
+	}
+	return false
+}
+
 // HerCall sends one her request to a machine.
 func (o *Owner) HerCall(ctx context.Context, machineID string, req *herv1.CallRequest) (*herv1.CallResponse, error) {
-	if req.GetRequest().GetMethod() == "" {
+	method := req.GetRequest().GetMethod()
+	if method == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("no request"))
 	}
 	h, err := o.herOn(ctx, machineID)
 	if err != nil {
 		return nil, err
 	}
-	res, err := h.HerCall(ctx, req)
+	idemp := isIdempotentHerRead(method)
+	callCtx := ctx
+	var cancel context.CancelFunc
+	var watchDone chan struct{}
+	var blackholed atomic.Bool
+	hr, isRemote := h.(herRemote)
+	if idemp && isRemote && hr.direct && hr.probeLive != nil {
+		// Detect a silently blackholed direct QUIC/UDP socket without ever
+		// interrupting a genuinely slow Her RPC on a responsive machine: only
+		// cancel and fail over when zero bytes have arrived AND a lightweight
+		// MachineService.GetInfo probe also fails.
+		var rtt time.Duration
+		if hr.rtt != nil {
+			rtt = hr.rtt()
+		}
+		quietWait := max(600*time.Millisecond, 4*rtt)
+		startedAt := time.Now()
+		callCtx, cancel = context.WithCancel(ctx)
+		watchDone = make(chan struct{})
+		go func() {
+			defer close(watchDone)
+			t := time.NewTimer(quietWait)
+			defer t.Stop()
+			select {
+			case <-callCtx.Done():
+				return
+			case <-t.C:
+			}
+			if hr.heard != nil && !hr.heard().Before(startedAt) {
+				return
+			}
+			pctx, pcancel := context.WithTimeout(callCtx, max(600*time.Millisecond, 3*rtt))
+			alive := hr.probeLive(pctx)
+			pcancel()
+			if alive || callCtx.Err() != nil {
+				return
+			}
+			if hr.heard != nil && !hr.heard().Before(startedAt) {
+				return
+			}
+			blackholed.Store(true)
+			cancel()
+		}()
+	}
+	res, err := h.HerCall(callCtx, req)
+	if cancel != nil {
+		cancel()
+		<-watchDone
+	}
+	if err != nil && idemp && isRemote && ctx.Err() == nil && (blackholed.Load() || tunnelError(err)) {
+		if blackholed.Load() {
+			o.noteDirectFailure(machineID)
+			if hr.forget != nil {
+				hr.forget()
+			}
+		}
+		if h2, err2 := o.herOn(ctx, machineID); err2 == nil {
+			res, err = h2.HerCall(ctx, req)
+		}
+	}
 	if err == nil {
 		o.keepDeliveries(machineID, req.GetRequest(), res.GetResponse())
 	}

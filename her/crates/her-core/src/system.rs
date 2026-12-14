@@ -100,20 +100,32 @@ impl crate::session::Session {
         let docs = self.tool_state.get::<crate::docs::DocsHandle>().is_some();
         let connectors = self.tool_state.get::<crate::connect::ConnectorLink>().is_some();
         let mut deferred = crate::deferred::Deferred::of(&settings, self.browser_pool.is_some(), embedded, docs, self.agent_role, connectors);
-        if let Some(group) = mesh.and_then(|mesh| mesh.group()) {
-            // Forget shown tool specs only when the group's summary, guidelines or tools changed,
-            // not when only its `<environment_update>` snapshot changed.
-            let specs_changed = self.deferred.lock().group(crate::mesh::GROUP).is_none_or(|prev| {
-                prev.summary != group.summary
-                    || prev.guidelines != group.guidelines
-                    || prev.tools.len() != group.tools.len()
-                    || prev.tools.iter().zip(&group.tools).any(|(a, b)| a.spec() != b.spec())
-            });
-            if mesh_changed && specs_changed {
-                self.mcp_shown.lock().forget(&group);
+        let prev_deferred = self.deferred.lock().clone();
+        let host_groups = mesh.map(|mesh| mesh.groups()).unwrap_or_default();
+        if mesh_changed {
+            let mut shown = self.mcp_shown.lock();
+            for group in &host_groups {
+                // Forget shown tool specs only when a group's summary, guidelines or tools changed,
+                // not when only its `<environment>` snapshot changed.
+                let specs_changed = prev_deferred.group(group.name.as_ref()).is_none_or(|prev| {
+                    prev.summary != group.summary
+                        || prev.guidelines != group.guidelines
+                        || prev.tools.len() != group.tools.len()
+                        || prev.tools.iter().zip(&group.tools).any(|(a, b)| a.spec() != b.spec())
+                });
+                if specs_changed {
+                    shown.forget(group);
+                }
             }
-            deferred.groups.push(group);
+            for prev in &prev_deferred.groups {
+                if deferred.group(prev.name.as_ref()).is_none()
+                    && !host_groups.iter().any(|g| g.name == prev.name)
+                {
+                    shown.forget(prev);
+                }
+            }
         }
+        deferred.groups.extend(host_groups);
         *self.deferred.lock() = Arc::new(deferred);
         *self.base_tools.lock() = crate::mcp::base_tools(&self.core_tools, self.mcp.as_ref(), &self.deferred, &self.mcp_shown);
         if self.refresh_tools(true) {

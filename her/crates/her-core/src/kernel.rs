@@ -243,7 +243,9 @@ fn launch(launch: Launch) -> (Kernel, Arc<Session>) {
     let routine_run = launch.sub_agent && role == AgentRole::None;
     let mesh = launch.deps.mesh.clone().map(|host| Arc::new(MeshLink::new(host, routine_run)));
     let mut starting = crate::deferred::Deferred::of(&settings, pool.is_some(), embedded, launch.deps.docs.is_some(), role, connectors);
-    starting.groups.extend(mesh.as_ref().and_then(|mesh| mesh.group()));
+    if let Some(mesh) = &mesh {
+        starting.groups.extend(mesh.groups());
+    }
     let deferred: crate::deferred::DeferredCell = Arc::new(Mutex::new(Arc::new(starting)));
     let base_tools = mcp::base_tools(&launch.deps.tools, launch.mcp.as_ref(), &deferred, &shown);
     let skill_roots =
@@ -549,6 +551,15 @@ pub(crate) fn start_child(mut child: ChildLaunch) -> Result<Kernel, KernelError>
     Ok(kernel)
 }
 
+/// A system prompt with the note of the place on a chat channel the conversation is, when it is
+/// one (docs/her-channels.md §6.3).
+fn with_place(prompt: String, place: Option<&crate::bot::Place>) -> String {
+    match place {
+        Some(place) if !place.note.trim().is_empty() => format!("{}\n\n{}", prompt.trim_end(), place.note.trim()),
+        _ => prompt,
+    }
+}
+
 /// A bot's memory folder in its canonical form, as the paths of tool calls are judged.
 fn memory_dir(home: &HerHome, bot: &str) -> PathBuf {
     crate::protected::canonical_lossy(&home.bot_memory_dir(bot))
@@ -558,6 +569,17 @@ fn memory_dir(home: &HerHome, bot: &str) -> PathBuf {
 fn link_sent(session: &Session, home: &HerHome, bot: Option<&str>) {
     if let Some(bot) = bot {
         session.tool_state.insert(Arc::new(crate::bot::SentDir(home.bot_sent_dir(bot))));
+    }
+}
+
+/// A bot's session searches the bot's other conversations (docs/her-channels.md §6.4).
+fn link_lookup(session: &Session, home: &HerHome, bot: Option<&str>, id: &str) {
+    if let Some(bot) = bot {
+        session.tool_state.insert(Arc::new(crate::lookup::LookupLink {
+            sessions: home.sessions_dir(),
+            bot: bot.to_string(),
+            session: id.to_string(),
+        }));
     }
 }
 
@@ -604,7 +626,9 @@ struct BuiltPrompt {
 fn starting_deferred(deps: &KernelDeps, system: &SystemCell, tree: bool) -> crate::deferred::Deferred {
     let embedded = deps.browser_pool.as_ref().is_some_and(|p| p.has_host());
     let mut deferred = crate::deferred::Deferred::of(&system.get(), deps.browser_pool.is_some(), embedded, deps.docs.is_some(), main_role(tree), deps.connectors.is_some());
-    deferred.groups.extend(deps.mesh.clone().and_then(|host| MeshLink::new(host, false).group()));
+    if let Some(host) = deps.mesh.clone() {
+        deferred.groups.extend(MeshLink::new(host, false).groups());
+    }
     deferred
 }
 
@@ -700,7 +724,9 @@ impl Kernel {
         header.bot = opts.bot.as_ref().map(|bot| BotRef {
             id: bot.id.clone(),
             name: bot.name.clone(),
+            place: bot.place.clone(),
         });
+        let system_prompt = with_place(system_prompt, opts.bot.as_ref().and_then(|bot| bot.place.as_ref()));
         let created = deps.store.create(&header)?;
         let model_ref = resolved.model.reference();
         let mcp_section = mcp::prompt_section(mcp.as_ref(), &starting_deferred(&deps, &system, agents.is_some()));
@@ -759,6 +785,7 @@ impl Kernel {
             tree.bind_root(&session, kernel.internal.clone());
         }
         link_sent(&session, &opts.home, bot_id.as_deref());
+        link_lookup(&session, &opts.home, bot_id.as_deref(), &id);
         link_routines(&session, routines, bot_id);
         session.record_system_prompt();
         session.record(EntryKind::Settings {
@@ -919,7 +946,7 @@ impl Kernel {
                 warnings.extend(built.warnings);
                 skills = built.skills;
                 sub_agent = built.sub_agent;
-                built.text.into()
+                with_place(built.text, bot_ref.as_ref().and_then(|bot| bot.place.as_ref())).into()
             }
         };
         // A bot's sub-agents are new sessions: their prompt is built as things are now.
@@ -995,6 +1022,7 @@ impl Kernel {
             tree.bind_root(&session, kernel.internal.clone());
             tree.restore(&restored_agents);
         }
+        link_lookup(&session, &opts.home, bot_id.as_deref(), &loaded.header.id);
         link_sent(&session, &opts.home, bot_id.as_deref());
         link_routines(&session, routines, bot_id);
         kernel.restored_agents = restored_agents;
@@ -1315,6 +1343,7 @@ impl Kernel {
             mode: PromptMode::Steer,
             commands: true,
             id: None,
+            time_budget_ms: None,
         })
         .await?;
         let mut events = Vec::new();
@@ -1370,7 +1399,9 @@ async fn submission_loop(
             op = ops.recv() => {
                 let Some(op) = op else { break };
                 match op {
-                    Op::Prompt { input, mode, commands, id } => task::on_prompt(&session, input, mode, commands, id),
+                    Op::Prompt { input, mode, commands, id, time_budget_ms } => {
+                        task::on_prompt(&session, input, mode, commands, id, time_budget_ms);
+                    }
                     Op::Resend { message_id, input, commands } => task::on_resend(&session, message_id, input, commands),
                     Op::Continue => task::on_continue(&session),
                     Op::Interrupt => session.interrupt(),

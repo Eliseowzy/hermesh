@@ -22,7 +22,7 @@ use crate::server::Server;
 
 pub(crate) struct ActiveLiveView {
     pub(crate) session_id: String,
-    pub(crate) tab: String,
+    lease: her_browser::session::LiveLease,
     pub(crate) browser: Arc<her_browser::BrowserSession>,
     pub(crate) pump: JoinHandle<()>,
 }
@@ -42,11 +42,12 @@ impl Server {
         let max_height = p.max_height.unwrap_or(800);
         let quality = p.quality.unwrap_or(70);
 
-        let (tab, url, title, mut rx) = browser
+        let (lease, url, title, mut rx) = browser
             .start_live_view(p.tab.as_deref(), max_width, max_height, quality)
             .await
             .map_err(|e| RpcError::internal(e.to_string()))?;
 
+        let tab = lease.tab().to_owned();
         let conn_clone = conn.clone();
         let session_id = p.session_id.clone();
         let tab_clone = tab.clone();
@@ -68,54 +69,47 @@ impl Server {
             }
         });
 
-        self.0.browser_live.lock().insert(
+        let previous = self.0.browser_live.lock().insert(
             conn.id,
             ActiveLiveView {
                 session_id: p.session_id,
-                tab: tab.clone(),
+                lease,
                 browser,
                 pump,
             },
         );
+        if let Some(old) = previous {
+            old.pump.abort();
+            old.browser.stop_live_view(&old.lease).await;
+        }
+        if conn.queue.is_closed() {
+            self.stop_live_view_for_conn(conn.id).await;
+        }
         Ok(BrowserLiveStartResult { tab, url, title })
     }
 
     pub(crate) async fn browser_live_stop(&self, conn_id: ConnId, p: BrowserLiveStopParams) -> Result<(), RpcError> {
         let active = {
             let mut map = self.0.browser_live.lock();
-            if map.get(&conn_id).is_some_and(|a| a.session_id == p.session_id) {
+            if map.get(&conn_id).is_some_and(|a| a.session_id == p.session_id && p.tab.as_ref().is_none_or(|tab| tab == a.lease.tab())) {
                 map.remove(&conn_id)
             } else {
                 None
             }
         };
-        if let Some(active) = active {
-            active.pump.abort();
-            active.browser.stop_live_view(Some(&active.tab)).await;
-        } else if let Some(browser) = her_core::live_builtin_browser(&p.session_id, p.tab.as_deref()) {
-            browser.stop_live_view(p.tab.as_deref()).await;
-        }
+        let active = active.ok_or_else(|| RpcError::invalid_request("no active Live View for this session and tab on this connection"))?;
+        active.pump.abort();
+        active.browser.stop_live_view(&active.lease).await;
         Ok(())
     }
 
     pub(crate) async fn browser_live_input(&self, conn_id: ConnId, p: BrowserLiveInputParams) -> Result<(), RpcError> {
-        let (browser, tab) = {
+        let (browser, lease) = {
             let map = self.0.browser_live.lock();
-            if let Some(active) = map.get(&conn_id)
-                && active.session_id == p.session_id
-            {
-                (active.browser.clone(), p.tab.clone().unwrap_or_else(|| active.tab.clone()))
-            } else {
-                drop(map);
-                let browser = her_core::live_builtin_browser(&p.session_id, p.tab.as_deref())
-                    .ok_or_else(|| RpcError::invalid_request("no active Live View for this session"))?;
-                let tab = p
-                    .tab
-                    .clone()
-                    .or_else(|| browser.current_tab_id())
-                    .ok_or_else(|| RpcError::invalid_request("no active browser tab"))?;
-                (browser, tab)
-            }
+            let active = map.get(&conn_id)
+                .filter(|a| a.session_id == p.session_id && p.tab.as_ref().is_none_or(|tab| tab == a.lease.tab()))
+                .ok_or_else(|| RpcError::invalid_request("no active Live View for this session and tab on this connection"))?;
+            (active.browser.clone(), active.lease.clone())
         };
         let event = match p.event {
             BrowserLiveInputEvent::MouseDown { x, y, button, click_count } => {
@@ -133,7 +127,7 @@ impl Server {
             BrowserLiveInputEvent::InsertText { text } => LiveInput::InsertText { text },
         };
         browser
-            .dispatch_live_input(Some(&tab), event)
+            .dispatch_live_input(&lease, event)
             .await
             .map_err(|e| RpcError::internal(e.to_string()))
     }
@@ -142,7 +136,7 @@ impl Server {
         let active = self.0.browser_live.lock().remove(&conn_id);
         if let Some(active) = active {
             active.pump.abort();
-            active.browser.stop_live_view(Some(&active.tab)).await;
+            active.browser.stop_live_view(&active.lease).await;
         }
     }
 
@@ -151,7 +145,7 @@ impl Server {
         if let Some(active) = active {
             active.pump.abort();
             tokio::spawn(async move {
-                active.browser.stop_live_view(Some(&active.tab)).await;
+                active.browser.stop_live_view(&active.lease).await;
             });
         }
     }

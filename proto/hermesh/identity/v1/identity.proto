@@ -222,6 +222,81 @@ message Grant {
   RuntimeMode max_runtime_mode = 19;
 }
 
+// ShareRole is what a person a session is shared with may do in it
+// (docs/collaboration.md). A machine refuses a role it does not know.
+enum ShareRole {
+  SHARE_ROLE_UNSPECIFIED = 0;
+  // Reads the session: its conversation, command output and code changes.
+  // Writes nothing.
+  SHARE_ROLE_OBSERVER = 1;
+  // Also works in the session's conversation (docs/collaboration-collaborator.md):
+  // each message waits for the sharer to send it.
+  SHARE_ROLE_COLLABORATOR = 2;
+  // Also works in the conversation, and each message runs at once, as the
+  // sharer's own would. One role rather than a separate field: a field after
+  // the oneofs would be written in a different place by Go and Swift.
+  SHARE_ROLE_COLLABORATOR_DIRECT = 3;
+}
+
+// Share lets another person (another owner) into one of this owner's
+// sessions (docs/collaboration.md): signed by a root key of the sharer.
+// For a given share_id, machines only accept the highest version they have
+// seen (and never below min_share_versions). A machine refuses a share
+// whose grantee, resource or role it does not support, so that a later
+// kind of share is never let in by an older machine as something else.
+message Share {
+  // The sharer.
+  string owner_id = 1;
+  string share_id = 2;
+  uint64 version = 3;
+  // The name the sharer saw when signing (the grantee's nickname at its
+  // center): for display and audit, it identifies nobody.
+  string grantee_label = 4;
+  // Exactly one machine.
+  string machine_id = 5;
+  ShareRole role = 6;
+  // Reserved: the team this share was made through.
+  string via_team_id = 7;
+  google.protobuf.Timestamp not_before = 8;
+  // Unset: the share does not expire; revoking it ends it.
+  google.protobuf.Timestamp expires_at = 9;
+  // The oneofs have the highest numbers, in order: Go writes a oneof after
+  // the other fields and Swift writes fields by number, and a signer that
+  // parses what it signs must get the same bytes back (SigningPreview).
+  oneof grantee {
+    // The owner id of the person shared with: any of that owner's trusted
+    // devices, by its own root chain.
+    string person_owner_id = 10;
+    // Reserved. Machines refuse it for now.
+    string team_id = 11;
+  }
+  oneof resource {
+    string session_id = 12;
+    // Reserved. Machines refuse them for now.
+    string project_id = 13;
+    bool whole_machine = 14;
+  }
+}
+
+// ShareRequest is what a person who opened a share invite link sends the
+// sharer: who they are, by their own root chain, and proof that they hold
+// the link. Signed by the requester's device key, which requester_device_cert
+// certifies under requester_chain.
+message ShareRequest {
+  // Names the invite, from the link.
+  string offer_id = 1;
+  string sharer_owner_id = 2;
+  string requester_owner_id = 3;
+  hermesh.identity.v1.RootChain requester_chain = 4;
+  hermesh.identity.v1.Signed requester_device_cert = 5;
+  // HMAC-SHA256 under the invite's key of offer_id, sharer_owner_id and
+  // requester_owner_id (identity.ShareProof). The key travels only in the
+  // link, never through the relay, so the relay can neither make a request
+  // for another owner nor move this one to another invite.
+  bytes proof = 6;
+  google.protobuf.Timestamp created_at = 7;
+}
+
 // EraseOrder is the owner's order to erase Hermesh everywhere
 // (docs/erase-everything.md), signed by a root key on one trusted device.
 // Each device, machine and agent of the owner that sees it, and verifies it
@@ -272,6 +347,7 @@ message AdminCommand {
     SetAgentEnabled set_agent_enabled = 25;
     SetNetworkProxy set_network_proxy = 26;
     UpdateMachine update_machine = 27;
+    SetProjectGroup set_project_group = 28;
   }
   reserved 12;
   reserved "rename_machine";
@@ -309,6 +385,34 @@ message AddProject {
 
 message RemoveProject {
   string project_id = 1;
+}
+
+// SetProjectGroup adds or changes a project group (docs/project-groups.md
+// §4.1): a project whose sessions take a worktree of each member, all on one
+// branch, side by side in one folder. It shares the project namespace;
+// RemoveProject removes it. A machine that does not know it answers
+// "unknown admin command" instead of making a plain project.
+message SetProjectGroup {
+  // As AddProject.project_id; not the name of a project that is not a group.
+  string project_id = 1;
+  // At least two different projects of this machine, each a Git
+  // repository's top level and none a group.
+  repeated ProjectGroupMember members = 2;
+  // As AddProject.description.
+  string description = 3;
+  // A plain folder (no Git repository, nor in one) that every member is in:
+  // sessions keep the members where they are in it and copy its other files
+  // (docs/project-groups.md §4.3.2). Empty: none, the members side by side.
+  // The project_id of an in-place project with this folder makes that
+  // project this group (§4.7). Machines with "project_group_root".
+  string root_path = 4;
+}
+
+message ProjectGroupMember {
+  string project_id = 1;
+  // New sessions leave it out unless asked for it (§3.3); at least one member
+  // is not. Machines with "project_group_subset".
+  bool off_by_default = 2;
 }
 
 // The machine's name, as people and agents call it (agents address
@@ -444,6 +548,9 @@ message RevocationList {
   repeated string revoked_grant_ids = 2;
   repeated string revoked_machine_ids = 3;
   map<string, uint64> min_grant_versions = 4;
+  // Shares (docs/collaboration.md), as grants above.
+  repeated string revoked_share_ids = 5;
+  map<string, uint64> min_share_versions = 6;
 }
 
 // Credentials are embedded in the E2E TLS certificate extension and in the
@@ -461,6 +568,11 @@ message Credentials {
     Signed grant = 3;
     Signed device_cert = 4;
   }
+  // A person visiting a machine of another owner (docs/collaboration.md):
+  // the Share that owner signed for them. root_chain and device_cert are
+  // then the visitor's own, checked against the share's person_owner_id.
+  // Only in an end-to-end handshake with that machine, never to a relay.
+  Signed share = 7;
 }
 
 // ContactCard names one of the owner's agents, for the others to write to

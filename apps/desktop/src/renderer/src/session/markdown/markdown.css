@@ -46,7 +46,6 @@
 .md pre code{font-size:var(--md-code-size);line-height:1.6;overflow-wrap:normal}
 .md pre{tab-size:4}
 .md .cblock pre{max-height:520px;overscroll-behavior-x:contain}
-.md-color{display:inline-block;width:.75em;height:.75em;margin-inline-end:.35em;border-radius:2px;box-shadow:0 0 0 1px var(--field-bd)}
 .md-details{border:1px solid var(--sep);border-radius:var(--r-md);padding:10px 14px}
 .md-details>summary{cursor:pointer;font-weight:600;color:var(--md-link)}
 .md-details[open]>summary{margin-bottom:.75em}
@@ -67,6 +66,16 @@
 .md-table{overflow:visible;min-width:0;max-width:100%}
 .md-table-box{position:relative;width:fit-content;max-width:100%}
 .md-table-scroll{overflow:auto;max-height:520px;border:1px solid var(--sep);border-radius:var(--r-sm);overscroll-behavior-x:contain}
+/* In a conversation nothing scrolls up and down inside a table: a long one shows its first 12 rows (Table.tsx's
+   CLIP_ROWS) and a way to all of them; a wide one fades at the side that has more. */
+.md[data-mode=chat] .md-table-scroll{max-height:none}
+.md-table-clip tbody tr:nth-child(n+13){display:none}
+.md-table-clip tbody tr:nth-child(12) td{border-bottom:0}
+.md-table-box[data-fade-left]>.md-table-scroll{-webkit-mask-image:linear-gradient(to right,transparent,black 28px);mask-image:linear-gradient(to right,transparent,black 28px)}
+.md-table-box[data-fade-right]>.md-table-scroll{-webkit-mask-image:linear-gradient(to left,transparent,black 28px);mask-image:linear-gradient(to left,transparent,black 28px)}
+.md-table-box[data-fade-left][data-fade-right]>.md-table-scroll{-webkit-mask-image:linear-gradient(to right,transparent,black 28px,black calc(100% - 28px),transparent);mask-image:linear-gradient(to right,transparent,black 28px,black calc(100% - 28px),transparent)}
+.md-table-more{display:block;margin-top:6px;padding:4px 7px;margin-inline-start:-7px;border:0;border-radius:var(--r-xs);background:none;font:inherit;font-size:13px;color:var(--md-link);cursor:pointer}
+.md-table-more:hover{background:var(--fill)}
 .md table{font-size:14px;line-height:1.6;font-variant-numeric:tabular-nums}
 .md :is(th,td){box-sizing:border-box;padding:8px 12px;min-width:104px;border-bottom:1px solid var(--sep);vertical-align:top}
 .md th{position:sticky;top:0;background:var(--win2);z-index:1;font-weight:600}
@@ -86,21 +95,23 @@
 .md-table-tools button{display:grid;place-items:center;width:24px;height:24px;padding:0;color:var(--l3)}
 .md-table-tools button:hover{color:var(--l1)}
 .md-table-tools .ic{width:14px;height:14px}
-.md-expanded .md-table-tools{justify-content:flex-end;padding-bottom:8px}
-.md-expanded table{width:100%}
 .md-diagram{border:1px solid var(--sep);border-radius:var(--r-md);padding:8px 12px;background:var(--win);min-width:0}
 .md-diagram .cblock{margin-top:8px}
-.md-diagram-svg{overflow:auto;min-height:80px;padding:12px 0}
+.md-diagram-svg{overflow:auto;min-height:80px;padding:12px 0;cursor:pointer}
+/* A diagram's tools: icons at the far end, shown under the pointer as a table's are. */
+.md-diagram-tools{flex-wrap:nowrap}
+.md-diagram-acts{display:flex;gap:2px;margin-inline-start:auto;opacity:0;transition:opacity .15s}
+.md-diagram:hover .md-diagram-acts,.md-diagram-acts:focus-within{opacity:1}
+.md-diagram-acts button{display:grid;place-items:center;width:24px;height:24px;padding:0;color:var(--l3)}
+.md-diagram-acts button:hover{color:var(--l1)}
+.md-diagram-acts button[aria-pressed=true]{color:var(--md-link)}
+.md-diagram-acts .ic{width:14px;height:14px}
 .md-diagram-loading{min-height:120px;display:grid;place-items:center;color:var(--md-muted)}
 .md-render-note{font-size:13px;color:var(--md-muted)}
-/* A table or a diagram shown large, over the window. */
+/* Something of a reply shown large, over the window (Her's previews). */
 .md-dialog{margin:auto;border:0;padding:0;max-width:calc(100vw - 48px);max-height:calc(100vh - 80px);overflow-y:auto;color:var(--l1);background:var(--win);border-radius:var(--r-xl);box-shadow:0 0 0 .5px var(--menu-bd),0 20px 60px rgba(0,0,0,.35);animation:sheet .22s cubic-bezier(.2,0,0,1)}
 .md-dialog:focus-visible{outline:none}
 .md-dialog::backdrop{background:var(--scrim);-webkit-backdrop-filter:var(--scrim-blur);backdrop-filter:var(--scrim-blur);animation:fade .2s}
-.md-expanded{max-width:calc(100vw - 48px);max-height:calc(100vh - 48px)}
-.md-expanded .md-dialog-in{padding:16px;overflow:auto}
-.md-expanded .md-table-scroll{max-height:calc(100vh - 150px)}
-.md-expanded .md-diagram-svg{max-height:calc(100vh - 140px)}
 .md .katex{font-size:1.05em}
 .md .katex-display{overflow:auto;max-width:100%;padding:6px 0;margin:.8em 0}
 .md .katex-error{color:inherit!important;font-family:var(--mono);font-size:.9em;white-space:pre-wrap}
@@ -145,3 +156,21 @@
 @keyframes md-silk-wipe{from{-webkit-mask-position:100% 0;mask-position:100% 0}to{-webkit-mask-position:0 0;mask-position:0 0}}
 @media (prefers-reduced-motion:reduce){.md-wipe{animation:none;-webkit-mask-image:none;mask-image:none}}
 @media print{.md-tools{display:none}.md-table-scroll{overflow:visible;max-height:none}.md-wide{width:100%!important;margin:0!important}}
+
+/* A table over the whole window (docs/image-viewer.md §12): the app's surface, its size in the top bar, its header
+   row and first column held while it scrolls. */
+.mdv{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;background:var(--win);color:var(--l1);animation:fade .18s ease-out;outline:none}
+.mdv-top{flex:none;height:54px;display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,640px) minmax(120px,1fr);align-items:center;padding:0 14px;border-bottom:1px solid var(--sep);-webkit-app-region:drag}
+.mdv-center{justify-self:center;min-width:0;display:flex;flex-direction:column;align-items:center;gap:1px}
+.mdv-title{font-size:13.5px;font-weight:550;line-height:1.25}
+.mdv-meta{font-size:11.5px;line-height:1.25;color:var(--l2);font-variant-numeric:tabular-nums}
+.mdv-actions{justify-self:end;display:flex;align-items:center;gap:6px;-webkit-app-region:no-drag}
+.mdv-btn{width:32px;height:32px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:var(--fill);color:var(--l1);cursor:pointer;transition:background .14s}
+.mdv-btn:hover{background:var(--fill2)}
+.mdv-btn .ic{width:15px;height:15px}
+.mdv-body{flex:1;min-height:0;overflow:auto;padding:0 24px 24px}
+.mdv-sheet{width:fit-content;margin:0 auto}
+.mdv .md-table-scroll{overflow:visible;max-height:none;border:0;border-radius:0}
+.mdv .md :is(th,td):first-child{position:sticky;left:0;z-index:1;background:var(--win)}
+.mdv .md th:first-child{z-index:2;background:var(--win2)}
+.mdv .md tbody tr:hover td{background:linear-gradient(var(--fill),var(--fill)) var(--win)}

@@ -150,6 +150,8 @@ html[data-platform=win] .noside .sfp.max .sfp-strip,html[data-platform=linux] .n
 .sfp-empty{flex:1;display:grid;place-items:center;font-size:13px;color:var(--l3)}
 .sft{width:200px;flex:none;position:relative;overflow:auto;padding:4px 0;border-left:.5px solid var(--sep);outline:none}
 .sft.wide{flex:1;width:auto;border-left:0}
+.sft-copy{margin-left:auto;padding:0 6px;border-radius:999px;background:var(--fill2);font-size:10.5px;color:var(--l2);white-space:nowrap;flex:none}
+.sft-copy+.sft-size{margin-left:8px}
 .sft-size{margin-left:auto;padding-left:12px;font:11.5px var(--mono);color:var(--l3);font-variant-numeric:tabular-nums}
 .sft-row.on .sft-size{color:inherit;opacity:.82}
 .sft-note{padding:8px 12px;font-size:12px;color:var(--l3)}
@@ -258,8 +260,8 @@ html[data-theme=dark]{--simg-whisper:0 0 0 .5px rgba(255,255,255,.085),0 8px 26p
 .md .simg-stage-cap>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
 /* Full-window blurred Lightbox */
-.slb{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;background:rgba(12,13,17,.68);-webkit-backdrop-filter:blur(22px) saturate(1.28);backdrop-filter:blur(22px) saturate(1.28);color:#f5f5f7;animation:fade .18s ease-out;user-select:none}
-.slb-top{flex:none;height:54px;display:grid;grid-template-columns:96px minmax(0,1fr) 96px;align-items:center;padding:0 14px;-webkit-app-region:drag}
+.slb{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;background:rgba(12,13,17,.68);-webkit-backdrop-filter:blur(22px) saturate(1.28);backdrop-filter:blur(22px) saturate(1.28);color:#f5f5f7;animation:fade .18s ease-out;user-select:none;outline:none}
+.slb-top{flex:none;height:54px;display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,640px) minmax(200px,1fr);align-items:center;padding:0 14px;-webkit-app-region:drag}
 .slb-center{max-width:640px;width:100%;justify-self:center;min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:1px}
 .slb-title{max-width:100%;font-size:13.5px;font-weight:550;line-height:1.25;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .slb-meta{max-width:100%;font-size:11.5px;line-height:1.25;color:rgba(255,255,255,.62);font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -267,8 +269,14 @@ html[data-theme=dark]{--simg-whisper:0 0 0 .5px rgba(255,255,255,.085),0 8px 26p
 .slb-btn,.slb-nav{width:32px;height:32px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.11);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14);color:#fff;cursor:pointer;transition:background .14s}
 .slb-btn:hover,.slb-nav:hover:not(:disabled){background:rgba(255,255,255,.2)}
 .slb-btn .ic,.slb-nav .ic{width:15px;height:15px}
-.slb-stage{flex:1;min-height:0;position:relative;display:grid;place-items:center;padding:12px 64px 28px;overflow:hidden}
-.slb-img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px;box-shadow:0 24px 64px rgba(0,0,0,.45);cursor:zoom-in;will-change:transform}
+/* docs/image-viewer.md: the picture is laid out at its shown size (sharp when zoomed), placed by translate. */
+.slb-stage{flex:1;min-height:0;position:relative;overflow:hidden}
+.slb-fill{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.slb-fill>*{pointer-events:auto}
+.slb-img{position:absolute;left:0;top:0;max-width:none;max-height:none;border-radius:8px;box-shadow:0 24px 64px rgba(0,0,0,.45)}
+.slb-img.anim{transition:width .18s cubic-bezier(.2,0,0,1),height .18s cubic-bezier(.2,0,0,1),transform .18s cubic-bezier(.2,0,0,1)}
+/* A diagram is drawn in the app's theme: on its own surface, so its words keep their contrast. */
+.slb-vector{background:var(--win);overflow:hidden}
 .slb-img.grab{cursor:grab}
 .slb-img.grabbing{cursor:grabbing}
 .slb-nav{position:absolute;top:50%;margin-top:-18px;width:36px;height:36px;z-index:2;-webkit-app-region:no-drag}
@@ -280,6 +288,30 @@ html[data-theme=dark]{--simg-whisper:0 0 0 .5px rgba(255,255,255,.085),0 8px 26p
 .slb-retry{margin-top:4px;height:30px;padding:0 14px;border-radius:15px;background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.2);color:#fff;font-size:13px;cursor:pointer}
 .slb-retry:hover{background:rgba(255,255,255,.22)}
 .slb-err b{font-weight:550;color:#fff;overflow-wrap:anywhere}
+.slb-zoom{display:flex;align-items:center;height:28px;margin-right:4px;padding:0 2px;border-radius:14px;background:rgba(255,255,255,.11);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14)}
+.slb-zbtn{width:26px;height:24px;padding:0;border:0;border-radius:12px;display:grid;place-items:center;background:none;color:inherit;cursor:pointer;transition:background .14s}
+.slb-zbtn .ic{width:13px;height:13px}
+.slb-zbtn:disabled{opacity:.32;cursor:default}
+.slb-zlevel{min-width:52px;height:24px;padding:0 6px;border:0;border-radius:12px;background:none;color:inherit;font:inherit;font-size:12px;font-weight:550;font-variant-numeric:tabular-nums;cursor:pointer;transition:background .14s}
+.slb-zbtn:hover:not(:disabled),.slb-zlevel:hover{background:rgba(255,255,255,.14)}
+/* macOS-style overlay scrollers: shown while the view moves, then fade. */
+.slb-scroller{position:absolute;z-index:3;opacity:0;transition:opacity .3s ease-out}
+.slb-scroller.on,.slb-scroller:hover{opacity:1;transition-duration:.12s}
+.slb-scroller.y{top:0;bottom:0;right:0;width:14px}
+.slb-scroller.x{left:0;right:0;bottom:0;height:14px}
+.slb-sthumb{position:absolute;border-radius:6px;background:rgba(255,255,255,.45);box-shadow:0 0 0 .5px rgba(0,0,0,.25);transition:width .12s,height .12s}
+.slb-scroller.y .slb-sthumb{right:3px;width:6px}
+.slb-scroller.x .slb-sthumb{bottom:3px;height:6px}
+.slb-scroller.y:hover .slb-sthumb{width:10px}
+.slb-scroller.x:hover .slb-sthumb{height:10px}
+/* Filmstrip: every picture of the Lightbox, the one shown ringed. */
+.slb-strip{flex:none;display:flex;justify-content:safe center;gap:8px;padding:6px 16px 16px;overflow-x:auto;scrollbar-width:none}
+.slb-strip::-webkit-scrollbar{display:none}
+.slb-thumb{flex:none;width:48px;height:48px;padding:0;border:0;border-radius:7px;overflow:hidden;display:grid;place-items:center;background:rgba(255,255,255,.08);color:rgba(255,255,255,.5);opacity:.55;cursor:pointer;transition:opacity .14s,box-shadow .14s}
+.slb-thumb:hover{opacity:.85}
+.slb-thumb.on{opacity:1;box-shadow:0 0 0 2px rgba(255,255,255,.95)}
+.slb-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.slb-thumb .ic{width:16px;height:16px}
 
 /* Explicit turn deliverables (A2 tactile ceramic pills) & independent reply change footnote (docs/session-changes.md §2, §3) */
 .att-stack{margin-top:9px;display:flex;flex-wrap:wrap;align-items:flex-start;gap:7px}
@@ -332,6 +364,12 @@ html[data-theme=dark]{--simg-whisper:0 0 0 .5px rgba(255,255,255,.085),0 8px 26p
 .chg-search-clear .ic{width:11px;height:11px}
 
 .chg-group{margin-bottom:3px}
+/* A project group session's changes: each repository's head, over its folders. */
+.chg-repo{display:flex;align-items:center;gap:6px;height:28px;padding:0 6px;margin-top:6px;font-size:12px;font-weight:600;color:var(--l1)}
+.chg-repo:first-child{margin-top:0}
+.chg-repo>.ic{color:var(--l2);flex:none}
+.chg-repo-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chg-repo>.chg-f-stat{margin-left:auto}
 .chg-dir{display:flex;align-items:center;gap:5px;width:100%;height:26px;padding:0 6px;border:0;border-radius:6px;background:none;font:inherit;font-size:11.5px;font-weight:560;color:var(--l2);text-align:left;cursor:pointer}
 .chg-dir:hover{background:var(--fill);color:var(--l1)}
 .chg-dir .fic{width:14px;height:14px;flex:none}

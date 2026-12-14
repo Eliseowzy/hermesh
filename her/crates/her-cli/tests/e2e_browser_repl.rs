@@ -364,7 +364,7 @@ async fn real_repl_worker_process_paginates_extracts_and_protects_password_in_ch
 }
 
 #[test]
-fn site_timing_and_paths_are_opt_in_and_can_be_disabled_forgotten_or_cleared() {
+fn site_timing_and_paths_are_opt_in_and_can_be_disabled_removed_or_cleared() {
     for command in ["experience", "paths"] {
         check_site_settings(command);
     }
@@ -392,7 +392,7 @@ fn check_site_settings(command: &str) {
     assert_eq!(list()[site]["enabled"], true);
     assert!(experience(&["disable", site]).status.success());
     assert_eq!(list()[site]["enabled"], false);
-    assert!(experience(&["forget", site]).status.success());
+    assert!(experience(&["remove", site]).status.success());
     assert_eq!(list(), json!({}));
     assert!(experience(&["enable", site]).status.success());
     assert!(experience(&["clear"]).status.success());

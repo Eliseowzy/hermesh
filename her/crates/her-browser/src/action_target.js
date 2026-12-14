@@ -44,7 +44,12 @@ function actionTarget(mode) {
     !button.isContentEditable && !button.matches('form,input,textarea,body,html') ? button.innerText : '',
     ...((button.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean).map(id => document.getElementById(id)?.textContent))
   ].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
-  const signals = (label + ' ' + path).normalize('NFKC').replace(/[-_]/g, ' ');
+  // A navigation title can describe a checkout control. Keep checking its
+  // destination and any other action words, and never relax button labels.
+  const navigation = button.matches('a[href]:not([role],[onclick],[download],[aria-label],[aria-labelledby],[title])') &&
+    button.origin === location.origin && button.pathname !== location.pathname;
+  const action = navigation ? label.replace(/^check ?out (?=(?:button|link) \S)/i, '') : label;
+  const signals = (action + ' ' + path).normalize('NFKC').replace(/[-_]/g, ' ');
   const match = /\b(check ?out|(?:place|submit|confirm) (?:the |your )?order|pay(?: now)?|confirm payment|buy now|delete|publish)\b|结[账帐算]|下单|提交订单|确认订单|付款|支付|立即购买|删除|发布/i.exec(signals);
   if (!match) return {};
   // Stable within this document, including keyboard activation without an element ref.

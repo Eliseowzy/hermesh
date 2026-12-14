@@ -96,6 +96,12 @@ fn pages() -> HashMap<&'static str, String> {
             <a class="item" href="/blue" data-value="2">Blue</a>
           </div>
         </div>"#.into());
+    pages.insert("/links-guard", r#"<title>Issues</title>
+        <a href="/welcome">Checkout button clipped</a>
+        <a href="/next">Checkout</a>
+        <a href="/checkout">Checkout button color</a>
+        <a href="/next" role="button">Checkout button now</a>
+        <button>Checkout button test</button>"#.into());
     pages.insert("/guard", r#"<title>Guard</title>
         <button style="width:180px;height:60px" onmouseover="this.textContent='Publish'" onclick="document.title='Sent'">Preview</button>
         <form action="/pay"><input aria-label="Name"><button>Pay now</button></form>
@@ -1808,6 +1814,25 @@ async fn confirmed_click(session: &BrowserSession, reference: &str) -> String {
     assert!(session.act(&Action::Click, &place, &cancel).await.is_err());
     let approval = session.action_confirmation(&Action::Click, &place).await.unwrap().unwrap();
     session.act_confirmed(&Action::Click, &place, &cancel, Some(&approval)).await.unwrap().text
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn checkout_mentions_in_link_titles_are_not_checkout_actions() {
+    let Some(fx) = Fixture::new().await else { return };
+    let session = fx.session().await;
+    let page = session.navigate(None, &fx.url("/links-guard"), false).await.unwrap();
+    for label in [r#""Checkout""#, "Checkout button color", "Checkout button now", "Checkout button test"] {
+        let place = Place::Element(session.element(&ref_of(&page.text, label)).await.unwrap());
+        assert!(session.action_confirmation(&Action::Click, &place).await.unwrap().is_some(), "{label}");
+    }
+    let title = ref_of(&page.text, "Checkout button clipped");
+    let place = Place::Element(session.element(&title).await.unwrap());
+    for action in [Action::Click, Action::Press("Enter".into())] {
+        let confirmation = session.action_confirmation(&action, &place).await.unwrap();
+        assert!(confirmation.is_none(), "{confirmation:?}");
+    }
+    act(&session, Action::Click, &title).await.unwrap();
+    assert_eq!(session.snapshot(&SnapshotRequest::default()).await.unwrap().title, "Welcome");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

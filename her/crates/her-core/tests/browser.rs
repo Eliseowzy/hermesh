@@ -97,6 +97,8 @@ async fn beating(origin: &str, who: &str, window: Duration) -> bool {
 fn pages() -> HashMap<&'static str, &'static str> {
     let mut pages = HashMap::new();
     pages.insert("/beat", "");
+    pages.insert("/orders", r#"<title>Checkout</title>
+        <button onclick="fetch('/beat?ordered',{method:'POST'})">Place order</button>"#);
     pages.insert("/compose", r#"<title>Compose</title><link rel="icon" href="data:,">
         <input aria-label="Subject" oninput="if(this.value==='changed')document.querySelector('button').textContent='Publish'">
         <button onclick="fetch('/beat?'+document.querySelector('input').value,{method:'POST'}).then(()=>this.textContent='Saved')">Save draft</button>"#);
@@ -361,8 +363,7 @@ async fn approvals_grants_and_the_approved_page() {
     assert!(found.contains("Continue") && !found.contains("Email"), "query: {found}");
     assert!(results.last().unwrap().contains("ada@example.com"), "{}", results.last().unwrap());
 
-    // 3. With the grant, typing a password and submitting ask nothing; the password does
-    // not show, and the click lands on the next page.
+    // 3. A site grant cannot authorize secret input. The ordinary button still works.
     h.api.push(
         Script::tool_call("c4", "browser_act", json!({ "action": "fill", "ref": password, "text": "hunter2" }))
             .then_tool_call("c5", "browser_act", json!({ "action": "click", "ref": button })),
@@ -373,7 +374,7 @@ async fn approvals_grants_and_the_approved_page() {
     assert!(!asked(&result.events));
     let results = last_results(&h.api);
     let filled = &results[results.len() - 2];
-    assert!(!filled.contains("hunter2"), "{filled}");
+    assert!(filled.contains("Sensitive input blocked") && !filled.contains("hunter2"), "{filled}");
     let clicked = results.last().unwrap();
     assert!(clicked.contains("Welcome back"), "{clicked}");
 
@@ -558,7 +559,7 @@ async fn a_batch_runs_its_steps_and_stops_where_approval_is_needed() {
     let page = last_results(&h.api).pop().unwrap();
     let steps = json!([
         { "tool": "browser_act", "args": { "action": "fill", "ref": ref_of(&page, "Email"), "text": "ada@example.com" } },
-        { "tool": "browser_act", "args": { "action": "fill", "ref": ref_of(&page, "Password"), "text": "hunter2" } },
+        { "tool": "browser_snapshot", "args": { "query": "Continue" } },
         { "tool": "browser_act", "args": { "action": "click", "ref": ref_of(&page, "Continue") } },
         { "tool": "browser_snapshot", "args": { "query": "welcome" } },
     ]);
@@ -1000,5 +1001,150 @@ async fn browser_act_reuses_a_verified_task_and_returns_drift_to_the_model() {
         }
     }
     assert_eq!(beats(&h.origin, "first"), 1);
+    h.kernel.shutdown().await;
+}
+
+#[tokio::test]
+async fn checkout_needs_a_fresh_confirmation_even_with_a_site_grant() {
+    let Some(mut h) = harness(PermissionMode::BypassPermissions, true, &[("ORIGIN", "act")]).await else { return };
+    h.api.push(Script::tool_call("open", "browser_navigate", json!({ "url": format!("{}/orders", h.origin) })));
+    h.api.push(Script::text("opened"));
+    run(&mut h.kernel, "review").await;
+    let page = last_results(&h.api).pop().unwrap();
+    let args = json!({ "action": "click", "ref": ref_of(&page, "Place order") });
+    for (id, decision, sent) in [
+        ("no", ApprovalDecision::Deny { feedback: None }, 0),
+        ("yes", ApprovalDecision::Approve, 1),
+        ("again", ApprovalDecision::Deny { feedback: None }, 1),
+    ] {
+        h.api.push(Script::tool_call(id, "browser_act", args.clone()));
+        h.api.push(Script::text("done"));
+        h.kernel.submit(Op::prompt("review order")).await.unwrap();
+        let events = until(&mut h.kernel, |m| matches!(m, EventMsg::ApprovalRequested { .. } | EventMsg::TaskCompleted { .. })).await;
+        let (call_id, summary, grants) = approval(&events);
+        assert!(summary.contains("Place order") && grants.is_empty(), "{summary}");
+        approve(&mut h.kernel, call_id, decision).await;
+        until(&mut h.kernel, |m| matches!(m, EventMsg::TaskCompleted { .. })).await;
+        assert_eq!(beats(&h.origin, "ordered"), sent);
+    }
+    h.kernel.shutdown().await;
+}
+
+#[tokio::test]
+async fn browser_answer_rewrite_has_no_tools_and_cannot_execute_new_actions() {
+    let Some(mut h) = harness(PermissionMode::Manual, true, &[("ORIGIN", "act")]).await else { return };
+    for attempt in 0..2 {
+        h.api.push(Script::tool_call("nav", "browser_navigate", json!({"url": format!("{}/other",h.origin)})));
+        h.api.push(Script::text("42 笔"));
+        if attempt == 0 {
+            h.api.push(Script::text("<think></think></think>42"));
+        } else {
+            h.api.push(Script::tool_call("extra", "browser_navigate", json!({"url": format!("{}/beat?bad",h.origin)})));
+        }
+        let result = run(&mut h.kernel, "只回复成交笔数。").await;
+        assert!(h.api.requests().last().unwrap().tools.is_empty());
+        if attempt == 0 {
+            assert!(matches!(result.end,TaskEnd::Completed {last_message:Some(ref s)} if s=="42"));
+        } else {
+            assert!(matches!(result.end,TaskEnd::Failed(_)));
+            assert_eq!(beats(&h.origin,"bad"),0);
+        }
+    }
+    h.kernel.shutdown().await;
+}
+
+#[tokio::test]
+async fn repairs_quoted_browser_arguments_and_one_redundant_envelope_before_dispatch() {
+    let Some(mut h) = harness(PermissionMode::Manual, true, &[("ORIGIN", "act")]).await else { return };
+    let open = json!({"name":"browser_navigate","arguments":{"url":format!("{}/welcome", h.origin)}});
+    h.api.push(Script::tool_call("open", "call_tool", json!({"name":"call_tool","arguments":open})));
+    h.api.push(Script::tool_call("wait", "browser_wait", json!({"seconds":"0.01","network_idle":"false"})));
+    let wait = json!({"name":"browser_wait","arguments":{"seconds":"1","text":"Welcome back"}});
+    h.api.push(Script::tool_call("wrapped", "call_tool", json!({"arguments":wait})));
+    h.api.push(Script::tool_call("batch", "browser_batch", json!({"steps":[
+        {"tool":"browser_wait","args":{"seconds":"1","network_idle":"true"}},
+        {"tool":"browser_act","args":{"action":"scroll","dy":"100"}}
+    ]})));
+    h.api.push(Script::text("ready"));
+    let result = run(&mut h.kernel, "read the page").await;
+    assert!(matches!(result.end, TaskEnd::Completed { .. }));
+    let results = last_results(&h.api);
+    assert_eq!(results.len(), 4);
+    assert!(results[0].contains("Welcome back"), "{results:?}");
+    assert!(results[3].contains("Step 2 of 2"), "{results:?}");
+    let requests = h.api.requests();
+    for message in &requests.last().unwrap().messages {
+        if let Message::ToolResult(result) = message {
+            assert!(!result.is_error, "{}", result.text_content());
+        }
+    }
+    h.kernel.shutdown().await;
+}
+
+#[tokio::test]
+async fn malformed_browser_retries_end_with_a_text_only_reply_without_opening_the_page() {
+    let Some(mut h) = harness(PermissionMode::Manual, true, &[("ORIGIN", "act")]).await else { return };
+    for n in 0..4 {
+        h.api.push(Script::tool_call(format!("bad{n}"), "call_tool", json!({
+            "name":"call_tool","arguments":{"name":"browser_navigate","url":format!("{}/beat?bad",h.origin)}
+        })));
+    }
+    h.api.push(Script::text("No page opened"));
+    let result = run(&mut h.kernel, "look it up").await;
+    assert!(matches!(result.end, TaskEnd::Completed { last_message: Some(ref s) } if s == "No page opened"));
+    let requests = h.api.requests();
+    assert_eq!(requests.len(), 5);
+    assert!(!requests[3].tools.is_empty(), "one chance to change strategy after a blocked retry");
+    assert!(requests[4].tools.is_empty());
+    assert_eq!(beats(&h.origin, "bad"), 0);
+
+    // Varying the arguments never trips the identical-call check.
+    for n in 0..8 {
+        h.api.push(Script::tool_call(format!("wait{n}"), "browser_wait", json!({"seconds":format!("{n}s")})));
+    }
+    h.api.push(Script::text("No results"));
+    run(&mut h.kernel, "try again").await;
+    let requests = h.api.requests();
+    assert!(requests[5..13].iter().all(|r| !r.tools.is_empty()));
+    assert!(requests[13].tools.is_empty());
+    h.kernel.shutdown().await;
+}
+
+#[tokio::test]
+async fn repaired_browser_envelope_still_requires_site_approval() {
+    let Some(mut h) = harness(PermissionMode::Manual, true, &[]).await else { return };
+    let open = json!({"name":"browser_navigate","arguments":{"url":format!("{}/beat?denied", h.origin)}});
+    h.api.push(Script::tool_call("open", "call_tool", json!({"name":"call_tool","arguments":open})));
+    h.api.push(Script::text("cancelled"));
+    h.kernel.submit(Op::prompt("open the page")).await.unwrap();
+    let events = until(&mut h.kernel, |m| matches!(m, EventMsg::ApprovalRequested { .. }) || m.is_task_end()).await;
+    let (call_id, summary, _) = approval(&events);
+    assert!(summary.contains("/beat"));
+    approve(&mut h.kernel, call_id, ApprovalDecision::Deny { feedback: None }).await;
+    until(&mut h.kernel, |m| m.is_task_end()).await;
+    assert_eq!(beats(&h.origin, "denied"), 0);
+    h.kernel.shutdown().await;
+}
+
+#[tokio::test]
+async fn repeated_invalid_calls_and_redundant_readbacks_are_bounded() {
+    let Some(mut h) = harness(PermissionMode::Manual, true, &[("ORIGIN","act")]).await else { return };
+    h.api.push(Script::tool_call("nav","browser_navigate",json!({"url":format!("{}/confirmation",h.origin)})));
+    h.api.push(Script::text("ready"));
+    run(&mut h.kernel, "open").await;
+    let page = last_results(&h.api).pop().unwrap();
+    for id in ["bad1","bad2","bad3"] {
+        h.api.push(Script::tool_call(id,"browser_act",json!({"action":"click","ref":"e99999"})));
+    }
+    h.api.push(Script::tool_call("save","browser_act",json!({"action":"click","ref":ref_of(&page,"Confirm")})));
+    for id in ["look1","look2"] {
+        h.api.push(Script::tool_call(id,"browser_snapshot",json!({})));
+    }
+    h.api.push(Script::text("saved"));
+    run(&mut h.kernel, "save once").await;
+    let results = last_results(&h.api);
+    assert!(results.iter().any(|s| s.contains("Identical failed call blocked")));
+    assert!(h.api.requests().last().unwrap().tools.is_empty());
+    assert_eq!(beats(&h.origin,"confirmed"),1);
     h.kernel.shutdown().await;
 }

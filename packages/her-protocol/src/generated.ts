@@ -3794,6 +3794,8 @@ export type Op = {
   id?: string | null;
   input: UserContent[];
   mode?: PromptMode;
+  /** Optional wall-clock budget for this prompt. The agent reserves time for a final answer. The caller remains responsible for enforcing a hard timeout. */
+  time_budget_ms?: number | null;
   type: "prompt";
 } | {
   /** As for `Prompt`. */

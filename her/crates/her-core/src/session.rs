@@ -58,6 +58,7 @@ use crate::store::SkillText;
 /// User input on its way into the history: the message as the user wrote it, and the
 /// instructions of the skills it mentions, read when it arrived.
 pub(crate) struct Input {
+    pub(crate) time_budget: Option<crate::task::TimeBudget>,
     /// Its entry's id once it joins the history, given when it arrived: queued input is known
     /// by it (`withdraw`, `requeue`).
     pub(crate) id: String,

@@ -50,6 +50,9 @@ async fn serve(pages: HashMap<&'static str, String>) -> String {
                     .unwrap_or_default();
                 let (status, body, extra) = match pages.get(path.as_str()) {
                     Some(body) => ("200 OK", body.replace("{{cookie}}", &cookie), String::new()),
+                    None if path == "/redirect-save" => (
+                        "303 See Other", String::new(), "Location: /welcome\r\n".to_string(),
+                    ),
                     None if path == "/set-cookie" => (
                         "200 OK",
                         "<title>set</title><p>cookie set</p>".to_string(),
@@ -80,6 +83,27 @@ async fn serve(pages: HashMap<&'static str, String>) -> String {
 
 fn pages() -> HashMap<&'static str, String> {
     let mut pages = HashMap::new();
+    pages.insert("/dropdown", r#"<title>Choices</title>
+        <div role="combobox" tabindex="0" aria-label="Colors" aria-expanded="false" onclick="
+            if (menu.contains(event.target)) return;
+            menu.hidden = !menu.hidden;
+            this.setAttribute('aria-expanded', !menu.hidden);
+            if (menu.hidden) document.title = 'Saved ' + menu.querySelectorAll('.checked').length">
+          Colors
+          <div role="listbox" id="menu" style="position:absolute" hidden onclick="event.preventDefault(); event.target.classList.toggle('checked')">
+            <div class="item selected active">Clear</div>
+            <a class="item checked" href="/red" data-value="1">Red</a>
+            <a class="item" href="/blue" data-value="2">Blue</a>
+          </div>
+        </div>"#.into());
+    pages.insert("/guard", r#"<title>Guard</title>
+        <button style="width:180px;height:60px" onmouseover="this.textContent='Publish'" onclick="document.title='Sent'">Preview</button>
+        <form action="/pay"><input aria-label="Name"><button>Pay now</button></form>
+        <button onclick="document.title='Sent'">删除账户</button>
+        <ul role="listbox" tabindex="0" aria-label="Speed" aria-describedby="hint" aria-activedescendant="one">
+        <li id="one" role="option" aria-selected="true">Standard</li>
+        <li role="option" aria-selected="false">Express</li></ul>
+        <p id="hint">Enter saves.</p>"#.into());
     pages.insert("/wait-events", r#"<title>Events</title><button onclick="document.title='armed';
         setTimeout(() => document.querySelector('p').textContent='ready-now', 50)">Trigger</button>
         <p>pending</p>"#.into());
@@ -123,6 +147,10 @@ fn pages() -> HashMap<&'static str, String> {
         r##"<title>Requests</title>
         <button onclick="fetch('/absent?token=hidden',{method:'POST',body:'secret'})">Submit</button>
         <button onclick="fetch('/slow-request')">Slow</button>
+        <button onclick="fetch('/slow-request',{method:'POST'}).then(()=>this.textContent='Acknowledged')">Stream</button>
+        <button onclick="fetch('/welcome?token=hidden',{method:'POST',body:'secret'}).then(()=>this.textContent='Saved')">Save</button>
+        <form action="/welcome" method="post"><button>Send</button></form>
+        <form action="/redirect-save" method="post"><button>Redirect</button></form>
         <button>Idle</button>"##.to_string(),
     );
     pages.insert(
@@ -485,6 +513,28 @@ async fn act(session: &BrowserSession, action: Action, reference: &str) -> Resul
         .map(|r| r.text)
 }
 
+#[tokio::test]
+async fn custom_dropdown_shows_pending_choices_until_the_user_closes_it() {
+    let Some(fx) = Fixture::new().await else { return };
+    let session = fx.session().await;
+    let page = session.navigate(None, &fx.url("/dropdown"), false).await.unwrap();
+    let menu = ref_of(&page.text, "Colors");
+    let open = act(&session, Action::Click, &menu).await.unwrap();
+    assert!(open.contains(r#""selected":["Red"]"#) && open.contains("[listbox-option]"), "{open}");
+    let blue = ref_of(&open, "Blue");
+    let picked = act(&session, Action::Click, &blue).await.unwrap();
+    assert!(picked.contains(r#""selected":["Red","Blue"]"#) && picked.contains("Dropdown still open"), "{picked}");
+    assert!(picked.contains("[selected]") && !picked.contains("No visible change"), "{picked}");
+    let now = session.snapshot(&SnapshotRequest::default()).await.unwrap();
+    assert_eq!(now.title, "Choices");
+    assert_eq!(ref_of(&now.text, "Blue"), blue);
+    let red = ref_of(&now.text, "Red");
+    let removed = act(&session, Action::Click, &red).await.unwrap();
+    assert!(removed.contains(r#""selected":["Blue"]"#), "{removed}");
+    let closed = act(&session, Action::Click, &menu).await.unwrap();
+    assert!(closed.contains("Saved 1") && !closed.contains("Dropdown still open"), "{closed}");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn secure_card_fills_the_login_document_and_waits_for_user_navigation() {
     let Some(fx) = Fixture::new().await else { return };
@@ -777,7 +827,7 @@ async fn secure_card_handles_mfa_secondary_verification_iframe_and_security_pin(
     // sibling `<label>校验码：</label><input placeholder="6位数字">`, `<button>点击获取验证码</button>`, `<button>确定</button>`.
     let host = session.navigate(None, &fx.url("/mfa-verify-host"), false).await.unwrap();
     let del_btn = ref_of(&host.text, "button \"删除快照\"");
-    let after_del = act(&session, Action::Click, &del_btn).await.unwrap();
+    let after_del = confirmed_click(&session, &del_btn).await;
     let iframe_ref = ref_of(&after_del, "iframe");
     let frame_snap = session
         .snapshot(&SnapshotRequest {
@@ -787,6 +837,7 @@ async fn secure_card_handles_mfa_secondary_verification_iframe_and_security_pin(
         .await
         .unwrap();
     let otp_ref = ref_of(&frame_snap.text, "6位数字");
+    assert!(act(&session, Action::Fill("123".into()), &otp_ref).await.is_err());
     let inspected = session.inspect_site_login(&[otp_ref]).await.unwrap();
     assert_eq!(inspected.fields.len(), 1);
     assert_eq!(inspected.fields[0].kind, her_browser::session::LoginFieldKind::OneTimeCode);
@@ -808,7 +859,7 @@ async fn secure_card_handles_mfa_secondary_verification_iframe_and_security_pin(
     // 1b. Reload and submit correct OTP -> clicks `确定`, removes modal iframe in-place, unlocks observation.
     let host = session.navigate(None, &fx.url("/mfa-verify-host"), false).await.unwrap();
     let del_btn = ref_of(&host.text, "button \"删除快照\"");
-    let after_del = act(&session, Action::Click, &del_btn).await.unwrap();
+    let after_del = confirmed_click(&session, &del_btn).await;
     let iframe_ref = ref_of(&after_del, "iframe");
     let frame_snap = session
         .snapshot(&SnapshotRequest {
@@ -834,6 +885,9 @@ async fn secure_card_handles_mfa_secondary_verification_iframe_and_security_pin(
     // 2. Payment PIN / security password (`支付密码` on type="text" input) is classified as secret Password.
     let pay = session.navigate(None, &fx.url("/pay-pin"), false).await.unwrap();
     let pin_ref = ref_of(&pay.text, "支付密码");
+    for action in [Action::Fill("123".into()), Action::Type("123".into()), Action::Press("1".into())] {
+        assert!(act(&session, action, &pin_ref).await.unwrap_err().to_string().contains("Sensitive input blocked"));
+    }
     let inspected = session.inspect_site_login(&[pin_ref]).await.unwrap();
     assert_eq!(inspected.fields.len(), 1);
     assert_eq!(inspected.fields[0].kind, her_browser::session::LoginFieldKind::Password);
@@ -868,12 +922,16 @@ async fn login_form_end_to_end() {
     let filled = act(&session, Action::Fill("ada@example.com".into()), &email).await.unwrap();
     assert!(filled.contains("Filled textbox \"Email\""), "{filled}");
     assert!(filled.contains("ada@example.com"), "the change shows the new value: {filled}");
-    let filled = act(&session, Action::Fill("hunter2".into()), &password).await.unwrap();
-    assert!(!filled.contains("hunter2"), "a password never shows: {filled}");
+    let error = act(&session, Action::Fill("hunter2".into()), &password).await.unwrap_err().to_string();
+    assert!(error.contains("Sensitive input blocked") && !error.contains("hunter2"), "{error}");
+    let page = Place::Page(session.page(None).unwrap());
+    for action in [Action::Type("secret".into()), Action::Press("Control+v".into())] {
+        assert!(session.act(&action, &page, &CancellationToken::new()).await.is_err());
+    }
     // A second snapshot of the same document keeps the refs.
     let again = session.snapshot(&SnapshotRequest::default()).await.unwrap();
     assert_eq!(ref_of(&again.text, "textbox \"Email\""), email);
-    assert!(again.text.contains("[type=password] [value=<hidden>]"), "{}", again.text);
+    assert!(again.text.contains("[type=password]") && !again.text.contains("hunter2"), "{}", again.text);
     let button = ref_of(&again.text, "button \"Continue\"");
     let button = session.element(&button).await.unwrap();
     let clicked = session.act(&Action::Click, &Place::Element(button), &CancellationToken::new()).await.unwrap();
@@ -980,6 +1038,7 @@ async fn action_feedback_scopes_requests_without_exposing_paths_or_payloads() {
     let page = session.navigate(None, &fx.url("/requests"), false).await.unwrap();
     let result = act(&session, Action::Click, &ref_of(&page.text, "Submit")).await.unwrap();
     assert!(result.contains("POST 404"), "{result}");
+    assert!(!result.contains("finish without reloading"), "{result}");
     assert!(!result.contains("absent") && !result.contains("hidden") && !result.contains("secret"), "{result}");
     let logs = session.console(None, Some("error"), true).unwrap().text;
     assert!(!logs.contains("token=hidden"), "{logs}");
@@ -989,6 +1048,46 @@ async fn action_feedback_scopes_requests_without_exposing_paths_or_payloads() {
     assert!(!idle.contains("POST 404"), "{idle}");
     let slow = act(&session, Action::Click, &ref_of(&page.text, "Slow")).await.unwrap();
     assert!(slow.contains("1 pending"), "{slow}");
+    assert!(!slow.contains("finish without reloading"), "{slow}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn completed_writes_pair_page_evidence_with_read_only_verification() {
+    let Some(fx) = Fixture::new().await else { return };
+    let session = fx.session().await;
+    for (button, status) in [("Save", "POST 200"), ("Send", "POST 200"), ("Redirect", "POST 303")] {
+        let page = session.navigate(None, &fx.url("/requests"), false).await.unwrap();
+        let result = act(&session, Action::Click, &ref_of(&page.text, button)).await.unwrap();
+        assert!(result.contains(status) && result.contains("finish without reloading"), "{result}");
+        assert!(result.contains("HTTP status alone cannot confirm"), "{result}");
+        assert!(result.contains("visible read-only control") && result.contains("Do not guess URLs"), "{result}");
+        assert!(!result.contains("hidden") && !result.contains("secret"), "{result}");
+        if button == "Save" {
+            assert!(result.contains("Saved"), "{result}");
+            let idle = act(&session, Action::Click, &ref_of(&page.text, "Idle")).await.unwrap();
+            assert!(!idle.contains("finish without reloading") && !idle.contains(status), "{idle}");
+        }
+        let reopened = match button {
+            "Save" => session.reload(None).await.unwrap(),
+            "Send" => session.history(None, -1).await.unwrap(),
+            _ => session.navigate(None, &fx.url("/requests"), false).await.unwrap(),
+        };
+        assert!(reopened.text.contains("Do not submit again to test persistence"), "{}", reopened.text);
+        let next = session.reload(None).await.unwrap();
+        assert!(!next.text.contains("test persistence"), "{}", next.text);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_write_can_update_the_page_before_the_response_body_finishes() {
+    let Some(fx) = Fixture::new().await else { return };
+    let session = fx.session().await;
+    let page = session.navigate(None, &fx.url("/requests"), false).await.unwrap();
+    let result = act(&session, Action::Click, &ref_of(&page.text, "Stream")).await.unwrap();
+    assert!(result.contains("Acknowledged") && result.contains("POST 200 (headers received, body pending)"), "{result}");
+    assert!(result.contains("HTTP status alone cannot confirm"), "{result}");
+    let reopened = session.reload(None).await.unwrap();
+    assert!(reopened.text.contains("Do not submit again to test persistence"), "{}", reopened.text);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1015,7 +1114,7 @@ async fn live_takeover_excludes_other_controllers_and_recovers_after_stop() {
     assert!(session.tab_summary(Some(&tab)).await.is_ok());
     let resumed = session.snapshot(&SnapshotRequest::default()).await.unwrap();
     assert!(resumed.text.contains("蓝色水杯"));
-    act(&session, Action::Click, &button).await.unwrap();
+    confirmed_click(&session, &button).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1069,7 +1168,7 @@ async fn cart_query_distinguishes_repeated_actions_and_removes_only_the_requeste
         .unwrap();
     assert_eq!(actions.text.matches("[ref=").count(), 3, "{}", actions.text);
     let button = ref_of(&actions.text, "蓝色水杯");
-    act(&session, Action::Click, &button).await.unwrap();
+    confirmed_click(&session, &button).await;
     let after = session.snapshot(&SnapshotRequest::default()).await.unwrap();
     assert!(!after.text.contains("蓝色水杯"), "{}", after.text);
     assert!(
@@ -1702,3 +1801,36 @@ async fn named_tasks_bind_new_values_and_stop_on_changes_or_revocation() {
 #[cfg(unix)]
 #[path = "chrome/paired.rs"]
 mod paired;
+
+async fn confirmed_click(session: &BrowserSession, reference: &str) -> String {
+    let place = Place::Element(session.element(reference).await.unwrap());
+    let cancel = CancellationToken::new();
+    assert!(session.act(&Action::Click, &place, &cancel).await.is_err());
+    let approval = session.action_confirmation(&Action::Click, &place).await.unwrap().unwrap();
+    session.act_confirmed(&Action::Click, &place, &cancel, Some(&approval)).await.unwrap().text
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn consequential_controls_are_rechecked_after_hover_and_on_implicit_submit() {
+    let Some(fx) = Fixture::new().await else { return };
+    let session = fx.session().await;
+    let page = session.navigate(None, &fx.url("/guard"), false).await.unwrap();
+    let preview = ref_of(&page.text, "Preview");
+    let field = ref_of(&page.text, "Name");
+    let delete = ref_of(&page.text, "删除账户");
+    let list = ref_of(&page.text, "Speed");
+    let cancel = CancellationToken::new();
+    let point = Place::Point { page: session.page(None).unwrap(), x: 45., y: 26. };
+    assert!(session.action_confirmation(&Action::Click, &point).await.unwrap().is_none());
+    assert!(session.act(&Action::Click, &point, &cancel).await.is_err());
+    let approval = session.action_confirmation(&Action::Click, &point).await.unwrap().unwrap();
+    assert!(approval.contains("Publish"));
+    assert!(act(&session, Action::Click, &preview).await.is_err());
+    assert!(act(&session, Action::Press("Enter".into()), &field).await.is_err());
+    let other = Place::Element(session.element(&delete).await.unwrap());
+    assert!(session.act_confirmed(&Action::Click, &other, &cancel, Some(&approval)).await.is_err());
+    assert!(session.act_confirmed(&Action::DoubleClick, &point, &cancel, Some(&approval)).await.is_err());
+    assert_eq!(session.snapshot(&SnapshotRequest::default()).await.unwrap().title, "Guard");
+    let info = act(&session, Action::Press("ArrowDown".into()), &list).await.unwrap();
+    assert!(info.contains("Enter saves.") && info.contains(r#""selected":["Standard"]"#), "{info}");
+}

@@ -446,6 +446,19 @@ impl Tool for CallTool {
         if let Some(parsed) = parsed {
             args["arguments"] = parsed;
         }
+        // Repair one redundant call_tool envelope only for an unambiguous,
+        // enabled browser tool. The usual site and approval checks still run.
+        if let Some(outer) = args.as_object()
+            && outer.keys().all(|k| k == "name" || k == "arguments")
+            && outer.get("name").is_none_or(|name| name == CALL_TOOL)
+            && let Some(nested) = outer.get("arguments")
+            && let Some(name) = nested.get("name").and_then(Value::as_str)
+            && name.starts_with("browser_")
+            && nested["arguments"].is_object()
+            && self.deferred.lock().find(name).is_some()
+        {
+            args = args["arguments"].take();
+        }
         // A built-in tool repairs its own arguments, as when it is called directly.
         if let Some((tool, inner)) = self.builtin(&args) {
             args["arguments"] = tool.prepare_arguments(inner);
@@ -488,6 +501,11 @@ impl Tool for CallTool {
     }
 
     async fn execute(&self, args: Value, ctx: ToolCtx) -> Result<ToolOutput, ToolError> {
+        if args.get("name").is_some_and(|name| name == CALL_TOOL) {
+            return Ok(ToolOutput::error(
+                "Do not nest call_tool. Pass the tool_search result's name directly as name, with its parameters in arguments.",
+            ));
+        }
         let Some(name) = args.get("name").and_then(Value::as_str) else {
             return Ok(ToolOutput::error("call_tool needs `name`: the full name of a tool found with tool_search."));
         };

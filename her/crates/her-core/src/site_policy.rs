@@ -44,6 +44,7 @@ pub(crate) async fn evaluate(authorities: &[Authority], view: &SessionView) -> G
                 | Authority::Act { own: true, .. }
                 | Authority::Upload { own: true, .. }
                 | Authority::Script { own: true, .. }
+                | Authority::ConfirmAction { own: true, .. }
                 | Authority::UserStep { own: true, .. }
         );
         match judge(authority, view).await {
@@ -88,7 +89,12 @@ async fn judge(authority: &Authority, view: &SessionView) -> Verdict {
         Authority::Act { origin, action, own, .. } => act(origin, action, *own, view).await,
         Authority::Upload { origin, paths, own, .. } => upload(origin, paths, *own, view).await,
         Authority::Script { origin, own, .. } => script(origin, *own, view).await,
-        // The call waits for the user, so the question is the point of it: asked in every mode.
+        // Neither one-time confirmations nor owner handoffs can be delegated to a site grant.
+        Authority::ConfirmAction { what, .. } => Verdict::Ask {
+            summary: what.clone(),
+            reason: "Confirm this specific action once. Site access alone does not authorize it.".into(),
+            grants: Vec::new(),
+        },
         Authority::UserStep { what, .. } => Verdict::Ask {
             summary: what.clone(),
             reason: "Only the user can do this in the page; the call goes on when they are done.".into(),

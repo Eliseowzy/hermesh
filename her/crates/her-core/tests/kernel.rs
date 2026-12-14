@@ -581,6 +581,36 @@ async fn interrupting_a_running_tool_keeps_history_valid_and_resumes() {
 }
 
 #[tokio::test]
+async fn prompt_budget_reserves_a_reply_and_does_not_leak_into_the_next_task() {
+    let mut h = harness(
+        PermissionMode::BypassPermissions,
+        false,
+        vec![
+            Script::default().then_sleep(Duration::from_millis(500)).then_tool_call(
+                "late", "write", json!({"path":"late.txt","content":"too late"}),
+            ),
+            Script::text("partial findings"),
+            Script::text("new task"),
+        ],
+    ).await;
+    let op: Op = serde_json::from_value(json!({
+        "type":"prompt", "input":[{"type":"text","text":"research"}], "time_budget_ms":600
+    })).unwrap();
+    h.kernel.submit(op).await.unwrap();
+    let events = until(&mut h.kernel, |m| m.is_task_end()).await;
+    assert!(matches!(&events.last().unwrap().msg, EventMsg::TaskCompleted { last_message: Some(s), .. } if s == "partial findings"));
+    assert!(!h.work.join("late.txt").exists());
+    h.kernel.run(prompt("next")).await.unwrap();
+    let requests = h.api.requests();
+    assert!(!requests[0].tools.is_empty());
+    assert!(requests[1].tools.is_empty());
+    assert!(requests[1].system.contains("reserved for your final answer"));
+    assert!(!requests[2].tools.is_empty());
+    assert!(!requests[2].system.contains("reserved for your final answer"));
+    h.kernel.shutdown().await;
+}
+
+#[tokio::test]
 async fn interrupting_while_streaming_keeps_partial_text() {
     let mut h = harness(
         PermissionMode::BypassPermissions,
@@ -719,6 +749,7 @@ async fn follow_up_runs_after_the_task_would_end() {
             mode: her_protocol::PromptMode::FollowUp,
             commands: true,
             id: None,
+            time_budget_ms: None,
         })
         .await
         .unwrap();
@@ -762,6 +793,7 @@ fn input(text: &str, mode: PromptMode) -> Op {
         mode,
         commands: true,
         id: None,
+        time_budget_ms: None,
     }
 }
 
@@ -814,6 +846,7 @@ fn named(text: &str, id: &str) -> Op {
         mode: PromptMode::Steer,
         commands: true,
         id: Some(id.into()),
+        time_budget_ms: None,
     }
 }
 

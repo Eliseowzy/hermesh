@@ -939,7 +939,9 @@ fn output(report: her_browser::session::Report, note: Option<&str>) -> ToolOutpu
         Some(note) => format!("{note}\n{}", report.text),
         None => report.text,
     };
-    ToolOutput::text(text).with_details(json!({ "url": report.url, "title": report.title, "tab_id": report.tab }))
+    ToolOutput::text(text).with_details(json!({
+        "url": report.url, "title": report.title, "tab_id": report.tab, "write_observed": report.write_observed,
+    }))
 }
 
 /// The origin of a tab's page, for `Observe`. `id`: the tab or ref the call names.
@@ -969,6 +971,25 @@ fn parse_url(raw: &str) -> Result<Url, ToolError> {
 
 fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     args.get(key).and_then(Value::as_str)
+}
+
+// Some providers quote scalar arguments. Only repair fields with an explicit
+// numeric or boolean type, before both permission checks and execution.
+fn browser_scalars(mut args: Value, numbers: &[&str], flags: &[&str]) -> Value {
+    for &key in numbers {
+        if let Some(value) = str_arg(&args, key)
+            .and_then(|s| s.trim().parse::<f64>().ok())
+            .and_then(serde_json::Number::from_f64)
+        {
+            args[key] = Value::Number(value);
+        }
+    }
+    for &key in flags {
+        if let Some(value) = str_arg(&args, key).and_then(|s| s.trim().parse::<bool>().ok()) {
+            args[key] = Value::Bool(value);
+        }
+    }
+    args
 }
 
 fn host_of(raw: &str) -> String {
@@ -1335,6 +1356,10 @@ struct BrowserAct;
 #[async_trait]
 impl TypedTool for BrowserAct {
     type Args = ActArgs;
+    fn prepare_arguments(&self, args: Value) -> Value {
+        browser_scalars(args, &["x", "y", "dx", "dy"], &[])
+    }
+
     const NAME: &'static str = "browser_act";
     const DESCRIPTION: &'static str = "Act on the page: click, dblclick, hover, fill, type, press, select, check, \
         uncheck, scroll, upload or ask_owner, on an element by its ref from the latest snapshot. press, type and scroll without \
@@ -1383,30 +1408,28 @@ impl TypedTool for BrowserAct {
         let action = args.action(ctx.env.as_ref())?;
         let which = pick(ctx, None, args.tab.as_deref().or(args.reference.as_deref()))?;
         let session = ensure(ctx, which).await?;
-        let (page, label) = match (&args.reference, args.point()?) {
+        let place = match (&args.reference, args.point()?) {
             (Some(_), Some(_)) => return Err(ToolError::InvalidArgs("give either ref or x and y, not both".into())),
-            (Some(reference), None) => {
-                let element = session.element(reference).await.map_err(failed)?;
-                (element.page, element.label)
-            }
-            (None, Some((x, y))) => (session.frame_at(args.tab.as_deref(), x, y).await.map_err(failed)?, format!("({x}, {y})")),
-            (None, None) => (session.page(args.tab.as_deref()).map_err(failed)?, "the page".to_string()),
+            (Some(reference), None) => Place::Element(session.element(reference).await.map_err(failed)?),
+            (None, Some((x, y))) => Place::Point { page: session.frame_at(args.tab.as_deref(), x, y).await.map_err(failed)?, x, y },
+            (None, None) => Place::Page(session.page(args.tab.as_deref()).map_err(failed)?),
         };
-        let target = page_target(&page);
-        Ok(vec![match action {
-            Action::Upload(paths) => Authority::Upload {
-                origin: page.origin,
-                paths,
-                target,
-                own: which.own(),
-            },
-            action => Authority::Act {
-                origin: page.origin,
-                target,
-                action: format!("{} {label}", action.verb()),
-                own: which.own(),
-            },
-        }])
+        let own = which.own();
+        let target = page_target(place.page());
+        let origin = place.page().origin.clone();
+        if let Action::Upload(paths) = action {
+            return Ok(vec![Authority::Upload { origin, paths, target, own }]);
+        }
+        let label = match &place {
+            Place::Element(element) => element.label.clone(),
+            Place::Point { x, y, .. } => format!("({x}, {y})"),
+            Place::Page(_) => "the page".into(),
+        };
+        let mut checks = vec![Authority::Act { origin, target, action: format!("{} {label}", action.verb()), own }];
+        if let Some(what) = session.action_confirmation(&action, &place).await.map_err(failed)? {
+            checks.push(Authority::ConfirmAction { what, own });
+        }
+        Ok(checks)
     }
 
     fn describe(&self, args: &Value, _env: &dyn Environment) -> ToolDescription {
@@ -1462,7 +1485,11 @@ impl TypedTool for BrowserAct {
             }
             (None, None) => Place::Page(page),
         };
-        let report = match session.act(&action, &place, &ctx.cancel).await {
+        let confirmation = ctx.authorities.iter().find_map(|a| match a {
+            Authority::ConfirmAction { what, .. } => Some(what.as_str()),
+            _ => None,
+        });
+        let report = match session.act_confirmed(&action, &place, &ctx.cancel, confirmation).await {
             Ok(report) => report,
             Err(err) => return Err(failed_or_probe(&session, err).await),
         };
@@ -1971,6 +1998,10 @@ struct BrowserScreenshot;
 #[async_trait]
 impl TypedTool for BrowserScreenshot {
     type Args = ScreenshotArgs;
+    fn prepare_arguments(&self, args: Value) -> Value {
+        browser_scalars(args, &[], &["full_page"])
+    }
+
     const NAME: &'static str = "browser_screenshot";
     const DESCRIPTION: &'static str = "Take a screenshot of the viewport, the full page or one element (by ref), to \
         check how the page looks. To read or act on the page, use browser_snapshot instead.";
@@ -2082,6 +2113,10 @@ struct BrowserWait;
 #[async_trait]
 impl TypedTool for BrowserWait {
     type Args = WaitArgs;
+    fn prepare_arguments(&self, args: Value) -> Value {
+        browser_scalars(args, &["seconds"], &["network_idle"])
+    }
+
     const NAME: &'static str = "browser_wait";
     const DESCRIPTION: &'static str = "Wait for text to appear or disappear, the URL to change, or the network to go \
         quiet; or wait a fixed number of seconds. Actions already wait for the page to settle, so use this only for \
@@ -2165,7 +2200,7 @@ impl TypedTool for BrowserWait {
         if !seconds.is_finite() || seconds < 0.0 {
             return Err(ToolError::InvalidArgs("seconds must be a positive number".into()));
         }
-        let timeout = Duration::from_secs_f64(seconds).min(MAX_WAIT);
+        let timeout = Duration::from_secs_f64(seconds.min(MAX_WAIT.as_secs_f64()));
         let wait = session.wait(args.tab.as_deref(), &condition, timeout);
         let report = tokio::select! {
             report = wait => report.map_err(failed)?,
@@ -2195,6 +2230,10 @@ struct BrowserConsole;
 #[async_trait]
 impl TypedTool for BrowserConsole {
     type Args = ConsoleArgs;
+    fn prepare_arguments(&self, args: Value) -> Value {
+        browser_scalars(args, &[], &["from_start"])
+    }
+
     const NAME: &'static str = "browser_console";
     const DESCRIPTION: &'static str = "Read the tab's console messages, uncaught exceptions and failed requests since \
         the last read.";
@@ -2686,6 +2725,23 @@ impl TypedTool for BrowserBatch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quoted_browser_scalars_keep_text_and_reject_invalid_values() {
+        let input = json!({"network_idle":"true","seconds":" 0.25 ","tab":"2","text":"false"});
+        let fixed = BrowserWait.prepare_arguments(input);
+        assert_eq!(fixed, json!({"network_idle":true,"seconds":0.25,"tab":"2","text":"false"}));
+        assert_eq!(BrowserWait.prepare_arguments(fixed.clone()), fixed);
+        for args in [
+            json!({"seconds":"NaN"}), json!({"seconds":"1e400"}), json!({"seconds":"5s"}),
+            json!({"network_idle":"yes"}), json!({"network_idle":1}),
+        ] {
+            assert!(serde_json::from_value::<WaitArgs>(BrowserWait.prepare_arguments(args)).is_err());
+        }
+        let scroll = BrowserAct.prepare_arguments(json!({"action":"scroll","dy":"-250","dx":"3.5","ref":"4"}));
+        assert_eq!(scroll, json!({"action":"scroll","dy":-250.0,"dx":3.5,"ref":"4"}));
+        assert_eq!(BrowserScreenshot.prepare_arguments(json!({"full_page":"false"}))["full_page"], false);
+    }
 
     /// A page opens in the user's default browser while it is on, else in the one that is
     /// (browser-design §10.1).

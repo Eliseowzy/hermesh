@@ -1343,6 +1343,7 @@ impl Kernel {
             mode: PromptMode::Steer,
             commands: true,
             id: None,
+            time_budget_ms: None,
         })
         .await?;
         let mut events = Vec::new();
@@ -1398,7 +1399,9 @@ async fn submission_loop(
             op = ops.recv() => {
                 let Some(op) = op else { break };
                 match op {
-                    Op::Prompt { input, mode, commands, id } => task::on_prompt(&session, input, mode, commands, id),
+                    Op::Prompt { input, mode, commands, id, time_budget_ms } => {
+                        task::on_prompt(&session, input, mode, commands, id, time_budget_ms);
+                    }
                     Op::Resend { message_id, input, commands } => task::on_resend(&session, message_id, input, commands),
                     Op::Continue => task::on_continue(&session),
                     Op::Interrupt => session.interrupt(),

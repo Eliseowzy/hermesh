@@ -10,6 +10,7 @@ pub mod bot_memory;
 mod browser;
 pub use browser::live_builtin_browser;
 pub mod browser_install;
+mod browser_progress;
 mod browser_repl;
 mod budget;
 pub mod cards;

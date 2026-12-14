@@ -16424,6 +16424,15 @@
               "$ref": "#/definitions/PromptMode",
               "default": "steer"
             },
+            "time_budget_ms": {
+              "description": "Optional wall-clock budget for this prompt. The agent reserves time for a final answer. The caller remains responsible for enforcing a hard timeout.",
+              "format": "uint64",
+              "minimum": 0.0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "type": {
               "enum": [
                 "prompt"

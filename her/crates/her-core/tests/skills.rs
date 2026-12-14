@@ -461,6 +461,7 @@ async fn only_explicit_mentions_of_the_users_own_input_load_skills() {
             mode: her_protocol::PromptMode::Steer,
             commands: false,
             id: None,
+            time_budget_ms: None,
         })
         .await
         .unwrap();
@@ -633,6 +634,7 @@ async fn queued_input_comes_back_as_written() {
             mode: her_protocol::PromptMode::FollowUp,
             commands: true,
             id: None,
+            time_budget_ms: None,
         })
         .await
         .unwrap();

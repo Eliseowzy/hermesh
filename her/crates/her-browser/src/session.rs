@@ -175,7 +175,7 @@ pub enum Place {
 }
 
 impl Place {
-    fn page(&self) -> &PageTarget {
+    pub fn page(&self) -> &PageTarget {
         match self {
             Place::Element(element) => &element.page,
             Place::Point { page, .. } | Place::Page(page) => page,
@@ -204,6 +204,7 @@ pub struct SnapshotRequest {
 /// What a call reports: the page it ended on and the text for the model.
 #[derive(Clone, Debug)]
 pub struct Report {
+    pub write_observed: bool,
     pub text: String,
     pub url: String,
     pub title: String,
@@ -1671,6 +1672,17 @@ impl BrowserSession {
 
     // ---- Navigation ----
 
+    fn navigation_feedback(&self, tab: &Tab, done: &str, destination: Option<&str>) -> String {
+        if is_brief() || self.sensitive_active(tab).is_some() {
+            return done.into();
+        }
+        let state = tab.state.lock();
+        if state.reported_write && destination.is_none_or(|url| url_origin(url) == url_origin(&state.url)) {
+            return format!("{done}\nA write was already sent before navigating. A form may reopen with defaults. Do not submit again to test persistence. Report any discrepancy with the earlier confirmation.");
+        }
+        done.into()
+    }
+
     /// Opens `url` in the tab (a new one when none is open). `private_ok`: the approval was
     /// for a private network address.
     pub async fn navigate(&self, tab: Option<&str>, url: &Url, private_ok: bool) -> Result<Report, BrowserError> {
@@ -1683,12 +1695,13 @@ impl BrowserSession {
         let _busy = tab.busy.lock().await;
         self.require_agent_control(&tab)?;
         tab.state.lock().controls = Default::default();
+        let done = self.navigation_feedback(&tab, "Opened the page.", Some(url.as_str()));
         let origin = origin_of(url);
         self.guard.approved.lock().insert(origin.clone(), private_ok);
         let result = self.navigate_locked(&tab, url).await;
         self.guard.approved.lock().remove(&origin);
         result?;
-        let mut report = self.report(&tab, None, "Opened the page.").await?;
+        let mut report = self.report(&tab, None, &done).await?;
         if !is_brief() {
             self.path_hint(&tab, &mut report);
         }
@@ -1738,6 +1751,7 @@ impl BrowserSession {
             .ok_or_else(|| {
                 BrowserError::failed(if step < 0 { "There is no page to go back to." } else { "There is no page to go forward to." })
             })?;
+        let done = self.navigation_feedback(&tab, if step < 0 { "Went back." } else { "Went forward." }, entry["url"].as_str());
         let before = self.main_loader(&tab);
         let since = Instant::now();
         self.conn()
@@ -1748,18 +1762,19 @@ impl BrowserSession {
             )
             .await?;
         self.settle(&tab, before, since).await;
-        self.report(&tab, None, if step < 0 { "Went back." } else { "Went forward." }).await
+        self.report(&tab, None, &done).await
     }
 
     pub async fn reload(&self, tab: Option<&str>) -> Result<Report, BrowserError> {
         let tab = self.resolve_tab(tab)?;
         let _busy = tab.busy.lock().await;
         self.require_agent_control(&tab)?;
+        let done = self.navigation_feedback(&tab, "Reloaded the page.", None);
         let before = self.main_loader(&tab);
         let since = Instant::now();
         self.conn().send(Some(&tab.session), "Page.reload", json!({})).await?;
         self.settle(&tab, before, since).await;
-        self.report(&tab, None, "Reloaded the page.").await
+        self.report(&tab, None, &done).await
     }
 
     fn main_loader(&self, tab: &Tab) -> Option<String> {
@@ -2284,10 +2299,77 @@ impl BrowserSession {
 
     // ---- Actions ----
 
+    async fn action_target(&self, place: &Place, mode: &str) -> Result<Value, BrowserError> {
+        static SCRIPT: std::sync::LazyLock<String> = std::sync::LazyLock::new(||
+            include_str!("action_target.js").replace("__inspect__", INSPECT_LOGIN_INPUT_SCRIPT));
+        let page = place.page();
+        let (tab, frame) = self.verify(page)?;
+        let blocked = || BrowserError::failed("Cannot verify the input target. Use a current element ref in its frame.");
+        let value = match place {
+            Place::Page(_) => {
+                let world = self.world(&page.frame, &frame).await?;
+                let reply = self.conn().send(Some(&frame.session), "Runtime.evaluate", json!({
+                    "contextId": world, "expression": format!("({}).call(window, '{}')", *SCRIPT, mode), "returnByValue": true,
+                })).await?;
+                reply["result"]["value"].clone()
+            }
+            _ => {
+                let backend = match place {
+                    Place::Element(el) => el.backend,
+                    Place::Point { x, y, .. } => self.hit_test(&tab.session, *x, *y).await?["backendNodeId"].as_i64().ok_or_else(blocked)?,
+                    Place::Page(_) => unreachable!(),
+                };
+                self.call_on(&page.frame, &frame, backend, &SCRIPT, vec![json!(mode)]).await?
+            }
+        };
+        if !value.is_object() || value["blocked"] == true { return Err(blocked()); }
+        if value["secret"] == true {
+            return Err(BrowserError::failed("Sensitive input blocked. Use ask_owner or hand off to the owner. Never send credentials as tool arguments."));
+        }
+        Ok(value)
+    }
+
+    /// Only the kernel can supply a confirmation. Replayed tasks and scripts get none.
+    pub async fn action_confirmation(&self, action: &Action, place: &Place) -> Result<Option<String>, BrowserError> {
+        let mode = match action {
+            Action::Click | Action::DoubleClick | Action::Check(_) => "click",
+            Action::Press(keys) => match keys.split_whitespace().next().and_then(|k| k.rsplit('+').next()) {
+                Some("Enter" | "Return") => "enter",
+                Some("Space") => "space",
+                _ => "input",
+            },
+            Action::Type(_) | Action::Fill(_) => "input",
+            _ => return Ok(None),
+        };
+        self.confirmation_for(place, mode).await
+    }
+
+    async fn confirmation_for(&self, place: &Place, mode: &str) -> Result<Option<String>, BrowserError> {
+        let info = self.action_target(place, mode).await?;
+        Ok(info["risk"].as_str().map(|risk| format!(
+            "Confirm {risk} on {} (control {}: {})", place.page().origin, info["id"], info["label"]
+        )))
+    }
+
+    async fn check_target(&self, place: &Place, mode: &str, confirmed: Option<&str>) -> Result<(), BrowserError> {
+        if self.confirmation_for(place, mode).await?.as_deref() != confirmed {
+            return Err(BrowserError::failed("This control needs separate owner confirmation. Inspect the page and call browser_act for this step alone."));
+        }
+        Ok(())
+    }
+
     /// Performs `action` at `place`, after checking that the page is the approved one, and
     /// reports what changed (D-188).
     pub async fn act(&self, action: &Action, place: &Place, cancel: &CancellationToken) -> Result<Report, BrowserError> {
         self.act_with_settle(action, place, cancel, SettleMode::Full).await
+    }
+
+    pub async fn act_confirmed(
+        &self, action: &Action, place: &Place, cancel: &CancellationToken, confirmation: Option<&str>,
+    ) -> Result<Report, BrowserError> {
+        let (tab, _) = self.verify(place.page())?;
+        let _busy = tab.busy.lock().await;
+        self.act_locked(action, place, cancel, SettleMode::Full, false, confirmation).await
     }
 
     pub async fn act_with_settle(
@@ -2299,7 +2381,7 @@ impl BrowserSession {
     ) -> Result<Report, BrowserError> {
         let (tab, _) = self.verify(place.page())?;
         let _busy = tab.busy.lock().await;
-        self.act_locked(action, place, cancel, settle, false).await
+        self.act_locked(action, place, cancel, settle, false, None).await
     }
 
     pub fn plan_task(
@@ -2348,7 +2430,7 @@ impl BrowserSession {
         if element.page != *page || cancel.is_cancelled() {
             return Err(BrowserError::failed("Replay interrupted before dispatch."));
         }
-        let report = self.act_locked(&plan.actions()[index], &Place::Element(element), cancel, SettleMode::Full, true).await?;
+        let report = self.act_locked(&plan.actions()[index], &Place::Element(element), cancel, SettleMode::Full, true, None).await?;
         if !plan.observed(&tab.state.lock().controls, index) {
             return Err(BrowserError::failed("Action sent but the expected result was not observed. Inspect before continuing."));
         }
@@ -2356,7 +2438,7 @@ impl BrowserSession {
     }
 
     async fn act_locked(
-        &self, action: &Action, place: &Place, cancel: &CancellationToken, settle: SettleMode, replay: bool,
+        &self, action: &Action, place: &Place, cancel: &CancellationToken, settle: SettleMode, replay: bool, confirmation: Option<&str>,
     ) -> Result<Report, BrowserError> {
         let (tab, frame) = self.verify(place.page())?;
         self.require_agent_control(&tab)?;
@@ -2400,7 +2482,7 @@ impl BrowserSession {
         } else {
             self.activate(&tab).await;
         }
-        let done = tokio::time::timeout(self.options.action_timeout, self.perform(action, place, &tab, cancel)).await;
+        let done = tokio::time::timeout(self.options.action_timeout, self.perform(action, place, &tab, cancel, confirmation)).await;
         if guarded && !matches!(done, Ok(Ok(_))) {
             self.hold_file_chooser(&tab, false).await;
         }
@@ -2437,9 +2519,11 @@ impl BrowserSession {
         if guarded {
             self.hold_file_chooser(&tab, false).await;
         }
-        if !is_brief() && self.sensitive_active(&tab).is_none() {
-            let state = tab.state.lock();
-            if let Some(network) = state.network_summary(since) {
+        let mut write_observed = false;
+        if self.sensitive_active(&tab).is_none() {
+            let mut state = tab.state.lock();
+            if let Some((network, write)) = state.network_summary(since) {
+                write_observed = write;
                 summary.push('\n');
                 summary.push_str(&network);
             }
@@ -2448,12 +2532,28 @@ impl BrowserSession {
             }
         }
         let navigated = self.main_loader(&tab) != main_before;
+        if !navigated && !is_brief() && matches!(action, Action::Click | Action::Press(_))
+            && self.sensitive_active(&tab).is_none()
+            && let Ok(info) = self.action_target(place, "selection").await
+            && let Some(selection) = info.get("selection")
+        {
+            if info["openDropdown"] == true {
+                summary.push_str("\nDropdown still open. Click listbox-option refs to change the selection. \
+                    When done, click the same combobox to close it and verify the result. Changes may apply only on close. ");
+            } else {
+                summary.push_str("\nCheck the actual selection before submitting. ");
+            }
+            summary.push_str(&snapshot::wrap_page_content(&place.page().origin, &selection.to_string()));
+        }
         let changes = if navigated || is_brief() {
             None
         } else {
             Some((frame_id, frame, before))
         };
         let mut result = self.report(&tab, changes, &summary).await;
+        if let Ok(report) = &mut result {
+            report.write_observed = write_observed;
+        }
         if let (Some(transition), Ok(report)) = (transition, &mut result)
             && self.sensitive_active(&tab).is_none()
         {
@@ -2873,7 +2973,7 @@ impl BrowserSession {
         }
     }
 
-    async fn perform(&self, action: &Action, place: &Place, tab: &Arc<Tab>, cancel: &CancellationToken) -> Result<String, BrowserError> {
+    async fn perform(&self, action: &Action, place: &Place, tab: &Arc<Tab>, cancel: &CancellationToken, confirmation: Option<&str>) -> Result<String, BrowserError> {
         match (action, place) {
             (Action::Scroll { dx, dy }, Place::Page(_)) => {
                 let (x, y) = self.viewport_center(tab).await?;
@@ -2881,12 +2981,12 @@ impl BrowserSession {
                 Ok(format!("Scrolled the page by ({dx}, {dy})."))
             }
             (Action::Press(keys), Place::Page(_)) => {
-                self.press(tab, keys, cancel).await?;
+                self.press(tab, keys, cancel, place.page(), confirmation).await?;
                 Ok(format!("Pressed {keys}."))
             }
             (Action::Type(text), Place::Page(page)) => {
                 self.verify(page)?;
-                self.type_text(tab, text, cancel).await?;
+                self.type_text(tab, text, cancel, page).await?;
                 Ok(format!("Typed {} characters.", text.chars().count()))
             }
             (_, Place::Page(_)) => Err(BrowserError::failed(format!(
@@ -2895,7 +2995,7 @@ impl BrowserSession {
             ))),
             (Action::Click | Action::DoubleClick | Action::Hover, Place::Point { page, x, y }) => {
                 self.verify(page)?;
-                self.mouse(tab, action, *x, *y, None).await?;
+                self.mouse(tab, action, *x, *y, place, confirmation).await?;
                 Ok(format!("{} at ({x}, {y}).", capitalized(action.verb())))
             }
             (Action::Scroll { dx, dy }, Place::Point { page, x, y }) => {
@@ -2907,7 +3007,7 @@ impl BrowserSession {
                 "{} needs a ref, not coordinates",
                 action.verb()
             ))),
-            (action, Place::Element(element)) => self.on_element(action, element, tab, cancel).await,
+            (action, Place::Element(element)) => self.on_element(action, element, tab, cancel, confirmation).await,
         }
     }
 
@@ -2920,7 +3020,7 @@ impl BrowserSession {
         Ok(())
     }
 
-    async fn on_element(&self, action: &Action, element: &ElementTarget, tab: &Arc<Tab>, cancel: &CancellationToken) -> Result<String, BrowserError> {
+    async fn on_element(&self, action: &Action, element: &ElementTarget, tab: &Arc<Tab>, cancel: &CancellationToken, confirmation: Option<&str>) -> Result<String, BrowserError> {
         let (_, frame) = self.verify(&element.page)?;
         let frame_id = element.page.frame.as_str();
         let label = &element.label;
@@ -2944,7 +3044,7 @@ impl BrowserSession {
                     point?
                 };
                 self.verify(&element.page)?;
-                self.mouse(tab, action, x, y, Some(element)).await?;
+                self.mouse(tab, action, x, y, &Place::Element(element.clone()), confirmation).await?;
                 Ok(format!("{} {label}.", past(action)))
             }
             Action::Check(want) => {
@@ -2959,7 +3059,7 @@ impl BrowserSession {
                 }
                 let (x, y) = self.clickable_point(tab, element).await?;
                 self.verify(&element.page)?;
-                self.mouse(tab, &Action::Click, x, y, Some(element)).await?;
+                self.mouse(tab, &Action::Click, x, y, &Place::Element(element.clone()), confirmation).await?;
                 let uncertain = || BrowserError::failed("Click sent, but the result could not be verified. Inspect the page before retrying.");
                 self.verify(&element.page).map_err(|_| uncertain())?;
                 let checked = self.call_on(frame_id, &frame, element.backend, CHECKED_SCRIPT, vec![])
@@ -2980,6 +3080,7 @@ impl BrowserSession {
                     return Err(BrowserError::failed(format!("cannot fill {label}: {problem}")));
                 }
                 self.verify(&element.page)?;
+                self.check_target(&Place::Page(element.page.clone()), "input", None).await?;
                 if text.is_empty() {
                     self.key(tab, &input::key_for("Delete").expect("a named key"), 0).await?;
                 } else {
@@ -2999,13 +3100,13 @@ impl BrowserSession {
             Action::Type(text) => {
                 self.focus_element(element, &frame, "input").await?;
                 self.verify(&element.page)?;
-                self.type_text(tab, text, cancel).await?;
+                self.type_text(tab, text, cancel, &element.page).await?;
                 Ok(format!("Typed {} characters into {label}.", text.chars().count()))
             }
             Action::Press(keys) => {
                 self.focus_element(element, &frame, if keys == "Enter" { "keydown" } else { "focus" }).await?;
                 self.verify(&element.page)?;
-                self.press(tab, keys, cancel).await?;
+                self.press(tab, keys, cancel, &element.page, confirmation).await?;
                 Ok(format!("Pressed {keys} on {label}."))
             }
             Action::Select(values) => {
@@ -3075,7 +3176,7 @@ impl BrowserSession {
         let result = async {
             let (x, y) = self.clickable_point(tab, element).await?;
             self.verify(&element.page)?;
-            self.mouse(tab, &Action::Click, x, y, Some(element)).await?;
+            self.mouse(tab, &Action::Click, x, y, &Place::Element(element.clone()), None).await?;
             let opened = self
                 .wait_for(tab, Duration::from_secs(3), |state| state.file_chooser.is_some())
                 .await;
@@ -3253,7 +3354,7 @@ impl BrowserSession {
         if out.is_empty() { "another element".into() } else { out }
     }
 
-    async fn mouse(&self, tab: &Tab, action: &Action, x: f64, y: f64, target: Option<&ElementTarget>) -> Result<(), BrowserError> {
+    async fn mouse(&self, tab: &Tab, action: &Action, x: f64, y: f64, place: &Place, confirmation: Option<&str>) -> Result<(), BrowserError> {
         let s = Some(tab.session.as_str());
         let event = |kind: &str, count: i64| {
             json!({ "type": kind, "x": x, "y": y, "button": if kind == "mouseMoved" { "none" } else { "left" }, "clickCount": count })
@@ -3265,7 +3366,7 @@ impl BrowserSession {
         let clicks = if matches!(action, Action::DoubleClick) { 2 } else { 1 };
         for count in 1..=clicks {
             // Hover handlers can move or replace a control before the press.
-            if let Some(element) = target {
+            if let Place::Element(element) = place {
                 let (_, frame) = self.verify(&element.page)?;
                 let ready = self.call_on(&element.page.frame, &frame, element.backend, READY_SCRIPT, vec![]).await?;
                 if ready != true {
@@ -3276,6 +3377,11 @@ impl BrowserSession {
                     return Err(BrowserError::failed("Target moved after hover. Check the page before continuing."));
                 }
                 self.verify(&element.page)?;
+            }
+            // Hover can also change the same button's meaning without moving it.
+            self.check_target(place, "click", confirmation).await?;
+            if clicks > 1 && confirmation.is_some() {
+                return Err(BrowserError::failed("Use a single click for an action that requires confirmation."));
             }
             let pressed = self.conn().send(s, "Input.dispatchMouseEvent", event("mousePressed", count)).await;
             let released = self.conn().send(s, "Input.dispatchMouseEvent", event("mouseReleased", count)).await;
@@ -3315,12 +3421,14 @@ impl BrowserSession {
 
     /// Key by key, for fields that listen to key events. Stops at once when cancelled, and
     /// says how much was sent (D-184).
-    async fn type_text(&self, tab: &Tab, text: &str, cancel: &CancellationToken) -> Result<(), BrowserError> {
+    async fn type_text(&self, tab: &Tab, text: &str, cancel: &CancellationToken, page: &PageTarget) -> Result<(), BrowserError> {
         let total = text.chars().count();
         for (sent, c) in text.chars().enumerate() {
             if cancel.is_cancelled() {
                 return Err(partly_sent(sent, total));
             }
+            let mode = match c { '\n' | '\r' => "enter", ' ' => "space", _ => "input" };
+            self.check_target(&Place::Page(page.clone()), mode, None).await?;
             let key = input::char_key(c);
             let result = if key.code.is_empty() {
                 // Characters without a key of their own are inserted as text.
@@ -3341,7 +3449,7 @@ impl BrowserSession {
 
     /// Presses keys separated by spaces, each a chord such as `Control+a`. Modifiers held
     /// are released whatever happens.
-    async fn press(&self, tab: &Tab, keys: &str, cancel: &CancellationToken) -> Result<(), BrowserError> {
+    async fn press(&self, tab: &Tab, keys: &str, cancel: &CancellationToken, page: &PageTarget, mut confirmation: Option<&str>) -> Result<(), BrowserError> {
         let chords = keys
             .split_whitespace()
             .map(input::parse_chord)
@@ -3355,6 +3463,8 @@ impl BrowserSession {
             if cancel.is_cancelled() {
                 return Err(BrowserError::failed("Cancelled before every key was pressed."));
             }
+            let mode = match chord.key.code.as_str() { "Enter" => "enter", "Space" => "space", _ => "input" };
+            self.check_target(&Place::Page(page.clone()), mode, confirmation.take()).await?;
             let mut held = 0;
             let mut pressed = Vec::new();
             let mut result = Ok(());
@@ -3829,6 +3939,7 @@ impl BrowserSession {
         if tab.is_closed() {
             let why = tab.state.lock().closed.clone().unwrap_or_default();
             return Ok(Report {
+                write_observed: false,
                 text: format!("{done}\nThe tab closed ({why})."),
                 url: String::new(),
                 title: String::new(),
@@ -3955,6 +4066,7 @@ impl BrowserSession {
             text.push_str(&side.join("\n"));
         }
         Report {
+            write_observed: false,
             text,
             url,
             title,
@@ -4397,7 +4509,7 @@ const CHALLENGE_CHECK_SCRIPT: &str = r#"(() => {
   return '';
 })()"#;
 
-const INSPECT_LOGIN_INPUT_SCRIPT: &str = r#"function(){
+const INSPECT_LOGIN_INPUT_SCRIPT: &str = r#"function(classifyOnly = false){
   if (!this || this.tagName !== 'INPUT') return {error: 'it is not an <input> element'};
   if (this.disabled) return {error: 'it is disabled'};
   if (this.readOnly) return {error: 'it is read-only'};
@@ -4413,7 +4525,7 @@ const INSPECT_LOGIN_INPUT_SCRIPT: &str = r#"function(){
       return 'form action is invalid';
     }
   };
-  if (this.form) {
+  if (!classifyOnly && this.form) {
     const rawAction = (this.form.getAttribute('action') || '').trim();
     const formErr = checkAction(rawAction || document.baseURI);
     if (formErr) return {error: formErr};
@@ -4431,9 +4543,9 @@ const INSPECT_LOGIN_INPUT_SCRIPT: &str = r#"function(){
     }
   }
   const style = getComputedStyle(this);
-  if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return {error: 'it is not visible'};
+  if (!classifyOnly && (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0')) return {error: 'it is not visible'};
   const rect = this.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return {error: 'it has no visible box'};
+  if (!classifyOnly && (rect.width <= 0 || rect.height <= 0)) return {error: 'it has no visible box'};
   const type = (this.getAttribute('type') || 'text').toLowerCase();
   const blocked = new Set(['hidden','file','submit','button','reset','image','checkbox','radio','range','color','date','datetime-local','month','week','time']);
   if (blocked.has(type)) return {error: 'input type ' + type + ' is not allowed'};
@@ -4491,7 +4603,7 @@ const INSPECT_LOGIN_INPUT_SCRIPT: &str = r#"function(){
   const loginContext = ac.includes('username') || /(\b(log.?in|sign.?in|auth|sso|oauth|authenticate)\b|登录|登陆|登入|验证身份)/.test(pageSignals);
   const otpRe = /(\b(otp|totp|2fa|mfa|passcode|check.?code|verification.?code|auth.?code|sms.?code|verify.?code|security.?code|one.?time|pin.?code|auth.?token)\b|验证码|校验码|动态码|短信码|安全码|两步验证|双重验证|口令码|动态口令)/;
   const digitPlaceholderRe = /^(\d+\s*位\s*数字|\d+-?\s*digit|enter\s+(the\s+)?code|input\s+code)$/i;
-  const secretPassRe = /(\b(pin|passphrase|security.?password|trade.?password|pay.?password|payment.?password)\b|支付密码|交易密码|安全密码|操作密码|资金密码|管理密码|解锁密码)/;
+  const secretPassRe = /(\b(pin|password|passwd|passphrase|security.?password|trade.?password|pay.?password|payment.?password)\b|密码)/;
   const userRe = /(\b(user|username|userid|uid|login|login.?id|account|email|phone|mobile|identifier)\b|账号|帐号|用户名|手机号|手机|电话|邮箱|电子邮箱|登录名|工号|学号)/;
   let kind = null;
   if (type === 'password' || ac.includes('current-password') || ac.includes('new-password') || secretPassRe.test(hint)) {

@@ -121,9 +121,12 @@ pub struct TabState {
     pub inflight: HashMap<String, Request>,
     /// When a request last started or ended.
     pub network_at: Option<Instant>,
-    // Recent fetch/XHR outcomes only. Never retain URLs, headers, bodies or page-defined verbs.
     pub(crate) last_action_error: Option<Instant>,
-    pub(crate) outcomes: VecDeque<(Instant, String)>,
+    // Start, safe description and whether a write got a 2xx/303 response.
+    // Never retain URLs, headers, bodies or page-defined verbs.
+    pub(crate) outcomes: VecDeque<(Instant, String, bool)>,
+    /// A write was shown to the agent on this document, before it navigates away.
+    pub(crate) reported_write: bool,
     pub file_chooser: Option<i64>,
     pub closed: Option<String>,
 }
@@ -204,20 +207,42 @@ impl TabState {
                 if self.outcomes.len() == 16 {
                     self.outcomes.pop_front();
                 }
-                self.outcomes.push_back((request.started, format!("{method} {status} ({}ms)", request.started.elapsed().as_millis())));
+                let write = !failed && request.write_response().is_some();
+                let text = format!("{method} {status} ({}ms)", request.started.elapsed().as_millis());
+                self.outcomes.push_back((request.started, text, write));
             }
         }
     }
 
-    pub(crate) fn network_summary(&self, since: Instant) -> Option<String> {
-        let mut parts: Vec<_> = self.outcomes.iter().rev().filter(|(at, _)| *at >= since)
-            .take(5).map(|(_, text)| text.clone()).collect();
+    pub(crate) fn network_summary(&mut self, since: Instant) -> Option<(String, bool)> {
+        let recent = self.outcomes.iter().rev().filter(|(at, _, _)| *at >= since).take(5);
+        let mut write = recent.clone().any(|(_, _, write)| *write);
+        let mut parts: Vec<_> = recent.map(|(_, text, _)| text.clone()).collect();
         parts.reverse();
-        let pending = self.inflight.values().filter(|r| r.started >= since && r.method.is_some()).count();
-        if pending > 0 {
-            parts.push(format!("{pending} pending; verify before repeating a submission"));
+        let mut pending = 0;
+        for request in self.inflight.values().filter(|r| r.started >= since && r.method.is_some()) {
+            // fetch() can update the page on receipt of headers without ever consuming the body.
+            if let Some((method, status)) = request.write_response() {
+                if parts.len() < 6 {
+                    parts.push(format!("{method} {status} (headers received, body pending)"));
+                }
+                write = true;
+            } else {
+                pending += 1;
+            }
         }
-        (!parts.is_empty()).then(|| format!("Recent fetch/XHR during action: {}", parts.join(", ")))
+        self.reported_write |= write;
+        if pending > 0 {
+            parts.push(format!("{pending} pending; wait for the result without resubmitting"));
+        }
+        if parts.is_empty() { return None; }
+        let mut summary = format!("Recent requests during action: {}", parts.join(", "));
+        if write && pending == 0 {
+            summary.push_str("\nIf the page confirms the requested change, move on or finish without reloading or resubmitting. \
+                HTTP status alone cannot confirm it. If uncertain, check once using a visible read-only control. \
+                Do not guess URLs. If no check is available, report what was submitted and what remains unverified.");
+        }
+        Some((summary, write))
     }
 }
 
@@ -231,6 +256,15 @@ pub struct Request {
     pub stream: bool,
     method: Option<&'static str>,
     status: Option<u16>,
+}
+
+impl Request {
+    fn write_response(&self) -> Option<(&'static str, u16)> {
+        let method = self.method?;
+        let status = self.status?;
+        (matches!(method, "POST" | "PUT" | "DELETE" | "PATCH") && matches!(status, 200..=299 | 303))
+            .then_some((method, status))
+    }
 }
 
 /// A page target owned by one session.
@@ -866,6 +900,7 @@ impl Router {
                     state.url = url.clone();
                     if new_doc {
                         // A new main document replaces all child frames from the previous document.
+                        state.reported_write = false;
                         state.frames.retain(|fid, _| fid == &id);
                     }
                     state.loading = true;
@@ -996,11 +1031,12 @@ impl Router {
             }
             "Network.requestWillBeSent" => {
                 let now = Instant::now();
-                let method = if matches!(str_of(params, "type"), "Fetch" | "XHR") {
-                    ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"].into_iter()
-                        .find(|m| *m == str_of(&params["request"], "method"))
-                } else {
-                    None
+                let verb = str_of(&params["request"], "method");
+                let method = match str_of(params, "type") {
+                    "Fetch" | "XHR" => ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"]
+                        .into_iter().find(|m| *m == verb),
+                    "Document" if verb == "POST" => Some("POST"),
+                    _ => None,
                 };
                 let request = Request {
                     method,
@@ -1010,7 +1046,15 @@ impl Router {
                     stream: matches!(str_of(params, "type"), "EventSource" | "WebSocket" | "Media"),
                 };
                 let mut state = tab.state.lock();
-                state.inflight.insert(str_of(params, "requestId").to_string(), request);
+                let id = str_of(params, "requestId");
+                // A redirect reuses the request id, without a loadingFinished for the POST.
+                if let Some(status) = params["redirectResponse"]["status"].as_u64()
+                    && let Some(previous) = state.inflight.get_mut(id)
+                {
+                    previous.status = u16::try_from(status).ok();
+                    state.request_ended(id, false);
+                }
+                state.inflight.insert(id.to_string(), request);
                 state.network_at = Some(now);
             }
             "Network.loadingFinished" => {

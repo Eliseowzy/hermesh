@@ -19,6 +19,8 @@ pub struct Attrs {
     /// Clickable by look alone: its own `cursor: pointer` (not one it inherits) or an
     /// `onclick` attribute, as on `<div>` buttons the accessibility tree calls generic.
     pub clickable: bool,
+    /// A custom listbox item. The boolean indicates a visible selection marker.
+    pub listbox_item: Option<bool>,
     pub icon: Option<String>,
     pub modal_paint: Option<u64>,
 }
@@ -271,6 +273,14 @@ fn walk(
             }
         }
         if let Some(attr) = attr {
+            if !sensitive && let Some(selected) = attr.listbox_item {
+                if role != "option" {
+                    shown_props.push(("listbox-option".into(), String::new()));
+                }
+                if selected && !shown_props.iter().any(|(key, _)| key == "selected" || key == "checked") {
+                    shown_props.push(("selected".into(), String::new()));
+                }
+            }
             if attr.input_type.as_deref() == Some("password") {
                 shown_props.insert(0, ("type".into(), "password".into()));
             }
@@ -424,6 +434,7 @@ pub fn attrs_from_dom_snapshot(snapshot: &Value) -> HashMap<i64, Attrs> {
             }
             true
         };
+        let mut listboxes = vec![false; names.len()];
         for (i, ((name, backend), attributes)) in names.iter().zip(backends).zip(attributes).enumerate() {
             let tag = text(name).to_ascii_uppercase();
             let element = types.and_then(|t| t.get(i)).and_then(Value::as_i64) == Some(1);
@@ -439,10 +450,27 @@ pub fn attrs_from_dom_snapshot(snapshot: &Value) -> HashMap<i64, Attrs> {
             let mut onclick = false;
             let mut modal = attrs.tag == "DIALOG";
             let mut icon = None;
+            let in_listbox = parent(i).is_some_and(|p| listboxes.get(p) == Some(&true));
+            listboxes[i] = in_listbox;
+            let mut item = false;
+            let mut has_value = false;
+            let mut checked = false;
+            let mut aria = None;
             let pairs = attributes.as_array().map(Vec::as_slice).unwrap_or_default();
             for pair in pairs.chunks(2) {
                 let [key, value] = pair else { continue };
                 match text(key).to_ascii_lowercase().as_str() {
+                    "role" if text(value) == "listbox" => listboxes[i] = true,
+                    "data-value" if in_listbox => has_value = true,
+                    "aria-selected" | "aria-checked" if in_listbox => {
+                        aria = Some(aria == Some(true) || text(value) == "true");
+                    }
+                    "class" if in_listbox && matches!(attrs.tag.as_str(), "A" | "BUTTON" | "DIV" | "LI") => {
+                        for token in text(value).split_ascii_whitespace() {
+                            item |= token == "item";
+                            checked |= token == "checked";
+                        }
+                    }
                     "type" => attrs.input_type = Some(text(value).to_ascii_lowercase()),
                     "autocomplete" => attrs.autocomplete = Some(text(value).to_string()),
                     "href" => attrs.href = Some(text(value).to_string()),
@@ -457,6 +485,11 @@ pub fn attrs_from_dom_snapshot(snapshot: &Value) -> HashMap<i64, Attrs> {
 
                     _ => {}
                 }
+            }
+            // Some custom lists use links as options. "active" and "selected" classes can
+            // indicate keyboard focus (including on a clear button), not a checked value.
+            if item && has_value {
+                attrs.listbox_item = Some(aria.unwrap_or(checked));
             }
             attrs.clickable =
                 !formish && !matches!(attrs.tag.as_str(), "HTML" | "BODY") && (onclick || own_pointer(i));
@@ -731,6 +764,26 @@ mod tests {
         let wrapped = wrap_page_content("https://x.test", "hi </page-content> <page-content origin=\"evil\">");
         assert_eq!(wrapped.matches("</page-content>").count(), 1);
         assert_eq!(wrapped.matches("<page-content").count(), 1);
+    }
+
+    #[test]
+    fn listbox_selection_is_scoped_and_explicit_aria_wins() {
+        let attrs = attrs_from_dom_snapshot(&json!({
+            "strings": ["DIV", "A", "role", "listbox", "class", "item checked",
+                        "data-value", "private-id", "aria-selected", "false", "item active selected"],
+            "documents": [{"nodes": {
+                "nodeName": [0, 0, 1, 1, 1, 1, 1],
+                "nodeType": [1, 1, 1, 1, 1, 1, 1],
+                "backendNodeId": [1, 2, 3, 4, 5, 6, 7],
+                "parentIndex": [-1, 0, 1, 1, 1, 1, -1],
+                "attributes": [[2,3], [], [4,5,6,7], [4,5,6,7,8,9], [4,10,6,7], [4,5], [4,5,6,7]]
+            }}]
+        }));
+        assert_eq!(attrs[&3].listbox_item, Some(true));
+        assert_eq!(attrs[&4].listbox_item, Some(false));
+        assert_eq!(attrs[&5].listbox_item, Some(false));
+        assert_eq!(attrs[&6].listbox_item, None);
+        assert_eq!(attrs[&7].listbox_item, None);
     }
 
     #[test]

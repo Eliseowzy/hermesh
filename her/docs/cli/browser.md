@@ -11,6 +11,14 @@ Enable `browser.enabled` and install a supported browser as described in [Tools]
 
 Full action reports include up to five recent fetch/XHR outcomes and a pending count. These are requests started during the action window. Background activity can appear here. The summary omits URLs, headers and payloads. Page text and site-generated console messages can still contain sensitive information.
 
+## Confirm consequential actions and hand off credentials
+
+Site access does not authorize a detected checkout, payment, deletion or publication. Her inspects control labels and destinations, asks for a single confirmation and checks the control again before dispatch. Use an individual `browser_act` call for this step. A batch stops at a later step needing approval, and a saved task cannot replay a confirmation. Without an approver, the action is refused. Labels and URLs are hints, so a site can still attach unexpected behavior to a generic button.
+
+Never put a password, verification code or PIN in tool arguments. Ordinary input is blocked for recognized sensitive fields. Use `ask_owner` where a secure card is available or let the owner take over the page. If neither is available, stop and explain which step needs the owner.
+
+After a listbox action, compare the focused item with the selected value before pressing Enter. Following a write, two identical consecutive snapshot results on that tab trigger a text-only summary in an interactive task outside the bot. Report any remaining uncertainty about persistence.
+
 ## Observe changes from browser_js
 
 Keep the same Page instance for a series of observations. This example assumes a page with an accessible button named Show details.

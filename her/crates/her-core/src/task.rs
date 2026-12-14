@@ -32,6 +32,8 @@ use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::agents::Mail;
@@ -105,7 +107,41 @@ enum Work {
     Context,
 }
 
-pub(crate) fn on_prompt(session: &Arc<Session>, input: Vec<UserContent>, mode: PromptMode, commands: bool, id: Option<String>) {
+/// A soft limit on starting more work. Never interrupt an in-flight write or
+/// discard a reply that is already streaming. The caller owns the hard timeout.
+#[derive(Clone, Copy)]
+pub(crate) struct TimeBudget {
+    started: Instant,
+    tool_time: Duration,
+}
+
+impl TimeBudget {
+    fn new(ms: u64) -> Self {
+        let total = Duration::from_millis(ms);
+        let reserve = (total / 3).min(Duration::from_secs(120));
+        Self { started: Instant::now(), tool_time: total - reserve }
+    }
+
+    fn finish(&self) -> bool {
+        self.started.elapsed() >= self.tool_time
+    }
+
+    fn prepare(&self, ctx: &mut Context) -> bool {
+        if self.finish() {
+            ctx.system.push_str("\nThe remaining time is reserved for your final answer. Answer now from the evidence already collected. Cite verified sources, identify missing facts and unfinished steps, and do not guess or claim unconfirmed success.");
+            ctx.tools.clear();
+            return true;
+        }
+        if self.started.elapsed() >= self.tool_time / 2 {
+            ctx.system.push_str("\nOver half the tool time has elapsed. Prioritize the user's essential questions. Reuse verified evidence and finish as soon as you can. Avoid repeated searches.");
+        }
+        false
+    }
+}
+
+pub(crate) fn on_prompt(
+    session: &Arc<Session>, input: Vec<UserContent>, mode: PromptMode, commands: bool, id: Option<String>, time_budget_ms: Option<u64>,
+) {
     // Taken once: a front end sending it again (its answer lost) changes nothing.
     if let Some(id) = &id {
         let mut state = session.state.lock();
@@ -133,6 +169,7 @@ pub(crate) fn on_prompt(session: &Arc<Session>, input: Vec<UserContent>, mode: P
         // New input ends the hold after an interruption.
         state.hold = false;
         let message = Input {
+            time_budget: time_budget_ms.map(TimeBudget::new),
             id: id.unwrap_or_else(|| state.input_id()),
             message: UserMessage {
                 content: input,
@@ -195,6 +232,7 @@ pub(crate) fn on_resend(session: &Arc<Session>, message_id: String, input: Vec<U
         let resend = Resend {
             target: message_id,
             input: Input {
+                time_budget: None,
                 id: state.input_id(),
                 message: UserMessage {
                     content: input,
@@ -629,6 +667,8 @@ async fn run_task(session: &Arc<Session>, task: &TaskCtx, input: Option<Input>) 
     // started it.
     session.note_date();
     session.deliver_mail();
+    let mut budget = input.as_ref().and_then(|i| i.time_budget);
+    let mut browser = input.as_ref().map(|i| crate::browser_progress::Progress::new(&i.message.text_content())).unwrap_or_default();
     if let Some(message) = input {
         session.record_user(message);
     }
@@ -647,6 +687,8 @@ async fn run_task(session: &Arc<Session>, task: &TaskCtx, input: Option<Input>) 
                 reminded = false;
             }
             for message in session.take_steer() {
+                budget = message.time_budget.or(budget);
+                browser = crate::browser_progress::Progress::new(&message.message.text_content());
                 session.record_user(message);
                 // The owner's next words count anew.
                 reminded = false;
@@ -695,20 +737,24 @@ async fn run_task(session: &Arc<Session>, task: &TaskCtx, input: Option<Input>) 
         task.next_turn();
         if !hold_input {
             for message in session.take_steer() {
+                budget = message.time_budget.or(budget);
+                browser = crate::browser_progress::Progress::new(&message.message.text_content());
                 session.record_user(message);
                 reminded = false;
             }
         }
         hold_input = false;
         let (model, thinking) = session.current_model();
-        let ctx = session.build_context();
+        let mut ctx = session.build_context();
+        let answer_only = !session.is_bot()
+            && (browser.prepare(&mut ctx) || budget.is_some_and(|b| b.prepare(&mut ctx)));
         let estimated = session.estimate_request(&ctx);
         session.emit(EventMsg::TurnStarted {
             task_id: task.id.clone(),
             turn,
             context: Some(session.budget().usage),
         });
-        let message = stream_turn(session, task, &model, thinking, ctx).await;
+        let message = stream_turn(session, task, &model, thinking, ctx, &browser).await;
         match message.stop_reason {
             StopReason::Aborted => {
                 end_turn(session, task, turn, &message);
@@ -759,15 +805,26 @@ async fn run_task(session: &Arc<Session>, task: &TaskCtx, input: Option<Input>) 
         let calls: Vec<ToolCall> = message.tool_calls().into_iter().cloned().collect();
         let mut failed: Vec<String> = Vec::new();
         if !calls.is_empty() {
-            let results = if message.stop_reason == StopReason::Length {
+            let blocked_retry = browser.retry_blocked(&calls);
+            let results = if answer_only {
+                tool_exec::reject_all(session, &calls, "Answer only. No more actions are allowed in this response.")
+            } else if !session.is_bot() && budget.is_some_and(|b| b.finish()) {
+                tool_exec::reject_all(session, &calls, "Not executed. The remaining time is reserved for the final answer.")
+            } else if blocked_retry {
+                tool_exec::reject_all(session, &calls, "Identical failed call blocked. Use tool_search, correct the arguments, or report the blocker.")
+            } else if message.stop_reason == StopReason::Length {
                 tool_exec::reject_all(session, &calls, tool_exec::TRUNCATED_CALL)
             } else {
                 tool_exec::execute_batch(session, task, calls.clone()).await
             };
             failed = results.iter().filter(|result| result.is_error).map(|result| result.call_id.clone()).collect();
             for result in results {
+                if !blocked_retry && let Some(call) = calls.iter().find(|c| c.id == result.call_id) {
+                    browser.observe(call, &result);
+                }
                 session.record(EntryKind::message(Message::ToolResult(result)));
             }
+            browser.end_batch(failed.len() == calls.len(), blocked_retry);
         }
         // Taken now, so that it never outlives its batch.
         let mut last_word = task.take_end_request();
@@ -813,7 +870,17 @@ async fn run_task(session: &Arc<Session>, task: &TaskCtx, input: Option<Input>) 
                 reason: CompletionReason::MaxTurns,
             };
         }
+        if answer_only && !calls.is_empty() {
+            return TaskOutcome::Failed(ErrorInfo::new("unexpected_tool", "The model called a tool during a text-only reply."));
+        }
         if !calls.is_empty() {
+            turn += 1;
+            continue;
+        }
+        if !session.is_bot() && !session.has_steer() && message.stop_reason == StopReason::Stop
+            && browser.needs_rewrite(&message.text())
+        {
+            browser.rewrite();
             turn += 1;
             continue;
         }
@@ -834,6 +901,8 @@ async fn run_task(session: &Arc<Session>, task: &TaskCtx, input: Option<Input>) 
             continue;
         }
         if let Some(message) = session.take_follow_up() {
+            budget = message.time_budget;
+            browser = crate::browser_progress::Progress::new(&message.message.text_content());
             session.record_user(message);
             reminded = false;
             turn += 1;
@@ -974,6 +1043,7 @@ async fn stream_turn(
     model: &Arc<Model>,
     thinking: ThinkingLevel,
     ctx: Context,
+    browser: &crate::browser_progress::Progress,
 ) -> Arc<AssistantMessage> {
     let mut message_id = session.allocate_id();
     let options = RequestOptions {
@@ -985,7 +1055,7 @@ async fn stream_turn(
     let mut acc = MessageAccumulator::for_model(model);
     let mut started = false;
     let turn = task.turn();
-    let message = loop {
+    let mut message = loop {
         tokio::select! {
             biased;
             _ = turn.cancelled() => break acc.aborted(),
@@ -1025,6 +1095,7 @@ async fn stream_turn(
             role: Role::Assistant,
         });
     }
+    browser.clean_reply(&mut message);
     let message = Arc::new(message);
     let record = Message::Assistant(message.clone());
     session.record_with_id(

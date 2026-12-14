@@ -256,6 +256,8 @@ pub enum Authority {
     Observe { origin: String },
     /// Acts on a page: clicks, types, selects. `action` says what, for the user.
     Act { origin: String, target: PageTarget, action: String, own: bool },
+    /// A consequential browser action, bound to the inspected control for one call.
+    ConfirmAction { what: String, own: bool },
     /// Hands local files to a page.
     Upload { origin: String, paths: Vec<PathBuf>, target: PageTarget, own: bool },
     /// Runs a script on a page: it can read and change anything there.

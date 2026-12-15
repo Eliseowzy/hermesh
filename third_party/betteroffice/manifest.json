@@ -1,0 +1,56 @@
+{
+  "commit": "cd1cf4a52767ad6d326026618bf85b2bfdf9be53",
+  "dirty": false,
+  "packages": {
+    "fonts-cjk": {
+      "version": "0.5.0",
+      "sha256": "83154c0cb004983189f4e0b290acbbe5a757c715f460f54048cfc17c096f0d43"
+    },
+    "fonts-latin": {
+      "version": "0.5.0",
+      "sha256": "9c134b30b27fd0fd03adca7b977758a5cad4ad4179d1febbf7e489f083d6c321"
+    },
+    "fonts": {
+      "version": "0.5.0",
+      "sha256": "604595f1cd5ee2aeceb7df59bb22cd9e41591baeb3ea3acfee6c34effbb07972"
+    },
+    "docx": {
+      "version": "0.6.1",
+      "sha256": "eedd6e406c63e8fc8271650eaf2d83b1c4d4b041a58f8c2a2db1c2084123ccbb"
+    },
+    "docx-i18n": {
+      "version": "0.6.1",
+      "sha256": "3e46d5ef6a918a7ae00a86c85ba6d43db9a522c595768568b1ea32b53384cd9b"
+    },
+    "docx-react": {
+      "version": "0.6.1",
+      "sha256": "7e5385c38989bd97659af457c9ce5666a75bfe34a785df1356ba42976bdb95d1"
+    },
+    "pptx": {
+      "version": "0.6.1",
+      "sha256": "4115454dc2ce6c6f821973badc17ce27f760f6742ae070cf3defe3045c7d8082"
+    },
+    "pptx-i18n": {
+      "version": "0.6.1",
+      "sha256": "693a95bc74bc5186c0f79ad90c0c39473dce48dcff56d99a0ab32acb1ab1e422"
+    },
+    "pptx-react": {
+      "version": "0.6.1",
+      "sha256": "504943f6839029f1fedb63d37652622094c2470340e53282ebcaede36435fc54"
+    },
+    "xlsx": {
+      "version": "0.6.1",
+      "sha256": "c5bf3f7811dbde8597099d41988d9cf4c0eb8d83dd880b5f50a6840bc5a0f5d8"
+    },
+    "xlsx-i18n": {
+      "version": "0.6.1",
+      "sha256": "20bbe9973bf38f74ded7b3c6fca015411f5b691e5dddd938f1986aeb80ea594f"
+    },
+    "xlsx-react": {
+      "version": "0.6.1",
+      "sha256": "720a4a688bdd395852afd33d196d25234e5849aa25538371326aedb831896e09"
+    }
+  },
+  "xlsxNativeSha256": "d7eef8cbfb815b74046e4feaefe9fc5b34f2c8b810bd7615af4913a8113ab9c7",
+  "docxNativeSha256": "0d5bc634b3266984c25ca819390df6bb680c274b10bb5efa601f672515f947df"
+}

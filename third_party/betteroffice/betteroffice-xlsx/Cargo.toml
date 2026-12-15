@@ -1,0 +1,40 @@
+[package]
+name = "betteroffice-xlsx"
+version = "0.6.0"
+edition = "2024"
+license = "Apache-2.0"
+homepage = "https://betteroffice.dev"
+repository = "https://github.com/openooxml/betteroffice"
+publish = ["crates-io"]
+description = "Typed native Rust facade for XLSX parsing, editing, calculation, rendering, and serialization."
+readme = "README.md"
+keywords = ["xlsx", "spreadsheet", "ooxml", "excel"]
+categories = ["parser-implementations", "rendering"]
+
+[features]
+default = ["fonts", "raster", "fonts-latin", "fonts-intl", "fonts-cjk"]
+fonts = ["betteroffice-fonts/manager", "dep:ooxml-text", "xlsx-raster?/fonts"]
+fonts-latin = ["fonts", "betteroffice-fonts/fonts-latin"]
+fonts-intl = ["fonts", "betteroffice-fonts/fonts-intl"]
+fonts-cjk = ["fonts", "betteroffice-fonts/fonts-cjk"]
+raster = ["dep:xlsx-raster"]
+fuzzing = []
+test-counters = ["xlsx-calc/test-counters"]
+unstable-track-moves = ["xlsx-ops/unstable-track-moves"]
+unstable-track-visibility = ["xlsx-ops/unstable-track-visibility"]
+
+[dependencies]
+betteroffice-fonts = { git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53", default-features = false }
+ooxml-drawingml = { package = "betteroffice-drawingml", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53", features = ["chart"] }
+ooxml-opc = { package = "betteroffice-opc", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53" }
+ooxml-text = { package = "betteroffice-ooxml-text", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53", optional = true }
+xlsx-model = { package = "betteroffice-xlsx-model", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53" }
+xlsx-parse = { package = "betteroffice-xlsx-parse", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53" }
+xlsx-calc = { package = "betteroffice-xlsx-calc", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53" }
+xlsx-ops = { package = "betteroffice-xlsx-ops", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53" }
+xlsx-render = { package = "betteroffice-xlsx-render", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53" }
+xlsx-raster = { package = "betteroffice-xlsx-raster", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10"
+yrs = "0.27.3"

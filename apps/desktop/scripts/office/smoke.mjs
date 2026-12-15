@@ -48,7 +48,7 @@ try {
     await page.goto(server.resolvedUrls.local[0] + "?" + name);
     const canvas = page.locator("canvas").first();
     await expect(canvas).toBeVisible({ timeout: 20000 });
-    await page.getByText("files.editCopy").click();
+    await expect(page.getByText("files.officeCopyHint")).toBeVisible();
     const save = page.getByText("files.save", { exact: true });
     await expect(save).toBeEnabled({ timeout: 20000 });
     await expect(page.getByRole("button", { name: "撤销", exact: true }).first()).toBeVisible();
@@ -58,9 +58,7 @@ try {
       await page.keyboard.type("Draft-239");
       await page.keyboard.press("Enter");
       await expect(page.getByText("files.draftSaved")).toBeVisible();
-      expect(await page.evaluate(() => window.saved)).toBeUndefined();
       await page.reload();
-      await page.getByText("files.resumeDraft").click();
       await expect(page.locator("body")).toContainText("Draft-239");
     }
     if (name.endsWith("pptx")) {
@@ -68,10 +66,21 @@ try {
       await expect(page.getByText("files.draftSaved")).toBeVisible();
     }
     if (name.endsWith("docx")) {
+      // The app's sheet scrim must cover even the editor's floating toolbar.
+      const undo = page.getByRole("button", { name: "撤销", exact: true }).first();
+      expect(await undo.evaluate(button => {
+        const scrim = document.body.appendChild(document.createElement("div"));
+        scrim.style.cssText = "position:fixed;inset:0;z-index:45";
+        const { x, y, width, height } = button.getBoundingClientRect();
+        const top = document.elementFromPoint(x + width / 2, y + height / 2);
+        scrim.remove();
+        return top === scrim;
+      })).toBe(true);
       await page.locator(".paged-editor__page canvas").first().click({ position: { x: 120, y: 160 }, timeout: 10000 });
       await page.keyboard.type("HerDraft");
       await expect(page.getByText("files.draftSaved")).toBeVisible();
     }
+    expect(await page.evaluate(() => window.saved)).toBeUndefined();
     await save.click();
     await expect(page.getByText("files.saved", { exact: true })).toBeVisible();
     expect(await page.evaluate(() => Array.from(window.saved.slice(0, 4)))).toEqual([80, 75, 3, 4]);
@@ -82,9 +91,14 @@ try {
       expect(await zip.file("word/document.xml").async("string")).toContain("HerDraft");
     }
     await page.reload();
-    await page.getByText("files.resumeDraft").click();
     await expect(save).toBeEnabled({ timeout: 20000 });
     await expect(canvas).toBeVisible();
+    if (name.endsWith("docx")) {
+      await save.click();
+      await expect(page.getByText("files.saved", { exact: true })).toBeVisible();
+      const restored = await JSZip.loadAsync(Buffer.from(await page.evaluate(() => Array.from(window.saved))));
+      expect(await restored.file("word/document.xml").async("string")).toContain("HerDraft");
+    }
     expect(errors).toEqual([]);
     await page.close();
     console.log(name, "opened, exported and restored");

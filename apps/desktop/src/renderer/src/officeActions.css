@@ -1,4 +1,4 @@
-.office-view { position: relative; }
+.office-view { position: relative; isolation: isolate; }
 .office-canvas { isolation: isolate; }
 .office-ai, .office-ai form { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 .office-ai { padding: 5px 10px; font-size: 12px; }

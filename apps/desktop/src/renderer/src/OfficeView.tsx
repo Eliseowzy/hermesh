@@ -28,11 +28,20 @@ export function WorkbookRecovery({ host, scope, error }: { host: WorkbookSource;
   return <div className="fpv-msg">{error} <button onClick={() => setLive(true)}>{t("files.hostOpen")}</button></div>;
 }
 
-export function OfficeView({ bytes, name, scope, host }: { bytes: Uint8Array; name: string; scope: string; host?: WorkbookSource }) {
-  const { t } = useTranslation("session");
+type OfficeViewProps = { bytes: Uint8Array; name: string; scope: string; host?: WorkbookSource };
+
+export function OfficeView(props: OfficeViewProps) {
+  const { name, scope, host } = props;
   const [live, setLive] = useState(!!useContext(OfficeJump));
+  if (live && host && officeFormat(name) !== "xlsx") return <SharedDocument key={JSON.stringify([scope, host.session, host.path])} source={host} scope={scope} name={name} back={() => setLive(false)} />;
+  if (live && host) return <Suspense fallback="…"><HostWorkbook key={JSON.stringify([scope, host.session, host.path])} scope={scope} source={host} back={() => setLive(false)} /></Suspense>;
+  return <LocalDocument key={scope} {...props} openShared={() => setLive(true)} />;
+}
+
+function LocalDocument({ bytes, name, scope, host, openShared }: OfficeViewProps & { openShared: () => void }) {
+  const { t } = useTranslation("session");
   const [draft, setDraft] = useState<Draft>();
-  const [edit, setEdit] = useState(false);
+  const edit = !!window.hermesh && !!draft;
   const [error, setError] = useState("");
   const [status, setStatus] = useState<"pending" | "draft" | "saved">();
   const [editor, setEditor] = useState<Exporter>();
@@ -77,23 +86,20 @@ export function OfficeView({ bytes, name, scope, host }: { bytes: Uint8Array; na
     file, fileName: name, readOnly: !edit, downloadOnSave: false, onSaveRequest,
     onReady: edit ? onReady : undefined, onDocumentChange: edit ? onDocumentChange : undefined,
   };
-  if (live && host && format !== "xlsx") return <SharedDocument key={JSON.stringify([scope, host.session, host.path])} source={host} scope={scope} name={name} back={() => setLive(false)} />;
-  if (live && host) return <Suspense fallback="…"><HostWorkbook key={JSON.stringify([scope, host.session, host.path])} scope={scope} source={host} back={() => setLive(false)} /></Suspense>;
+  if (window.hermesh && !draft && !error) return <>…</>;
   return (
     <div className="office-view" onKeyDown={e => e.stopPropagation()}>
       <div className="sfv-bar">
-        {edit ? (
+        {edit && (
           <>
             <button type="button" disabled={!editor} onClick={onSaveRequest}>{t("files.save")}</button>
-            <span role="status">{status === "saved" ? t("files.saved") : status === "draft" ? t("files.draftSaved") : status === "pending" ? t("files.savingDraft") : t("files.copyHint")}</span>
+            <span role="status">{status === "saved" ? t("files.saved") : status === "draft" ? t("files.draftSaved") : status === "pending" ? t("files.savingDraft") : t("files.officeCopyHint")}</span>
           </>
-        ) : window.hermesh && (
-          <button type="button" disabled={!draft} onClick={() => setEdit(true)}>{draft?.bytes ? t("files.resumeDraft") : t("files.editCopy")}</button>
         )}
-        {!edit && host && <button type="button" onClick={() => setLive(true)}>{t(format === "xlsx" ? "files.hostOpen" : "files.officeOpen")}</button>}
+        {host && <button type="button" onClick={openShared}>{t(format === "xlsx" ? "files.hostOpen" : "files.officeOpen")}</button>}
         {error && <span role="alert">{error}</span>}
       </div>
-      <div style={{ flex: 1, minHeight: 0, overflow: "hidden" }} key={String(edit)}>
+      <div style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
         <Suspense fallback="…">
           {format === "xlsx" ? <Sheet {...props} /> : format === "pptx" ? <Slides {...props} /> : <Word {...props} />}
         </Suspense>

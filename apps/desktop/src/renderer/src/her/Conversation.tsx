@@ -1,3 +1,5 @@
+import { OfficeJump, useOfficeChat } from "../OfficeChat";
+import { selectionContext, type OfficeEdit } from "../officeAgent";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { botChat, busyBubble, pendingApproval, replyOf, runningAgents, type BotItem, type ReplyQuote, type SessionView } from "@hermesh/her-client";
@@ -363,6 +365,18 @@ function BotChat({ bot, conv, op, state, waiting, onWaiting }: {
   useEffect(() => () => void (held.current >= HEAVY_ROWS && releaseAfterLeaving()), []);
   const key = her.key;
   const { scrollToKey } = virtual;
+  const reveal = useOfficeChat(session ?? "")?.reveal;
+  useEffect(() => {
+    if (!reveal) return;
+    reveal.current = id => {
+      atEnd.current = false;
+      scrollToKey(id, { then: el => {
+        el.classList.add("rtn-flash");
+        setTimeout(() => el.classList.remove("rtn-flash"), 1500);
+      } });
+    };
+    return () => { reveal.current = null; };
+  }, [reveal, scrollToKey]);
   useEffect(() => {
     const show = (run: string) => {
       const item = items.find((i) => "source" in i && i.source?.run_id === run);
@@ -627,6 +641,9 @@ const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? 
 function UserBubble({ item, fresh, line, scope }: { item: Extract<BotItem, { kind: "user" }>; fresh: boolean; line: ReactNode; scope: FileScope }) {
   const { t } = useTranslation("her");
   const save = useSaveFile(scope.bot);
+  const office = useOfficeChat(scope.session);
+  const [jump, setJump] = useState<OfficeEdit>();
+  const { t: label } = useTranslation("session");
   // A PDF or Markdown sent opens over the window, from where it was uploaded on the assistant's machine.
   const [shown, setShown] = useState<string | null>(null);
   // A message hermeshd delivered names its files after its words.
@@ -658,6 +675,15 @@ function UserBubble({ item, fresh, line, scope }: { item: Extract<BotItem, { kin
         )}
         {bubble && attached}
         {shown && <FilePreview scope={scope} path={shown} name={baseName(shown)} onSave={() => void save(shown, baseName(shown))} onClose={() => setShown(null)} />}
+        {office?.edits.filter(edit => edit.request === item.key).map((edit, i) =>
+          <button type="button" className="office-card" key={i} onClick={() => setJump(edit)}>
+            ✦ {baseName(edit.path)} · v{edit.revision} · {label("officeAi.show")}
+            {edit.cells[0] && " · " + edit.cells[0].sheet + "!" + edit.cells[0].cell}
+            {edit.slides.length > 0 && " · " + edit.slides.join(", ")}
+          </button>)}
+        {jump && <OfficeJump.Provider value={jump}>
+          <FilePreview scope={scope} path={jump.path} name={baseName(jump.path)} onSave={() => void save(jump.path, baseName(jump.path))} onClose={() => setJump(undefined)} />
+        </OfficeJump.Provider>}
         <div className="uline">
           {bubble ? <OwnBubble text={said.text} replies={item.replies} stateId={item.key} /> : attached}
           <div className="msg-act">
@@ -990,8 +1016,11 @@ function Dock({ bot, conv, op, state, scroller, onWaiting, onHeight, onSpoken }:
       if (deliveries.get(key) === again) deliveries.delete(key);
     };
   }, [key, deliver]);
-  const sendDraft = (sent: Draft) => {
-    if (drafts.get(key) !== sent) return;
+  const office = useOfficeChat(conv.session ?? "");
+  const sendDraft = (draftToSend: Draft) => {
+    if (drafts.get(key) !== draftToSend) return;
+    const selected = office?.selection.current;
+    const sent = selected ? { ...draftToSend, text: draftToSend.text + "\n\n" + selectionContext(selected) } : draftToSend;
     onSpoken();
     change({ text: "", attachments: [] });
     const id = messageId();

@@ -1,3 +1,8 @@
+import { useContext } from "react";
+import type { PptxPluginSnapshot } from "@betteroffice/pptx-react";
+import { OfficeJump, useOfficeChat } from "./OfficeChat";
+import { OfficeActions, type Question } from "./OfficeActions";
+import { commentQuestion, type OfficeEdit } from "./officeAgent";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { officeFormat } from "../../shared/office";
@@ -25,7 +30,7 @@ export function WorkbookRecovery({ host, scope, error }: { host: WorkbookSource;
 
 export function OfficeView({ bytes, name, scope, host }: { bytes: Uint8Array; name: string; scope: string; host?: WorkbookSource }) {
   const { t } = useTranslation("session");
-  const [live, setLive] = useState(false);
+  const [live, setLive] = useState(!!useContext(OfficeJump));
   const [draft, setDraft] = useState<Draft>();
   const [edit, setEdit] = useState(false);
   const [error, setError] = useState("");
@@ -129,8 +134,47 @@ function SharedDocument({ source, scope, name, back }: { source: WorkbookSource;
     }, e => active && setError(String(e)));
     return () => { active = false; current?.close(); };
   }, [session, path, scope]);
-  const Editor = officeFormat(name) === "pptx" ? Slides : Word;
-  return <div className="office-view" onKeyDown={e => e.stopPropagation()} onKeyDownCapture={room?.flushInput} onInputCapture={room?.flushInput}>
+  const slides = officeFormat(name) === "pptx";
+  const Editor = slides ? Slides : Word;
+  const chat = useOfficeChat(session);
+  const jump = useContext(OfficeJump);
+  const [slide, setSlide] = useState<PptxPluginSnapshot["selection"]>(null);
+  const [word, setWord] = useState<{ paragraph?: string; text: string }>();
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const revision = state?.status.revision ?? 0;
+  const edits = chat?.edits.filter(e => e.epoch === room?.target.epoch && e.revision <= revision) ?? [];
+  const edit = jump && jump.epoch === room?.target.epoch ? jump : edits.at(-1);
+  useEffect(() => {
+    if (!editor?.readSelectionInfo) return;
+    let ticket = 0;
+    const read = () => {
+      const id = ++ticket;
+      void editor.readSelectionInfo?.().then(info => {
+        if (id === ticket) setWord(info ? { paragraph: info.paraId ?? undefined, text: info.selectedText } : undefined);
+      }).catch(() => { if (id === ticket) setWord(undefined); });
+    };
+    read();
+    const off = editor.onSelectionChange?.(read);
+    return () => { ticket++; off?.(); };
+  }, [editor]);
+  const locate = useCallback(async (item: OfficeEdit) => {
+    if (!editor || !room) return;
+    try {
+      if (item.epoch !== room.target.epoch || (item.slides.length && item.revision !== revision)) throw new Error(t("officeAi.stale"));
+      if (item.ids.length && await editor.scrollToChange?.(item.ids[0])) return;
+      if (item.paragraphs.length && await editor.scrollToParagraph?.(item.paragraphs[0])) return;
+      if (item.slides.length && await editor.goToSlide?.(item.slides[0])) return;
+      setError(t("officeAi.stale"));
+    } catch (e) { setError(String(e)); }
+  }, [editor, room, t, revision]);
+  const jumped = useRef(false);
+  useEffect(() => {
+    if (jump && editor && state?.ready && !jumped.current) {
+      jumped.current = true;
+      void locate(jump);
+    }
+  }, [jump, editor, state?.ready, locate]);
+  return <div className="office-view" onKeyDown={e => e.stopPropagation()}>
     <div className="sfv-bar">
       <button disabled={state?.writing} onClick={back}>{t("files.backToPreview")}</button>
       <button disabled={!state?.ready || state.pending || state.writing || !!state.error || !state.status.dirty || state.status.conflict} onClick={room?.save}>{t("files.saveOriginal")}</button>
@@ -139,10 +183,21 @@ function SharedDocument({ source, scope, name, back }: { source: WorkbookSource;
       {state?.status.conflict && <span role="alert">{t("files.officeConflict")}</span>}
       {(error || state?.error) && <span role="alert">{error || state?.error}</span>}
     </div>
-    {room && state?.ready && <OfficeReview rpc={rpc} target={room.target} state={state} refresh={room.refresh} />}
-    <div style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
+    {room && state?.ready && editor && <OfficeActions session={session}
+      selected={{ path, revision, ...word, ...(slide && { slide: slide.slide, target: slide.target }) }}
+      blocked={state.pending || state.writing || !!state.error || state.status.conflict}
+      question={questions[0]} answered={() => setQuestions(q => q.slice(1))}
+      edit={edit} locate={edit && (() => void locate(edit))} />}
+    {room && state?.ready && <OfficeReview edits={edits} locate={locate} rpc={rpc} target={room.target} state={state} refresh={room.refresh} />}
+    <div className="office-canvas" style={{ flex: 1, minHeight: 0, overflow: "hidden" }} onKeyDownCapture={room?.flushInput} onInputCapture={room?.flushInput}>
       <Suspense fallback="…">
-        {room && <Editor file={room.file} fileName={name} readOnly={false} downloadOnSave={false} onSaveRequest={room.save} onReady={onReady} collaboration={room.collaboration} />}
+        {room && <Editor file={room.file} fileName={name} readOnly={false} downloadOnSave={false} onSaveRequest={room.save} onReady={onReady} collaboration={room.collaboration}
+          {...(slides ? { onSlide: setSlide } : { onCommentAdd: comment => {
+            const text = commentQuestion(comment.content);
+            if (!text) return;
+            room.flushInput();
+            setQuestions(q => [...q, { id: comment.id, text, paragraph: comment.anchorRange?.startBlockId?.toString() }]);
+          } })} />}
       </Suspense>
     </div>
   </div>;

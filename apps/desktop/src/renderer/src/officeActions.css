@@ -1,0 +1,21 @@
+.office-view { position: relative; }
+.office-canvas { isolation: isolate; }
+.office-ai, .office-ai form { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.office-ai { padding: 5px 10px; font-size: 12px; }
+.office-ai form { width: 100%; }
+.office-ai form.office-floating {
+  position: absolute; z-index: 13; width: min(380px, 96%); max-height: 50%; overflow: auto;
+  padding: 10px; border-radius: 12px; background: var(--menu-solid); box-shadow: var(--glass-sh);
+  border: 1px solid var(--menu-bd); color: var(--msg);
+}
+.office-ai button, .office-card { cursor: pointer; }
+.office-ai button, .office-card, .office-ai input {
+  color: inherit; background: color-mix(in srgb, currentColor 5%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent); padding: 5px 9px; border-radius: 7px;
+}
+.office-ai button:hover, .office-card:hover { background: var(--accent-bg); }
+.office-ai button:disabled { opacity: .5; }
+.office-ai input { min-width: 160px; flex: 1; }
+.office-ai .office-spark { position: absolute; z-index: 12; background: var(--accent); color: var(--bub-fg); font-size: 16px; box-shadow: var(--glass-sh); }
+.office-ai .office-spark:hover { background: var(--accent); }
+.office-card { display: block; margin-block: 5px; overflow-wrap: anywhere; }

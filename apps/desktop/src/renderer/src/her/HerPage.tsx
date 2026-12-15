@@ -1,3 +1,4 @@
+import { OfficeChatProvider } from "../OfficeChat";
 import { useNoticeTarget } from "../useNoticeTarget";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RpcError, runningAgents } from "@hermesh/her-client";
@@ -195,6 +196,7 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
   const home = () => setPanel({ kind: "settings" });
   return (
     <HerContext.Provider value={her}>
+      <OfficeChatProvider conv={conv} op={op} quote={text => putInComposer(key, text)}>
       <div className={`her ${shown ? "bgopen" : ""} ${entering ? `enter-${entering}` : ""}`}>
         <div className="scol">
           {progress ? (
@@ -242,6 +244,7 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
         {sheet?.kind === "computer" && <ComputerSheet />}
         {sheet?.kind === "add" && <AddEnvironmentSheet />}
       </div>
+      </OfficeChatProvider>
     </HerContext.Provider>
   );
 }

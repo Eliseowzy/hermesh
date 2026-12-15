@@ -1,3 +1,4 @@
+import { OfficeChatContext } from "../../src/renderer/src/OfficeChat";
 import { createRoot } from "react-dom/client";
 import { OfficeView, WorkbookRecovery } from "../../src/renderer/src/OfficeView";
 
@@ -25,5 +26,13 @@ if (host && !navigator.onLine) {
   root.render(<WorkbookRecovery scope={name} host={host} error="Disconnected" />);
 } else {
   const bytes = new Uint8Array(await (await fetch("/" + name)).arrayBuffer());
-  root.render(<OfficeView scope={name} name={name} bytes={bytes} host={host} />);
+  const chat = {
+    session: "test", selection: { current: null }, reveal: { current: null }, available: true, edits: [],
+    op: async op => { window.promptSent = op; return true; },
+    quote: text => { window.quoted = text; },
+  };
+  window.renderChat = edits => root.render(<OfficeChatContext.Provider value={{ ...chat, edits }}>
+    <OfficeView scope={name} name={name} bytes={bytes} host={host} />
+  </OfficeChatContext.Provider>);
+  window.renderChat([]);
 }

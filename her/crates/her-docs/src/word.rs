@@ -157,9 +157,13 @@ impl WordStore {
     /// Saves to the file, or to `to`, with the save guard of decks: a staged file is written
     /// ([`SaveEngine`]), the engine checks it opens, then it replaces the target.
     pub async fn save(&self, docx_id: &str, to: Option<&Path>, force: bool) -> Result<DeckInfo, DeckError> {
+        self.save_checked(docx_id, to, force, None).await
+    }
+
+    pub async fn save_checked(&self, docx_id: &str, to: Option<&Path>, force: bool, check: crate::deck::SaveCheck) -> Result<DeckInfo, DeckError> {
         let entry = self.get(docx_id)?;
         self.entries
-            .save_with(docx_id, to, force, "docx", |staged| async move {
+            .save_with(docx_id, to, force, "docx", check, |staged| async move {
                 let checked = self.stage(&entry, &staged).await?;
                 Ok((checked.0, checked.1.hash))
             })
@@ -238,7 +242,7 @@ impl WordStore {
 
     fn changed(&self, entry: &DeckEntry, changed: &Changed, author: Option<&str>) -> Result<(), DeckError> {
         if !changed.update.is_empty() {
-            *entry.revision.lock() = changed.revision;
+            entry.advance(changed.revision);
             let update = crate::deck::decode(&changed.update)?;
             self.emit(WordEvent::Update { docx_id: entry.deck_id.clone(), session: None, update, revision: changed.revision });
         }

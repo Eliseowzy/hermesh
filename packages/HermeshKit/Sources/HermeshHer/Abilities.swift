@@ -382,9 +382,8 @@ public func herMapLivePoint(
     let renderedH = ph * scale
     let offsetX = (containerWidth - renderedW) / 2
     let offsetY = (containerHeight - renderedH) / 2
-    let rx = max(0, min(1, (x - offsetX) / renderedW))
-    let ry = max(0, min(1, (y - offsetY) / renderedH))
-    return ((rx * pw).rounded(), (ry * ph).rounded())
+    guard x >= offsetX, y >= offsetY, x < offsetX + renderedW, y < offsetY + renderedH else { return nil }
+    return (min(pw - 1, ((x - offsetX) / scale).rounded()), min(ph - 1, ((y - offsetY) / scale).rounded()))
 }
 
 // MARK: Storage

@@ -205,6 +205,14 @@ fn engine_edit(op: &DeckOp, deck: &DeckSnapshot, texts: &mut Texts) -> Result<Va
     Ok(match op {
         DeckOp::ReplaceText { slide_id, shape_id, find, text } => {
             let (story, start, end) = locate(shape(deck, slide_id, shape_id)?, find)?;
+            // Locate the full quote first, then trim only identical Unicode context.
+            let prefix: usize = find.chars().zip(text.chars()).take_while(|(a,b)| a == b).map(|(a,_)| a.len_utf8()).sum();
+            let suffix: usize = find[prefix..].chars().rev().zip(text[prefix..].chars().rev()).take_while(|(a,b)| a == b).map(|(a,_)| a.len_utf8()).sum();
+            let (start, end, text) = if prefix + suffix < find.len() {
+                (start + utf16(&find[..prefix]), end - utf16(&find[find.len()-suffix..]), &text[prefix..text.len()-suffix])
+            } else {
+                (start, end, text.as_str())
+            };
             let (at, to) = texts.place(&story, start, end, false)?;
             texts.replaced.push((story.clone(), start, end, utf16(text)));
             json!({ "type": "replaceText", "storyId": story, "start": at, "end": to, "text": text })
@@ -489,7 +497,7 @@ impl TypedTool for DeckEdit {
             Err(e) => return Err(failed(&path, e)),
         };
         let changed: Vec<_> = edited.strip.iter().filter(|s| s.status != "unchanged").collect();
-        let diagnostics = if edited.applied { store.check(&entry.deck_id).await.unwrap_or_default() } else { Vec::new() };
+        let diagnostics = if edited.applied { store.check(&entry.deck_id).await.ok() } else { None };
         let (n, s, name) = (changed.len(), if changed.len() == 1 { "" } else { "s" }, file_name(&path));
         let mut text = if edited.applied {
             format!("Changed {n} slide{s} of {name}: the change is already in the deck the user sees, not a proposal, so there is \
@@ -503,19 +511,24 @@ impl TypedTool for DeckEdit {
         for s in &changed {
             let _ = writeln!(text, "- slide {}: {}", s.index + 1, s.status);
         }
-        let problems: Vec<_> = diagnostics.iter().filter(|d| changed.iter().any(|s| s.slide_id == d.slide_id)).collect();
+        let problems: Vec<_> = diagnostics.iter().flatten().filter(|d| changed.iter().any(|s| s.slide_id == d.slide_id)).collect();
         if !problems.is_empty() {
             let _ = writeln!(text, "Layout problems the changed slides have:");
-            for d in problems {
+            for d in &problems {
                 let _ = writeln!(text, "- slide {}: {} [{}]", d.index, d.message, d.rule);
             }
         }
+        let status = if diagnostics.is_none() { "not_checked" } else if problems.is_empty() { "passed" } else { "warning" };
+        if edited.applied && diagnostics.is_none() { text.push_str("Slide checks unavailable.\n"); }
+        let mut verification = crate::office::report("pptx", "changed_slides", status, "Checks cover slide bounds and alternative text only.");
+        verification["diagnostics"] = json!(problems);
         // `edit` is the change's id for deck/undo: the revision it made.
         let details = json!({
             "deck_id": entry.deck_id,
             "path": path,
             "edit": edited.applied.then_some(edited.changed.revision),
             "revision": edited.changed.revision,
+            "verification": verification,
             "applied": edited.applied,
             "note": args.note,
             "slides": changed.iter().map(|s| json!({ "index": s.index, "slide_id": s.slide_id, "status": s.status })).collect::<Vec<_>>(),
@@ -536,6 +549,7 @@ fn from_one(message: &str) -> String {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(crate) struct SaveArgs {
+    requirements: Option<crate::office::slides::Requirements>,
     /// Path of the presentation (.pptx).
     deck: String,
     /// Save as another .pptx instead (absolute, or relative to the working directory).
@@ -577,11 +591,12 @@ impl TypedTool for DeckSave {
         let path = pptx_path(&args.deck, ctx.env.as_ref())?;
         let entry = entry(&decks, &path).await?;
         let to = args.path.as_deref().map(|p| ctx.env.resolve(p));
+        let original = crate::office::baseline(&ctx, &entry.path).await;
         let unsaved = entry.info().dirty;
-        let info = decks.store.save(&entry.deck_id, to.as_deref(), args.force).await.map_err(|e| failed(&path, e))?;
+        let info = decks.store.save_checked(&entry.deck_id, to.as_deref(), args.force, crate::office::slides::guard(args.requirements)).await.map_err(|e| failed(&path, e))?;
         let target = to.clone().unwrap_or_else(|| info.path.clone());
         let text = if to.is_none() && !unsaved { format!("{} has nothing unsaved; the file is as it was.", file_name(&target)) } else { format!("Saved {}.", target.display()) };
-        Ok(ToolOutput::text(text).with_details(json!({ "deck_id": info.deck_id, "path": target, "revision": info.revision })))
+        Ok(crate::office::saved(&ctx, &target, original, text, json!({ "deck_id": info.deck_id, "path": target, "revision": info.revision })).await)
     }
 }
 
@@ -607,6 +622,10 @@ mod tests {
         let edits = engine_edits(&ops, &deck).unwrap();
         assert_eq!(edits[0]["type"], "replaceText");
         assert_eq!((edits[0]["start"].as_u64(), edits[0]["end"].as_u64()), (Some(10), Some(16)));
+        let partial = [op(json!({ "op":"replace_text", "slide_id":s.id, "shape_id":shape.id, "find":"Quarterly review", "text":"Quarterly report" }))];
+        let step = &engine_edits(&partial, &deck).unwrap()[0];
+        assert_eq!(step["text"], "port");
+        assert_eq!(step["start"], 12);
         let missing = [op(json!({ "op": "replace_text", "slide_id": s.id, "shape_id": shape.id, "find": "annual", "text": "x" }))];
         let e = engine_edits(&missing, &deck).unwrap_err();
         assert!(e.starts_with("step 1: ") && e.contains("ContentMismatch") && e.contains("Quarterly review"), "{e}");

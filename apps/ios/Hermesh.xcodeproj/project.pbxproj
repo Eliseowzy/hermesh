@@ -362,7 +362,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "\"$SRCROOT/scripts/build-core.sh\"\n";
+			shellScript = "\"$SRCROOT/scripts/build-core.sh\" && \"$SRCROOT/scripts/build-office.sh\"\n";
 		};
 		3F1C2B7A9E4D5C6B7A8F9E01 /* Bundle the code highlighter */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -553,7 +553,8 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.1;
-				OTHER_LDFLAGS = "-lresolv";
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/../mobile/office";
+				OTHER_LDFLAGS = "-lresolv -lher_office_mobile -framework Security -framework SystemConfiguration";
 				PRODUCT_BUNDLE_IDENTIFIER = io.hermesh.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -590,7 +591,8 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.1;
-				OTHER_LDFLAGS = "-lresolv";
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/../mobile/office";
+				OTHER_LDFLAGS = "-lresolv -lher_office_mobile -framework Security -framework SystemConfiguration";
 				PRODUCT_BUNDLE_IDENTIFIER = io.hermesh.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;

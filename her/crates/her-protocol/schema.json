@@ -584,6 +584,39 @@
       "$ref": "#/definitions/ModelsTitleResult"
     },
     {
+      "$ref": "#/definitions/OfficeHistory"
+    },
+    {
+      "$ref": "#/definitions/OfficeOpenParams"
+    },
+    {
+      "$ref": "#/definitions/OfficeOpened"
+    },
+    {
+      "$ref": "#/definitions/OfficePage"
+    },
+    {
+      "$ref": "#/definitions/OfficePageParams"
+    },
+    {
+      "$ref": "#/definitions/OfficeReviewParams"
+    },
+    {
+      "$ref": "#/definitions/OfficeStatus"
+    },
+    {
+      "$ref": "#/definitions/OfficeSyncParams"
+    },
+    {
+      "$ref": "#/definitions/OfficeSynced"
+    },
+    {
+      "$ref": "#/definitions/OfficeTarget"
+    },
+    {
+      "$ref": "#/definitions/OfficeUndoParams"
+    },
+    {
       "$ref": "#/definitions/Op"
     },
     {
@@ -729,6 +762,42 @@
     },
     {
       "$ref": "#/definitions/WebSearchTestResult"
+    },
+    {
+      "$ref": "#/definitions/XlsxCellsParams"
+    },
+    {
+      "$ref": "#/definitions/XlsxChunk"
+    },
+    {
+      "$ref": "#/definitions/XlsxMergeParams"
+    },
+    {
+      "$ref": "#/definitions/XlsxMerged"
+    },
+    {
+      "$ref": "#/definitions/XlsxOpenParams"
+    },
+    {
+      "$ref": "#/definitions/XlsxResetParams"
+    },
+    {
+      "$ref": "#/definitions/XlsxState"
+    },
+    {
+      "$ref": "#/definitions/XlsxStructureParams"
+    },
+    {
+      "$ref": "#/definitions/XlsxSyncParams"
+    },
+    {
+      "$ref": "#/definitions/XlsxVersion"
+    },
+    {
+      "$ref": "#/definitions/XlsxWatchParams"
+    },
+    {
+      "$ref": "#/definitions/XlsxWatchResult"
     }
   ],
   "definitions": {
@@ -8664,7 +8733,7 @@
           "type": "boolean"
         },
         "engine": {
-          "description": "The engine build (`betteroffice 301ce547`): a replica built from another is refused.",
+          "description": "The engine build: a replica built from another is refused.",
           "type": "string"
         },
         "font_families": {
@@ -16398,6 +16467,327 @@
       ],
       "type": "string"
     },
+    "OfficeActivity": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "revision": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "action",
+        "author",
+        "note",
+        "revision",
+        "targets"
+      ],
+      "type": "object"
+    },
+    "OfficeChange": {
+      "properties": {
+        "author": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "paragraph": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "author",
+        "date",
+        "id",
+        "kind",
+        "paragraph",
+        "text"
+      ],
+      "type": "object"
+    },
+    "OfficeHistory": {
+      "properties": {
+        "activity": {
+          "items": {
+            "$ref": "#/definitions/OfficeActivity"
+          },
+          "type": "array"
+        },
+        "changes": {
+          "items": {
+            "$ref": "#/definitions/OfficeChange"
+          },
+          "type": "array"
+        },
+        "edits": {
+          "description": "Host undo stack, oldest first. Includes review actions.",
+          "items": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "revision": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "activity",
+        "changes",
+        "edits",
+        "revision"
+      ],
+      "type": "object"
+    },
+    "OfficeOpenParams": {
+      "description": "Scoped DOCX and PPTX replicas. Only the Host resolves a path or chooses a save target.",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "OfficeOpened": {
+      "properties": {
+        "engine": {
+          "type": "string"
+        },
+        "epoch": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/OfficeStatus"
+        }
+      },
+      "required": [
+        "engine",
+        "epoch",
+        "source",
+        "state",
+        "status"
+      ],
+      "type": "object"
+    },
+    "OfficePage": {
+      "properties": {
+        "page": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "png": {
+          "type": "string"
+        },
+        "revision": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "total": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "page",
+        "png",
+        "revision",
+        "total"
+      ],
+      "type": "object"
+    },
+    "OfficePageParams": {
+      "description": "1-based page of the current, possibly unsaved, Word or PowerPoint document.",
+      "properties": {
+        "page": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "page",
+        "path",
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "OfficeReviewParams": {
+      "properties": {
+        "action": {
+          "$ref": "#/definitions/DocxReviewAction"
+        },
+        "ids": {
+          "items": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "target": {
+          "$ref": "#/definitions/OfficeTarget"
+        }
+      },
+      "required": [
+        "action",
+        "ids",
+        "target"
+      ],
+      "type": "object"
+    },
+    "OfficeStatus": {
+      "properties": {
+        "conflict": {
+          "type": "boolean"
+        },
+        "dirty": {
+          "type": "boolean"
+        },
+        "revision": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "conflict",
+        "dirty",
+        "revision"
+      ],
+      "type": "object"
+    },
+    "OfficeSyncParams": {
+      "properties": {
+        "known_revision": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "state_vector": {
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/definitions/OfficeTarget"
+        },
+        "update": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "state_vector",
+        "target"
+      ],
+      "type": "object"
+    },
+    "OfficeSynced": {
+      "properties": {
+        "status": {
+          "$ref": "#/definitions/OfficeStatus"
+        },
+        "update": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "OfficeTarget": {
+      "properties": {
+        "epoch": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "epoch",
+        "path",
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "OfficeUndoParams": {
+      "properties": {
+        "edit": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "target": {
+          "$ref": "#/definitions/OfficeTarget"
+        }
+      },
+      "required": [
+        "edit",
+        "target"
+      ],
+      "type": "object"
+    },
     "Op": {
       "oneOf": [
         {
@@ -19891,6 +20281,34 @@
         }
       ]
     },
+    "SheetStructure": {
+      "description": "Rows (or columns) inserted before `at`, or deleted from `at` on; 1-based (column B is 2).",
+      "properties": {
+        "at": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "count": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/definitions/StructureKind"
+        },
+        "sheet": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "count",
+        "kind",
+        "sheet"
+      ],
+      "type": "object"
+    },
     "SignIn": {
       "oneOf": [
         {
@@ -22830,6 +23248,432 @@
       ],
       "type": "object"
     },
+    "XlsxBranch": {
+      "properties": {
+        "base_revision": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "batch_id": {
+          "type": "string"
+        },
+        "edits": {
+          "items": {
+            "$ref": "#/definitions/XlsxEdit"
+          },
+          "type": "array"
+        },
+        "offline_base": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "base_revision",
+        "batch_id",
+        "edits",
+        "offline_base"
+      ],
+      "type": "object"
+    },
+    "XlsxCellsParams": {
+      "properties": {
+        "range": {
+          "type": "string"
+        },
+        "sheet": {
+          "type": "string"
+        },
+        "version": {
+          "$ref": "#/definitions/XlsxVersion"
+        }
+      },
+      "required": [
+        "range",
+        "sheet",
+        "version"
+      ],
+      "type": "object"
+    },
+    "XlsxChunk": {
+      "properties": {
+        "data_base64": {
+          "type": "string"
+        },
+        "size": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "data_base64",
+        "size"
+      ],
+      "type": "object"
+    },
+    "XlsxConflict": {
+      "properties": {
+        "cell": {
+          "type": "string"
+        },
+        "evidence_json": {
+          "description": "Lossless actor IDs, causal vector, stable target and competing operation.",
+          "type": "string"
+        },
+        "input": {
+          "type": "string"
+        },
+        "sheet": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cell",
+        "evidence_json",
+        "input",
+        "sheet"
+      ],
+      "type": "object"
+    },
+    "XlsxEdit": {
+      "description": "Each operation uses the grid after the preceding edits in the same branch.",
+      "oneOf": [
+        {
+          "properties": {
+            "cell": {
+              "type": "string"
+            },
+            "input": {
+              "type": "string"
+            },
+            "op": {
+              "enum": [
+                "input"
+              ],
+              "type": "string"
+            },
+            "sheet": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "cell",
+            "input",
+            "op",
+            "sheet"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "change": {
+              "$ref": "#/definitions/SheetStructure"
+            },
+            "op": {
+              "enum": [
+                "structure"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "change",
+            "op"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "at": {
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "name": {
+              "type": "string"
+            },
+            "op": {
+              "enum": [
+                "add_sheet"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "at",
+            "name",
+            "op"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "op": {
+              "enum": [
+                "rename_sheet"
+              ],
+              "type": "string"
+            },
+            "sheet": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "op",
+            "sheet"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "op": {
+              "enum": [
+                "move_sheet"
+              ],
+              "type": "string"
+            },
+            "sheet": {
+              "type": "string"
+            },
+            "to": {
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "op",
+            "sheet",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "op": {
+              "enum": [
+                "delete_sheet"
+              ],
+              "type": "string"
+            },
+            "sheet": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "sheet"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "XlsxMergeParams": {
+      "properties": {
+        "branch": {
+          "$ref": "#/definitions/XlsxBranch"
+        },
+        "version": {
+          "$ref": "#/definitions/XlsxVersion",
+          "description": "Current authorized session. The branch carries the version it actually observed."
+        }
+      },
+      "required": [
+        "branch",
+        "version"
+      ],
+      "type": "object"
+    },
+    "XlsxMerged": {
+      "properties": {
+        "conflicts": {
+          "items": {
+            "$ref": "#/definitions/XlsxConflict"
+          },
+          "type": "array"
+        },
+        "revision": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "conflicts",
+        "revision"
+      ],
+      "type": "object"
+    },
+    "XlsxOpenParams": {
+      "description": "A workbook inside this session's working directory.",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "XlsxResetParams": {
+      "properties": {
+        "offset": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "version": {
+          "$ref": "#/definitions/XlsxVersion"
+        }
+      },
+      "required": [
+        "offset",
+        "version"
+      ],
+      "type": "object"
+    },
+    "XlsxState": {
+      "description": "Host-command mode. Stale versions must reload before editing.",
+      "properties": {
+        "can_edit": {
+          "type": "boolean"
+        },
+        "can_redo": {
+          "type": "boolean"
+        },
+        "can_undo": {
+          "type": "boolean"
+        },
+        "chunk_bytes": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "conflicts": {
+          "items": {
+            "$ref": "#/definitions/XlsxConflict"
+          },
+          "type": "array"
+        },
+        "epoch": {
+          "type": "string"
+        },
+        "info": {
+          "$ref": "#/definitions/DocInfo"
+        },
+        "offline_base": {
+          "description": "Stable through saves and restarts. Retired on a history fork.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "can_edit",
+        "can_redo",
+        "can_undo",
+        "chunk_bytes",
+        "epoch",
+        "info"
+      ],
+      "type": "object"
+    },
+    "XlsxStructureParams": {
+      "properties": {
+        "change": {
+          "$ref": "#/definitions/SheetStructure"
+        },
+        "version": {
+          "$ref": "#/definitions/XlsxVersion"
+        }
+      },
+      "required": [
+        "change",
+        "version"
+      ],
+      "type": "object"
+    },
+    "XlsxSyncParams": {
+      "description": "Atomic sheet operations for a command-mode client. No Yrs updates in this room.",
+      "properties": {
+        "ops": {
+          "items": {
+            "$ref": "#/definitions/SheetOp"
+          },
+          "type": "array"
+        },
+        "version": {
+          "$ref": "#/definitions/XlsxVersion"
+        }
+      },
+      "required": [
+        "ops",
+        "version"
+      ],
+      "type": "object"
+    },
+    "XlsxVersion": {
+      "properties": {
+        "base_revision": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "epoch": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "base_revision",
+        "epoch",
+        "path",
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "XlsxWatchParams": {
+      "properties": {
+        "dirty": {
+          "type": "boolean"
+        },
+        "version": {
+          "$ref": "#/definitions/XlsxVersion"
+        }
+      },
+      "required": [
+        "dirty",
+        "version"
+      ],
+      "type": "object"
+    },
+    "XlsxWatchResult": {
+      "properties": {
+        "changed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "changed"
+      ],
+      "type": "object"
+    },
     "YoursTab": {
       "description": "A session's tab in the user's own browser, as the extension reports it: the extension keeps which tab is whose, across reconnects and restarts of the service (browser-design §8.4.7).",
       "properties": {
@@ -23425,6 +24269,34 @@
       "params": "ModelsTitleParams",
       "result": "ModelsTitleResult"
     },
+    "office/history": {
+      "params": "OfficeTarget",
+      "result": "OfficeHistory"
+    },
+    "office/open": {
+      "params": "OfficeOpenParams",
+      "result": "OfficeOpened"
+    },
+    "office/page": {
+      "params": "OfficePageParams",
+      "result": "OfficePage"
+    },
+    "office/review": {
+      "params": "OfficeReviewParams",
+      "result": "OfficeStatus"
+    },
+    "office/save": {
+      "params": "OfficeTarget",
+      "result": "OfficeStatus"
+    },
+    "office/sync": {
+      "params": "OfficeSyncParams",
+      "result": "OfficeSynced"
+    },
+    "office/undo": {
+      "params": "OfficeUndoParams",
+      "result": "OfficeStatus"
+    },
     "pptx/metafile": {
       "params": "PptxMetafileParams",
       "result": "PptxMetafileResult"
@@ -23556,6 +24428,54 @@
     "web_search/test": {
       "params": "WebSearchTestParams",
       "result": "WebSearchTestResult"
+    },
+    "xlsx/capabilities": {
+      "params": "XlsxOpenParams",
+      "result": "XlsxState"
+    },
+    "xlsx/cells": {
+      "params": "XlsxCellsParams",
+      "result": "DocCellsResult"
+    },
+    "xlsx/merge": {
+      "params": "XlsxMergeParams",
+      "result": "XlsxMerged"
+    },
+    "xlsx/open": {
+      "params": "XlsxOpenParams",
+      "result": "XlsxState"
+    },
+    "xlsx/recover": {
+      "params": "XlsxOpenParams",
+      "result": "XlsxState"
+    },
+    "xlsx/redo": {
+      "params": "XlsxVersion",
+      "result": "DocApplyResult"
+    },
+    "xlsx/reset": {
+      "params": "XlsxResetParams",
+      "result": "XlsxChunk"
+    },
+    "xlsx/save": {
+      "params": "XlsxVersion",
+      "result": "DocInfo"
+    },
+    "xlsx/structure": {
+      "params": "XlsxStructureParams",
+      "result": "DocApplyResult"
+    },
+    "xlsx/sync": {
+      "params": "XlsxSyncParams",
+      "result": "DocApplyResult"
+    },
+    "xlsx/undo": {
+      "params": "XlsxVersion",
+      "result": "DocApplyResult"
+    },
+    "xlsx/watch": {
+      "params": "XlsxWatchParams",
+      "result": "XlsxWatchResult"
     }
   },
   "x-protocol-version": 2,
@@ -23729,6 +24649,13 @@
       "models/refresh": "stable",
       "models/show": "stable",
       "models/title": "stable",
+      "office/history": "stable",
+      "office/open": "stable",
+      "office/page": "stable",
+      "office/review": "stable",
+      "office/save": "stable",
+      "office/sync": "stable",
+      "office/undo": "stable",
       "pptx/metafile": "experimental",
       "pptx/read": "experimental",
       "pptx/write": "experimental",
@@ -23762,7 +24689,19 @@
       "tools/list": "stable",
       "web_search/set_key": "stable",
       "web_search/status": "stable",
-      "web_search/test": "stable"
+      "web_search/test": "stable",
+      "xlsx/capabilities": "stable",
+      "xlsx/cells": "stable",
+      "xlsx/merge": "stable",
+      "xlsx/open": "stable",
+      "xlsx/recover": "stable",
+      "xlsx/redo": "stable",
+      "xlsx/reset": "stable",
+      "xlsx/save": "stable",
+      "xlsx/structure": "stable",
+      "xlsx/sync": "stable",
+      "xlsx/undo": "stable",
+      "xlsx/watch": "stable"
     },
     "notifications": {
       "$/cancel_request": "stable",

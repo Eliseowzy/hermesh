@@ -315,6 +315,11 @@
         "path": {
           "description": "Path of the document: a PDF, or an Excel workbook (xlsx, xlsm).",
           "type": "string"
+        },
+        "verify_file": {
+          "default": false,
+          "description": "Only inspect the saved Office file at this path (including a script output), not unsaved edits.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -451,7 +456,7 @@
     }
   },
   {
-    "description": "Change cells of a workbook: values (`set_value`, kept as given: text stays text), formulas (`set_formula`, \"=SUM(B3:B9)\") or emptied ranges (`clear`). The changes go into a working copy as one revision, and come back with their impact: the outputs that moved and how much. The file itself changes only with doc_save. Changes that would risk the file (a cell inside a merged range, a table header, an array formula, a protected sheet) are refused, with the reason.",
+    "description": "Change cells of a workbook: values (`set_value`, kept as given: text stays text), formulas (`set_formula`, \"=SUM(B3:B9)\") or emptied ranges (`clear`). Alternatively use `structure` with base_revision to insert or delete rows or columns. Changes go into a working copy as one revision, and come back with their impact: the outputs that moved and how much. The file itself changes only with doc_save. Changes that would risk the file (a cell inside a merged range, a table header, an array formula, a protected sheet) are refused, with the reason.",
     "group": "doc",
     "kind": "mutating",
     "loaded": false,
@@ -459,6 +464,12 @@
     "parameters": {
       "additionalProperties": false,
       "properties": {
+        "base_revision": {
+          "default": null,
+          "description": "Revision from doc_open or doc_read. Required for structure, recommended for cell edits.",
+          "minimum": 0.0,
+          "type": "integer"
+        },
         "doc": {
           "description": "The workbook: its doc_id, or its path.",
           "type": "string"
@@ -469,7 +480,8 @@
           "type": "string"
         },
         "ops": {
-          "description": "The changes, applied together as one revision the user can undo.",
+          "default": [],
+          "description": "Cell changes to apply as one revision. Omit for a structural edit.",
           "items": {
             "description": "One change to a spreadsheet.",
             "oneOf": [
@@ -564,11 +576,44 @@
             ]
           },
           "type": "array"
+        },
+        "structure": {
+          "default": null,
+          "description": "Insert or delete whole rows or columns. One-based index (column B is 2).",
+          "properties": {
+            "at": {
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "count": {
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "kind": {
+              "description": "What `doc/structure` does: Excel's 插入 / 删除 of whole rows or columns.",
+              "enum": [
+                "insert_rows",
+                "delete_rows",
+                "insert_columns",
+                "delete_columns"
+              ],
+              "type": "string"
+            },
+            "sheet": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "at",
+            "count",
+            "kind",
+            "sheet"
+          ],
+          "type": "object"
         }
       },
       "required": [
-        "doc",
-        "ops"
+        "doc"
       ],
       "type": "object"
     }
@@ -743,7 +788,98 @@
     }
   },
   {
-    "description": "Write a workbook's edits to its file (or, with `path`, to another file). Only the edited cells and their results change in the file; everything else stays byte for byte. The file gets exactly the working copy doc_read shows (formulas as formulas, with their results), so there is no need to check the saved file another way.",
+    "description": "Independently recalculate XLSX/XLSM caches on a copy. Report stale, missing, cyclic or unsupported values and verify declarations of source cells against the workbook. No macros run.",
+    "group": "doc",
+    "kind": "read_only",
+    "loaded": false,
+    "name": "sheet_check",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "doc": {
+          "type": "string"
+        },
+        "requirements": {
+          "additionalProperties": false,
+          "properties": {
+            "cells": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "cell": {
+                    "description": "Sheet!A1, including the sheet name.",
+                    "type": "string"
+                  },
+                  "formula": {
+                    "description": "Expected formula, if any, with or without leading =.",
+                    "type": "string"
+                  },
+                  "source": {
+                    "description": "Source file/row, message or workbook dependency.",
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Exact expected text, number or boolean from that source."
+                  }
+                },
+                "required": [
+                  "cell",
+                  "source",
+                  "value"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "strict_formulas": {
+              "default": false,
+              "description": "Reject errors, stale or absent caches, cycles and unsupported results on save.",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "doc"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "description": "Render a saved DOCX page, PPTX slide or Excel range and optionally measure changed pixels against the same region of a reference file. Not a judgement of visual quality.",
+    "group": "doc",
+    "kind": "read_only",
+    "loaded": false,
+    "name": "office_visual",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "page": {
+          "description": "Word page or slide, from 1.",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "range": {
+          "description": "XLSX/XLSM only. Sheet!A1:H20, at most 50 columns by 200 rows.",
+          "type": "string"
+        },
+        "reference": {
+          "description": "Optional baseline file of the same format, same page or range.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "description": "Write the working copy to the original workbook or, with `path`, to another file. Save only when authorized by the user. Report success only after the write succeeds.",
     "group": "doc",
     "kind": "mutating",
     "loaded": false,
@@ -764,6 +900,47 @@
           "default": null,
           "description": "Save as another file instead (absolute, or relative to the working directory).",
           "type": "string"
+        },
+        "requirements": {
+          "additionalProperties": false,
+          "description": "Optional XLSX/XLSM evidence and strict formula gates.",
+          "properties": {
+            "cells": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "cell": {
+                    "description": "Sheet!A1, including the sheet name.",
+                    "type": "string"
+                  },
+                  "formula": {
+                    "description": "Expected formula, if any, with or without leading =.",
+                    "type": "string"
+                  },
+                  "source": {
+                    "description": "Source file/row, message or workbook dependency.",
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Exact expected text, number or boolean from that source."
+                  }
+                },
+                "required": [
+                  "cell",
+                  "source",
+                  "value"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "strict_formulas": {
+              "default": false,
+              "description": "Reject errors, stale or absent caches, cycles and unsupported results on save.",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
         }
       },
       "required": [
@@ -784,6 +961,11 @@
         "deck": {
           "description": "Path of the presentation (.pptx).",
           "type": "string"
+        },
+        "verify_file": {
+          "default": false,
+          "description": "Only inspect the saved Office file at this path (including a script output), not unsaved edits.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -899,7 +1081,7 @@
     }
   },
   {
-    "description": "Check a presentation (.pptx) for two problems only: objects off the slide, pictures and charts without alternative text. Lists each problem with its slide and object. It does not see text that overflows its box or objects that overlap; look at the slide with deck_view for those.",
+    "description": "Verify slide count, titles, native objects and notes against requirements. Check geometry and alternative text, flag possible text overflow, overlap and low contrast. Confirm with deck_view.",
     "group": "deck",
     "kind": "read_only",
     "loaded": false,
@@ -911,6 +1093,126 @@
           "description": "Path of the presentation (.pptx).",
           "type": "string"
         },
+        "requirements": {
+          "additionalProperties": false,
+          "properties": {
+            "facts": {
+              "additionalProperties": false,
+              "properties": {
+                "calculations": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "decimals": {
+                        "default": 0,
+                        "minimum": 0.0,
+                        "type": "integer"
+                      },
+                      "inputs": {
+                        "description": "Difference = first minus rest. Growth = [old,new]. Elapsed = [start,end,pause] in minutes, crossing midnight allowed.",
+                        "items": {
+                          "type": "number"
+                        },
+                        "type": "array"
+                      },
+                      "op": {
+                        "enum": [
+                          "sum",
+                          "difference",
+                          "product",
+                          "ratio",
+                          "percent",
+                          "growth_percent",
+                          "elapsed_minutes"
+                        ],
+                        "type": "string"
+                      },
+                      "patterns": {
+                        "description": "Required text patterns with {} for the result. Tab separates cells in a row.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "source": {
+                        "description": "Actual source locator (file + row, section or message).",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "inputs",
+                      "op",
+                      "patterns",
+                      "source"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "forbidden": {
+                  "default": [],
+                  "description": "Explicit exclusions, obsolete values or unsupported assertions.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "required": {
+                  "default": [],
+                  "description": "Literal, case-sensitive phrases including units and uncertainty qualifiers.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "pages": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "chart": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "slide": {
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "table": {
+                    "description": "Required nonempty table rows and columns, counted from the top left.",
+                    "items": {
+                      "minimum": 0.0,
+                      "type": "integer"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "slide"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "slide_count": {
+              "default": null,
+              "minimum": 0.0,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
         "slides": {
           "default": null,
           "description": "Slides to check: \"3\", \"2-5\" or \"1,4,7-8\". Default: all.",
@@ -919,6 +1221,224 @@
       },
       "required": [
         "deck"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "description": "Plan and create editable presentations. Write a .deck.json checkpoint with titles, optionally pages. Resume from plan, supplying just the pages to add/replace. Export a complete plan to .pptx. All outputs use new paths.",
+    "group": "deck",
+    "kind": "mutating",
+    "loaded": false,
+    "name": "deck_compose",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "accent": {
+          "description": "Six hexadecimal digits. Default 15536A.",
+          "type": "string"
+        },
+        "pages": {
+          "default": [],
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "chart": {
+                "additionalProperties": false,
+                "properties": {
+                  "categories": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "values": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "categories",
+                  "label",
+                  "values"
+                ],
+                "type": "object"
+              },
+              "notes": {
+                "type": "string"
+              },
+              "slide": {
+                "description": "1-based plan position. Supplied pages replace only that position.",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              "source": {
+                "type": "string"
+              },
+              "table": {
+                "items": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "slide",
+              "text"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "path": {
+          "description": "A NEW .deck.json checkpoint, or a NEW .pptx for final export.",
+          "type": "string"
+        },
+        "plan": {
+          "description": "An earlier .deck.json checkpoint. Carry unchanged pages forward.",
+          "type": "string"
+        },
+        "requirements": {
+          "additionalProperties": false,
+          "properties": {
+            "facts": {
+              "additionalProperties": false,
+              "properties": {
+                "calculations": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "decimals": {
+                        "default": 0,
+                        "minimum": 0.0,
+                        "type": "integer"
+                      },
+                      "inputs": {
+                        "description": "Difference = first minus rest. Growth = [old,new]. Elapsed = [start,end,pause] in minutes, crossing midnight allowed.",
+                        "items": {
+                          "type": "number"
+                        },
+                        "type": "array"
+                      },
+                      "op": {
+                        "enum": [
+                          "sum",
+                          "difference",
+                          "product",
+                          "ratio",
+                          "percent",
+                          "growth_percent",
+                          "elapsed_minutes"
+                        ],
+                        "type": "string"
+                      },
+                      "patterns": {
+                        "description": "Required text patterns with {} for the result. Tab separates cells in a row.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "source": {
+                        "description": "Actual source locator (file + row, section or message).",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "inputs",
+                      "op",
+                      "patterns",
+                      "source"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "forbidden": {
+                  "default": [],
+                  "description": "Explicit exclusions, obsolete values or unsupported assertions.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "required": {
+                  "default": [],
+                  "description": "Literal, case-sensitive phrases including units and uncertainty qualifiers.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "pages": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "chart": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "slide": {
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "table": {
+                    "description": "Required nonempty table rows and columns, counted from the top left.",
+                    "items": {
+                      "minimum": 0.0,
+                      "type": "integer"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "slide"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "slide_count": {
+              "default": null,
+              "minimum": 0.0,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "titles": {
+          "description": "Full ordered slide titles for a new plan.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "path"
       ],
       "type": "object"
     }
@@ -1476,6 +1996,126 @@
           "default": null,
           "description": "Save as another .pptx instead (absolute, or relative to the working directory).",
           "type": "string"
+        },
+        "requirements": {
+          "additionalProperties": false,
+          "properties": {
+            "facts": {
+              "additionalProperties": false,
+              "properties": {
+                "calculations": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "decimals": {
+                        "default": 0,
+                        "minimum": 0.0,
+                        "type": "integer"
+                      },
+                      "inputs": {
+                        "description": "Difference = first minus rest. Growth = [old,new]. Elapsed = [start,end,pause] in minutes, crossing midnight allowed.",
+                        "items": {
+                          "type": "number"
+                        },
+                        "type": "array"
+                      },
+                      "op": {
+                        "enum": [
+                          "sum",
+                          "difference",
+                          "product",
+                          "ratio",
+                          "percent",
+                          "growth_percent",
+                          "elapsed_minutes"
+                        ],
+                        "type": "string"
+                      },
+                      "patterns": {
+                        "description": "Required text patterns with {} for the result. Tab separates cells in a row.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "source": {
+                        "description": "Actual source locator (file + row, section or message).",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "inputs",
+                      "op",
+                      "patterns",
+                      "source"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "forbidden": {
+                  "default": [],
+                  "description": "Explicit exclusions, obsolete values or unsupported assertions.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "required": {
+                  "default": [],
+                  "description": "Literal, case-sensitive phrases including units and uncertainty qualifiers.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "pages": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "chart": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "slide": {
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "table": {
+                    "description": "Required nonempty table rows and columns, counted from the top left.",
+                    "items": {
+                      "minimum": 0.0,
+                      "type": "integer"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "slide"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "slide_count": {
+              "default": null,
+              "minimum": 0.0,
+              "type": "integer"
+            }
+          },
+          "type": "object"
         }
       },
       "required": [
@@ -1507,6 +2147,691 @@
           "default": null,
           "description": "Read paragraphs in full from this paragraph id (from the outline or docx_find). Without it: the outline.",
           "type": "string"
+        },
+        "inline_styles": {
+          "default": false,
+          "description": "With from, include direct character formatting even for uniform paragraphs.",
+          "type": "boolean"
+        },
+        "verify_file": {
+          "default": false,
+          "description": "Only inspect the saved Office file at this path (including a script output), not unsaved edits.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "docx"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "description": "Create a new editable DOCX from native blocks. Does not overwrite. Pass requirements from the request, including source calculations and exclusions. Reopens and checks before publishing.",
+    "group": "word",
+    "kind": "mutating",
+    "loaded": false,
+    "name": "docx_create",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "blocks": {
+          "items": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "title"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text",
+                  "type"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "level": {
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "heading"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "level",
+                  "text",
+                  "type"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "bold": {
+                    "default": [],
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "paragraph"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text",
+                  "type"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "columns": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "rows": {
+                    "items": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "type": "array"
+                  },
+                  "type": {
+                    "enum": [
+                      "table"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "columns",
+                  "rows",
+                  "type"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "page_break"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "footer": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "requirements": {
+          "additionalProperties": false,
+          "properties": {
+            "bold": {
+              "default": [],
+              "description": "Explicitly bold phrases.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "columns": {
+              "default": null,
+              "description": "Exact header of the section table (or first table).",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facts": {
+              "additionalProperties": false,
+              "properties": {
+                "calculations": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "decimals": {
+                        "default": 0,
+                        "minimum": 0.0,
+                        "type": "integer"
+                      },
+                      "inputs": {
+                        "description": "Difference = first minus rest. Growth = [old,new]. Elapsed = [start,end,pause] in minutes, crossing midnight allowed.",
+                        "items": {
+                          "type": "number"
+                        },
+                        "type": "array"
+                      },
+                      "op": {
+                        "enum": [
+                          "sum",
+                          "difference",
+                          "product",
+                          "ratio",
+                          "percent",
+                          "growth_percent",
+                          "elapsed_minutes"
+                        ],
+                        "type": "string"
+                      },
+                      "patterns": {
+                        "description": "Required text patterns with {} for the result. Tab separates cells in a row.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "source": {
+                        "description": "Actual source locator (file + row, section or message).",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "inputs",
+                      "op",
+                      "patterns",
+                      "source"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "forbidden": {
+                  "default": [],
+                  "description": "Explicit exclusions, obsolete values or unsupported assertions.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "required": {
+                  "default": [],
+                  "description": "Literal, case-sensitive phrases including units and uncertainty qualifiers.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "footer": {
+              "default": null,
+              "type": "string"
+            },
+            "headings": {
+              "default": null,
+              "description": "Required level-one headings, in exact order.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "max_pages": {
+              "default": null,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "table_only": {
+              "default": null,
+              "description": "Section headed by this text must contain just one table.",
+              "type": "string"
+            },
+            "title": {
+              "default": null,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "blocks",
+        "path"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "description": "Insert native blocks after a unique top-level paragraph or append. Export current Word content to a NEW .docx path. For edits to shared text use docx_edit.",
+    "group": "word",
+    "kind": "mutating",
+    "loaded": false,
+    "name": "docx_insert_content",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "after_paragraph": {
+          "type": "string"
+        },
+        "blocks": {
+          "items": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "title"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text",
+                  "type"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "level": {
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "heading"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "level",
+                  "text",
+                  "type"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "bold": {
+                    "default": [],
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "paragraph"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text",
+                  "type"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "columns": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "rows": {
+                    "items": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "type": "array"
+                  },
+                  "type": {
+                    "enum": [
+                      "table"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "columns",
+                  "rows",
+                  "type"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "page_break"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "docx": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "requirements": {
+          "additionalProperties": false,
+          "properties": {
+            "bold": {
+              "default": [],
+              "description": "Explicitly bold phrases.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "columns": {
+              "default": null,
+              "description": "Exact header of the section table (or first table).",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facts": {
+              "additionalProperties": false,
+              "properties": {
+                "calculations": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "decimals": {
+                        "default": 0,
+                        "minimum": 0.0,
+                        "type": "integer"
+                      },
+                      "inputs": {
+                        "description": "Difference = first minus rest. Growth = [old,new]. Elapsed = [start,end,pause] in minutes, crossing midnight allowed.",
+                        "items": {
+                          "type": "number"
+                        },
+                        "type": "array"
+                      },
+                      "op": {
+                        "enum": [
+                          "sum",
+                          "difference",
+                          "product",
+                          "ratio",
+                          "percent",
+                          "growth_percent",
+                          "elapsed_minutes"
+                        ],
+                        "type": "string"
+                      },
+                      "patterns": {
+                        "description": "Required text patterns with {} for the result. Tab separates cells in a row.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "source": {
+                        "description": "Actual source locator (file + row, section or message).",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "inputs",
+                      "op",
+                      "patterns",
+                      "source"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "forbidden": {
+                  "default": [],
+                  "description": "Explicit exclusions, obsolete values or unsupported assertions.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "required": {
+                  "default": [],
+                  "description": "Literal, case-sensitive phrases including units and uncertainty qualifiers.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "footer": {
+              "default": null,
+              "type": "string"
+            },
+            "headings": {
+              "default": null,
+              "description": "Required level-one headings, in exact order.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "max_pages": {
+              "default": null,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "table_only": {
+              "default": null,
+              "description": "Section headed by this text must contain just one table.",
+              "type": "string"
+            },
+            "title": {
+              "default": null,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "blocks",
+        "docx",
+        "path"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "description": "Check current Word content against required structure, facts, exact exclusions and arithmetic. Returns localized issues. Only a max_pages request triggers pagination.",
+    "group": "word",
+    "kind": "read_only",
+    "loaded": false,
+    "name": "docx_check",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "docx": {
+          "type": "string"
+        },
+        "requirements": {
+          "additionalProperties": false,
+          "properties": {
+            "bold": {
+              "default": [],
+              "description": "Explicitly bold phrases.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "columns": {
+              "default": null,
+              "description": "Exact header of the section table (or first table).",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facts": {
+              "additionalProperties": false,
+              "properties": {
+                "calculations": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "decimals": {
+                        "default": 0,
+                        "minimum": 0.0,
+                        "type": "integer"
+                      },
+                      "inputs": {
+                        "description": "Difference = first minus rest. Growth = [old,new]. Elapsed = [start,end,pause] in minutes, crossing midnight allowed.",
+                        "items": {
+                          "type": "number"
+                        },
+                        "type": "array"
+                      },
+                      "op": {
+                        "enum": [
+                          "sum",
+                          "difference",
+                          "product",
+                          "ratio",
+                          "percent",
+                          "growth_percent",
+                          "elapsed_minutes"
+                        ],
+                        "type": "string"
+                      },
+                      "patterns": {
+                        "description": "Required text patterns with {} for the result. Tab separates cells in a row.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "source": {
+                        "description": "Actual source locator (file + row, section or message).",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "inputs",
+                      "op",
+                      "patterns",
+                      "source"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "forbidden": {
+                  "default": [],
+                  "description": "Explicit exclusions, obsolete values or unsupported assertions.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "required": {
+                  "default": [],
+                  "description": "Literal, case-sensitive phrases including units and uncertainty qualifiers.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "footer": {
+              "default": null,
+              "type": "string"
+            },
+            "headings": {
+              "default": null,
+              "description": "Required level-one headings, in exact order.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "max_pages": {
+              "default": null,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "table_only": {
+              "default": null,
+              "description": "Section headed by this text must contain just one table.",
+              "type": "string"
+            },
+            "title": {
+              "default": null,
+              "type": "string"
+            }
+          },
+          "type": "object"
         }
       },
       "required": [
@@ -2077,6 +3402,127 @@
           "default": null,
           "description": "Save as another .docx instead (absolute, or relative to the working directory).",
           "type": "string"
+        },
+        "requirements": {
+          "additionalProperties": false,
+          "description": "Reject the staged export if explicit delivery requirements fail.",
+          "properties": {
+            "bold": {
+              "default": [],
+              "description": "Explicitly bold phrases.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "columns": {
+              "default": null,
+              "description": "Exact header of the section table (or first table).",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facts": {
+              "additionalProperties": false,
+              "properties": {
+                "calculations": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "decimals": {
+                        "default": 0,
+                        "minimum": 0.0,
+                        "type": "integer"
+                      },
+                      "inputs": {
+                        "description": "Difference = first minus rest. Growth = [old,new]. Elapsed = [start,end,pause] in minutes, crossing midnight allowed.",
+                        "items": {
+                          "type": "number"
+                        },
+                        "type": "array"
+                      },
+                      "op": {
+                        "enum": [
+                          "sum",
+                          "difference",
+                          "product",
+                          "ratio",
+                          "percent",
+                          "growth_percent",
+                          "elapsed_minutes"
+                        ],
+                        "type": "string"
+                      },
+                      "patterns": {
+                        "description": "Required text patterns with {} for the result. Tab separates cells in a row.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "source": {
+                        "description": "Actual source locator (file + row, section or message).",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "inputs",
+                      "op",
+                      "patterns",
+                      "source"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "forbidden": {
+                  "default": [],
+                  "description": "Explicit exclusions, obsolete values or unsupported assertions.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "required": {
+                  "default": [],
+                  "description": "Literal, case-sensitive phrases including units and uncertainty qualifiers.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "footer": {
+              "default": null,
+              "type": "string"
+            },
+            "headings": {
+              "default": null,
+              "description": "Required level-one headings, in exact order.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "max_pages": {
+              "default": null,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "table_only": {
+              "default": null,
+              "description": "Section headed by this text must contain just one table.",
+              "type": "string"
+            },
+            "title": {
+              "default": null,
+              "type": "string"
+            }
+          },
+          "type": "object"
         }
       },
       "required": [

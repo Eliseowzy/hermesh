@@ -38,6 +38,10 @@ jobs:
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
+      - name: Prepare the device Office engine
+        env:
+          BETTEROFFICE_TOKEN: ${{ secrets.BETTEROFFICE_TOKEN }}
+        run: apps/mobile/office/setup.sh aarch64-linux-android
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -50,10 +54,10 @@ jobs:
         with:
           node-version: 24
       - run: corepack enable
-      # The NDK the app's build.gradle.kts names; the runner's own default may be another.
-      - name: NDK
+      - name: Android SDK and native build tools
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-37.0" "build-tools;36.0.0" "cmake;3.22.1" "ndk;28.2.13676358" > /dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
       - name: release key
         env:

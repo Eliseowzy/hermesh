@@ -45,7 +45,16 @@ pub struct OutlineEntry {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InlineRun {
+    pub text: String,
+    /// Direct run properties, not the document's resolved theme.
+    pub style: Value,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ParagraphView {
+    #[serde(default)]
+    pub runs: Vec<InlineRun>,
     pub id: String,
     /// With pending revisions applied; each inline object is one [`OBJECT`].
     pub text: String,
@@ -127,9 +136,18 @@ pub(crate) struct Cell {
     pub columns: u32,
 }
 
-/// Body paragraphs in reading order.
+/// Body paragraphs, followed by the distinct header and footer stories in stable order.
 pub(crate) fn paragraphs(session: &EditSessionCore) -> Result<Vec<Paragraph>> {
-    let request = json!({ "stories": ["body"], "byRoot": true, "view": "accepted" });
+    let listed = parse(&engine(session.list_stories_json())?)?;
+    let mut roots = vec!["body"];
+    for story in listed["stories"].as_array().into_iter().flatten() {
+        if matches!(story["kind"].as_str(), Some("header" | "footer"))
+            && let Some(id) = story["story"].as_str()
+        {
+            roots.push(id);
+        }
+    }
+    let request = json!({ "stories": roots, "byRoot": true, "view": "accepted" });
     let read = parse(&engine(session.read_stories_json(&request.to_string()))?)?;
     let mut by_story: HashMap<String, Vec<Value>> = HashMap::new();
     for story in read["stories"].as_array().into_iter().flatten() {
@@ -143,7 +161,9 @@ pub(crate) fn paragraphs(session: &EditSessionCore) -> Result<Vec<Paragraph>> {
     }
     let mut out = Vec::new();
     let mut tables = 0;
-    walk(session, "body", None, &by_story, &mut tables, &mut out)?;
+    for id in roots {
+        walk(session, id, None, &by_story, &mut tables, &mut out)?;
+    }
     Ok(out)
 }
 
@@ -257,6 +277,27 @@ pub(crate) fn outline(session: &EditSessionCore) -> Result<Vec<OutlineEntry>> {
         .collect())
 }
 
+pub(crate) fn runs(session: &EditSessionCore, p: &Paragraph) -> Result<Vec<InlineRun>> {
+    let data = parse(&engine(session.paragraph_segments(&p.story, &p.id))?)?;
+    let mut runs: Vec<InlineRun> = Vec::new();
+    for segment in data.as_array().into_iter().flatten() {
+        let attrs = &segment["attributes"];
+        if segment["kind"] != "text" || attrs.get("del").is_some() {
+            continue;
+        }
+        let text = segment["text"].as_str().unwrap_or_default();
+        let style = Value::Object(attrs.as_object().into_iter().flatten()
+            .filter(|(k, _)| matches!(k.as_str(), "bold" | "italic" | "underline" | "strike" | "color" | "highlight" | "fontFamily" | "fontSize" | "characterStyle" | "rStyle" | "runStyle" | "textColor" | "hyperlink" | "rFonts"))
+            .map(|(k,v)| (k.clone(),v.clone())).collect());
+        if let Some(last) = runs.last_mut().filter(|r| r.style == style) {
+            last.text.push_str(text);
+        } else {
+            runs.push(InlineRun { text: text.into(), style });
+        }
+    }
+    Ok(runs)
+}
+
 pub(crate) fn read(
     session: &EditSessionCore,
     from: &str,
@@ -270,7 +311,7 @@ pub(crate) fn read(
     let wanted = &all[start..all.len().min(start + count)];
     let anchored = comment_paragraphs(session, wanted)?;
     let revisions = revisions(session)?;
-    Ok(wanted
+    wanted
         .iter()
         .map(|p| {
             let comments = anchored
@@ -287,7 +328,8 @@ pub(crate) fn read(
                     ids.push(revision.id.clone());
                 }
             }
-            ParagraphView {
+            Ok(ParagraphView {
+                runs: runs(session, p)?,
                 id: p.id.clone(),
                 text: p.text.clone(),
                 heading: p.heading,
@@ -296,9 +338,9 @@ pub(crate) fn read(
                 table: p.table.clone(),
                 comments,
                 revisions: ids,
-            }
+            })
         })
-        .collect())
+        .collect()
 }
 
 pub(crate) fn find(session: &EditSessionCore, query: &str, limit: usize) -> Result<Vec<Found>> {

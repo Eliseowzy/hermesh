@@ -549,3 +549,56 @@ fn a_paragraph_in_a_content_control_is_one_of_the_documents() {
         .unwrap();
     assert_eq!(applied.revision_ids_created.len(), 1);
 }
+
+#[test]
+fn replacing_a_sentence_preserves_inline_formatting_outside_the_changed_field() {
+    let word = open();
+    let id = "10000002";
+    direct(&word, vec![WordOp::FormatText {
+        paragraph: id.into(), find: Some("经营情况".into()), bold: Some(true),
+        italic: None, underline: None, strike: None, color: Some("#C00000".into()), highlight: None,
+    }]);
+    let original = text(&word, id);
+    let updated = original.replace("百分之十", "百分之五");
+    direct(&word, vec![replace(id, &original, &updated)]);
+    let saved = Word::open(word.save().unwrap()).unwrap();
+    let p = saved.read(id, 1).unwrap().remove(0);
+    assert_eq!(p.text, updated);
+    assert!(p.runs.iter().any(|r| r.text == "经营情况" && r.style["bold"] == true), "{:?}", p.runs);
+}
+
+#[test]
+fn disjoint_changes_in_one_quote_keep_distinct_runs() {
+    let word = open();
+    let id = "10000002";
+    direct(&word, vec![WordOp::FormatText {
+        paragraph: id.into(), find: Some("经营情况".into()), bold: Some(true),
+        italic: None, underline: None, strike: None, color: None, highlight: None,
+    }]);
+    let old = text(&word,id);
+    let new = old.replace("经营情况", "生产情况").replace("收入", "收益");
+    let edit = direct(&word, vec![replace(id,&old,&new)]);
+    assert!(edit.mixed_styles.is_empty());
+    let p = word.read(id,1).unwrap().remove(0);
+    assert_eq!(p.text,new);
+    assert!(p.runs.iter().any(|r| r.text == "生产情况" && r.style["bold"] == true));
+    assert!(p.runs.iter().any(|r| r.text.contains("收益") && r.style["bold"] != true));
+}
+
+#[test]
+fn variable_width_edits_preserve_a_styled_anchor_after_reopen() {
+    let word = open();
+    let id = "10000002";
+    direct(&word, vec![WordOp::FormatText {
+        paragraph: id.into(), find: Some("经营情况".into()), bold: Some(true),
+        italic: None, underline: Some(true), strike: None, color: Some("#C00000".into()), highlight: None,
+    }]);
+    let old = text(&word, id);
+    let new = old.replace("公司", "集团旗下子公司").replace("百分之十", "12%");
+    let edit = direct(&word, vec![replace(id, &old, &new)]);
+    assert!(edit.mixed_styles.is_empty());
+    let reopened = Word::open(word.save().unwrap()).unwrap();
+    let p = reopened.read(id, 1).unwrap().remove(0);
+    assert_eq!(p.text, new);
+    assert!(p.runs.iter().any(|r| r.text == "经营情况" && r.style["bold"] == true && r.style["textColor"]["rgb"] == "C00000" && r.style["underline"]["style"] == "single"), "{:?}",p.runs);
+}

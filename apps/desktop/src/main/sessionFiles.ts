@@ -1,3 +1,4 @@
+import { officeFormat } from "../shared/office";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-node";
 import { LocalService } from "@hermesh/proto/local";
@@ -75,6 +76,14 @@ export async function quickLookSessionFile(owner: WebContents, ref: SessionFileR
   const win = BrowserWindow.fromWebContents(owner);
   if (process.platform === "darwin" && win) win.previewFile(file, name);
   else await shell.openPath(file);
+}
+
+export async function saveOfficeCopy(name: unknown, bytes: unknown) {
+  if (typeof name !== "string" || !officeFormat(name) || !(bytes instanceof Uint8Array)) throw new Error("Invalid Office copy");
+  const safe = path.basename(name).replace(/[\\/:*?"<>|]/g, "_");
+  const to = await freeName(app.getPath("downloads"), safe);
+  await fs.writeFile(to, bytes, { flag: "wx" });
+  shell.showItemInFolder(to);
 }
 
 export async function saveSessionFile(ref: SessionFileRef, name: string) {

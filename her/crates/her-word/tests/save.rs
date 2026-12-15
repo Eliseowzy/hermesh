@@ -8,7 +8,7 @@ use std::io::{Cursor, Read};
 use std::sync::Arc;
 
 use docx_edit::session::{EditSessionCore, Host};
-use docx_native_save::{OpenedSource, SaveOptions, save_docx};
+use her_word::SaveOptions;
 use her_word::{
     Align, EditBatch, EditMode, NewParagraph, ReviewAction, RowPosition, Word, WordOp,
     package_difference,
@@ -37,7 +37,7 @@ fn replace(paragraph: &str, find: &str, with: &str) -> WordOp {
 
 fn options() -> SaveOptions {
     SaveOptions {
-        now: Some(NOW.into()),
+        now: NOW.into(),
         ..SaveOptions::default()
     }
 }
@@ -59,12 +59,11 @@ fn parts(bytes: &[u8]) -> BTreeMap<String, Vec<u8>> {
 fn rebuilt_save(word: &Word) -> Vec<u8> {
     let host = Host::new(Arc::new(|| 0), Arc::new(|| 5), Arc::new(|| 0.0));
     let session = EditSessionCore::new(99, host);
-    let opened = session.open_docx(FIXTURE, false, None, None).unwrap();
+    session.open_docx(FIXTURE, false, None, None).unwrap();
     session
         .bootstrap_peer(&word.encode_state(), &word.peer_metadata().unwrap(), Some(FIXTURE.to_vec()))
         .unwrap();
-    let source = OpenedSource::after_open(FIXTURE.to_vec(), &opened).unwrap();
-    save_docx(&session, &source, &options()).unwrap().bytes
+    session.save_docx(&options()).unwrap().bytes
 }
 
 /// Saves `word`, checks the rebuilt session writes the same bytes and that the parts outside
@@ -289,4 +288,12 @@ fn saving_does_not_change_the_document() {
     let first = word.save_with(&options()).unwrap();
     assert_eq!(word.encode_state(), before);
     assert_eq!(word.save_with(&options()).unwrap(), first);
+}
+
+#[test]
+fn native_save_uses_the_live_serializer_clock() {
+    let word = Word::open(FIXTURE.to_vec()).unwrap();
+    word.apply(&batch(EditMode::Direct, vec![replace("10000002", "百分之十", "一成")])).unwrap();
+    let reopened = Word::open(word.save().unwrap()).unwrap();
+    assert_eq!(text(&reopened, "10000002"), text(&word, "10000002"));
 }

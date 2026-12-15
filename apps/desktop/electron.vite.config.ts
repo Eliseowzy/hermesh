@@ -13,9 +13,9 @@ const out = process.env.HERMESH_DESKTOP_OUT || path.join(import.meta.dirname, "o
 // and Korean fonts, the standard fonts a PDF may not embed, and its image decoders.
 const pdfjsDir = path.dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json"));
 const pdfjsData = ["cmaps", "standard_fonts", "wasm"];
-function pdfjsAssets(): Plugin {
+function desktopAssets(): Plugin {
   return {
-    name: "hermesh-pdfjs-assets",
+    name: "hermesh-desktop-assets",
     configureServer(server) {
       server.middlewares.use("/pdfjs", (req, res, next) => {
         const rel = decodeURIComponent((req.url ?? "").split("?")[0]).replace(/^\/+/, "");
@@ -25,6 +25,8 @@ function pdfjsAssets(): Plugin {
       });
     },
     generateBundle() {
+      const noto = path.join(import.meta.dirname, "node_modules/@betteroffice/fonts-cjk/LICENSES/OFL-NotoCJK.txt");
+      this.emitFile({ type: "asset", fileName: "licenses/OFL-NotoCJK.txt", source: fs.readFileSync(noto) });
       for (const dir of pdfjsData)
         for (const name of fs.readdirSync(path.join(pdfjsDir, dir)))
           this.emitFile({ type: "asset", fileName: `pdfjs/${dir}/${name}`, source: fs.readFileSync(path.join(pdfjsDir, dir, name)) });
@@ -50,7 +52,7 @@ export default defineConfig({
     build: { outDir: path.join(out, "preload"), rollupOptions: { output: { format: "cjs", entryFileNames: "[name].cjs" } } },
   },
   renderer: {
-    plugins: [react(), tailwindcss(), pdfjsAssets()],
+    plugins: [react(), tailwindcss(), desktopAssets()],
     // The code highlighter's worker loads each language when first shown: an ES module worker, which can split.
     worker: { format: "es" },
     // One React: @hermesh/ui's own node_modules may link another copy (the

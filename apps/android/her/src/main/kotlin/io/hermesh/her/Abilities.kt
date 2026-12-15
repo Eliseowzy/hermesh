@@ -380,9 +380,8 @@ fun herMapLivePoint(x: Double, y: Double, containerWidth: Double, containerHeigh
     val renderedH = ph * scale
     val offsetX = (containerWidth - renderedW) / 2
     val offsetY = (containerHeight - renderedH) / 2
-    val rx = maxOf(0.0, minOf(1.0, (x - offsetX) / renderedW))
-    val ry = maxOf(0.0, minOf(1.0, (y - offsetY) / renderedH))
-    return rounded(rx * pw) to rounded(ry * ph)
+    if (x < offsetX || y < offsetY || x >= offsetX + renderedW || y >= offsetY + renderedH) return null
+    return minOf(pw - 1, rounded((x - offsetX) / scale)) to minOf(ph - 1, rounded((y - offsetY) / scale))
 }
 
 // Storage

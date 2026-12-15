@@ -11,6 +11,7 @@ export default [
   {
     ignores: [
       "**/node_modules/**",
+      "her/target/**",
       "**/out/**",
       "**/dist/**",
       "**/test-results/**",

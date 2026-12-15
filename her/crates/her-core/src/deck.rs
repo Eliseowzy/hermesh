@@ -58,9 +58,7 @@ const GUIDELINES: &[&str] = &[
      fill and outline colour, the size, colour, weight and font of its text, and the slide's background; deck_view shows how it \
      looks. Never unzip a .pptx or read or write its XML with the shell, and never look for the app's own deck files; what the \
      tools cannot show or change, tell the user.",
-    "Presentations, checking a slide: deck_check finds objects off the slide and pictures without alternative text, nothing else. \
-     It does not see text that overflows its box or objects that overlap: after adding, moving or resizing, look with deck_view, \
-     and say only what you saw.",
+    "Create new presentations with deck_compose. Persist the plan for long decks. Pass the same explicit requirements to deck_check and deck_save. Inspect possible overlaps, contrast and text fit with deck_view.",
     "Presentations, changing them: deck_edit makes the change in the deck at once, as one step the user can take back; the file \
      is written only by deck_save. There are no proposals for the user to accept or reject, whatever an earlier message or task \
      says; tell them what changed and that they can undo it. deck_save when the user asks for the file to be saved or written, \
@@ -80,6 +78,7 @@ pub(crate) fn tools() -> Vec<Arc<dyn Tool>> {
                 Arc::new(Typed::new(DeckFind)),
                 Arc::new(Typed::new(DeckView)),
                 Arc::new(Typed::new(DeckCheck)),
+                Arc::new(Typed::new(crate::office::slides::Compose)),
                 Arc::new(Typed::new(DeckEdit)),
                 Arc::new(Typed::new(DeckSave)),
             ]
@@ -228,6 +227,9 @@ fn slide_line(s: &SlideOutline) -> String {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(crate) struct OpenArgs {
+    /// Only inspect the saved Office file at this path (including a script output), not unsaved edits.
+    #[serde(default)]
+    verify_file: bool,
     /// Path of the presentation (.pptx).
     deck: String,
 }
@@ -250,6 +252,9 @@ impl TypedTool for DeckOpen {
     }
 
     async fn run(&self, args: OpenArgs, ctx: ToolCtx) -> Result<ToolOutput, ToolError> {
+        if args.verify_file {
+            return crate::office::inspect_path(&ctx, &args.deck).await;
+        }
         let (path, _, outline) = load(&args.deck, ctx.env.as_ref(), ctx.session_state.get::<DecksHandle>().as_deref()).await?;
         let mut text = format!(
             "{} — {} slides, {:.0}×{:.0} pt\n",
@@ -517,13 +522,15 @@ impl TypedTool for DeckView {
     }
 
     async fn run(&self, args: ViewArgs, ctx: ToolCtx) -> Result<ToolOutput, ToolError> {
-        if !ctx.model_accepts_images {
-            return Err(ToolError::Failed("the current model does not take images; read the slide with deck_read".into()));
-        }
         let (path, deck, outline) = load(&args.deck, ctx.env.as_ref(), ctx.session_state.get::<DecksHandle>().as_deref()).await?;
         let count = outline.slides.len();
         if args.slide == 0 || args.slide > count {
             return Err(ToolError::InvalidArgs(format!("no slide {}: the deck has {count}", args.slide)));
+        }
+        if !ctx.model_accepts_images {
+            let mut text = String::from("Object data only. Visual layout was not reviewed.\n");
+            read_slide(&outline.slides[args.slide-1], true, &mut text);
+            return Ok(ToolOutput::text(text).with_details(json!({"path":path,"slide":args.slide,"visual":"not_checked"})));
         }
         let width = args.width.unwrap_or(1280).clamp(320, 2000);
         let index = args.slide - 1;
@@ -547,6 +554,8 @@ impl TypedTool for DeckView {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(crate) struct CheckArgs {
+    #[serde(default)]
+    requirements: crate::office::slides::Requirements,
     /// Path of the presentation (.pptx).
     deck: String,
     /// Slides to check: "3", "2-5" or "1,4,7-8". Default: all.
@@ -560,9 +569,7 @@ struct DeckCheck;
 impl TypedTool for DeckCheck {
     type Args = CheckArgs;
     const NAME: &'static str = "deck_check";
-    const DESCRIPTION: &'static str = "Check a presentation (.pptx) for two problems only: objects off the slide, pictures \
-        and charts without alternative text. Lists each problem with its slide and object. It does not see text that \
-        overflows its box or objects that overlap; look at the slide with deck_view for those.";
+    const DESCRIPTION: &'static str = "Verify slide count, titles, native objects and notes against requirements. Check geometry and alternative text, flag possible text overflow, overlap and low contrast. Confirm with deck_view.";
 
     fn guidelines(&self) -> &[&'static str] {
         GUIDELINES
@@ -592,7 +599,13 @@ impl TypedTool for DeckCheck {
             let shapes = if d.shape_ids.is_empty() { String::new() } else { format!(" ({})", d.shape_ids.join(", ")) };
             let _ = writeln!(text, "- slide {}{shapes}: {} [{}]", d.index, d.message, d.rule);
         }
-        Ok(ToolOutput::text(text).with_details(json!({ "path": path, "problems": problems.len() })))
+        let mut report=crate::office::slides::validate(&outline,&args.requirements).map_err(ToolError::Failed)?;
+        let warnings=crate::office::slides::layout(&outline,&wanted);
+        let count=warnings.len()+problems.len()+report["issues"].as_array().map_or(0,Vec::len);
+        report["warnings"]=json!(warnings);
+        if count>0 && report["status"]=="passed" {report["status"]=json!("warning");}
+        text.push_str(&report.to_string());
+        Ok(ToolOutput::text(text).with_details(json!({ "path": path, "problems": count, "verification":report })))
     }
 }
 

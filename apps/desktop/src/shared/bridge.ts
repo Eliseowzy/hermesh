@@ -165,7 +165,10 @@ export type Bridge = {
   openSessionPageInBrowser(file: SessionFileRef): Promise<void>;
   /** A session's file in Quick Look, read from its machine. */
   quickLookSessionFile(file: SessionFileRef, name: string): Promise<void>;
+  /** Exact installed font for desktop rendering, or null to use bundled fonts. */
+  officeFont(family: string, bold: boolean, italic: boolean): Promise<Uint8Array | null>;
   /** A session's file saved to Downloads (a number added when its name is taken), and shown there. */
+  saveOfficeCopy(name: string, bytes: Uint8Array): Promise<void>;
   saveSessionFile(file: SessionFileRef, name: string): Promise<void>;
   /** A session's file in Finder, when the session works on this Mac and the file is there; false otherwise. */
   revealSessionFile(file: SessionFileRef): Promise<boolean>;

@@ -177,6 +177,8 @@ pub struct Applied {
     pub revision_ids_created: Vec<String>,
     /// Paragraphs the batch edited or made, in batch order, each once.
     pub paragraphs_touched: Vec<String>,
+    /// A replacement touched several different run formats.
+    pub mixed_styles: Vec<String>,
     /// The Yrs update for replicas; empty when nothing changed.
     pub update: Vec<u8>,
 }

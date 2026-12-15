@@ -38,6 +38,12 @@ func TestCheck(t *testing.T) {
 
 		{"a method off the list", "server/shutdown", ``, connect.CodeUnimplemented},
 		{"a session of its own", "session/new", `{"cwd":"/"}`, connect.CodeUnimplemented},
+		{"a scoped offline branch", "xlsx/merge", `{"version":{"session_id":"s","path":"book.xlsx"}}`, 0},
+		{"a scoped Office page", "office/page", `{"session_id":"s","path":"model.docx","page":1}`, 0},
+		{"a scoped Office replica", "office/open", `{"session_id":"s","path":"model.docx"}`, 0},
+		{"no unscoped Word save", "docx/save", `{}`, connect.CodeUnimplemented},
+		{"no unscoped deck save", "deck/save", `{}`, connect.CodeUnimplemented},
+		{"a scoped workbook", "xlsx/open", `{"session_id":"s","path":"book.xlsx"}`, 0},
 		{"a document panel", "doc/open", `{}`, connect.CodeUnimplemented},
 		{"the rest of browser/*", "browser/reveal", `{}`, connect.CodeUnimplemented},
 		{"initialize is hermeshd's", "initialize", `{"protocol_version":2}`, connect.CodeUnimplemented},

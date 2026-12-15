@@ -1,3 +1,4 @@
+import { officeFormat } from "../../../../shared/office.ts";
 import { fileOpens, isSessionImage } from "@hermesh/her-client";
 import type { MenuItem } from "../../../../shared/bridge";
 import { i18n } from "../../../../shared/i18n";
@@ -23,7 +24,7 @@ export function openSessionFile(
     openFileInLightbox(home, file, at?.gallery);
     return;
   }
-  if (fileOpens(file.path, at?.line) === "quicklook") {
+  if (!officeFormat(file.path) && fileOpens(file.path, at?.line) === "quicklook") {
     void window.hermesh?.quickLookSessionFile(file, baseName(file.path)).catch((e: unknown) => st.show(failure(e)));
     return;
   }

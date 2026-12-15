@@ -491,7 +491,13 @@ impl TypedTool for SendToUser {
                 let copies = ctx.session_state.get::<SentDir>();
                 for file in &files {
                     match sent_file(ctx.env.as_ref(), &file.path, copies.as_deref().map(|dir| dir.0.as_path())).await {
-                        Ok(file) => details.push(file),
+                        Ok(mut file) => {
+                            if let Some(path) = file["snapshot"].as_str().or_else(|| file["path"].as_str())
+                                && let Some(check) = crate::office::verify(&ctx, Path::new(path), file["sha256"].as_str(), None).await {
+                                file["verification"] = check;
+                            }
+                            details.push(file);
+                        }
                         Err(why) => wrong.push(why),
                     }
                 }

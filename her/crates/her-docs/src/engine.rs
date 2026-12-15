@@ -44,9 +44,10 @@ pub enum Request {
     /// The edits a fill down or right makes, not applied.
     SheetFill { handle: u64, sheet: String, range: String, direction: crate::sheet::FillDirection },
     /// Rows or columns inserted or deleted, written to the working copy; the sheets as they are.
-    SheetStructure { handle: u64, change: her_protocol::doc::SheetStructure },
-    /// The working copy read again after it was put back (an undo of a structure change).
-    SheetReload { handle: u64 },
+    SheetStructure { handle: u64, change: her_protocol::doc::SheetStructure, source: PathBuf },
+    /// Restore a snapshot as the working copy (an undo of a structure change).
+    SheetReload { handle: u64, source: PathBuf },
+    SheetMerge { handle: u64, source: PathBuf, digest: String, batches: Vec<her_protocol::doc::XlsxBranch>, after: PathBuf },
     /// The edits a sort makes, not applied.
     SheetSort { handle: u64, sheet: String, range: String, by: String, descending: bool, header: bool },
     /// The edits the fill handle makes, not applied.
@@ -68,7 +69,8 @@ impl Request {
             | Request::SheetTrace { handle, .. }
             | Request::SheetFill { handle, .. }
             | Request::SheetStructure { handle, .. }
-            | Request::SheetReload { handle }
+            | Request::SheetMerge { handle, .. }
+            | Request::SheetReload { handle, .. }
             | Request::SheetSort { handle, .. }
             | Request::SheetAutofill { handle, .. } => Some(*handle),
             Request::Open { .. } | Request::SheetOpen { .. } => None,
@@ -348,8 +350,9 @@ fn handle(pdf: &mut Option<Result<Engine, String>>, sheets: &mut crate::sheet::S
         Request::SheetFind { handle, query, limit } => json(serde_json::to_value(sheets.find(handle, &query, limit)?)),
         Request::SheetTrace { handle, sheet, cell, direction, depth } => json(serde_json::to_value(sheets.trace(handle, &sheet, &cell, direction, depth)?)),
         Request::SheetFill { handle, sheet, range, direction } => json(serde_json::to_value(sheets.fill(handle, &sheet, &range, direction)?)),
-        Request::SheetStructure { handle, change } => json(serde_json::to_value(sheets.structure(handle, &change)?)),
-        Request::SheetReload { handle } => json(serde_json::to_value(sheets.reload(handle)?)),
+        Request::SheetStructure { handle, change, source } => json(serde_json::to_value(sheets.structure(handle, &change, &source)?)),
+        Request::SheetMerge { handle, source, digest, batches, after } => json(serde_json::to_value(sheets.merge(handle, &source, &digest, &batches, &after)?)),
+        Request::SheetReload { handle, source } => json(serde_json::to_value(sheets.restore(handle, &source)?)),
         Request::SheetSort { handle, sheet, range, by, descending, header } => json(serde_json::to_value(sheets.sort(handle, &sheet, &range, &by, descending, header)?)),
         Request::SheetAutofill { handle, sheet, source, target, switch } => json(serde_json::to_value(sheets.autofill(handle, &sheet, &source, &target, switch)?)),
         Request::Close { handle } if sheets.close(handle) => Ok(serde_json::Value::Null),

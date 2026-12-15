@@ -251,6 +251,13 @@ async fn the_agents_edit_reaches_replicas_at_once_and_undo_takes_it_back() {
     assert!(matches!(store.undo(&id, edited.changed.revision).await, Err(DeckError::NotUndoable(_))));
     let revision = store.undo(&id, second.changed.revision).await.unwrap();
     assert_eq!(revision, 3, "the undo is a revision of its own");
+    let history = store.history(&opened.entry).await.unwrap();
+    assert_eq!(history.revision, revision);
+    assert_eq!(history.activity[0].action, "undo");
+    assert_eq!(history.activity[2].note, "retitle");
+    assert_eq!(history.activity[2].author, "agent");
+    assert_eq!(history.edits, vec![edited.changed.revision]);
+    assert!(history.changes.is_empty());
     drain(&r);
     assert_eq!(count("Annual review"), 1);
     store.undo(&id, edited.changed.revision).await.unwrap();
@@ -277,23 +284,29 @@ async fn undo_leaves_the_persons_edits() {
     let range = &found.matches[0].range;
     r.insert_text(&EditCtx::local("replica"), &range.story_id, range.start, "The ", &TextStyle::default()).unwrap();
     store.sync(&id, Some("a"), &r.encode_diff_v1(&sv).unwrap(), None).await.unwrap();
+    store.kill_worker().await;
+    let history = store.history(&opened.entry).await.unwrap();
+    assert_eq!(history.activity[0].action, "peer");
+    assert_eq!(history.edits, vec![edited.changed.revision]);
     store.undo(&id, edited.changed.revision).await.unwrap();
     store.save(&id, None, false).await.unwrap();
     assert!(file_has(&s.file, "Quarterly review"));
     assert!(file_has(&s.file, "The Next steps"));
 }
 
-/// The history is the worker's: after a crash the edit is kept, but no longer taken back.
+/// Rebuild local undo ownership only from a matching proposal and journal update.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_edit_from_before_a_worker_crash_is_kept_but_not_undone() {
+async fn verified_edits_can_be_undone_once_after_a_worker_crash() {
     let s = setup();
     let store = store(&s);
     let id = store.open(&s.file, "a", false).await.unwrap().entry.deck_id.clone();
     let edited = store.apply(&id, "agent", None, serde_json::json!([retitle(&store, &id, "Annual review").await])).await.unwrap();
     store.kill_worker().await;
+    store.undo(&id, edited.changed.revision).await.unwrap();
+    store.kill_worker().await;
     assert!(matches!(store.undo(&id, edited.changed.revision).await, Err(DeckError::NotUndoable(_))));
     store.save(&id, None, false).await.unwrap();
-    assert!(file_has(&s.file, "Annual review"));
+    assert!(file_has(&s.file, "Quarterly review"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -55,6 +55,7 @@ export function useSaveFile(bot: string) {
 
 /** A message of files: its words if it has any, its pictures together, then its other files together. */
 export function SentFiles({ scope, files, text }: { scope: FileScope; files: BotFile[]; text?: string }) {
+  const { t } = useTranslation("her");
   const pictures = useImages(scope, files);
   const images = files.filter((f) => f.image && pictures[f.path] !== null);
   const others = files.filter((f) => !images.includes(f));
@@ -75,6 +76,11 @@ export function SentFiles({ scope, files, text }: { scope: FileScope; files: Bot
           ))}
         </div>
       )}
+      {others.map((f, i) => f.verification && (
+        <div key={i} role="status">
+          {f.name} · {t(`officeCheck.${f.verification}`)}
+        </div>
+      ))}
       {shown && <FilePreview scope={scope} path={shown.path} snapshot={shown.snapshot} name={shown.name} onSave={() => void save(shown.path, shown.name, shown.snapshot)} onClose={() => setShown(null)} />}
     </div>
   );

@@ -7,7 +7,8 @@ import { daemonInfo, quitForRelaunch, startBackgroundService, stopBackgroundServ
 import { cancelHerChatGpt, cancelHerConnector, herConsoleURL, herFilesKept, reopenHerChatGpt, reopenHerConnector, readHerFile, saveHerFile, signInHerChatGpt, signInHerConnector } from "./her";
 import { preferences, resolveTerminalProxyEnv, setPreferences, world } from "./notify";
 import { sendScreenMessage, startScreenStream, stopScreenStream } from "./screen";
-import { closeSessionPage, openCheckedFolder, openSessionFolder, openSessionPage, openSessionPageInBrowser, placeSessionPage, quickLookSessionFile, refOf, revealSessionFile, saveSessionFile } from "./sessionFiles";
+import { closeSessionPage, openCheckedFolder, openSessionFolder, openSessionPage, openSessionPageInBrowser, placeSessionPage, quickLookSessionFile, refOf, revealSessionFile, saveOfficeCopy, saveSessionFile } from "./sessionFiles";
+import { officeFonts } from "./officeFonts";
 import { platform } from "./platform";
 import { cancelSignIn, completeResume, completeSignIn, connectURL, errorMessage, signIn, signInPending, takeLinks } from "./signin";
 import { checkGitHubStar, starGitHubRepo } from "./star";
@@ -257,6 +258,12 @@ export function registerIPC() {
   });
   ipcMain.on("session-page-close", (e) => trusted(e) && closeSessionPage(e.sender));
   ipcMain.handle("session-page-browser", answer((file: unknown) => openSessionPageInBrowser(fileRef(file))));
+  const her = process.platform === "win32" ? "her.exe" : "her";
+  const fontBinary = app.isPackaged
+    ? path.join(process.resourcesPath, "..", process.platform === "darwin" ? "Helpers" : "bin", her)
+    : process.env.HERMESH_HER_BIN || path.resolve(import.meta.dirname, "../../../../her/target/debug", her);
+  ipcMain.handle("office-font", answer(officeFonts(fontBinary)));
+  ipcMain.handle("office-save-copy", answer(saveOfficeCopy));
   ipcMain.handle("session-file-save", answer((file: unknown, name: unknown) => saveSessionFile(fileRef(file), typeof name === "string" ? name : "file")));
   ipcMain.handle("session-file-reveal", answer((file: unknown) => revealSessionFile(fileRef(file))));
   ipcMain.handle("session-file-quicklook", (e, file: unknown, name: unknown) => {

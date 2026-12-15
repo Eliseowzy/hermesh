@@ -14,6 +14,9 @@ use her_protocol::doc::DocViewing;
 use her_protocol::doc::Impact;
 use her_protocol::doc::Rect;
 use her_protocol::doc::SheetOp;
+use her_protocol::doc::{XlsxBranch, XlsxConflict, XlsxMerged};
+mod branches;
+use branches::{Baseline, Merge};
 use her_protocol::doc::SheetStructure;
 use her_protocol::doc::TextBlock;
 use parking_lot::Mutex;
@@ -111,14 +114,28 @@ struct Revision {
     structure: Option<SheetStructure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     snapshot: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    merge: Option<Merge>,
     session: String,
     at_ms: u128,
+}
+
+// The cursor lives in the same atomic write as the applied edits. Older readers skip
+// this line and never mistake an undone operation for an applied one.
+#[derive(Serialize, Deserialize)]
+struct JournalHead<T> {
+    revision: u64,
+    saved: Option<usize>,
+    redo: T,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    offline: Option<Baseline>,
 }
 
 /// A workbook's edits: the first `applied` are in the working copy, the rest can be redone;
 /// `saved` is how many were applied when it was last saved, if that state is still reachable.
 #[derive(Debug, Default)]
 struct History {
+    offline: Option<Baseline>,
     revisions: Vec<Revision>,
     applied: usize,
     saved: Option<usize>,
@@ -139,6 +156,28 @@ pub struct Written {
     pub cleared: usize,
     /// Rows or columns inserted or deleted.
     pub reshaped: usize,
+}
+
+fn removed_formulas(undo: &[SheetOp], ops: &[SheetOp]) -> Vec<String> {
+    use her_sheet::cellref::{CellRef, Rect};
+    let mut lost: Vec<_> = undo.iter().filter_map(|op| match op {
+        SheetOp::SetFormula { sheet, cell, .. } => Some((sheet, cell)),
+        _ => None,
+    }).collect();
+    if lost.is_empty() { return Vec::new(); }
+    // An undo entry exists only for cells this batch wrote. Exclude those still formulas.
+    let mut kept = std::collections::HashSet::new();
+    for op in ops {
+        match op {
+            SheetOp::SetFormula { sheet, cell, .. } => { kept.insert((sheet, cell.to_ascii_uppercase())); }
+            SheetOp::SetValue { sheet, cell, .. } => { kept.remove(&(sheet, cell.to_ascii_uppercase())); }
+            SheetOp::Clear { sheet, range } => if let Some(rect) = Rect::parse(range) {
+                kept.retain(|(s, c)| *s != sheet || !CellRef::parse(c).is_some_and(|cell| rect.contains(cell)));
+            }
+        }
+    }
+    lost.retain(|(s,c)| !kept.contains(&(s, c.to_ascii_uppercase())));
+    lost.into_iter().map(|(s,c)| format!("{s}!{c}")).collect()
 }
 
 impl Written {
@@ -170,7 +209,33 @@ impl Written {
     }
 }
 
+/// The worker replaces current.* by rename. A hard link keeps the prior bytes
+/// until the journal is durable, without copying a large workbook per edit.
+struct Rollback {
+    path: PathBuf,
+    keep: bool,
+}
+
+impl Rollback {
+    fn new(doc: &Doc) -> Result<Self, DocError> {
+        let path = doc.dir.join(format!("rollback-{}.{}", uuid::Uuid::new_v4().simple(), doc.kind.ext()));
+        let source = doc.current();
+        std::fs::hard_link(&source, &path).or_else(|_| atomic::copy(&source, &path))?;
+        Ok(Self { path, keep: false })
+    }
+}
+
+impl Drop for Rollback {
+    fn drop(&mut self) {
+        if !self.keep {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
 pub struct Doc {
+    pub epoch: String,
+    changes: tokio::sync::Notify,
     pub id: String,
     pub path: PathBuf,
     dir: PathBuf,
@@ -188,6 +253,68 @@ pub struct Doc {
 }
 
 impl Doc {
+    /// Inspect only the current edit's undo records. Recalculated dependents aren't edits.
+    pub async fn removed_formulas(&self, revision: u64) -> Option<Vec<String>> {
+        let _one = self.editing.lock().await;
+        if self.info.lock().revision != revision { return None; }
+        let history = self.history.lock();
+        let edit = history.revisions.get(history.applied.checked_sub(1)?)?;
+        Some(removed_formulas(&edit.undo, &edit.ops))
+    }
+
+    fn check_revision(&self, expected: Option<u64>) -> Result<(), DocError> {
+        let now = self.info.lock().revision;
+        if let Some(base) = expected && base != now {
+            return Err(DocError::Stale { base, now });
+        }
+        Ok(())
+    }
+
+    /// Register before checking so that an edit racing the request also wakes it.
+    pub async fn wait_for_change(&self, revision: u64, dirty: bool) -> bool {
+        let notified = self.changes.notified();
+        let changed = || {
+            let info = self.info.lock();
+            info.revision != revision || info.dirty != dirty
+        };
+        if !changed() {
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(10), notified).await;
+        }
+        changed()
+    }
+
+    pub async fn chunk(&self, revision: u64, offset: u64, limit: u32) -> Result<(u64, Vec<u8>), DocError> {
+        use std::io::{Read, Seek, SeekFrom};
+        let _one = self.editing.lock().await;
+        self.check_revision(Some(revision))?;
+        let mut file = std::fs::File::open(self.current())?;
+        let size = file.metadata()?.len();
+        if offset > size {
+            return Err(DocError::Refused("offset past workbook end".into()));
+        }
+        file.seek(SeekFrom::Start(offset))?;
+        let mut bytes = vec![0; (size - offset).min(u64::from(limit)) as usize];
+        file.read_exact(&mut bytes)?;
+        Ok((size, bytes))
+    }
+
+    /// Host-command clients may step through their session's edits only at the history cursor.
+    pub async fn session_history(&self, session: &str) -> (DocInfo, bool, bool, Option<String>, Vec<XlsxConflict>) {
+        let _one = self.editing.lock().await;
+        let info = self.info();
+        let editable = info.save_in_place && self.kind == DocKind::Xlsx;
+        if editable && self.history.lock().offline.is_none() {
+            let checkpoint = Baseline::capture(self, info.revision).await.ok();
+            self.history.lock().offline = checkpoint;
+        }
+        let h = self.history.lock();
+        let can_undo = h.applied.checked_sub(1).and_then(|i| h.revisions.get(i)).is_some_and(|r| r.session == session);
+        let can_redo = h.revisions.get(h.applied).is_some_and(|r| r.session == session);
+        let offline = h.offline.as_ref().filter(|_| editable).map(|b| b.token(self));
+        let conflicts = h.revisions[..h.applied].iter().rev().find_map(|r| r.merge.as_ref()).map(|m| m.conflicts.clone()).unwrap_or_default();
+        (info, can_undo, can_redo, offline, conflicts)
+    }
+
     pub fn info(&self) -> DocInfo {
         self.info.lock().clone()
     }
@@ -261,6 +388,7 @@ impl DocStore {
     }
 
     fn changed(&self, doc: &Doc) {
+        doc.changes.notify_waiters();
         let info = doc.info();
         for f in self.listeners.lock().iter() {
             f(&info);
@@ -311,7 +439,7 @@ impl DocStore {
         let existing = self.docs.lock().get(&id).cloned();
         let doc = match existing {
             // Unsaved edits are not dropped because the file changed: saving says so (`Conflict`).
-            Some(doc) if doc.dirty() || self.unchanged(&doc.dir, doc.kind, &stamp) => doc,
+            Some(doc) if doc.dirty() || (self.unchanged(&doc.dir, doc.kind, &stamp) && (!doc.is_sheet() || same_contents(&doc.dir.join(format!("base.{}", doc.kind.ext())), &canonical)?)) => doc,
             stale => {
                 if let Some(doc) = stale {
                     self.worker.close(doc.handle).await;
@@ -342,10 +470,14 @@ impl DocStore {
         let ext = kind.ext();
         let dir = self.root.join(id);
         std::fs::create_dir_all(&dir)?;
-        let kept = self.unchanged(&dir, kind, &stamp);
+        let base = dir.join(format!("base.{ext}"));
+        let current = dir.join(format!("current.{ext}"));
+        // An external change must never replace an unsaved spreadsheet on restart.
+        let draft = kind.is_sheet() && current.try_exists()? && (!base.try_exists()? || !same_contents(&base, &current)?);
+        let kept = draft || (self.unchanged(&dir, kind, &stamp) && (!kind.is_sheet() || same_contents(&base, canonical)?));
         if !kept {
-            atomic::copy(canonical, &dir.join(format!("base.{ext}")))?;
-            atomic::copy(canonical, &dir.join(format!("current.{ext}")))?;
+            atomic::copy(canonical, &base)?;
+            atomic::copy(canonical, &current)?;
             atomic::write(&dir.join("meta.json"), &serde_json::to_vec_pretty(&stamp).map_err(std::io::Error::other)?)?;
             let _ = std::fs::remove_file(dir.join("revisions.jsonl"));
             for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
@@ -354,7 +486,6 @@ impl DocStore {
                 }
             }
         }
-        let current = dir.join(format!("current.{ext}"));
         let read_only = kind.read_only() || std::fs::metadata(canonical).map(|m| m.permissions().readonly()).unwrap_or(true);
         let mut info = DocInfo {
             doc_id: id.to_string(),
@@ -373,23 +504,36 @@ impl DocStore {
         };
         let mut history = History::default();
         let (handle, password) = if kind.is_sheet() {
+            // A working copy kept from an earlier run keeps its edits, to undo or save.
+            let journal = dir.join("revisions.jsonl");
+            if kept && journal.try_exists()? {
+                let text = std::fs::read_to_string(journal)?;
+                let mut lines = text.lines().peekable();
+                let head = lines.peek().and_then(|l| serde_json::from_str::<JournalHead<Vec<Revision>>>(l).ok());
+                if head.is_some() {
+                    lines.next();
+                }
+                history.revisions = lines.map(serde_json::from_str).collect::<Result<_, _>>().map_err(std::io::Error::other)?;
+                history.applied = history.revisions.len();
+                info.revision = history.applied as u64;
+                if let Some(head) = head {
+                    info.revision = head.revision;
+                    history.offline = head.offline;
+                    history.revisions.extend(head.redo);
+                    history.saved = head.saved.filter(|&n| n != history.applied && n <= history.revisions.len());
+                }
+            }
+            if !draft {
+                history.saved = Some(history.applied);
+            }
             let (handle, opened): (u64, SheetOpened) = self.worker.open_sheet(current, canonical.file_stem().map(|s| s.to_string_lossy().into_owned())).await.map_err(|e| match e {
                 WorkerError::Failed(m) => DocError::Unreadable(shown(), m),
                 e => DocError::Worker(e),
             })?;
-            // A working copy kept from an earlier run keeps its edits, to undo or save.
-            history.saved = Some(0);
-            if kept && let Ok(text) = std::fs::read_to_string(dir.join("revisions.jsonl")) {
-                history.revisions = text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
-                history.applied = history.revisions.len();
-                let same = std::fs::read(dir.join(format!("base.{ext}"))).ok() == std::fs::read(dir.join(format!("current.{ext}"))).ok();
-                history.saved = if same { Some(history.applied) } else { None };
-            }
             info.capabilities = kind.sheet_capabilities();
             if opened.calc_unavailable.is_none() {
                 info.capabilities.push(Capability::Calc);
             }
-            info.revision = history.applied as u64;
             info.dirty = history.dirty();
             info.sheets = opened.sheets;
             (handle, None)
@@ -416,6 +560,8 @@ impl DocStore {
             (handle, if encrypted { password } else { None })
         };
         Ok(Doc {
+            changes: tokio::sync::Notify::new(),
+            epoch: uuid::Uuid::new_v4().to_string(),
             id: id.to_string(),
             path: canonical.to_path_buf(),
             dir,
@@ -577,6 +723,13 @@ impl DocStore {
         if doc.is_sheet() { Ok(()) } else { Err(DocError::NotEditable(format!("{} is not a workbook", doc.path.display()))) }
     }
 
+    /// Read a tile only from the revision its coordinates refer to.
+    pub async fn cells_at(&self, doc: &Doc, sheet: &str, range: &str, revision: u64) -> Result<Cells, DocError> {
+        let _one = doc.editing.lock().await;
+        doc.check_revision(Some(revision))?;
+        self.cells(doc, sheet, range).await
+    }
+
     /// A range's cells, as the grid shows them.
     pub async fn cells(&self, doc: &Doc, sheet: &str, range: &str) -> Result<Cells, DocError> {
         Self::sheet(doc)?;
@@ -624,17 +777,30 @@ impl DocStore {
         self.worker.request(Request::SheetApply { handle: doc.handle, ops, preview }).await.map_err(worker_error)
     }
 
-    fn record(&self, doc: &Doc) -> Result<(u64, bool), DocError> {
-        let h = doc.history.lock();
-        let mut lines = String::new();
-        for r in &h.revisions[..h.applied] {
+    fn record(&self, doc: &Doc, append: Option<Revision>) -> Result<(u64, bool), DocError> {
+        let mut h = doc.history.lock();
+        let revision = doc.info.lock().revision + 1;
+        // Do not discard redo snapshots until the replacement history is durable.
+        let redo = if append.is_some() { &[][..] } else { &h.revisions[h.applied..] };
+        let saved = h.saved.filter(|&n| append.is_none() || n <= h.applied);
+        // A cursor change retires the causal prefix. Never reuse coordinates on another branch.
+        let offline = append.as_ref().and(h.offline.clone());
+        let head = JournalHead { revision, saved, redo, offline };
+        let mut lines = serde_json::to_string(&head).map_err(std::io::Error::other)?;
+        lines.push('\n');
+        for r in h.revisions[..h.applied].iter().chain(&append) {
             lines.push_str(&serde_json::to_string(r).map_err(std::io::Error::other)?);
             lines.push('\n');
         }
-        // The redo tail is kept in memory only: a restart starts from what is applied.
         atomic::write(&doc.dir.join("revisions.jsonl"), lines.as_bytes())?;
+        h.offline = head.offline;
+        if let Some(edit) = append {
+            Self::drop_redo(doc, &mut h);
+            h.revisions.push(edit);
+            h.applied += 1;
+        }
         let mut info = doc.info.lock();
-        info.revision += 1;
+        info.revision = revision;
         info.dirty = h.dirty();
         Ok((info.revision, info.dirty))
     }
@@ -649,36 +815,44 @@ impl DocStore {
         {
             return Err(DocError::Stale { base, now });
         }
-        let applied = self.send(doc, ops.clone(), preview).await?;
         if preview {
+            let applied = self.send(doc, ops, true).await?;
             return Ok((now, applied.impact, doc.dirty()));
         }
-        {
-            let mut h = doc.history.lock();
-            Self::drop_redo(doc, &mut h);
-            h.revisions.push(Revision { ops, undo: applied.undo, structure: None, snapshot: None, session: session.to_string(), at_ms: now_ms() });
-            h.applied += 1;
-        }
-        let (revision, dirty) = self.record(doc)?;
+        let rollback = Rollback::new(doc)?;
+        let applied = self.send(doc, ops.clone(), false).await?;
+        let edit = Revision { merge: None, ops, undo: applied.undo, structure: None, snapshot: None, session: session.to_string(), at_ms: now_ms() };
+        let (revision, dirty) = match self.record(doc, Some(edit)) {
+            Ok(result) => result,
+            Err(e) => {
+                self.rollback(doc, rollback).await?;
+                return Err(e);
+            }
+        };
         self.changed(doc);
         Ok((revision, applied.impact, dirty))
     }
 
     /// Takes back the last edit, whoever made it, in whichever session.
     pub async fn undo(&self, doc: &Doc) -> Result<(u64, Impact, bool), DocError> {
-        self.step(doc, Step::Undo).await
+        self.step(doc, Step::Undo, None).await
     }
 
     pub async fn redo(&self, doc: &Doc) -> Result<(u64, Impact, bool), DocError> {
-        self.step(doc, Step::Redo).await
+        self.step(doc, Step::Redo, None).await
+    }
+
+    pub async fn step_at(&self, doc: &Doc, session: &str, revision: u64, redo: bool) -> Result<(u64, Impact, bool), DocError> {
+        self.step(doc, if redo { Step::Redo } else { Step::Undo }, Some((session, revision))).await
     }
 
     /// One step back or forward through the history: its ops sent (or, for rows or columns
     /// inserted or deleted, the change made again or the copy before it put back), and the
     /// history moved.
-    async fn step(&self, doc: &Doc, step: Step) -> Result<(u64, Impact, bool), DocError> {
+    async fn step(&self, doc: &Doc, step: Step, expected: Option<(&str, u64)>) -> Result<(u64, Impact, bool), DocError> {
         Self::sheet(doc)?;
         let _one = doc.editing.lock().await;
+        doc.check_revision(expected.map(|(_, revision)| revision))?;
         let revision = {
             let h = doc.history.lock();
             let found = match step {
@@ -687,14 +861,21 @@ impl DocStore {
             };
             found.ok_or_else(|| DocError::NotEditable(format!("nothing to {}", step.name())))?
         };
+        if expected.is_some_and(|(session, _)| revision.session != session) {
+            return Err(DocError::Refused("this change belongs to another session".into()));
+        }
+        let rollback = Rollback::new(doc)?;
+        let previous = doc.history.lock().applied;
         let impact = match (&revision.structure, &revision.snapshot, step) {
-            (Some(_), Some(snapshot), Step::Undo) => {
-                atomic::copy(&doc.dir.join(snapshot), &doc.current())?;
-                let opened: SheetOpened = self.worker.request(Request::SheetReload { handle: doc.handle }).await.map_err(worker_error)?;
-                doc.info.lock().sheets = opened.sheets;
+            (_, Some(snapshot), Step::Undo) => {
+                self.restore(doc, doc.dir.join(snapshot)).await?;
                 Impact { converged: true, ..Default::default() }
             }
-            (Some(change), _, Step::Redo) => self.reshape(doc, change).await?,
+            (None, Some(_), Step::Redo) if revision.merge.is_some() => {
+                self.restore(doc, doc.dir.join(&revision.merge.as_ref().unwrap().after)).await?;
+                Impact { converged: true, ..Default::default() }
+            }
+            (Some(change), Some(snapshot), Step::Redo) => self.reshape(doc, change, snapshot).await?,
             _ => {
                 let ops = match step {
                     Step::Undo => revision.undo,
@@ -710,7 +891,14 @@ impl DocStore {
                 Step::Redo => h.applied += 1,
             }
         }
-        let (revision, dirty) = self.record(doc)?;
+        let (revision, dirty) = match self.record(doc, None) {
+            Ok(result) => result,
+            Err(e) => {
+                doc.history.lock().applied = previous;
+                self.rollback(doc, rollback).await?;
+                return Err(e);
+            }
+        };
         self.changed(doc);
         Ok((revision, impact, dirty))
     }
@@ -719,6 +907,9 @@ impl DocStore {
     fn drop_redo(doc: &Doc, h: &mut History) {
         let n = h.applied;
         for r in h.revisions.drain(n..) {
+            if let Some(merge) = r.merge {
+                let _ = std::fs::remove_file(doc.dir.join(merge.after));
+            }
             if let Some(snapshot) = r.snapshot {
                 let _ = std::fs::remove_file(doc.dir.join(snapshot));
             }
@@ -728,9 +919,25 @@ impl DocStore {
         }
     }
 
+    async fn rollback(&self, doc: &Doc, mut rollback: Rollback) -> Result<(), DocError> {
+        // No second file write on the error path: the journal may have failed for lack of space.
+        if let Err(e) = std::fs::rename(&rollback.path, doc.current()) {
+            // Keep the previous bytes available for recovery.
+            rollback.keep = true;
+            return Err(DocError::Refused(format!("rollback failed, previous workbook at {}: {e}", rollback.path.display())));
+        }
+        self.restore(doc, doc.current()).await
+    }
+
+    async fn restore(&self, doc: &Doc, source: PathBuf) -> Result<(), DocError> {
+        let opened: SheetOpened = self.worker.request(Request::SheetReload { handle: doc.handle, source }).await.map_err(worker_error)?;
+        doc.info.lock().sheets = opened.sheets;
+        Ok(())
+    }
+
     /// Rows or columns inserted or deleted in the working copy; the sheets' shapes kept.
-    async fn reshape(&self, doc: &Doc, change: &SheetStructure) -> Result<Impact, DocError> {
-        let opened: SheetOpened = self.worker.request(Request::SheetStructure { handle: doc.handle, change: change.clone() }).await.map_err(worker_error)?;
+    async fn reshape(&self, doc: &Doc, change: &SheetStructure, snapshot: &str) -> Result<Impact, DocError> {
+        let opened: SheetOpened = self.worker.request(Request::SheetStructure { handle: doc.handle, change: change.clone(), source: doc.dir.join(snapshot) }).await.map_err(worker_error)?;
         doc.info.lock().sheets = opened.sheets;
         Ok(Impact { converged: true, ..Default::default() })
     }
@@ -749,22 +956,23 @@ impl DocStore {
         {
             return Err(DocError::Stale { base, now });
         }
-        let snapshot = format!("snapshot-{}.{}", now_ms(), doc.kind.ext());
+        let snapshot = format!("snapshot-{}.{}", uuid::Uuid::new_v4().simple(), doc.kind.ext());
         atomic::copy(&doc.current(), &doc.dir.join(&snapshot))?;
-        let impact = match self.reshape(doc, &change).await {
+        let impact = match self.reshape(doc, &change, &snapshot).await {
             Ok(impact) => impact,
             Err(e) => {
                 let _ = std::fs::remove_file(doc.dir.join(&snapshot));
                 return Err(e);
             }
         };
-        {
-            let mut h = doc.history.lock();
-            Self::drop_redo(doc, &mut h);
-            h.revisions.push(Revision { ops: Vec::new(), undo: Vec::new(), structure: Some(change), snapshot: Some(snapshot), session: session.to_string(), at_ms: now_ms() });
-            h.applied += 1;
-        }
-        let (revision, dirty) = self.record(doc)?;
+        let edit = Revision { merge: None, ops: Vec::new(), undo: Vec::new(), structure: Some(change), snapshot: Some(snapshot.clone()), session: session.to_string(), at_ms: now_ms() };
+        let (revision, dirty) = match self.record(doc, Some(edit)) {
+            Ok(result) => result,
+            Err(e) => {
+                self.rollback(doc, Rollback { path: doc.dir.join(snapshot), keep: false }).await?;
+                return Err(e);
+            }
+        };
         self.changed(doc);
         Ok((revision, impact, dirty))
     }
@@ -789,13 +997,23 @@ impl DocStore {
     /// Writes the working copy to its file, or to `to` (save as). Over a file that changed on
     /// disk since it was opened only with `force`.
     pub async fn save(&self, doc: &Doc, to: Option<&Path>, force: bool) -> Result<(DocInfo, Written), DocError> {
+        self.save_at(doc, to, force, None).await
+    }
+
+    pub async fn save_at(&self, doc: &Doc, to: Option<&Path>, force: bool, expected: Option<u64>) -> Result<(DocInfo, Written), DocError> {
+        self.save_checked(doc,to,force,expected,None).await
+    }
+
+    pub async fn save_checked(&self, doc: &Doc, to: Option<&Path>, force: bool, expected: Option<u64>, check: crate::deck::SaveCheck) -> Result<(DocInfo, Written), DocError> {
         Self::sheet(doc)?;
         if doc.kind.read_only() {
             return Err(DocError::Refused("a legacy .xls is read only here: save it as .xlsx in your spreadsheet app".into()));
         }
         let _one = doc.editing.lock().await;
+        doc.check_revision(expected)?;
         let target = to.map(Path::to_path_buf).unwrap_or_else(|| doc.path.clone());
         let ext = doc.kind.ext();
+        crate::deck::check_candidate(&doc.current(),check).await.map_err(DocError::Refused)?;
         if target.extension().and_then(|e| e.to_str()).is_none_or(|e| !e.eq_ignore_ascii_case(ext)) {
             return Err(DocError::Refused(format!("save as .{ext}; converting spreadsheet formats is not supported")));
         }
@@ -805,7 +1023,7 @@ impl DocStore {
             let meta: Meta = serde_json::from_str(&text).map_err(std::io::Error::other)?;
             let disk = std::fs::metadata(&doc.path);
             let same = disk.as_ref().is_ok_and(|d| d.len() == meta.size && modified_ms(d) == meta.modified_ms);
-            if !same {
+            if !same || !same_contents(&doc.path, &doc.dir.join(format!("base.{ext}")))? {
                 return Err(DocError::Conflict(doc.path.display().to_string()));
             }
         }
@@ -860,6 +1078,29 @@ fn now_ms() -> u128 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
 }
 
+// Compare large workbooks without loading two additional copies into memory.
+fn same_contents(a: &Path, b: &Path) -> std::io::Result<bool> {
+    use std::io::Read;
+    let mut a = std::fs::File::open(a)?;
+    let mut b = std::fs::File::open(b)?;
+    let mut left = a.metadata()?.len();
+    if left != b.metadata()?.len() {
+        return Ok(false);
+    }
+    let mut x = [0; 16384];
+    let mut y = [0; 16384];
+    while left > 0 {
+        let n = left.min(x.len() as u64) as usize;
+        a.read_exact(&mut x[..n])?;
+        b.read_exact(&mut y[..n])?;
+        if x[..n] != y[..n] {
+            return Ok(false);
+        }
+        left -= n as u64;
+    }
+    Ok(true)
+}
+
 fn modified_ms(meta: &std::fs::Metadata) -> u128 {
     meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis()).unwrap_or(0)
 }
@@ -907,5 +1148,18 @@ mod tests {
         ];
         assert_eq!(Written::of(ops.iter()), Written { formulas: 2, values: 1, cleared: 1, reshaped: 0 });
         assert_eq!(Written::of([].iter()), Written::default());
+    }
+}
+
+#[cfg(test)]
+mod formula_checks {
+    use super::*;
+    #[test]
+    fn only_report_formulas_actually_removed_by_the_batch() {
+        let original = SheetOp::SetFormula { sheet: "Inputs".into(), cell: "C2".into(), formula: "=2*A2".into() };
+        let clear = SheetOp::Clear { sheet: "Inputs".into(), range: "B1:D5".into() };
+        let undo = std::slice::from_ref(&original);
+        assert!(removed_formulas(undo, &[clear.clone(), original.clone()]).is_empty());
+        assert_eq!(removed_formulas(undo, &[original.clone(), clear]), ["Inputs!C2"]);
     }
 }

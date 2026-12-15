@@ -1,0 +1,6 @@
+# Edit without disturbing review
+Read the latest working copy and all affected paragraphs. When a user gives an updated file for round two, start there. Retain manual edits and still-applicable earlier changes. Do not replay earlier operations. Check for changes in exclusions.
+Replace the shortest unique field including just enough distinguishing text. Keep surrounding labels, punctuation, units, link targets and emphasis. Preserve sentence structure even for equivalent wording. Identify current values separately from historical quotes and examples. Preserve tracked changes and comments unless explicitly requested. Use suggestions by default according to docx_edit. Do not accept revisions to simplify a save.
+After a mixed-style warning, reread runs, compare with the source, and repair the affected spans before export. Never use a broad rewrite as an automatic fallback. If a user changed the file, read again and reconcile first.
+
+When a rename includes headers or footers, use docx_find and read each matching paragraph. Distinguish header and footer stories from body text and historical quotes. Edit the returned paragraph ids explicitly. Recheck all matches, including retained exceptions, after saving.

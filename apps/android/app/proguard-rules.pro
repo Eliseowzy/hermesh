@@ -1,5 +1,6 @@
 # The JNI shim calls these by name.
 -keep class io.hermesh.android.CoreJNI { native <methods>; }
+-keep class io.hermesh.android.her.OfficeDevice { native <methods>; }
 -keep class io.hermesh.android.CoreError { <init>(byte[], byte[]); }
 # AndroidMath's FreeType JNI (libmain.so) finds these classes, their constructors and fields by name: without them
 # the first formula drawn aborts the process ("JNI DETECTED ERROR ... mid == null").

@@ -72,6 +72,25 @@ pub mod method {
     pub const SESSIONS_UNSUBSCRIBE: &str = "sessions/unsubscribe";
     pub const SESSION_RENAME: &str = "session/rename";
     /// Documents beside a conversation (document-editor-design §6).
+    pub const XLSX_CELLS: &str = "xlsx/cells";
+    pub const XLSX_WATCH: &str = "xlsx/watch";
+    pub const OFFICE_HISTORY: &str = "office/history";
+    pub const OFFICE_PAGE: &str = "office/page";
+    pub const OFFICE_OPEN: &str = "office/open";
+    pub const OFFICE_SYNC: &str = "office/sync";
+    pub const OFFICE_SAVE: &str = "office/save";
+    pub const OFFICE_UNDO: &str = "office/undo";
+    pub const OFFICE_REVIEW: &str = "office/review";
+    pub const XLSX_OPEN: &str = "xlsx/open";
+    pub const XLSX_CAPABILITIES: &str = "xlsx/capabilities";
+    pub const XLSX_RECOVER: &str = "xlsx/recover";
+    pub const XLSX_RESET: &str = "xlsx/reset";
+    pub const XLSX_MERGE: &str = "xlsx/merge";
+    pub const XLSX_SYNC: &str = "xlsx/sync";
+    pub const XLSX_STRUCTURE: &str = "xlsx/structure";
+    pub const XLSX_UNDO: &str = "xlsx/undo";
+    pub const XLSX_REDO: &str = "xlsx/redo";
+    pub const XLSX_SAVE: &str = "xlsx/save";
     pub const DOC_OPEN: &str = "doc/open";
     pub const DOC_CLOSE: &str = "doc/close";
     pub const DOC_VIEW: &str = "doc/view";

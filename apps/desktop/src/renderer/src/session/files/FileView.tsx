@@ -1,3 +1,5 @@
+import { OfficeView } from "../../OfficeView";
+import { officeFormat } from "../../../../shared/office.ts";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -138,8 +140,8 @@ export function TextBody({ res, file, name, line, endLine, source }: { res: Read
   return <CodeBlock text={res.text} name={shown.name} line={shown.line} endLine={shown.endLine} wrap={view === "markdown" || view === "text"} />;
 }
 
-/** A PDF, read whole from the session's machine, as pdf.js shows it. */
-export function PdfBody({ file, name }: { file: SessionFile; name: string }) {
+/** Fetch the complete PDF or Office package for the local viewer. */
+export function BinaryBody({ file, name }: { file: SessionFile; name: string }) {
   const [bytes, setBytes] = useState<Uint8Array | { error: string } | null>(null);
   useEffect(() => {
     let live = true;
@@ -153,6 +155,7 @@ export function PdfBody({ file, name }: { file: SessionFile; name: string }) {
   }, [file.run]);
   if (!bytes) return <Loading />;
   if ("error" in bytes) return <Card name={name} text={bytes.error} />;
+  if (officeFormat(name)) return <OfficeView scope={JSON.stringify(["session", file.session, file.run, file.path])} bytes={bytes} name={name} />;
   return <PdfView bytes={bytes} name={name} />;
 }
 
@@ -163,7 +166,7 @@ export function PdfBody({ file, name }: { file: SessionFile; name: string }) {
  */
 export function AttachmentBody({ file, open = true, onTitle }: { file: SessionFile; open?: boolean; onTitle?: (title: string) => void }) {
   const { t } = useTranslation("session");
-  const [got, setGot] = useState<{ text: string; url: string | null } | { error: unknown } | null>(null);
+  const [got, setGot] = useState<Uint8Array | { text: string; url: string | null } | { error: unknown } | null>(null);
   const view = fileView(file.path);
   useEffect(() => {
     let live = true;
@@ -172,6 +175,7 @@ export function AttachmentBody({ file, open = true, onTitle }: { file: SessionFi
     sessions.downloadBlob({ sessionId: file.session, machineId: file.blob?.machine ?? "", blobSha256: file.blob?.sha ?? "" }).then(
       (r) => {
         if (!live) return;
+        if (officeFormat(file.path)) return setGot(r.data);
         if (view === "svg") url = URL.createObjectURL(new Blob([r.data as BlobPart], { type: "image/svg+xml" }));
         setGot({ text: new TextDecoder().decode(r.data), url });
       },
@@ -182,6 +186,7 @@ export function AttachmentBody({ file, open = true, onTitle }: { file: SessionFi
       if (url) URL.revokeObjectURL(url);
     };
   }, [file.blob?.sha]);
+  if (got instanceof Uint8Array) return <OfficeView scope={JSON.stringify(["blob", file.session, file.blob?.machine, file.blob?.sha, file.path])} bytes={got} name={file.path} />;
   if (!got) return <Loading />;
   if ("error" in got) return <Card name={file.path} text={fileError(got.error, "")} />;
   if (view === "page") {

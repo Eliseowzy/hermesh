@@ -1,4 +1,10 @@
 {
+  "officeCheck": {
+    "passed": "Structure checked. Visual layout not reviewed.",
+    "failed": "File check failed. Open to confirm.",
+    "warning": "Review the spreadsheet results or slide layout.",
+    "not_checked": "File check unavailable."
+  },
   "paths": {
     "title": "Site workflows",
     "desc": "Enable per site to save task steps and parameter names. Hermesh can repeat matching tasks with fresh inputs and stops on changes or required approval. Learning saves no input values and grants no site access.",

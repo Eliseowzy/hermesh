@@ -23,6 +23,9 @@ func init() {
 		// An assistant's other conversations, beside her main one.
 		"bots/conversation_new", "bots/conversations", "bots/conversation_delete",
 		"session/op", "session/history", "session/detach", "models/list", "files/list", "files/read",
+		// Scoped workbook commands require the session folder and a current version.
+		"office/history", "office/page", "office/open", "office/sync", "office/save", "office/review", "office/undo",
+		"xlsx/watch", "xlsx/cells", "xlsx/open", "xlsx/capabilities", "xlsx/recover", "xlsx/reset", "xlsx/merge", "xlsx/sync", "xlsx/structure", "xlsx/undo", "xlsx/redo", "xlsx/save",
 		// The files an assistant sent, in a list of their own (docs/her-deliverables.md §4.3).
 		"deliveries/list", "deliveries/seen", "deliveries/sources",
 		// The owner's answer to a secure card (docs/her-secure-cards.md §3.3).

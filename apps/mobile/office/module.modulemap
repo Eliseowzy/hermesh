@@ -1,0 +1,4 @@
+module HermeshOffice {
+    header "office.h"
+    export *
+}

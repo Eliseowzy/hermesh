@@ -1,4 +1,10 @@
 {
+  "officeCheck": {
+    "passed": "Struktur geprüft. Layout nicht visuell geprüft.",
+    "failed": "Dateiprüfung fehlgeschlagen. Bitte öffnen und prüfen.",
+    "warning": "Bitte Formelergebnisse oder Folienlayout prüfen.",
+    "not_checked": "Dateiprüfung nicht verfügbar."
+  },
   "paths": {
     "title": "Website-Abläufe",
     "desc": "Pro Website lassen sich Schritte und Parameternamen speichern. Hermesh kann passende Aufgaben mit neuen Eingaben wiederholen und hält bei Änderungen oder nötiger Freigabe an. Eingabewerte werden nicht gespeichert und Zugriffsrechte nicht erteilt.",

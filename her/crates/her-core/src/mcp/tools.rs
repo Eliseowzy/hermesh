@@ -118,16 +118,26 @@ struct ToolSearch {
 impl ToolSearch {
     /// A built-in group, whole: it is small, and its tools work together. Its guidelines come
     /// the first time it appears, as an MCP server's instructions do.
-    fn describe_group(&self, out: &mut String, group: &Group) {
+    fn describe_group(&self, out: &mut String, group: &Group, images: bool) {
         let first = self.shown.lock().servers.insert(group.name.to_string());
         let _ = writeln!(out, "Group {}: {}.", group.name, group.summary);
+        let office = matches!(group.name.as_ref(), crate::word::GROUP | crate::deck::GROUP | "doc");
         if first {
             for line in group.guidelines() {
                 let _ = writeln!(out, "  {line}");
             }
+            if office {
+                let _ = writeln!(out, "  {}", crate::office::GUIDANCE);
+            }
+        }
+        if office && !images {
+            let _ = writeln!(out, "  Images are unavailable here. Use structural reads and checks instead of image views. Disclose unverified layout.");
         }
         for tool in &group.tools {
             let spec = tool.spec();
+            if office && !images && matches!(spec.name.as_str(), "docx_view" | "deck_view" | "doc_view") {
+                continue;
+            }
             let first = self.shown.lock().tools.insert(spec.name.clone());
             if first {
                 let _ = writeln!(out, "- {}: {}", spec.name, spec.description);
@@ -281,14 +291,14 @@ impl Tool for ToolSearch {
         match server {
             Some(name) => {
                 if let Some(group) = deferred.group(name) {
-                    self.describe_group(&mut out, group);
+                    self.describe_group(&mut out, group, ctx.model_accepts_images);
                     out.push_str("Run a tool with call_tool(name, arguments).\n");
                     return Ok(ToolOutput::text(out));
                 }
             }
             None => {
                 for group in deferred.groups.iter().filter(|g| group_matches(g, &query)) {
-                    self.describe_group(&mut out, group);
+                    self.describe_group(&mut out, group, ctx.model_accepts_images);
                 }
             }
         }

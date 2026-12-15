@@ -14,16 +14,22 @@ cd "$(dirname "$0")/../../.."
 OUT=apps/android/build/core
 LIB="$OUT/jniLibs/arm64-v8a/libhermeshcore.so"
 VERSION="${VERSION:-0.0.0-dev}"
-if [[ -f "$LIB" && -z "${FORCE:-}" && ! apps/android/scripts/build-core.sh -nt "$LIB" ]] && [[ -z "$(find cmd/hermesh-mobile internal pkg gen third_party/pion-ice go.mod go.sum -newer "$LIB" \( -name '*.go' ! -name '*_test.go' \) -o -newer "$LIB" -name 'go.*' | head -1)" ]]; then
-  echo "› libhermeshcore.so is up to date"
-  exit 0
-fi
 export PATH="$PATH:/usr/local/go/bin:/opt/homebrew/bin"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
 NDK="${ANDROID_NDK_HOME:-$SDK/ndk/28.2.13676358}"
 HOST="$(uname -s | tr '[:upper:]' '[:lower:]')-x86_64"
 CC="$NDK/toolchains/llvm/prebuilt/$HOST/bin/aarch64-linux-android31-clang"
 [[ -x "$CC" ]] || { echo "no NDK clang at $CC (set ANDROID_NDK_HOME)" >&2; exit 1; }
+export PATH="$HOME/.cargo/bin:$PATH"
+export CC_aarch64_linux_android="$CC" AR_aarch64_linux_android="$(dirname "$CC")/llvm-ar"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC"
+(cd her && cargo build --locked --release -p her-office-mobile --target aarch64-linux-android --target-dir ../apps/android/build/office)
+mkdir -p "$OUT"
+cp -p apps/android/build/office/aarch64-linux-android/release/libher_office_mobile.a "$OUT/"
+if [[ -f "$LIB" && -z "${FORCE:-}" && ! apps/android/scripts/build-core.sh -nt "$LIB" ]] && [[ -z "$(find cmd/hermesh-mobile internal pkg gen third_party/pion-ice go.mod go.sum -newer "$LIB" \( -name '*.go' ! -name '*_test.go' \) -o -newer "$LIB" -name 'go.*' | head -1)" ]]; then
+  echo "› libhermeshcore.so is up to date"
+  exit 0
+fi
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 # A soname, or the JNI library would name the core by the path it was linked from; 16 KB pages for Android 15+.

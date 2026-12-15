@@ -940,6 +940,16 @@ fn plan(shared: &Shared, messages: &[Value], name: &str, arg: &str, prompt: &str
             }
         }
         "mesh" => mesh_plan(messages, arg, step, bot, false),
+        "sheet_structure" => {
+            let change = json!({ "kind": "insert_rows", "sheet": "Model", "at": 1, "count": 2 });
+            let (tool, arguments) = match step {
+                0 => ("doc_open", json!({ "path": arg })),
+                1 | 2 => ("doc_edit", json!({ "doc": arg, "structure": change, "base_revision": 0 })),
+                3 => ("doc_read", json!({ "doc": arg, "range": "Out!A1" })),
+                _ => return done("sheet_structure"),
+            };
+            Plan::Step(Step::calls(vec![("call_tool", json!({ "name": tool, "arguments": arguments }))]))
+        }
         "sheet" => {
             let call = |name: &str, arguments: Value| Plan::Step(Step::calls(vec![("call_tool", json!({ "name": name, "arguments": arguments }))]));
             let wacc = json!([{ "op": "set_value", "sheet": "假设", "cell": "B6", "value": 0.09 }]);

@@ -1,0 +1,149 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { officeFormat } from "../../shared/office";
+import type { WorkbookSource } from "./workbookRpc";
+import { openReplica, type SyncState } from "./officeReplica";
+import { OfficeReview } from "./OfficeReview";
+import { openDraft } from "./officeDraft";
+import { Word, Slides, Sheet, type EditorProps, type Exporter } from "./officeEditors";
+
+type Draft = Awaited<ReturnType<typeof openDraft>>;
+const HostWorkbook = lazy(() => import("./HostWorkbook"));
+
+// Keep the loaded editor mounted while the machine reconnects. Only transport
+// loss may fall back to a device copy. Permission refusals stay visible.
+export const offlineTransport: WorkbookSource["rpc"] = {
+  request: () => Promise.reject(Object.assign(new Error("Host offline"), { kind: "disconnected" })),
+};
+
+export function WorkbookRecovery({ host, scope, error }: { host: WorkbookSource; scope: string; error: string }) {
+  const [live, setLive] = useState(false);
+  const { t } = useTranslation("session");
+  if (live) return <Suspense fallback="…"><HostWorkbook scope={scope} source={host} back={() => setLive(false)} /></Suspense>;
+  return <div className="fpv-msg">{error} <button onClick={() => setLive(true)}>{t("files.hostOpen")}</button></div>;
+}
+
+export function OfficeView({ bytes, name, scope, host }: { bytes: Uint8Array; name: string; scope: string; host?: WorkbookSource }) {
+  const { t } = useTranslation("session");
+  const [live, setLive] = useState(false);
+  const [draft, setDraft] = useState<Draft>();
+  const [edit, setEdit] = useState(false);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState<"pending" | "draft" | "saved">();
+  const [editor, setEditor] = useState<Exporter>();
+  const format = officeFormat(name);
+  const source = edit && draft?.bytes ? draft.bytes : bytes;
+  const file = useMemo(() => source.slice(), [source]);
+  const queue = useRef(Promise.resolve());
+  const change = useRef(0);
+
+  useEffect(() => {
+    let live = true;
+    openDraft(scope, bytes).then(
+      d => live && setDraft(d),
+      e => live && setError(String(e)),
+    );
+    return () => { live = false; };
+  }, [scope, bytes]);
+
+  const onReady = useCallback((api: Exporter) => setEditor(api), []);
+  const save = useCallback((download: boolean) => {
+    if (!editor || !draft || !edit) return false;
+    const version = ++change.current;
+    setStatus("pending");
+    setError("");
+    queue.current = queue.current.then(async () => {
+      if (!download && version !== change.current) return;
+      const data = await editor.save();
+      if (!data) throw new Error("Office export failed");
+      const copy = new Uint8Array(data);
+      if (download && window.hermesh) await window.hermesh.saveOfficeCopy(name, copy);
+      await draft.write(copy);
+      if (version === change.current) setStatus(download ? "saved" : "draft");
+    }).catch((e: unknown) => {
+      setStatus(undefined);
+      setError(String(e));
+    });
+    return false;
+  }, [draft, edit, editor, name]);
+  const onDocumentChange = useCallback(() => { save(false); }, [save]);
+  const onSaveRequest = useCallback(() => save(true), [save]);
+  const props: EditorProps = {
+    file, fileName: name, readOnly: !edit, downloadOnSave: false, onSaveRequest,
+    onReady: edit ? onReady : undefined, onDocumentChange: edit ? onDocumentChange : undefined,
+  };
+  if (live && host && format !== "xlsx") return <SharedDocument key={JSON.stringify([scope, host.session, host.path])} source={host} scope={scope} name={name} back={() => setLive(false)} />;
+  if (live && host) return <Suspense fallback="…"><HostWorkbook key={JSON.stringify([scope, host.session, host.path])} scope={scope} source={host} back={() => setLive(false)} /></Suspense>;
+  return (
+    <div className="office-view" onKeyDown={e => e.stopPropagation()}>
+      <div className="sfv-bar">
+        {edit ? (
+          <>
+            <button type="button" disabled={!editor} onClick={onSaveRequest}>{t("files.save")}</button>
+            <span role="status">{status === "saved" ? t("files.saved") : status === "draft" ? t("files.draftSaved") : status === "pending" ? t("files.savingDraft") : t("files.copyHint")}</span>
+          </>
+        ) : window.hermesh && (
+          <button type="button" disabled={!draft} onClick={() => setEdit(true)}>{draft?.bytes ? t("files.resumeDraft") : t("files.editCopy")}</button>
+        )}
+        {!edit && host && <button type="button" onClick={() => setLive(true)}>{t(format === "xlsx" ? "files.hostOpen" : "files.officeOpen")}</button>}
+        {error && <span role="alert">{error}</span>}
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflow: "hidden" }} key={String(edit)}>
+        <Suspense fallback="…">
+          {format === "xlsx" ? <Sheet {...props} /> : format === "pptx" ? <Slides {...props} /> : <Word {...props} />}
+        </Suspense>
+      </div>
+    </div>
+  );
+}
+
+type Room = Awaited<ReturnType<typeof openReplica>>;
+
+function SharedDocument({ source, scope, name, back }: { source: WorkbookSource; scope: string; name: string; back: () => void }) {
+  const { t } = useTranslation("session");
+  const [room, setRoom] = useState<Room>();
+  const [editor, setEditor] = useState<Exporter>();
+  const onReady = useCallback((value: Exporter) => setEditor(value), []);
+  async function exportCopy() {
+    try {
+      const bytes = await editor?.save();
+      if (!bytes || !window.hermesh) throw new Error("Office export failed");
+      await window.hermesh.saveOfficeCopy(name, new Uint8Array(bytes));
+      setError("");
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+  const [state, setState] = useState<SyncState>();
+  const [error, setError] = useState("");
+  const { rpc, session, path } = source;
+  const initial = useRef(rpc);
+  useEffect(() => { room?.setTransport(rpc); }, [room, rpc]);
+  useEffect(() => {
+    let active = true;
+    let current: Room | undefined;
+    openReplica({ rpc: initial.current, session, path }, scope, setState).then(value => {
+      if (!active) return value.close();
+      current = value;
+      setRoom(value);
+    }, e => active && setError(String(e)));
+    return () => { active = false; current?.close(); };
+  }, [session, path, scope]);
+  const Editor = officeFormat(name) === "pptx" ? Slides : Word;
+  return <div className="office-view" onKeyDown={e => e.stopPropagation()} onKeyDownCapture={room?.flushInput} onInputCapture={room?.flushInput}>
+    <div className="sfv-bar">
+      <button disabled={state?.writing} onClick={back}>{t("files.backToPreview")}</button>
+      <button disabled={!state?.ready || state.pending || state.writing || !!state.error || !state.status.dirty || state.status.conflict} onClick={room?.save}>{t("files.saveOriginal")}</button>
+      <button disabled={!editor || !state?.ready} onClick={() => void exportCopy()}>{t("files.exportCurrent")}</button>
+      {state && !state.error && <span role="status">v{state.status.revision} · {t(state.writing ? "files.savingDraft" : state.pending ? "files.draftSaved" : state.status.dirty ? "files.hostDraft" : "files.hostSaved")}</span>}
+      {state?.status.conflict && <span role="alert">{t("files.officeConflict")}</span>}
+      {(error || state?.error) && <span role="alert">{error || state?.error}</span>}
+    </div>
+    {room && state?.ready && <OfficeReview rpc={rpc} target={room.target} state={state} refresh={room.refresh} />}
+    <div style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
+      <Suspense fallback="…">
+        {room && <Editor file={room.file} fileName={name} readOnly={false} downloadOnSave={false} onSaveRequest={room.save} onReady={onReady} collaboration={room.collaboration} />}
+      </Suspense>
+    </div>
+  </div>;
+}

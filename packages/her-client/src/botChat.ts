@@ -87,6 +87,8 @@ export type BotItem =
 
 /** A file a bot sent, as its call's result describes it. */
 export interface BotFile {
+  /** Advisory checks on the actual delivered bytes. Absent for older servers. */
+  verification?: "passed" | "failed" | "warning" | "not_checked";
   /** Absolute. */
   path: string;
   name: string;
@@ -130,15 +132,23 @@ type Sent =
 
 const some = (list: unknown): list is unknown[] => Array.isArray(list) && list.length > 0;
 
+function officeStatus(check: { status?: unknown; sha256?: unknown } | undefined, hash: unknown): Pick<BotFile, "verification"> {
+  if (!check) return {};
+  if (typeof hash === "string" && check.sha256 !== hash) return { verification: "not_checked" };
+  const s = check.status;
+  return s === "passed" || s === "failed" || s === "warning" || s === "not_checked" ? { verification: s } : {};
+}
+
 /** The files of an attachment message, from its result's details. */
 function filesOf(tool: ToolView): BotFile[] {
   const details = (tool.result as { details?: { files?: unknown } } | undefined)?.details;
   if (!Array.isArray(details?.files)) return [];
-  return details.files.flatMap((f: { path?: unknown; size?: unknown; image?: unknown; width?: unknown; height?: unknown; snapshot?: unknown }) =>
+  return details.files.flatMap((f: { path?: unknown; size?: unknown; image?: unknown; width?: unknown; height?: unknown; snapshot?: unknown; verification?: { status?: unknown; sha256?: unknown }; sha256?: unknown }) =>
     typeof f?.path === "string"
       ? [{
           path: f.path,
           name: baseName(f.path),
+          ...officeStatus(f.verification, f.sha256),
           size: typeof f.size === "number" ? f.size : 0,
           image: f.image === true,
           ...(typeof f.width === "number" && typeof f.height === "number" ? { width: f.width, height: f.height } : {}),

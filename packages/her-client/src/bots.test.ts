@@ -399,3 +399,19 @@ test("a message that replies names what it replies to by that message's key, sen
   assert.equal(third.queued, true);
   assert.deepEqual(third.replies, [{ ref: "u2", own: true, text: "这家远吗？", partial: true }]);
 });
+
+test("Office attachment checks follow the delivered snapshot, never an earlier hash", () => {
+  const v = play([
+    { type: "task_started", task_id: "t1" },
+    user("u1", "交付", 10_000),
+    assistant("a1", [attachCall("c1", ["a.docx", "b.xlsx"])], 11_000),
+    started("c1"),
+    sentFiles("c1", [
+      { path: "/a.docx", size: 10, sha256: "new", verification: { status: "passed", sha256: "old" } },
+      { path: "/b.xlsx", size: 20, sha256: "now", verification: { status: "warning", sha256: "now" } },
+    ]),
+  ]);
+  const item = botChat(v)[1];
+  assert.ok(item.kind === "attachment");
+  assert.deepEqual(item.files.map((f) => f.verification), ["not_checked", "warning"]);
+});

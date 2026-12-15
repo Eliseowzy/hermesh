@@ -1,3 +1,5 @@
+import { OfficeView, offlineTransport, WorkbookRecovery } from "../OfficeView";
+import { officeFormat } from "../../../shared/office.ts";
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -34,11 +36,12 @@ const TABS: Tab[] = ["all", "documents", "media"];
 const extOf = (name: string) => (name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "");
 
 /** What a file shows as here: its pages, its text as written or as code, a picture, or nothing to preview. */
-type Shows = "pdf" | "markdown" | "text" | "image" | "none";
+type Shows = "office" | "pdf" | "markdown" | "text" | "image" | "none";
 const TEXT = new Set(["txt", "csv", "tsv", "json", "yaml", "yml", "toml", "xml", "log", "diff", "patch", "sh", "py", "js", "ts", "tsx", "jsx", "go", "rs", "swift", "java", "c", "h", "cpp", "css", "sql", "rb", "kt", "html"]);
 const IMAGE: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
 function shows(f: DeliveredFile): Shows {
   const ext = extOf(f.name);
+  if (officeFormat(f.name)) return "office";
   if (ext === "pdf") return "pdf";
   if (ext === "md" || ext === "markdown") return "markdown";
   if (f.kind === "image" || IMAGE[ext]) return "image";
@@ -596,7 +599,14 @@ function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onC
   const body = (() => {
     if (kind === "none") return <div className="fpv-msg">{t("files.noPreview")}</div>;
     if (!read || read.seq !== v.seq) return <div className="fpv-msg"><span className="mini-spin" /></div>;
-    if ("error" in read) return <div className="fpv-msg">{t("files.failed", { error: read.error })}</div>;
+    const scope = JSON.stringify(["her", her.machine.machineId, bot.id, file.path, v.seq]);
+    const host = bot.session_id && herAnswers(her.machine, officeFormat(file.name) === "xlsx" ? "xlsx/open" : "office/open") !== false ? { rpc: her.env.rpc ?? offlineTransport, session: bot.session_id, path: file.path } : undefined;
+    if ("error" in read) {
+      const error = t("files.failed", { error: read.error });
+      if (host && officeFormat(file.name) === "xlsx") return <WorkbookRecovery key={scope} scope={scope} host={host} error={error} />;
+      return <div className="fpv-msg">{error}</div>;
+    }
+    if (kind === "office") return <OfficeView host={host} key={scope} scope={scope} bytes={read.bytes} name={file.name} />;
     if (kind === "pdf") return <PdfView key={v.seq} bytes={read.bytes} name={file.name} />;
     if (kind === "image") return picture ? <div className="dlv-pic"><img src={picture} alt={file.name} /></div> : null;
     const text = new TextDecoder().decode(read.bytes);
@@ -610,7 +620,7 @@ function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onC
     );
   })();
   return createPortal(
-    <Dialog label={file.name} width="min(var(--md-rich-width), calc(100vw - 96px))" className="fpv dlv-pv" onClose={onClose}>
+    <Dialog label={file.name} width={kind === "office" ? "94vw" : "min(var(--md-rich-width), calc(100vw - 96px))"} className="fpv dlv-pv" onClose={onClose}>
       <div className="fpv-in" data-testid="her-file-preview" onKeyDown={(e) => e.key !== "Escape" && e.stopPropagation()}>
         <div className="fpv-head">
           <span className="fpv-name" title={file.name}>

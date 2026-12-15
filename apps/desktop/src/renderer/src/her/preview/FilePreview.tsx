@@ -1,3 +1,6 @@
+import { herAnswers } from "../../skew";
+import { OfficeView, offlineTransport, WorkbookRecovery } from "../../OfficeView";
+import { officeFormat } from "../../../../shared/office.ts";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -18,7 +21,7 @@ import "./preview.css";
 // A sent file is read from the copy her kept of it (`snapshot`), as it was when sent.
 
 /** The files a tile opens here rather than saving them to Downloads. */
-export const previews = (name: string) => isPdf(name) || isMarkdown(name) || isText(name);
+export const previews = (name: string) => !!officeFormat(name) || isPdf(name) || isMarkdown(name) || isText(name);
 const isPdf = (name: string) => /\.pdf$/i.test(name);
 const isMarkdown = (name: string) => /\.(md|markdown)$/i.test(name);
 const isText = (name: string) => /\.txt$/i.test(name);
@@ -28,7 +31,7 @@ export function FilePreview({ scope, path, snapshot, name, onSave, onClose }: { 
   const [source, setSource] = useState(false);
   // Over the page, not inside the bubble it came from; its keys stay its own (an approval waiting under it answers to Enter).
   return createPortal(
-    <Dialog label={name} width="min(var(--md-rich-width), calc(100vw - 96px))" className="fpv" onClose={onClose}>
+    <Dialog label={name} width={officeFormat(name) ? "94vw" : "min(var(--md-rich-width), calc(100vw - 96px))"} className="fpv" onClose={onClose}>
       <div className="fpv-in" onKeyDown={(e) => e.key !== "Escape" && e.stopPropagation()}>
         <div className="fpv-head">
           <span className="fpv-name" title={name}>
@@ -48,7 +51,7 @@ export function FilePreview({ scope, path, snapshot, name, onSave, onClose }: { 
         </div>
         {/* The first thing with the keys, so the arrows and Page Down read on from the start. */}
         <div className="fpv-body" tabIndex={-1} ref={(el) => el?.setAttribute("autofocus", "")}>
-          {isPdf(name) ? <PdfBody bot={scope.bot} path={path} snapshot={snapshot} name={name} /> : <TextBody scope={scope} path={path} snapshot={snapshot} name={name} source={source || isText(name)} />}
+          {officeFormat(name) || isPdf(name) ? <BinaryBody key={JSON.stringify([scope.bot, path, snapshot])} scope={scope} path={path} snapshot={snapshot} name={name} /> : <TextBody scope={scope} path={path} snapshot={snapshot} name={name} source={source || isText(name)} />}
         </div>
       </div>
     </Dialog>,
@@ -56,10 +59,11 @@ export function FilePreview({ scope, path, snapshot, name, onSave, onClose }: { 
   );
 }
 
-/** A PDF, fetched whole from the assistant's machine, then shown by pdf.js. */
-function PdfBody({ bot, path, snapshot, name }: { bot: string; path: string; snapshot?: string; name: string }) {
+/** Fetch a PDF or Office package from the assistant or its immutable snapshot. */
+function BinaryBody({ scope, path, snapshot, name }: { scope: FileScope; path: string; snapshot?: string; name: string }) {
   const { t } = useTranslation("her");
   const her = useHer();
+  const { bot, rpc, session } = scope;
   const [read, setRead] = useState<Uint8Array | { error: string } | null>(null);
   useEffect(() => {
     let live = true;
@@ -73,7 +77,14 @@ function PdfBody({ bot, path, snapshot, name }: { bot: string; path: string; sna
     };
   }, [her.machine.machineId, bot, path, snapshot]);
   if (!read) return <Loading />;
-  if ("error" in read) return <div className="fpv-msg">{t("preview.failed", { name, error: read.error })}</div>;
+  const identity = JSON.stringify(["her", her.machine.machineId, bot, path, snapshot]);
+  const host = session && herAnswers(her.machine, officeFormat(name) === "xlsx" ? "xlsx/open" : "office/open") !== false ? { rpc: rpc ?? offlineTransport, session, path } : undefined;
+  if ("error" in read) {
+    const error = t("preview.failed", { name, error: read.error });
+    if (host && officeFormat(name) === "xlsx") return <WorkbookRecovery scope={identity} host={host} error={error} />;
+    return <div className="fpv-msg">{error}</div>;
+  }
+  if (officeFormat(name)) return <OfficeView host={host} scope={identity} bytes={read} name={name} />;
   return <PdfView bytes={read} name={name} />;
 }
 

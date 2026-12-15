@@ -1,0 +1,2 @@
+# Delivery
+Use the latest user request to specify slide_count and per-slide title, chart, table [rows,columns] or notes requirements. Check with deck_check before deck_save. Inspect spill, unintended overlap, legibility, contrast, units and cross-slide consistency. Geometry and estimated fit are advisory. View complex pages and repair only affected objects. If the user supplies a template retain its master and layout. Never substitute a screenshot for a required editable object.

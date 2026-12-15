@@ -932,6 +932,16 @@ private fun HerFiles(chat: HerChat, files: List<HerFile>, lightbox: SessionFiles
     val p = colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var workbook by remember { mutableStateOf<HerFile?>(null) }
+    val current = workbook
+    val session = chat.live?.sessionID
+    if (current != null && session != null) {
+        if (current.name.endsWith(".xlsx", ignoreCase = true)) {
+            HerWorkbook(chat, session, current) { workbook = null }
+        } else {
+            HerOfficePage(chat, session, current) { workbook = null }
+        }
+    }
     var opening by remember { mutableStateOf<String?>(null) }
     val pictures = files.filter { it.image && !chat.unreadable(it) }
     val others = files.filter { it !in pictures }
@@ -977,6 +987,11 @@ private fun HerFiles(chat: HerChat, files: List<HerFile>, lightbox: SessionFiles
                                 T(android.text.format.Formatter.formatShortFileSize(context, f.size), style = Type.caption, color = p.secondaryLabel)
                             }
                             if (opening == f.path) ActivityIndicator()
+                        }
+                        if (session != null && f.name.endsWith(".xlsx", ignoreCase = true)) {
+                            T(L("Open current workbook"), Modifier.tap { workbook = f }.padding(12.dp), color = p.accent)
+                        } else if (session != null && f.name.substringAfterLast('.').lowercase() in setOf("docx", "pptx")) {
+                            T(L("View current document"), Modifier.tap { workbook = f }.padding(12.dp), color = p.accent)
                         }
                     }
                 }

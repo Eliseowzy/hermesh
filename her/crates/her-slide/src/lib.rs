@@ -24,7 +24,7 @@ pub use fonts::SystemFonts;
 /// The engine build, recorded beside a deck's update log: a log written by another build is
 /// replayed only if the result still saves (presentation-kernel-authority §7.2). Keep in step
 /// with the `betteroffice-pptx` rev in the workspace Cargo.toml.
-pub const ENGINE: &str = "betteroffice 301ce547";
+pub const ENGINE: &str = "betteroffice cd1cf4a52";
 
 /// Language PowerPoint would edit in: East Asian text with no language of its own is Chinese.
 const EAST_ASIAN_LANGUAGE: &str = "zh-CN";
@@ -101,6 +101,16 @@ impl Deck {
             ..OpenOptions::default()
         };
         let presentation = Presentation::open_with_options(&bytes, &options)?;
+        Self::from_presentation(bytes, presentation)
+    }
+
+    /// Hydrate a device writer using its own client ID and the original OOXML.
+    pub fn peer(bytes: Vec<u8>, state: &[u8], client_id: u64) -> Result<Self> {
+        let presentation = Presentation::open_from_update(state, client_id, Some(&bytes))?;
+        Self::from_presentation(bytes, presentation)
+    }
+
+    fn from_presentation(bytes: Vec<u8>, presentation: Presentation) -> Result<Self> {
         presentation.set_default_east_asian_language(Some(EAST_ASIAN_LANGUAGE));
         let source_parts = parts::names(&bytes)?;
         let source_slide_ids = presentation.slide_ids()?;

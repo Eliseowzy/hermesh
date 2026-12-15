@@ -158,4 +158,7 @@ private func skill(_ name: String, scope: String = "user", state: String = "acti
     #expect(center?.x == 640 && center?.y == 400)
     let topLeft = herMapLivePoint(x: 0, y: 100, containerWidth: 320, containerHeight: 400, pageWidth: 1280, pageHeight: 800)
     #expect(topLeft?.x == 0 && topLeft?.y == 0)
+    #expect(herMapLivePoint(x: 160, y: 50, containerWidth: 320, containerHeight: 400, pageWidth: 1280, pageHeight: 800) == nil)
+    let edge = herMapLivePoint(x: 319.99, y: 299.99, containerWidth: 320, containerHeight: 400, pageWidth: 1280, pageHeight: 800)
+    #expect(edge?.x == 1279 && edge?.y == 799)
 }

@@ -4,6 +4,28 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+/// Hash the bytes without allocating a second copy of the document.
+pub async fn file_hash(path: &Path) -> io::Result<String> {
+    use ring::digest::{Context, SHA256};
+    use tokio::io::AsyncReadExt;
+    let mut file = tokio::fs::File::open(path).await?;
+    let mut hash = Context::new(&SHA256);
+    let mut buffer = vec![0; 64 * 1024];
+    loop {
+        let n = file.read(&mut buffer).await?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buffer[..n]);
+    }
+    Ok(hash
+        .finish()
+        .as_ref()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
+}
+
 /// The file a write goes to before it is renamed over `target`: hidden, in the same folder.
 fn partial_of(target: &Path) -> PathBuf {
     let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

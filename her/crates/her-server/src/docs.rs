@@ -123,8 +123,9 @@ impl Server {
 
     pub(crate) async fn doc_cells(&self, p: DocCellsParams) -> Result<DocCellsResult, RpcError> {
         let doc = self.0.docs.get(&p.doc_id).map_err(rpc_error)?;
-        let cells = self.0.docs.cells(&doc, &p.sheet, &p.range).await.map_err(rpc_error)?;
-        Ok(DocCellsResult { cells: cells.cells, merges: cells.merges, rows: cells.rows, revision: doc.info().revision })
+        let revision = doc.info().revision;
+        let cells = self.0.docs.cells_at(&doc, &p.sheet, &p.range, revision).await.map_err(rpc_error)?;
+        Ok(DocCellsResult { cells: cells.cells, merges: cells.merges, rows: cells.rows, revision })
     }
 
     /// A person's edit in the grid (spreadsheet-design §7); the agent's go through `doc_edit`.
@@ -219,3 +220,99 @@ impl Server {
         self.0.words.forget_session(session).await;
     }
 }
+
+const XLSX_CHUNK_BYTES: u32 = 256 * 1024;
+
+impl Server {
+    async fn scoped_file(&self, session: &str, path: &str, extensions: &[&str]) -> Result<PathBuf, RpcError> {
+        let scope = self.file_scope(session).await?;
+        let root = dunce::canonicalize(scope.env.cwd()).map_err(RpcError::invalid_params)?;
+        let file = dunce::canonicalize(scope.env.resolve(path)).map_err(RpcError::invalid_params)?;
+        if !file.starts_with(root) || her_core::files::refused(&self.0.home, &file)
+            || !file.extension().is_some_and(|e| extensions.iter().any(|ext| e.eq_ignore_ascii_case(ext)))
+        {
+            return Err(RpcError::invalid_params("expected a supported document in this session's folder"));
+        }
+        Ok(file)
+    }
+
+    pub(crate) async fn xlsx_open(&self, p: her_protocol::doc::XlsxOpenParams) -> Result<her_protocol::doc::XlsxState, RpcError> {
+        let path = self.scoped_file(&p.session_id, &p.path, &["xlsx"]).await?;
+        let (doc, _) = self.0.docs.open(&path, None, &p.session_id).await.map_err(rpc_error)?;
+        let (info, undo, redo, offline_base, conflicts) = doc.session_history(&p.session_id).await;
+        if doc.path != path || info.format != her_protocol::doc::DocFormat::Xlsx {
+            return Err(RpcError::invalid_params("not an xlsx workbook"));
+        }
+        let can_edit = info.save_in_place && !std::fs::metadata(&path).map_err(RpcError::invalid_params)?.permissions().readonly();
+        Ok(her_protocol::doc::XlsxState { epoch: doc.epoch.clone(), can_edit, can_undo: can_edit && undo, can_redo: can_edit && redo, offline_base: offline_base.filter(|_| can_edit), conflicts, info, chunk_bytes: XLSX_CHUNK_BYTES })
+    }
+
+    async fn xlsx_doc(&self, v: &her_protocol::doc::XlsxVersion, writing: bool) -> Result<Arc<her_docs::Doc>, RpcError> {
+        let path = self.scoped_file(&v.session_id, &v.path, &["xlsx"]).await?;
+        let doc = self.0.docs.by_path(&path).ok_or_else(|| RpcError::invalid_params("open the workbook first"))?;
+        let info = doc.info();
+        if doc.path != path || info.format != her_protocol::doc::DocFormat::Xlsx || doc.epoch != v.epoch {
+            return Err(RpcError::with_kind(error_code::DOC_STALE, "doc_stale", "reopen the workbook"));
+        }
+        if writing && (!info.save_in_place || std::fs::metadata(&path).map_err(RpcError::invalid_params)?.permissions().readonly()) {
+            return Err(RpcError::invalid_params("read-only workbook"));
+        }
+        Ok(doc)
+    }
+
+    // Never subscribe remote clients to the server-wide doc/changed feed.
+    pub(crate) async fn xlsx_watch(&self, p: her_protocol::doc::XlsxWatchParams) -> Result<her_protocol::doc::XlsxWatchResult, RpcError> {
+        let doc = self.xlsx_doc(&p.version, false).await?;
+        let changed = doc.wait_for_change(p.version.base_revision, p.dirty).await;
+        Ok(her_protocol::doc::XlsxWatchResult { changed })
+    }
+
+    pub(crate) async fn xlsx_cells(&self, p: her_protocol::doc::XlsxCellsParams) -> Result<DocCellsResult, RpcError> {
+        let doc = self.xlsx_doc(&p.version, false).await?;
+        let revision = p.version.base_revision;
+        let cells = self.0.docs.cells_at(&doc, &p.sheet, &p.range, revision).await.map_err(rpc_error)?;
+        Ok(DocCellsResult { cells: cells.cells, merges: cells.merges, rows: cells.rows, revision })
+    }
+
+    pub(crate) async fn xlsx_reset(&self, p: her_protocol::doc::XlsxResetParams) -> Result<her_protocol::doc::XlsxChunk, RpcError> {
+        use base64::Engine as _;
+        let doc = self.xlsx_doc(&p.version, false).await?;
+        let (size, data) = doc.chunk(p.version.base_revision, p.offset, XLSX_CHUNK_BYTES).await.map_err(rpc_error)?;
+        Ok(her_protocol::doc::XlsxChunk { size, data_base64: base64::engine::general_purpose::STANDARD.encode(data) })
+    }
+
+    pub(crate) async fn xlsx_merge(&self, p: her_protocol::doc::XlsxMergeParams) -> Result<her_protocol::doc::XlsxMerged, RpcError> {
+        let doc = self.xlsx_doc(&p.version, true).await?;
+        self.0.docs.merge_branch(&doc, &p.version.session_id, p.branch).await.map_err(rpc_error)
+    }
+
+    pub(crate) async fn xlsx_sync(&self, p: her_protocol::doc::XlsxSyncParams) -> Result<DocApplyResult, RpcError> {
+        let doc = self.xlsx_doc(&p.version, true).await?;
+        if p.ops.is_empty() || p.ops.len() > 10_000 {
+            return Err(RpcError::invalid_params("expected 1 to 10000 sheet operations"));
+        }
+        let (revision, impact, dirty) = self.0.docs.apply(&doc, &p.version.session_id, p.ops, Some(p.version.base_revision), false).await.map_err(rpc_error)?;
+        Ok(DocApplyResult { revision, impact, dirty })
+    }
+
+    pub(crate) async fn xlsx_structure(&self, p: her_protocol::doc::XlsxStructureParams) -> Result<DocApplyResult, RpcError> {
+        let doc = self.xlsx_doc(&p.version, true).await?;
+        let (revision, impact, dirty) = self.0.docs.structure(&doc, &p.version.session_id, p.change, Some(p.version.base_revision)).await.map_err(rpc_error)?;
+        Ok(DocApplyResult { revision, impact, dirty })
+    }
+
+    pub(crate) async fn xlsx_step(&self, v: her_protocol::doc::XlsxVersion, redo: bool) -> Result<DocApplyResult, RpcError> {
+        let doc = self.xlsx_doc(&v, true).await?;
+        let (revision, impact, dirty) = self.0.docs.step_at(&doc, &v.session_id, v.base_revision, redo).await.map_err(rpc_error)?;
+        Ok(DocApplyResult { revision, impact, dirty })
+    }
+
+    pub(crate) async fn xlsx_save(&self, v: her_protocol::doc::XlsxVersion) -> Result<DocInfo, RpcError> {
+        let doc = self.xlsx_doc(&v, true).await?;
+        let scope = self.file_scope(&v.session_id).await?;
+        let _guard = scope.locks.lock(&doc.path).await;
+        self.0.docs.save_at(&doc, None, false, Some(v.base_revision)).await.map(|(info, _)| info).map_err(rpc_error)
+    }
+}
+
+mod office;

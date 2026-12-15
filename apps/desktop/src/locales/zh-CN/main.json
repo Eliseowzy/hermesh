@@ -83,6 +83,10 @@
   "tray": {
     "open": "打开 Hermesh"
   },
+  "dock": {
+    "newTask": "新建任务",
+    "quitAll": "完全退出…"
+  },
   "signer": {
     "declined": "Windows 请求允许安装 Hermesh 签名器，但没有获得允许。没有它，这台电脑无法保管你的管理密钥。",
     "notAdmin": "只有管理员帐户能让这台电脑成为可信设备。可以仅作为执行环境加入，或在你的其他设备上批准。",

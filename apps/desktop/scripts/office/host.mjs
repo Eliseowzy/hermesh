@@ -81,6 +81,14 @@ max_output_tokens = 32000
       await b.getByText("files.reviewHistory").click();
       await expect(b.getByText("files.noChanges")).toBeVisible();
       await b.getByText("files.reviewHistory").click();
+      await b.getByText("✦ AI · ⌘J").focus();
+      await b.keyboard.press("Control+j");
+      await b.getByPlaceholder("officeAi.ask").fill("Check the selection");
+      await b.getByText("officeAi.send").click();
+      const prompt = await b.evaluate(() => window.promptSent);
+      expect(prompt.type).toBe("prompt");
+      expect(prompt.input[1].text).toContain(file);
+      expect(prompt.input[1].text).toContain(word ? "suggest mode" : '"slide":1');
       if (word) {
         await a.evaluate(() => Object.defineProperty(navigator, "onLine", { value: false }));
         await a.locator(".paged-editor__page canvas").first().click({ position: { x: 120, y: 160 }, timeout: 10000 });
@@ -90,6 +98,14 @@ max_output_tokens = 32000
         await a.reload();
         await a.getByText("files.officeOpen").click();
       } else {
+        const canvas = b.getByTestId("pptx-slide-canvas");
+        await expect(canvas).toHaveAttribute("data-pptx-input-ready", "true");
+        const box = await canvas.boundingBox();
+        await b.mouse.click(box.x + box.width * 0.15, box.y + box.height * 0.25);
+        await b.locator(".office-spark").click({ timeout: 5000 });
+        await b.getByPlaceholder("officeAi.ask").fill("Shorten this title");
+        await b.getByText("officeAi.send").click();
+        expect(await b.evaluate(() => window.promptSent.input[1].text)).toContain('"shapeId":');
         await a.getByRole("button", { name: "New slide", exact: true }).first().click({ timeout: 10000 });
       }
       await expect(a.locator(".sfv-bar")).toContainText("files.hostDraft", { timeout: 15000 });
@@ -121,9 +137,71 @@ max_output_tokens = 32000
         const pattern = /^ppt\/slides\/slide[0-9]+\.xml$/;
         expect(after.file(pattern)).toHaveLength((await JSZip.loadAsync(bytes)).file(pattern).length + 1);
       }
+      if (word) {
+        await b.setViewportSize({ width: 1800, height: 1000 });
+        await b.locator(".paged-editor__page canvas").first().click({ position: { x: 150, y: 150 } });
+        const editor = b.locator(".paged-editor__input");
+        await editor.press("ControlOrMeta+Home");
+        await editor.press("Shift+End");
+        await expect(b.locator(".office-spark")).toBeVisible();
+        await b.locator(".office-spark").click();
+        await b.getByText("officeAi.polish").click();
+        const context = await b.evaluate(() => window.promptSent.input[1].text);
+        expect(context).toMatch(/"paragraph":"[^"]+"/);
+        expect(context).toMatch(/"text":"[^"]+"/);
+        await editor.press("ControlOrMeta+Home");
+        await editor.press("Shift+End");
+        await b.getByRole("button", { name: "Add comment" }).dispatchEvent("mousedown");
+        const comment = b.getByPlaceholder("Add a comment...");
+        await comment.fill("@AI Check this number");
+        await comment.press("Enter");
+        await expect.poll(() => b.evaluate(() => window.promptSent.input[1].text), { timeout: 10000 }).toContain("reply_comment");
+        expect(await b.evaluate(() => window.promptSent.input[0].text)).toContain("Check this number");
+      }
       await a.close();
       await b.close();
       console.log(file, "two editors and scoped Host save verified");
+    }
+    // Two tracked insertions in one request and another in a separate request.
+    // Exercise the real review RPC and verify what survived in the saved file.
+    {
+      const zip = await JSZip.loadAsync(await readFile(join(dir, "public", "demo.docx")));
+      const xml = await zip.file("word/document.xml").async("string");
+      const changes = [71, 72, 73].map(id =>
+        `<w:ins w:id="${id}" w:author="Her" w:date="2026-01-01T00:00:00Z"><w:r><w:t>Suggestion${id}</w:t></w:r></w:ins>`).join("");
+      zip.file("word/document.xml", xml.replace("</w:p>", changes + "</w:p>"));
+      const bytes = await zip.generateAsync({ type: "nodebuffer" });
+      const file = "review.docx";
+      await writeFile(join(work, file), bytes);
+      const { session_id } = await request("session/new", { cwd: work });
+      const { epoch } = await request("office/open", { session_id, path: file });
+      const page = await browser.newPage();
+      await page.route("**/review.docx", route => route.fulfill({ body: bytes }));
+      await page.exposeFunction("requestWorkbook", (method, params) => {
+        if (!method.startsWith("office/")) throw new Error(method);
+        (params.target ?? params).session_id = session_id;
+        return request(method, params);
+      });
+      await page.goto(origin + "?" + file);
+      await expect(page.getByText("files.officeOpen")).toBeVisible();
+      await page.evaluate(epoch => window.renderChat([71, 72, 73].map(id => ({
+        request: id === 73 ? "second" : "first", revision: 0, epoch, ids: [id], paragraphs: [], slides: [],
+      }))), epoch);
+      await page.getByText("files.officeOpen").click();
+      await expect(page.getByText("officeAi.accept")).toHaveCount(2, { timeout: 15000 });
+      await page.getByText("officeAi.accept").last().click();
+      await expect(page.getByText("officeAi.reject")).toHaveCount(1);
+      await page.getByText("officeAi.reject").click();
+      await expect(page.getByText("officeAi.reject")).toHaveCount(0);
+      await page.getByText("files.saveOriginal").click();
+      await expect(page.locator(".sfv-bar")).toContainText("files.hostSaved");
+      const saved = await JSZip.loadAsync(await readFile(join(work, file)));
+      const body = await saved.file("word/document.xml").async("string");
+      expect(body).toContain("Suggestion71");
+      expect(body).toContain("Suggestion72");
+      expect(body).not.toContain("Suggestion73");
+      await page.close();
+      console.log("Word request-scoped review verified");
     }
     async function openPage() {
       const { session_id } = await request("session/new", { cwd: work });
@@ -151,6 +229,17 @@ max_output_tokens = 32000
     const second = await openPage();
     const input = page.getByLabel("files.cellInput");
     await expect(input).toBeEnabled({ timeout: 15000 });
+    await page.getByText("officeAi.quote").click();
+    expect(await page.evaluate(() => window.quoted)).toContain("Model!A1");
+    await page.evaluate(async () => {
+      const state = await window.requestWorkbook("xlsx/open", { path: "host.xlsx" });
+      window.renderChat([{ epoch: state.epoch, revision: state.info.revision, cells: [{ sheet: "Model", cell: "B2", row: 1, col: 1 }] }]);
+    });
+    await expect(page.locator('[data-office-cell="B2"]')).toBeVisible();
+    await page.getByText("Model!B2", { exact: true }).click();
+    await expect(page.locator(".sfv-bar b")).toHaveText("Model!B2");
+    await page.reload();
+    await page.getByText("files.hostOpen").click();
     await input.fill("Draft-123");
     await page.getByText("files.applyCell").click();
     await expect(page.locator("body")).toContainText("v1 · files.hostDraft");

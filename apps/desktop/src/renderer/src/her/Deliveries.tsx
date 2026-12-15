@@ -1,4 +1,5 @@
 import { usePdf } from "../PdfChat";
+import { OfficeClose } from "../OfficeChat";
 import { OfficeView, offlineTransport, WorkbookRecovery } from "../OfficeView";
 import { officeFormat } from "../../../shared/office.ts";
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
@@ -670,7 +671,7 @@ function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onC
         )}
         {!inFlow && note}
         <div className="fpv-body" tabIndex={-1} ref={(el) => el?.setAttribute("autofocus", "")}>
-          {body}
+          <OfficeClose.Provider value={onClose}>{body}</OfficeClose.Provider>
         </div>
       </div>
     </Dialog>,

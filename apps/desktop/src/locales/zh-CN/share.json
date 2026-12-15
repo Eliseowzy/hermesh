@@ -6,11 +6,11 @@
   "role": {
     "owner": "拥有者",
     "observer": "观察者",
-    "collab": "协作者",
-    "collabReview": "协作者 · 需要我确认",
+    "collabReview": "协作者 · 需确认",
     "collabDirect": "协作者 · 直接发送"
   },
   "you": "{{name}}（你）",
+  "me": "你",
   "online": "在线",
   "lastSeen": "上次查看：{{when}}",
   "notOpened": "还没有打开过",
@@ -19,17 +19,17 @@
     "none": "无人在线"
   },
   "panel": {
-    "title": "邀请协作「{{title}}」",
-    "sub": "观察者只能查看。协作者还能发消息：可以每条由你确认后再发送，也可以直接发送。",
+    "title": "邀请协作",
     "remove": "移除",
-    "requests": "待确认",
-    "asks": "{{name}} 接受了邀请，等你确认",
+    "took": "接受了邀请，",
+    "tookEmail": "经 {{email}} 邀请，",
+    "becomes": "将成为{{role}}",
     "confirm": "确认…",
     "decline": "拒绝",
     "invite": "拷贝邀请链接",
-    "link": "邀请链接",
+    "again": "再生成一条",
+    "linkCopied": "已拷贝邀请链接",
     "copy": "拷贝链接",
-    "copied": "已拷贝",
     "qr": "二维码",
     "hideQr": "收起二维码",
     "waiting_other": "仅限一人 · {{count}} 天内有效",
@@ -39,7 +39,8 @@
     "outdated": "「{{machine}}」上的 Hermesh 版本太旧，不能被观察。更新后才能共享这个会话。"
   },
   "nick": {
-    "title": "对方会看到你的昵称",
+    "title": "对方会看到你的昵称。",
+    "withEmail": "对方会看到你的昵称，邮件里还会显示你的邮箱。",
     "placeholder": "昵称",
     "continue": "继续"
   },
@@ -75,8 +76,8 @@
   },
   "who": {
     "title": "谁在线",
-    "sub": "能看到这个会话的人，以及谁现在正开着它。",
-    "foot": "名单里的每个人看到的都是这一份。"
+    "manage": "管理协作者",
+    "waiting": "{{count}} 个待确认"
   },
   "observer": {
     "chip": "仅观察",
@@ -128,12 +129,9 @@
   "email": {
     "placeholder": "对方的邮箱",
     "send": "发送邀请",
-    "note": "邮件会显示你的邮箱和昵称。",
     "sent": "已发送邀请到 {{email}}",
     "already": "已经邀请过 {{email}}，对方还没有接受",
-    "took": "经邮件邀请 · {{email}}",
-    "waitingHead": "待接受",
-    "waiting_other": "还有 {{count}} 天",
+    "waiting_other": "{{role}}，待接受，还有 {{count}} 天",
     "withdraw": "撤回",
     "withdrawn": "已撤回发给 {{email}} 的邀请",
     "tooMany": "你发出的邮件邀请暂时太多了。等对方接受或邀请过期后再发，或者明天再试。",
@@ -147,15 +145,14 @@
     "collabDirect": "对方的消息立即执行"
   },
   "invite": {
-    "role": "角色",
-    "send": "消息发送",
-    "review": "需要我确认",
-    "direct": "直接发送",
-    "collabNote": "协作者的消息由你的 Agent 在这个环境里执行，使用你的模型账号和环境里的凭据。",
-    "noteOk": "知道了",
-    "directWarn": "对方的消息会立即执行。",
-    "directMode": "这个会话当前的权限模式：{{mode}}。超出它的操作仍然只有你能批准。",
-    "as": "邀请为{{role}}"
+    "role": "角色：{{role}}"
+  },
+  "hint": {
+    "observer": "只能查看对话和代码改动，不能发送消息。",
+    "collabReview": "消息经你确认后执行，使用你的模型账号和这个环境里的凭据。",
+    "directNow": "消息立即执行",
+    "directRest": "，使用你的模型账号和凭据。",
+    "directMode": "权限模式：{{mode}}。"
   },
   "change": {
     "done": "已把 {{name}} 改为{{role}}",

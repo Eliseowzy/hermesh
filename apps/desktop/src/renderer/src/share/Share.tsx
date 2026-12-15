@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useTranslation } from "react-i18next";
 import { agoText, dateOf, language } from "@hermesh/core";
@@ -7,13 +8,13 @@ import { RuntimeMode, ShareRole } from "@hermesh/proto/identity";
 import type { Share, SharePerson } from "@hermesh/proto/local";
 import { local } from "../api";
 import { Icon } from "../icons";
-import { ErrorLine, SignerWaiting, useAction } from "../sheets/common";
+import { ErrorLine, useAction } from "../sheets/common";
 import { QR } from "../sheets/Add";
 import { errorText, useStore } from "../store";
 import { i18n } from "../../../shared/i18n";
 import { inviteErrorKey } from "../skew";
 import { avatarSrc, emailInvitesOf, facesFor, looksLikeEmail, mailLocale, personName, presenceOf, requestsOf, sharedSession, sharesOf, tooOldToShare, viewerOf, type Face } from "./model";
-import { collaborates, roleKey, shareRoles } from "./roles";
+import { roleKey, shareRoles } from "./roles";
 import "./share.css";
 
 // Sharing a session with another person to observe (docs/collaboration.md §3):
@@ -31,22 +32,113 @@ export function PersonAvatar({ person, size = "" }: { person: SharePerson | unde
   );
 }
 
-/** The people who can see a session, in its top bar: lit while they have it open. Only pictures, no words (§3.4). */
-export function Faces({ faces, onOpen }: { faces: Face[]; onOpen: () => void }) {
+/** The people who can see a session, in its top bar: lit while they have it open. Only pictures, no words; a click says who they are (§3.4). */
+export function Faces({ faces, sessionId, onManage }: { faces: Face[]; sessionId: string; onManage?: () => void }) {
   const { t } = useTranslation("share");
+  const [open, setOpen] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
+  const close = useCallback(() => setOpen(null), []);
   if (faces.length === 0) return null;
   const n = faces.filter((f) => f.online).length;
   const label = n ? t("presence.some", { count: n }) : t("presence.none");
   return (
-    <button type="button" className="pres no-drag" title={label} aria-label={label} data-testid="share-faces" onClick={onOpen}>
-      <span className="pvs">
-        {faces.map((f) => (
-          <span key={f.person.ownerId} className={`pv ${f.online ? "on" : ""}`} data-testid="share-face" data-online={f.online}>
-            <PersonAvatar person={f.person} />
-          </span>
-        ))}
-      </span>
-    </button>
+    <>
+      <button
+        type="button"
+        className="pres no-drag"
+        title={label}
+        aria-label={label}
+        aria-haspopup="dialog"
+        aria-expanded={Boolean(open)}
+        data-testid="share-faces"
+        onClick={(e) => setOpen(open ? null : { anchor: e.currentTarget, keyboard: e.detail === 0 })}
+      >
+        <span className="pvs">
+          {faces.map((f, i) => (
+            // Each lies over the next, so none hides another's dot.
+            <span key={f.person.ownerId} className={`pv ${f.online ? "on" : ""}`} style={{ zIndex: faces.length - i }} data-testid="share-face" data-online={f.online}>
+              <PersonAvatar person={f.person} />
+            </span>
+          ))}
+        </span>
+      </button>
+      {open && <WhoPopover faces={faces} label={label} sessionId={sessionId} {...open} onManage={onManage} onClose={close} />}
+    </>
+  );
+}
+
+/** Who the faces are, under them, as docs/share-who-popover-demo.html draws it: read only. Its owner goes on from it to the share panel. */
+function WhoPopover({ faces, label, sessionId, anchor, keyboard, onManage, onClose }: { faces: Face[]; label: string; sessionId: string; anchor: HTMLElement; keyboard: boolean; onManage?: () => void; onClose: () => void }) {
+  const { t } = useTranslation("share");
+  const sh = useStore().sharing;
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ right: 8, top: 0 });
+  const shared = sharedSession(sh, sessionId);
+  const presence = presenceOf(sh, sessionId);
+  const shares = sharesOf(sh, sessionId);
+  const waiting = requestsOf(sh, sessionId).length;
+
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const r = anchor.getBoundingClientRect();
+    setPos({ right: Math.max(8, Math.min(innerWidth - r.right - 8, innerWidth - 8 - el.offsetWidth)), top: r.bottom + 6 });
+    ((keyboard && el.querySelector("button")) || el).focus();
+  }, [anchor, keyboard]);
+
+  useEffect(() => {
+    // The faces toggle it themselves (on click), so a press there isn't outside.
+    const outside = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && !anchor.contains(e.target as Node) && onClose();
+    document.addEventListener("mousedown", outside);
+    window.addEventListener("blur", onClose);
+    window.addEventListener("resize", onClose);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      window.removeEventListener("blur", onClose);
+      window.removeEventListener("resize", onClose);
+    };
+  }, [anchor, onClose]);
+
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    e.stopPropagation();
+    const manage = ref.current?.querySelector("button");
+    if (e.key === "Escape" || (e.key === "Tab" && (!manage || document.activeElement === manage))) {
+      e.preventDefault();
+      onClose();
+      anchor.focus();
+    }
+  };
+
+  return createPortal(
+    <div className="who" role="dialog" aria-label={t("who.title")} tabIndex={-1} ref={ref} style={pos} data-testid="share-who" onKeyDown={onKeyDown}>
+      <div className="who-h">{label}</div>
+      <div className="who-l">
+        {faces.map(({ person, online }) => {
+          // Others' roles, and when they last looked, only the owner holds.
+          const share = shares.find((s) => s.person?.ownerId === person.ownerId);
+          const role = share ? t(`role.${roleKey(share.role)}`) : person.ownerId === shared?.sharer?.ownerId ? t("role.owner") : "";
+          return (
+            <Row key={person.ownerId} person={person} online={online} status={share ? seenText(viewerOf(presence, person.ownerId)) : online && t("online")}>
+              {role && <span className="sp-end">{role}</span>}
+            </Row>
+          );
+        })}
+      </div>
+      {onManage && (
+        <button
+          type="button"
+          className="who-f"
+          data-testid="share-manage"
+          onClick={() => {
+            onClose();
+            onManage();
+          }}
+        >
+          {t("who.manage")}
+          {waiting > 0 && <span>{t("who.waiting", { count: waiting })}</span>}
+          <Icon name="chevR" className="xs" />
+        </button>
+      )}
+    </div>,
+    document.body,
   );
 }
 
@@ -56,25 +148,29 @@ export function useFaces(sessionId: string | undefined): Face[] {
   return sessionId ? facesFor(st.sharing, sessionId, st.status?.ownerId ?? "") : [];
 }
 
-function Row({ person, me, role, status, live, children }: { person: SharePerson | undefined; me?: boolean; role: string; status?: string; live?: boolean; children?: React.ReactNode }) {
+/** A person on a sharing list: their picture, lit while they have the session open, their name and what is said beside it, a line under it, and what stands at the row's end. */
+function Row({ person, me, note, status, online, fresh, testid = "share-person", children }: { person: SharePerson | undefined; me?: boolean; note?: string; status?: React.ReactNode; online?: boolean; fresh?: boolean; testid?: string; children?: React.ReactNode }) {
   const { t } = useTranslation("share");
+  const beside = me ? t("me") : note;
   return (
-    <div className="prow" data-testid="share-person">
-      <PersonAvatar person={person} size="md" />
-      <div className="pt">
-        <div className="pn">{me ? t("you", { name: personName(person) }) : personName(person)}</div>
-        {status && <div className={`pd ${live ? "live" : ""}`}>{status}</div>}
+    <div className={`sp-row ${fresh ? "fresh" : ""}`} data-testid={testid}>
+      <span className={`sp-face ${online ? "on" : ""}`}><PersonAvatar person={person} /></span>
+      <div className="sp-t">
+        <div className="sp-n"><span>{personName(person)}</span>{beside && <small>{beside}</small>}</div>
+        {status && <div className="sp-d">{status}</div>}
       </div>
-      {role && <span className="role">{role}</span>}
       {children}
     </div>
   );
 }
 
-const nickShownKey = "share.nickShown";
-/** Set once the owner has read, at their first collaborator invite, where a collaborator's messages run (§3.1). */
-const collabNoteKey = "share.collabNoteSeen";
+/** Whether a person a session is shared with has it open, else when they last did. */
+function seenText(v: ReturnType<typeof viewerOf>): string {
+  const seen = dateOf(v?.lastSeen);
+  return v?.online ? i18n.t("share:online") : seen ? i18n.t("share:lastSeen", { when: agoText(seen, new Date()) }) : i18n.t("share:notOpened");
+}
 
+const nickShownKey = "share.nickShown";
 /** The words of a session's permission mode, as its composer says it. */
 const modeKeys = {
   [RuntimeMode.SUPERVISED]: "thread:mode.supervised",
@@ -87,25 +183,13 @@ export function modeName(m: RuntimeMode | undefined): string {
   return k ? i18n.t(k) : "";
 }
 
-/** Two or three choices side by side, one on. */
-function Segmented<T extends string>({ value, options, onChange, testid }: { value: T; options: [T, string][]; onChange: (v: T) => void; testid: string }) {
-  return (
-    <div className="sg" role="group" data-testid={testid}>
-      {options.map(([v, label]) => (
-        <button key={v} type="button" className={v === value ? "on" : ""} aria-pressed={v === value} onClick={() => onChange(v)}>{label}</button>
-      ))}
-    </div>
-  );
-}
-
-/** A share's role, as a menu of the three roles and Remove; it gives the role picked, or "remove". */
-export async function pickRole(now: ShareRole, at: HTMLElement): Promise<ShareRole | "remove" | null> {
+/** The roles a share gives, as a menu, and for a share already given Remove; it gives the role picked, or "remove". */
+export async function pickRole(now: ShareRole, at: HTMLElement, removable = true): Promise<ShareRole | "remove" | null> {
   const r = at.getBoundingClientRect();
   const id = await window.hermesh?.popupMenu(
     [
       ...shareRoles.map((x) => ({ id: String(x), label: i18n.t(`share:role.${roleKey(x)}`), detail: i18n.t(`share:roleNote.${roleKey(x)}`), checked: x === now })),
-      { separator: true as const },
-      { id: "remove", label: i18n.t("share:panel.remove") },
+      ...(removable ? [{ separator: true as const }, { id: "remove", label: i18n.t("share:panel.remove") }] : []),
     ],
     { x: Math.round(r.left), y: Math.round(r.bottom + 4) },
   );
@@ -113,7 +197,15 @@ export async function pickRole(now: ShareRole, at: HTMLElement): Promise<ShareRo
   return id === "remove" ? "remove" : (Number(id) as ShareRole);
 }
 
-/** The owner's share panel for one of their sessions (§3.1): who it is shared with, requests to answer, and invite links. */
+/** How long an invite lasts, in days, as the panel says it before one is made. */
+const inviteDays = 7;
+const daysLeft = (at: Date | undefined) => (at ? Math.max(1, Math.round((at.getTime() - Date.now()) / 86_400_000)) : inviteDays);
+
+/**
+ * The owner's share panel for one of their sessions (§3.1), as docs/share-panel-refine-demo.html draws it: one box
+ * to invite with, whose role is for both the email and the link, then one list of people: requests to answer, this
+ * owner, who it is shared with, and emailed invites nobody took yet.
+ */
 export function ShareSheet({ machineId, sessionId, title }: { machineId: string; sessionId: string; title: string }) {
   const { t } = useTranslation("share");
   const ts = useTranslation("sheets").t;
@@ -126,17 +218,19 @@ export function ShareSheet({ machineId, sessionId, title }: { machineId: string;
   const old = tooOldToShare(sh, machineId);
   const me: SharePerson = { $typeName: "hermesh.local.v1.SharePerson", ownerId: st.status?.ownerId ?? "", name: sh?.accountName ?? "", avatarUrl: st.status?.accountAvatarUrl ?? "", accountHint: "", provider: "" };
   const act = useAction();
-  const [invite, setInvite] = useState<{ link: string; days: number } | null>(null);
+  const [invite, setInvite] = useState<{ link: string } | null>(null);
   const [qr, setQr] = useState(false);
   const [copied, setCopied] = useState(false);
   const [nick, setNick] = useState<string | null>(null);
   // What the nickname asked first was for: a link, or the email typed.
   const [then, setThen] = useState<"link" | "email">("link");
   const [email, setEmail] = useState("");
+  // The request or share whose change the signer is asked for.
   const [signing, setSigning] = useState("");
   const [revoking, setRevoking] = useState<Share | null>(null);
   const [role, setRole] = useState<ShareRole>(ShareRole.OBSERVER);
-  const [noteSeen, setNoteSeen] = useState(() => localStorage.getItem(collabNoteKey) === "1");
+  // Who was listed when the panel opened: whoever comes later fades in.
+  const [listed] = useState(() => new Set([...shares.map((s) => s.shareId), ...emailed.map((e) => e.offerId)]));
   const mode = modeName(st.sessions.find((x) => x.sessionId === sessionId)?.effectiveRuntimeMode);
   const close = () => st.set({ sheet: null });
   const changeRole = async (s: Share, el: HTMLElement) => {
@@ -144,7 +238,7 @@ export function ShareSheet({ machineId, sessionId, title }: { machineId: string;
     if (picked === null || picked === s.role) return;
     if (picked === "remove") return setRevoking(s);
     const name = personName(s.person);
-    setSigning(name);
+    setSigning(s.shareId);
     let applied = false;
     const ok = await act.go(async () => {
       applied = (await local.changeShare({ shareId: s.shareId, role: picked })).applied;
@@ -153,14 +247,22 @@ export function ShareSheet({ machineId, sessionId, title }: { machineId: string;
     if (ok) st.show(t(applied ? "change.done" : "change.later", { name, role: t(`role.${roleKey(picked)}`) }));
   };
 
+  // A link gives the role it was made with: another role needs another link.
+  const pickInviteRole = async (el: HTMLElement) => {
+    const picked = await pickRole(role, el, false);
+    if (picked === null || picked === "remove" || picked === role) return;
+    setRole(picked);
+    setInvite(null);
+  };
+  const copyLink = (link: string) => navigator.clipboard.writeText(link).then(() => true, () => false);
+
   const makeInvite = () =>
     act.go(async () => {
       const r = await local.createShareInvite({ machineId, sessionId, role });
-      const until = dateOf(r.expiresAt);
-      setInvite({ link: r.link, days: until ? Math.max(1, Math.round((until.getTime() - Date.now()) / 86_400_000)) : 7 });
+      setInvite({ link: r.link });
       setQr(false);
       // Made to be sent on: copied at once. If the clipboard refuses, the link stays on screen to copy.
-      setCopied(await navigator.clipboard.writeText(r.link).then(() => true, () => false));
+      setCopied(await copyLink(r.link));
     });
   const sendEmail = () =>
     act.go(async () => {
@@ -220,225 +322,199 @@ export function ShareSheet({ machineId, sessionId, title }: { machineId: string;
     );
   }
 
-  const status = (person: SharePerson | undefined) => {
-    const v = viewerOf(presence, person?.ownerId ?? "");
-    if (v?.online) return { text: t("online"), live: true };
-    const seen = dateOf(v?.lastSeen);
-    return { text: seen ? t("lastSeen", { when: agoText(seen, new Date()) }) : t("notOpened"), live: false };
-  };
   const busy = act.busy;
+  const naming = nick !== null;
+  const roleButton = (
+    <button type="button" className="rolebtn" disabled={busy} aria-label={t("invite.role", { role: t(`role.${roleKey(role)}`) })} data-testid="share-role" onClick={(e) => void pickInviteRole(e.currentTarget)}>
+      {t(`role.${roleKey(role)}`)}
+      <Icon name="chevD" className="sm" />
+    </button>
+  );
+  const facts = t("panel.waiting", { count: inviteDays });
+  // What the role lets them do, or what the nickname is for. Each takes the same room, so the panel keeps its height from one to another.
+  const hints: [string, React.ReactNode][] = [
+    ["observer", t("hint.observer")],
+    ["collabReview", t("hint.collabReview")],
+    ["collabDirect", <><b>{t("hint.directNow")}</b>{t("hint.directRest")}{mode && t("hint.directMode", { mode })}</>],
+    ["nick", t(then === "email" ? "nick.withEmail" : "nick.title")],
+  ];
+  const hint = naming ? "nick" : roleKey(role);
   return (
     <div className="share-panel" data-testid="share-panel">
-      <div>
-        <h3 id="sheet-title">{t("panel.title", { title })}</h3>
-        <p className="sub">{t("panel.sub")}</p>
+      <div className="sp-head">
+        <div>
+          <h3 id="sheet-title">{t("panel.title")}</h3>
+          <div className="sp-ses">{title}</div>
+        </div>
+        <button type="button" className="tb" aria-label={ts("close")} title={ts("close")} data-testid="share-close" onClick={close}>
+          <Icon name="x" />
+        </button>
       </div>
-      {old && <p className="note" data-testid="share-outdated">{t("panel.outdated", { machine: st.machines.find((m) => m.machineId === machineId)?.machineName ?? "" })}</p>}
-      {!old && nick === null && !invite && (
-        <div className="invite-role" data-testid="share-invite-role">
-          <div className="ln">
-            <span>{t("invite.role")}</span>
-            <Segmented
-              value={collaborates(role) ? "collab" : "observer"}
-              options={[["observer", t("role.observer")], ["collab", t("role.collab")]]}
-              onChange={(v) => setRole(v === "collab" ? ShareRole.COLLABORATOR : ShareRole.OBSERVER)}
-              testid="share-role"
-            />
+      {old ? (
+        <p className="note" data-testid="share-outdated">{t("panel.outdated", { machine: st.machines.find((m) => m.machineId === machineId)?.machineName ?? "" })}</p>
+      ) : (
+        <div className="sp-card">
+          <div className="sp-in">
+            {naming ? (
+              <>
+                <input
+                  value={nick}
+                  maxLength={32}
+                  placeholder={t("nick.placeholder")}
+                  aria-label={t("nick.placeholder")}
+                  autoFocus
+                  data-testid="share-nick"
+                  onChange={(e) => {
+                    setNick(e.target.value);
+                    act.clear();
+                  }}
+                  onKeyDown={(e) => e.key === "Enter" && !busy && void nickGo()}
+                />
+                <button type="button" className={`btn sp-go ${nick.trim() ? "primary" : ""}`} disabled={busy || !nick.trim()} data-testid="share-nick-go" onClick={() => void nickGo()}>{t("nick.continue")}</button>
+              </>
+            ) : sh?.byEmail ? (
+              <>
+                <input
+                  type="email"
+                  value={email}
+                  placeholder={t("email.placeholder")}
+                  aria-label={t("email.placeholder")}
+                  data-testid="share-email"
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    act.clear();
+                  }}
+                  onKeyDown={(e) => e.key === "Enter" && looksLikeEmail(email) && !busy && inviteAsked("email")}
+                />
+                {roleButton}
+                <button type="button" className={`btn sp-go ${looksLikeEmail(email) ? "primary" : ""}`} disabled={busy || !looksLikeEmail(email)} data-testid="share-email-go" onClick={() => inviteAsked("email")}>{t("email.send")}</button>
+              </>
+            ) : (
+              <>
+                <span className="sp-lead">{facts}</span>
+                {roleButton}
+              </>
+            )}
           </div>
-          {collaborates(role) && (
-            <div className="ln">
-              <span>{t("invite.send")}</span>
-              <Segmented
-                value={role === ShareRole.COLLABORATOR_DIRECT ? "direct" : "review"}
-                options={[["review", t("invite.review")], ["direct", t("invite.direct")]]}
-                onChange={(v) => setRole(v === "direct" ? ShareRole.COLLABORATOR_DIRECT : ShareRole.COLLABORATOR)}
-                testid="share-send"
-              />
-            </div>
-          )}
-          {collaborates(role) && !noteSeen && (
-            <div className="once" data-testid="share-collab-note">
-              <span>{t("invite.collabNote")}</span>
-              <button className="link" onClick={() => { localStorage.setItem(collabNoteKey, "1"); setNoteSeen(true); }}>{t("invite.noteOk")}</button>
-            </div>
-          )}
-          {role === ShareRole.COLLABORATOR_DIRECT && (
-            <div className="warn" data-testid="share-direct-warn">
-              <b>{t("invite.directWarn")}</b>
-              {mode ? t("invite.directMode", { mode }) : ""}
-            </div>
-          )}
+          <div className="sp-hint">
+            {hints.map(([k, text]) => <span key={k} className={k === hint ? "on" : ""} aria-hidden={k !== hint}>{text}</span>)}
+          </div>
+          <div className="sp-link">
+            {invite ? (
+              <>
+                {copied ? (
+                  <button type="button" className="sp-ok" title={invite.link} data-testid="share-link" onClick={() => void copyLink(invite.link).then(setCopied)}>
+                    <Icon name="check" className="sm tick-in" />
+                    {t("panel.linkCopied")}
+                  </button>
+                ) : (
+                  // The clipboard refused it: on screen, to copy by hand.
+                  <>
+                    <span className="sp-url" data-testid="share-link">{invite.link}</span>
+                    <button type="button" onClick={() => void copyLink(invite.link).then(setCopied)}>{t("panel.copy")}</button>
+                  </>
+                )}
+                <span className="sp-more">
+                  <button type="button" onClick={() => setQr(!qr)}>{qr ? t("panel.hideQr") : t("panel.qr")}</button>
+                  <button type="button" disabled={busy} data-testid="share-invite" onClick={() => inviteAsked("link")}>{t("panel.again")}</button>
+                </span>
+              </>
+            ) : (
+              <>
+                <button type="button" className="sp-copy" disabled={busy || naming} data-testid="share-invite" onClick={() => inviteAsked("link")}>
+                  <Icon name="link" className="sm" />
+                  {t("panel.invite")}
+                </button>
+                {sh?.byEmail && <span className="sp-more">{facts}</span>}
+              </>
+            )}
+          </div>
+          {invite && qr && <div className="sp-qr"><QR text={invite.link} /></div>}
         </div>
       )}
-      {sh?.byEmail && nick === null && !old && (
-        <div className="mailinv">
-          <div className="rowx">
-            <input
-              className="field"
-              type="email"
-              value={email}
-              placeholder={t("email.placeholder")}
-              data-testid="share-email"
-              onChange={(e) => {
-                setEmail(e.target.value);
-                act.clear();
-              }}
-              onKeyDown={(e) => e.key === "Enter" && looksLikeEmail(email) && !busy && inviteAsked("email")}
-            />
-            <button className={`btn ${looksLikeEmail(email) ? "primary" : ""}`} disabled={busy || !looksLikeEmail(email)} data-testid="share-email-go" onClick={() => inviteAsked("email")}>{t("email.send")}</button>
-          </div>
-          <p className="note">{t("email.note")}</p>
-        </div>
-      )}
-      <div className="plist">
-        <Row person={me} me role={t("role.owner")} />
-        {shares.map((s) => {
-          const x = status(s.person);
+      <ErrorLine text={act.error} />
+      <div className="sp-list">
+        {requests.map((r) => {
+          const name = personName(r.requester);
+          const waits = signing === r.offerId;
           return (
-            <Row key={s.shareId} person={s.person} role="" status={x.text} live={x.live}>
-              <button className="rolebtn" disabled={busy} data-testid="share-role-menu" onClick={(e) => void changeRole(s, e.currentTarget)}>
-                {t(`role.${roleKey(s.role)}`)}
-                <Icon name="chevD" className="sm" />
-              </button>
+            <Row
+              key={r.offerId}
+              person={r.requester}
+              note={[r.requester?.provider, r.requester?.accountHint].filter(Boolean).join(" · ")}
+              testid="share-request"
+              status={waits ? t("panel.signing") : (
+                <>
+                  <span title={r.email || undefined}>{r.email ? t("panel.tookEmail", { email: r.email }) : t("panel.took")}</span>
+                  <span data-testid="share-request-role">{t("panel.becomes", { role: t(`role.${roleKey(r.role)}`) })}</span>
+                </>
+              )}
+            >
+              {waits ? <span className="im-spin" /> : (
+                <div className="sp-acts">
+                  <button
+                    type="button"
+                    className="sp-quiet"
+                    disabled={busy}
+                    data-testid="share-decline"
+                    onClick={() =>
+                      void act.go(() => local.declineShareRequest({ offerId: r.offerId })).then((ok) => ok && st.show(t("panel.declined", { name })))
+                    }
+                  >
+                    {t("panel.decline")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn primary sp-go"
+                    disabled={busy}
+                    data-testid="share-approve"
+                    onClick={() => {
+                      setSigning(r.offerId);
+                      void act.go(() => local.approveShareRequest({ offerId: r.offerId })).then((ok) => {
+                        if (ok) st.show(t("panel.approved", { name }));
+                        setSigning("");
+                      });
+                    }}
+                  >
+                    {t("panel.confirm")}
+                  </button>
+                </div>
+              )}
             </Row>
           );
         })}
-      </div>
-      {requests.length > 0 && (
-        <>
-          <div className="sub-h">{t("panel.requests")}</div>
-          <div className="plist">
-            {requests.map((r) => {
-              const name = personName(r.requester);
-              const hint = [r.requester?.provider, r.requester?.accountHint].filter(Boolean).join(" · ");
-              return (
-                <div key={r.offerId} className="prow reqrow" data-testid="share-request">
-                  <PersonAvatar person={r.requester} size="md" />
-                  <div className="pt">
-                    <div className="pn">{t("panel.asks", { name })}</div>
-                    {hint && <div className="pd">{hint}</div>}
-                    {r.email && <div className="pd" data-testid="share-request-email">{t("email.took", { email: r.email })}</div>}
-                    <div className="pd" data-testid="share-request-role">{t("invite.as", { role: t(`role.${roleKey(r.role)}`) })}</div>
-                  </div>
-                  <div className="racts">
-                    <button
-                      className="btn sm primary"
-                      disabled={busy}
-                      data-testid="share-approve"
-                      onClick={() => {
-                        setSigning(name);
-                        void act.go(() => local.approveShareRequest({ offerId: r.offerId })).then((ok) => {
-                          if (ok) st.show(t("panel.approved", { name }));
-                          setSigning("");
-                        });
-                      }}
-                    >
-                      {t("panel.confirm")}
-                    </button>
-                    <button
-                      className="btn sm"
-                      disabled={busy}
-                      data-testid="share-decline"
-                      onClick={() =>
-                        void act.go(() => local.declineShareRequest({ offerId: r.offerId })).then((ok) => ok && st.show(t("panel.declined", { name })))
-                      }
-                    >
-                      {t("panel.decline")}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </>
-      )}
-      {emailed.length > 0 && (
-        <>
-          <div className="sub-h">{t("email.waitingHead")}</div>
-          <div className="plist">
-            {emailed.map((e) => {
-              const until = dateOf(e.expiresAt);
-              const days = until ? Math.max(1, Math.round((until.getTime() - Date.now()) / 86_400_000)) : 7;
-              return (
-                <div key={e.offerId} className="prow" data-testid="share-emailed">
-                  <span className="av pav pav-md mailav" aria-hidden="true"><Icon name="mail" /></span>
-                  <div className="pt">
-                    <div className="pn">{e.email}</div>
-                    <div className="pd">{t("email.waiting", { count: days })} · {t(`role.${roleKey(e.role)}`)}</div>
-                  </div>
-                  <button
-                    className="btn sm"
-                    disabled={busy}
-                    data-testid="share-withdraw"
-                    onClick={() => void act.go(() => local.declineShareRequest({ offerId: e.offerId })).then((ok) => ok && st.show(t("email.withdrawn", { email: e.email })))}
-                  >
-                    {t("email.withdraw")}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </>
-      )}
-      {signing && busy && <SignerWaiting detail={t("panel.signing")} />}
-      {nick !== null && (
-        <div className="nick">
-          <b>{t("nick.title")}</b>
-          <div className="rowx">
-            <input
-              className="field"
-              value={nick}
-              maxLength={32}
-              placeholder={t("nick.placeholder")}
-              autoFocus
-              data-testid="share-nick"
-              onChange={(e) => {
-                setNick(e.target.value);
-                act.clear();
-              }}
-              onKeyDown={(e) => e.key === "Enter" && void nickGo()}
-            />
-            <button className="btn primary" disabled={busy || !nick.trim()} data-testid="share-nick-go" onClick={() => void nickGo()}>{t("nick.continue")}</button>
-          </div>
-        </div>
-      )}
-      {invite && (
-        <>
-          <div className="sub-h">{t("panel.link")}</div>
-          <div className="inv">
-            <div className="inv-l">
-              <span className="inv-url" data-testid="share-link">{invite.link}</span>
-              <button
-                className="btn sm"
-                onClick={() => {
-                  navigator.clipboard.writeText(invite.link).catch(() => {
-                    // The link stays on screen, selectable, to copy by hand.
-                  });
-                  setCopied(true);
-                }}
-              >
-                {copied ? t("panel.copied") : t("panel.copy")}
-              </button>
+        <Row person={me} me><span className="sp-end">{t("role.owner")}</span></Row>
+        {shares.map((s) => {
+          const waits = signing === s.shareId;
+          return (
+            <Row key={s.shareId} person={s.person} fresh={!listed.has(s.shareId)} online={viewerOf(presence, s.person?.ownerId ?? "")?.online} status={waits ? t("panel.signing") : seenText(viewerOf(presence, s.person?.ownerId ?? ""))}>
+              {waits ? <span className="im-spin" /> : (
+                <button type="button" className="rolebtn" disabled={busy} data-testid="share-role-menu" onClick={(e) => void changeRole(s, e.currentTarget)}>
+                  {t(`role.${roleKey(s.role)}`)}
+                  <Icon name="chevD" className="sm" />
+                </button>
+              )}
+            </Row>
+          );
+        })}
+        {emailed.map((e) => (
+          <div key={e.offerId} className={`sp-row wait ${listed.has(e.offerId) ? "" : "fresh"}`} data-testid="share-emailed">
+            <span className="sp-mail" aria-hidden="true"><Icon name="mail" className="sm" /></span>
+            <div className="sp-t">
+              <div className="sp-n"><span title={e.email}>{e.email}</span></div>
+              <div className="sp-d">{t("email.waiting", { count: daysLeft(dateOf(e.expiresAt)), role: t(`role.${roleKey(e.role)}`) })}</div>
             </div>
-            {qr && <div className="qr"><QR text={invite.link} /></div>}
-            <div className="inv-s">
-              <span>{t("panel.waiting", { count: invite.days })}</span>
-              <span className="sp">
-                <button className="link" onClick={() => setQr(!qr)}>{qr ? t("panel.hideQr") : t("panel.qr")}</button>
-              </span>
-            </div>
+            <button
+              type="button"
+              className="sp-quiet"
+              disabled={busy}
+              data-testid="share-withdraw"
+              onClick={() => void act.go(() => local.declineShareRequest({ offerId: e.offerId })).then((ok) => ok && st.show(t("email.withdrawn", { email: e.email })))}
+            >
+              {t("email.withdraw")}
+            </button>
           </div>
-        </>
-      )}
-      <ErrorLine text={act.error} />
-      <div className="sheet-foot">
-        {nick === null && !invite && !old && (
-          <button className="btn linkbtn left" disabled={busy} data-testid="share-invite" onClick={() => inviteAsked("link")}>
-            <Icon name="link" className="sm" />
-            {t("panel.invite")}
-          </button>
-        )}
-        <button className="btn" onClick={close}>{ts("done")}</button>
+        ))}
       </div>
     </div>
   );
@@ -555,39 +631,6 @@ export function AcceptShareSheet({ url }: { url: string }) {
       <div className="sheet-foot">
         <button className="btn" disabled={act.busy} onClick={close}>{t("accept.later")}</button>
         <button className="btn primary" disabled={act.busy || !nick.trim()} data-testid="share-accept-go" onClick={() => void accept()}>{t("accept.button")}</button>
-      </div>
-    </div>
-  );
-}
-
-/** For an observer: who can see the session, and who has it open now (§3.4). */
-export function ShareWhoSheet({ sessionId }: { sessionId: string }) {
-  const { t } = useTranslation("share");
-  const ts = useTranslation("sheets").t;
-  const st = useStore();
-  const sh = st.sharing;
-  const shared = sharedSession(sh, sessionId);
-  const presence = presenceOf(sh, sessionId);
-  const myId = st.status?.ownerId ?? "";
-  const me: SharePerson = { $typeName: "hermesh.local.v1.SharePerson", ownerId: myId, name: sh?.accountName ?? "", avatarUrl: st.status?.accountAvatarUrl ?? "", accountHint: "", provider: "" };
-  const line = (online: boolean) => (online ? t("online") : undefined);
-  return (
-    <div className="share-panel" data-testid="share-who">
-      <div>
-        <h3 id="sheet-title">{t("who.title")}</h3>
-        <p className="sub">{t("who.sub")}</p>
-      </div>
-      <div className="plist">
-        <Row person={shared?.sharer} role={t("role.owner")} status={line(presence?.ownerOnline === true)} live />
-        <Row person={me} me role={t(`role.${roleKey(shared?.role)}`)} />
-        {/* Others' roles are their shares', which only the owner holds. */}
-        {presence?.viewers
-          .filter((v) => v.person && v.person.ownerId !== myId)
-          .map((v) => <Row key={v.person!.ownerId} person={v.person} role="" status={line(v.online)} live />)}
-      </div>
-      <div className="sheet-foot">
-        <span className="hint">{t("who.foot")}</span>
-        <button className="btn" onClick={() => st.set({ sheet: null })}>{ts("done")}</button>
       </div>
     </div>
   );

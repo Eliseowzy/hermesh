@@ -6,11 +6,11 @@
   "role": {
     "owner": "Owner",
     "observer": "Observer",
-    "collab": "Collaborator",
-    "collabReview": "Collaborator · I Confirm",
+    "collabReview": "Collaborator · Reviewed",
     "collabDirect": "Collaborator · Sends Directly"
   },
   "you": "{{name}} (you)",
+  "me": "you",
   "online": "Online",
   "lastSeen": "Viewed {{when}}",
   "notOpened": "Hasn’t opened it yet",
@@ -19,17 +19,17 @@
     "none": "Nobody online"
   },
   "panel": {
-    "title": "Invite to Collaborate on “{{title}}”",
-    "sub": "Observers can only view. Collaborators can also send messages: each confirmed by you before it’s sent, or sent directly.",
+    "title": "Invite to Collaborate",
     "remove": "Remove",
-    "requests": "To Confirm",
-    "asks": "{{name}} accepted your invite and waits for you to confirm",
+    "took": "Accepted your invite,",
+    "tookEmail": "Invited at {{email}},",
+    "becomes": "joining as {{role}}",
     "confirm": "Confirm…",
     "decline": "Decline",
     "invite": "Copy Invite Link",
-    "link": "Invite Link",
+    "again": "Make Another",
+    "linkCopied": "Invite Link Copied",
     "copy": "Copy Link",
-    "copied": "Copied",
     "qr": "QR Code",
     "hideQr": "Hide QR Code",
     "waiting_one": "One person only · valid for {{count}} day",
@@ -40,7 +40,8 @@
     "outdated": "Hermesh on “{{machine}}” is too old to be observed. Update it to share this session."
   },
   "nick": {
-    "title": "They’ll see your nickname",
+    "title": "They’ll see your nickname.",
+    "withEmail": "They’ll see your nickname, and the email shows your address.",
     "placeholder": "Nickname",
     "continue": "Continue"
   },
@@ -76,8 +77,8 @@
   },
   "who": {
     "title": "Who’s Here",
-    "sub": "The people who can see this session, and who has it open now.",
-    "foot": "Everyone on this list sees the same session."
+    "manage": "Manage People",
+    "waiting": "{{count}} to confirm"
   },
   "observer": {
     "chip": "Observing Only",
@@ -132,13 +133,10 @@
   "email": {
     "placeholder": "Their email address",
     "send": "Send invite",
-    "note": "The email shows them your address and name.",
     "sent": "Invite sent to {{email}}",
     "already": "{{email}} was already invited and hasn't accepted yet",
-    "took": "Invited by email · {{email}}",
-    "waitingHead": "Pending",
-    "waiting_one": "{{count}} day left",
-    "waiting_other": "{{count}} days left",
+    "waiting_one": "{{role}}, not accepted yet, {{count}} day left",
+    "waiting_other": "{{role}}, not accepted yet, {{count}} days left",
     "withdraw": "Withdraw",
     "withdrawn": "Withdrew the invite to {{email}}",
     "tooMany": "You've sent too many email invites for now. Wait until people accept them or they expire, or try again tomorrow.",
@@ -152,15 +150,14 @@
     "collabDirect": "Their messages run at once"
   },
   "invite": {
-    "role": "Role",
-    "send": "Messages",
-    "review": "I Confirm",
-    "direct": "Send Directly",
-    "collabNote": "A collaborator’s messages are run by your agent in this environment, with your model account and the environment’s credentials.",
-    "noteOk": "OK",
-    "directWarn": "Their messages run at once. ",
-    "directMode": "This session’s permission mode now: {{mode}}. Anything beyond it still needs your approval.",
-    "as": "Invited as {{role}}"
+    "role": "Role: {{role}}"
+  },
+  "hint": {
+    "observer": "Can see the conversation and code changes, but can’t send messages.",
+    "collabReview": "Messages run after you confirm them, with your model account and this environment’s credentials.",
+    "directNow": "Messages run at once",
+    "directRest": ", with your model account and credentials.",
+    "directMode": " Permission mode: {{mode}}."
   },
   "change": {
     "done": "{{name}} is now {{role}}",

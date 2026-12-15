@@ -58,11 +58,11 @@ async-trait = "0.1"
 # branch fork/main. No font packs (fonts-latin, fonts-intl, fonts-cjk): every face comes from the
 # machine (her-slide's SystemFonts). Local work against a checkout of the fork:
 # crates/her-slide/README.md.
-betteroffice-pptx = { git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53", default-features = false, features = ["raster", "fonts"] }
+betteroffice-pptx = { git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898", default-features = false, features = ["raster", "fonts"] }
 # Word on the same fork: the editing session (Yrs) and rasterization of saved bytes.
 betteroffice-docx = { path = "../third_party/betteroffice/betteroffice-docx", default-features = false, features = ["raster", "fonts"] }
-docx-edit = { package = "betteroffice-docx-edit", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53" }
-ooxml-metafile = { package = "betteroffice-metafile", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53", features = ["svg"] }
+docx-edit = { package = "betteroffice-docx-edit", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898" }
+ooxml-metafile = { package = "betteroffice-metafile", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898", features = ["svg"] }
 betteroffice-xlsx = { path = "../third_party/betteroffice/betteroffice-xlsx", default-features = false }
 base64 = "0.22"
 bytes = "1"

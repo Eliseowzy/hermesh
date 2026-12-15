@@ -7,49 +7,97 @@
 .pav.pav-lg{width:44px;height:44px;font-size:19px}
 
 .pres{height:26px;padding:0 4px;border-radius:999px;display:inline-flex;align-items:center;flex:none;margin-right:4px;border:0;background:none;cursor:default;transition:background .12s}
-.pres:hover{background:var(--fill2)}
-.pvs{display:inline-flex}
-.pv{position:relative;margin-left:-6px;border-radius:50%;box-shadow:0 0 0 1.5px var(--win);display:inline-flex}
+.pres:hover,.pres[aria-expanded=true]{background:var(--fill2)}
+.pvs{display:inline-flex;isolation:isolate}
+/* On the window's own colour, so a dimmed face shows nothing of the one under it. */
+.pv{position:relative;background:var(--win);margin-left:-6px;border-radius:50%;box-shadow:0 0 0 1.5px var(--win);display:inline-flex}
 .pv:first-child{margin-left:0}
 .pv .pav{width:20px;height:20px;font-size:10px}
 .pv:not(.on) .pav{opacity:.42;filter:saturate(.3)}
 .pv.on::after{content:"";position:absolute;right:-1px;bottom:-1px;width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 1.5px var(--win)}
 
+/* Who the faces are, under them (docs/collaboration.md §3.4), as docs/share-who-popover-demo.html draws it: the share panel's people, read only. As wide as the longest line needs. */
+.who{position:fixed;z-index:30;width:max-content;min-width:264px;max-width:min(360px,calc(100vw - 16px));border-radius:14px;background:var(--menu-solid);box-shadow:0 0 0 .5px var(--menu-bd),0 12px 32px rgba(0,0,0,.24),0 2px 6px rgba(0,0,0,.08);outline:none;transform-origin:calc(100% - 24px) 0;animation:who-in .16s var(--ease-out);-webkit-app-region:no-drag}
+@keyframes who-in{from{opacity:0;transform:translateY(-4px) scale(.98)}}
+.who-h{padding:11px 14px 3px;font-size:12px;color:var(--l3)}
+.who-l{max-height:min(308px,calc(100vh - 140px));overflow-y:auto;padding:0 14px 6px}
+.who .sp-row{min-height:44px;gap:10px}
+.who .sp-face .pav{width:28px;height:28px;font-size:12px}
+.who .sp-face:not(.on){opacity:.5}
+.who .sp-face.on::after{box-shadow:0 0 0 2px var(--menu-solid)}
+.who .sp-end{padding:0 0 0 8px}
+.who-f{position:relative;display:flex;align-items:center;gap:6px;width:calc(100% - 10px);height:30px;margin:6px 5px 5px;padding:0 9px;border:0;border-radius:9px;background:none;font-size:13px;color:var(--l1);text-align:left;outline:none}
+.who-f::before{content:"";position:absolute;left:9px;right:9px;top:-6px;height:.5px;background:var(--sep)}
+.who-f:hover,.who-f:focus-visible{background:var(--fill2)}
+.who-f span{margin-left:auto;font-size:12px;color:var(--orange)}
+.who-f .ic{color:var(--l3)}
+.who-f .ic:nth-child(1){margin-left:auto}
+
 .share-chip{height:24px;padding:0 9px;border-radius:999px;background:var(--fill);color:var(--l2);font-size:12px;display:inline-flex;align-items:center;flex:none;margin-right:4px}
 
-.share-panel{display:flex;flex-direction:column;gap:12px}
-.share-panel .sub{margin-top:4px}
-.share-panel .sheet-foot{margin-top:4px}
-/* Making a link is the panel's second way to invite: a plain button at the foot's left, Done alone on the right. */
-.share-panel .linkbtn{background:none;box-shadow:none;color:var(--accent-t);padding:0 8px 0 4px}
-.share-panel .linkbtn:hover{background:var(--fill);filter:none}
-.share-panel .waitline{padding:4px 0}
+/* The share panel (docs/collaboration.md §3.1), as docs/share-panel-refine-demo.html draws it: three text styles (the title, 13px, 12px), one box, and one column for what ends a row. */
+.share-panel{--sp-end:15px;display:flex;flex-direction:column}
+.share-panel .sub{margin:4px 0 8px}
+.share-panel .note{margin:14px 0 6px;font-size:12px;line-height:1.55;color:var(--l2)}
+.share-panel .sheet-foot{margin-top:12px}
+.sp-head{display:flex;align-items:flex-start;gap:12px}
+.sp-head>div{flex:1;min-width:0}
+.share-panel .sp-head h3{margin:0;line-height:20px}
+.sp-head .tb{min-width:26px;height:26px;padding:0;margin:-3px -6px 0 0;color:var(--l3)}
+.sp-head .tb:hover{color:var(--l1)}
+.sp-ses{font-size:12px;line-height:17px;color:var(--l2);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-.plist{display:flex;flex-direction:column;border-radius:10px;background:var(--fill);overflow:hidden}
-.prow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-top:.5px solid var(--sep);min-height:44px}
-.prow:first-child{border-top:0}
-.prow .pt{flex:1;min-width:0}
-.prow .pn{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.prow .pd{font-size:11.5px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.prow .pd.live{color:var(--green)}
-.prow .role{font-size:12px;color:var(--l2);flex:none}
-.prow.reqrow{background:color-mix(in srgb,var(--orange) 8%,transparent);flex-wrap:wrap}
-.prow .racts{display:flex;gap:6px;margin-left:38px;width:100%;padding-bottom:2px}
-.sub-h{font-size:11px;font-weight:600;color:var(--l3);margin:2px 2px -6px}
+.sp-card{display:flow-root;margin:16px 0 8px;border-radius:12px;background:color-mix(in srgb,var(--field) 60%,transparent);box-shadow:inset 0 0 0 .5px var(--field-bd);transition:box-shadow .15s}
+.sp-card:has(input:focus){box-shadow:inset 0 0 0 1px var(--accent),0 0 0 3px var(--accent-bg)}
+.sp-in{display:flex;align-items:center;gap:8px;height:40px;padding:4px 7px 0 13px}
+.sp-in input{all:unset;flex:1;min-width:0;font-size:13px;color:var(--l1)}
+.sp-in input::placeholder{color:var(--l3)}
+.sp-lead{flex:1;min-width:0;font-size:12px;color:var(--l3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.share-panel .sp-go{font-size:12px;font-weight:500}
+.sp-hint{display:grid;padding:0 13px 11px;font-size:12px;line-height:17px;color:var(--l2)}
+.sp-hint span{grid-area:1/1;visibility:hidden;opacity:0}
+.sp-hint .on{visibility:visible;opacity:1;transition:opacity .16s var(--ease-out)}
+.sp-hint b{color:var(--orange);font-weight:500}
+.sp-link{display:flex;align-items:center;gap:14px;height:36px;padding:0 13px;border-top:.5px solid var(--sep);font-size:12px;color:var(--l3);white-space:nowrap}
+.sp-link button{border:0;background:none;padding:0;color:var(--l2);display:inline-flex;align-items:center;gap:7px;flex:none;transition:color .12s}
+.sp-link button:hover{color:var(--l1)}
+.sp-link button:disabled{opacity:.42;pointer-events:none}
+.sp-link .sp-copy,.sp-link .sp-copy:hover{color:var(--accent-t)}
+.sp-copy:hover{filter:brightness(1.15)}
+.sp-link .sp-ok{color:var(--l1)}
+.sp-ok .ic{color:var(--green)}
+.sp-url{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-family:var(--mono);font-size:11.5px;color:var(--l2);user-select:text;-webkit-user-select:text}
+.sp-more{margin-left:auto;display:flex;gap:14px}
+.sp-qr{width:132px;height:132px;margin:8px auto 14px;border-radius:10px;overflow:hidden}
+.sp-qr svg{display:block;width:100%;height:100%}
 
-.inv{border-radius:10px;background:var(--fill);padding:9px 10px;display:flex;flex-direction:column;gap:8px}
-.inv-l{display:flex;align-items:center;gap:8px}
-.inv-url{flex:1;min-width:0;font-family:var(--mono);font-size:11.5px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--win);border-radius:6px;padding:4px 8px;border:.5px solid var(--sep);user-select:text}
-.inv-s{font-size:11.5px;color:var(--l2);display:flex;align-items:center;gap:8px}
-.inv-s .sp{margin-left:auto;display:flex;gap:12px}
-.inv .qr{align-self:center;border-radius:10px;overflow:hidden;width:148px;height:148px}
-.inv .qr svg{width:100%;height:100%;display:block}
-
-.nick{border-radius:10px;background:var(--fill);padding:11px;display:flex;flex-direction:column;gap:8px}
-.nick b{font-size:12.5px;font-weight:600}
-.nick p{font-size:11.5px;color:var(--l2);line-height:1.5;margin:0}
-.nick .rowx{display:flex;gap:8px;align-items:center}
-.nick .rowx .field{flex:1}
+.sp-row{display:flex;align-items:center;gap:12px;min-height:50px}
+.sp-row.fresh{animation:sp-rise .24s var(--ease-out)}
+.sp-t{flex:1;min-width:0;line-height:17px;padding:5px 0}
+.sp-n{display:flex;align-items:baseline;gap:7px;font-size:13px;font-weight:500}
+.sp-n>span{flex:none;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-n small{min-width:0;font-size:12px;font-weight:400;color:var(--l3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Two parts of a line keep whole: the second goes under the first where both don't fit. */
+.sp-d{display:flex;flex-wrap:wrap;column-gap:.3em;margin-top:1px;font-size:12px;color:var(--l2)}
+:root:is(:lang(zh),:lang(ja)) .sp-d{column-gap:0}
+.sp-d span{min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-face{position:relative;display:inline-flex;flex:none}
+.sp-face .pav{width:32px;height:32px;font-size:13px;font-weight:500}
+.sp-face.on::after{content:"";position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 2px var(--win)}
+.sp-mail{width:32px;height:32px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--l4);color:var(--l3);display:grid;place-items:center;flex:none}
+.sp-row.wait .sp-n{font-weight:400;color:var(--l2)}
+.sp-row.wait .sp-d{color:var(--l3)}
+.sp-end{font-size:12px;color:var(--l3);padding-right:var(--sp-end);flex:none}
+.sp-quiet{height:24px;padding:0 8px;border:0;border-radius:7px;background:none;font-size:12px;color:var(--l2);flex:none;transition:background .12s,color .12s}
+.sp-quiet:hover{background:var(--fill2);color:var(--l1)}
+.sp-quiet:disabled{opacity:.42;pointer-events:none}
+.sp-row>.sp-quiet{margin-right:calc(var(--sp-end) - 8px)}
+.sp-row>.im-spin{margin-right:var(--sp-end)}
+.sp-acts{display:flex;align-items:center;gap:4px;flex:none}
+.share-panel .rolebtn{gap:4px;padding:0 6px 0 8px;transition:background .12s,color .12s}
+.share-panel .rolebtn .ic{color:var(--l3)}
+.sp-row>.rolebtn{margin-right:-6px}
+@keyframes sp-rise{from{opacity:0;transform:translateY(4px)}}
 
 .share-center{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px}
 .share-center .sub{margin:0}
@@ -80,27 +128,10 @@
 .share-ro button,.share-ro input,.share-ro textarea{pointer-events:none}
 
 .srow.pend{color:var(--l2);cursor:default}
-.mailinv{display:flex;flex-direction:column;gap:6px}
-.mailinv .rowx{display:flex;gap:8px}
-.mailinv .rowx .field{flex:1;min-width:0}
-.mailinv .note{margin:0;font-size:11.5px;color:var(--l3);line-height:1.5}
-.mailav{background:var(--fill);color:var(--l2);display:inline-flex;align-items:center;justify-content:center}
-.mailav svg{width:15px;height:15px}
-
 /* Collaborators (docs/collaboration-collaborator.md §3.1), as docs/session-collaborator-demo.html draws them. */
 .rolebtn{height:24px;padding:0 7px 0 9px;border-radius:7px;font-size:12px;color:var(--l2);display:inline-flex;align-items:center;gap:3px;flex:none;border:0;background:none}
 .rolebtn:hover:not(:disabled){background:var(--fill2);color:var(--l1)}
 .rolebtn .ic{width:11px;height:11px}
-.invite-role{border-radius:10px;background:var(--fill);padding:10px;display:flex;flex-direction:column;gap:9px}
-.invite-role .ln{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--l2)}
-.invite-role .ln>span:first-child{width:56px;flex:none}
-.sg{display:inline-flex;background:var(--fill2);border-radius:8px;padding:2px;gap:2px}
-.sg button{height:22px;padding:0 10px;border-radius:6px;font-size:12px;color:var(--l2);border:0;background:none}
-.sg button.on{background:var(--btn);box-shadow:var(--btn-sh);color:var(--l1)}
-.invite-role .warn{font-size:11.5px;line-height:1.5;color:var(--l2);border-radius:8px;background:color-mix(in srgb,var(--orange) 12%,transparent);padding:7px 9px}
-.invite-role .warn b{color:var(--orange);font-weight:600}
-.invite-role .once{font-size:11.5px;line-height:1.5;color:var(--l2);border-radius:8px;background:var(--win);border:.5px solid var(--sep);padding:7px 9px;display:flex;gap:8px;align-items:flex-start}
-.invite-role .once .link{flex:none}
 
 /* In the sidebar: how many messages wait for this owner (docs/collaboration-collaborator.md §3.5). */
 .cnt{min-width:16px;height:16px;padding:0 5px;border-radius:8px;background:color-mix(in srgb,var(--orange) 14%,transparent);color:var(--orange);font-size:10.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex:none;margin-left:4px}

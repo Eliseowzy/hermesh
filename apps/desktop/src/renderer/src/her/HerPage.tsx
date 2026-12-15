@@ -1,5 +1,6 @@
 import { PdfContext, usePdfWorkspace } from "../PdfChat";
 import { PdfPanel } from "./preview/PdfPanel";
+import { OfficeChatProvider } from "../OfficeChat";
 import { useNoticeTarget } from "../useNoticeTarget";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RpcError, runningAgents } from "@hermesh/her-client";
@@ -199,6 +200,7 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
   return (
     <HerContext.Provider value={her}>
       <PdfContext.Provider value={pdf}>
+      <OfficeChatProvider conv={conv} op={op} quote={text => putInComposer(key, text)}>
       <div className={`her ${shown ? "bgopen" : ""} ${entering ? `enter-${entering}` : ""}`}>
         <div className="scol">
           {progress ? (
@@ -247,6 +249,7 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
         {sheet?.kind === "computer" && <ComputerSheet />}
         {sheet?.kind === "add" && <AddEnvironmentSheet />}
       </div>
+      </OfficeChatProvider>
       </PdfContext.Provider>
     </HerContext.Provider>
   );

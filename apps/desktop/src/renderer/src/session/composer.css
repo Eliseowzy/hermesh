@@ -43,11 +43,9 @@
 .th-todo-row-txt{min-width:0;font-size:14px;line-height:20px;font-weight:var(--font-weight-normal);color:var(--l3);font-variant-numeric:tabular-nums;overflow-wrap:break-word}
 .th-todo-node.pending .th-todo-row-txt{color:var(--l2);opacity:.88}
 .th-todo-code{font-family:var(--mono);font-size:.88em;background:var(--fill2);padding:1px 5px;border-radius:var(--r-xs);word-break:normal;overflow-wrap:break-word;box-decoration-break:clone;-webkit-box-decoration-break:clone}
-/* A step in progress: a dot, breathing (transform and opacity only). */
+/* A step in progress: a quiet accent dot with a soft static ring (no pulse; the working line below owns motion). */
 .th-todo-run{position:relative;width:6px;height:6px;border-radius:50%;background:var(--accent-t);flex:none}
-.th-todo-run::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1px solid var(--accent-t);will-change:transform,opacity;animation:th-todo-run 1.6s ease-out infinite}
-@keyframes th-todo-run{from{transform:scale(.55);opacity:.9}to{transform:scale(1.1);opacity:0}}
-@media (prefers-reduced-motion:reduce){.th-todo-run::after{animation:none;opacity:.4}}
+.th-todo-run::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1px solid var(--accent-t);opacity:.4}
 /* Steps in progress next to each other run together: one tinted rail behind their glyphs, and no line between them. */
 .th-todo-node.par::before{content:"";position:absolute;left:-3px;width:22px;top:0;bottom:0;background:var(--accent-bg);pointer-events:none}
 .th-todo-node.par-first::before{top:3.5px;border-radius:11px 11px 0 0}

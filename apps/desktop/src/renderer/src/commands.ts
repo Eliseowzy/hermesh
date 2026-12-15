@@ -55,6 +55,8 @@ function run(st: Store, c: Command) {
   switch (c) {
     case "overview":
       return st.set({ selection: { kind: "overview" } });
+    case "newSession":
+      return st.set({ selection: { kind: "newSession" } });
     case "search":
     case "find":
       return st.set({ searching: true });

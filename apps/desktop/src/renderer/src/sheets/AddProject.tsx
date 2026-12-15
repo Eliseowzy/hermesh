@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Workspace } from "@hermesh/proto/identity";
 import type { Machine } from "@hermesh/proto/local";
 import type { ListFoldersResponse, Repo } from "@hermesh/proto/machine";
-import { folderCrumbs, folderName, grantsReaching, isAbsolutePath, isUnchoosableFolderRoot, machineCan, normalizeBrowserPath, projectIdFromFolder } from "@hermesh/core";
+import { folderCrumbs, folderName, grantsReaching, isAbsolutePath, isUnchoosableFolderRoot, machineCan, namesInAnyScript, normalizeBrowserPath, projectIdFromFolder } from "@hermesh/core";
 import { local } from "../api";
 import { PopMenu } from "../components";
 import { EnvironmentBadge, Icon } from "../icons";
@@ -290,9 +290,10 @@ function PlaceStep({ machine, several, path, listing: given, group, upgrade, age
   const here = machine.local;
   const mine = st.projects.filter((p) => p.machineId === mid);
   const taken = new Set(mine.map((p) => p.projectId));
+  const anyScript = namesInAnyScript(machine);
   const onlyGroup = group || !!upgrade;
   const [root, setRoot] = useState(path);
-  const [id, setId] = useState(upgrade ?? (path ? projectIdFromFolder(folderName(path), taken) : ""));
+  const [id, setId] = useState(upgrade ?? (path ? projectIdFromFolder(folderName(path), taken, anyScript) : ""));
   const [named, setNamed] = useState(false);
   const [mode, setMode] = useState<Mode | null>(null);
   const [base, setBase] = useState("");
@@ -351,7 +352,7 @@ function PlaceStep({ machine, several, path, listing: given, group, upgrade, age
   };
   const chooseRoot = (p: string) => {
     setRoot(p);
-    if (!named) setId(projectIdFromFolder(folderName(p), taken));
+    if (!named) setId(projectIdFromFolder(folderName(p), taken, anyScript));
   };
   const pickRoot = async () => {
     if (!here) return setBrowsing("root");
@@ -373,7 +374,7 @@ function PlaceStep({ machine, several, path, listing: given, group, upgrade, age
   };
   const add = async (e: FormEvent) => {
     e.preventDefault();
-    const projectId = id.trim();
+    const projectId = id.trim().normalize("NFC"); // a name pasted from a macOS folder may not be
     // Already a project: a new session takes it as it is.
     if (existing) return then && (st.set({ sheet: null }), then(existing.projectId, existing.workspace !== Workspace.IN_PLACE));
     if (how === "group") {

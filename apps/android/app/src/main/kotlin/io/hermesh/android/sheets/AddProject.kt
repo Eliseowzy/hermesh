@@ -38,6 +38,8 @@ import io.hermesh.android.SessionChoices
 import io.hermesh.android.SheetKind
 import io.hermesh.android.can
 import io.hermesh.android.folders
+import io.hermesh.android.namesInAnyScript
+import io.hermesh.android.projectIDFromFolder
 import io.hermesh.android.repos
 import io.hermesh.android.ui.ActivityIndicator
 import io.hermesh.android.ui.Alert
@@ -110,15 +112,11 @@ fun AddProjectSheet(machineID: String, forSession: Boolean) {
     val online = machine?.online ?: false
     val onMac = machine?.status?.platform?.startsWith("darwin") ?: false
     val existing = folder?.fullPath?.takeIf { it.isNotEmpty() }?.let { full -> model.projects.firstOrNull { it.machineId == machineID && it.path == full } }
-    val base = projectID(folderName(path))
+    val anyScript = machine?.namesInAnyScript == true
+    val base = projectIDFromFolder(folderName(path), emptySet(), anyScript)
     // What agents call the project: the folder's name, made to fit a project's, numbered when another project of this machine has it.
-    val name = existing?.projectId ?: run {
-        val names = model.projects.filter { it.machineId == machineID }.map { it.projectId }.toSet()
-        var n = base
-        var i = 2
-        while (n in names) n = "$base-${i++}"
-        n
-    }
+    val name = existing?.projectId
+        ?: projectIDFromFolder(folderName(path), model.projects.filter { it.machineId == machineID }.map { it.projectId }.toSet(), anyScript)
     // Whether the folder is a git repository; null when its machine couldn't say.
     val isRepo: Boolean? = folder?.repo ?: if (repos?.any { it.path == path } == true) true else null
     val canAdd = path.isNotEmpty() && (existing == null || forSession) && online
@@ -332,13 +330,6 @@ private fun FolderRowLabel(title: String, dim: Boolean = false, symbol: String =
         Sym(symbol, 20.dp, color = if (dim) colors.secondaryLabel else colors.accent)
         T(title, color = if (dim) colors.secondaryLabel else colors.accent)
     }
-}
-
-/** A project's id from a folder's name: lowercase letters, digits and ._-, at most 60. */
-private fun projectID(folder: String): String {
-    val s = folder.lowercase().map { c -> if ((c in 'a'..'z') || (c in '0'..'9') || c in "._-") c else '-' }.joinToString("")
-    val t = s.dropWhile { it in "-._" }
-    return if (t.isEmpty()) "project" else t.take(60)
 }
 
 private const val SHOW_HIDDEN = "showHiddenFolders"

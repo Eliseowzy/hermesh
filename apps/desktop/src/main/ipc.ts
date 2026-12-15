@@ -7,7 +7,8 @@ import { daemonInfo, quitForRelaunch, startBackgroundService, stopBackgroundServ
 import { cancelHerChatGpt, cancelHerConnector, herConsoleURL, herFilesKept, reopenHerChatGpt, reopenHerConnector, readHerFile, saveHerFile, signInHerChatGpt, signInHerConnector } from "./her";
 import { preferences, resolveTerminalProxyEnv, setPreferences, world } from "./notify";
 import { sendScreenMessage, startScreenStream, stopScreenStream } from "./screen";
-import { closeSessionPage, openCheckedFolder, openSessionFolder, openSessionPage, openSessionPageInBrowser, placeSessionPage, quickLookSessionFile, refOf, revealSessionFile, saveOfficeCopy, saveSessionFile } from "./sessionFiles";
+import { closeSessionPage, openCheckedFolder, openSessionFolder, openSessionPage, openSessionPageInBrowser, placeSessionPage, quickLookSessionFile, refOf, revealSessionFile, saveSessionFile } from "./sessionFiles";
+import { saveOfficeCopy } from "./officeSave";
 import { officeFonts } from "./officeFonts";
 import { platform } from "./platform";
 import { cancelSignIn, completeResume, completeSignIn, connectURL, errorMessage, signIn, signInPending, takeLinks } from "./signin";
@@ -265,7 +266,28 @@ export function registerIPC() {
     ? path.join(process.resourcesPath, "..", process.platform === "darwin" ? "Helpers" : "bin", her)
     : process.env.HERMESH_HER_BIN || path.resolve(import.meta.dirname, "../../../../her/target/debug", her);
   ipcMain.handle("office-font", answer(officeFonts(fontBinary)));
-  ipcMain.handle("office-save-copy", answer(saveOfficeCopy));
+  const destinations = new WeakMap<WebContents, Map<string, string>>();
+  ipcMain.on("office-close-copy", (e, id: string) => {
+    if (trusted(e)) destinations.get(e.sender)?.delete(id);
+  });
+  ipcMain.handle("office-save-copy", (e, name: unknown, bytes: unknown, id?: unknown, saveAs?: unknown) => answer(async () => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win) return null;
+    let targets = destinations.get(e.sender);
+    if (!targets) {
+      targets = new Map();
+      destinations.set(e.sender, targets);
+      e.sender.once("did-navigate", () => destinations.delete(e.sender));
+    }
+    return saveOfficeCopy(targets, async (defaultPath, ext) => {
+      const result = await dialog.showSaveDialog(win, {
+        defaultPath,
+        filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+        properties: ["createDirectory", "showOverwriteConfirmation"],
+      });
+      return result.canceled ? null : result.filePath;
+    }, name, bytes, id, saveAs);
+  })(e));
   ipcMain.handle("session-file-save", answer((file: unknown, name: unknown) => saveSessionFile(fileRef(file), typeof name === "string" ? name : "file")));
   ipcMain.handle("session-file-reveal", answer((file: unknown) => revealSessionFile(fileRef(file))));
   ipcMain.handle("session-file-quicklook", (e, file: unknown, name: unknown) => {

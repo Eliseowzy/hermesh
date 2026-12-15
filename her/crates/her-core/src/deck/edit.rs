@@ -526,6 +526,7 @@ impl TypedTool for DeckEdit {
         let details = json!({
             "deck_id": entry.deck_id,
             "path": path,
+            "epoch": entry.epoch(),
             "edit": edited.applied.then_some(edited.changed.revision),
             "revision": edited.changed.revision,
             "verification": verification,

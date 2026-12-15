@@ -18,11 +18,10 @@ const PAD = 12;
 export type RailMark = { key: string; promptKey?: string; failed: boolean };
 
 /**
- * Down a long conversation's left edge, one tick per turn: the turns in sight longer and brighter, a failed one red,
- * the one going on blue. Hovered, the tick under the pointer grows and a card says what its turn was (`card`: what is
- * in it); clicked, the turn comes into view and its message is washed, as a clicked quote's is. The conversation
- * itself stays the way to read it, so the rail is for the pointer only. A coding session's (SessionTurnRail) and
- * Her's (her/HerTurnRail.tsx).
+ * Down a long conversation's left edge, one tick per turn: the turns in sight longer and brighter, a failed one red.
+ * Hovered, the tick under the pointer grows and a card says what its turn was (`card`: what is in it); clicked, the
+ * turn comes into view and its message is washed, as a clicked quote's is. The conversation itself stays the way to
+ * read it, so the rail is for the pointer only. A coding session's (SessionTurnRail) and Her's (her/HerTurnRail.tsx).
  */
 export function TurnRail<T extends RailMark>({ scroller, turns, turnOf, live, reveal, dock, wheel, card }: {
   scroller: HTMLElement | null;
@@ -144,7 +143,7 @@ export function TurnRail<T extends RailMark>({ scroller, turns, turnOf, live, re
         turns.map((t, i) => (
           <i
             key={t.key}
-            className={`trail-tick${i >= seen[0] && i <= seen[1] ? " in" : ""}${i === hot ? " hot" : ""}${t.failed ? " err" : ""}${live && i === last ? " live" : ""}`}
+            className={`trail-tick${i >= seen[0] && i <= seen[1] ? " in" : ""}${i === hot ? " hot" : ""}${t.failed ? " err" : ""}`}
             style={{ top: PAD + ys[i] }}
           />
         ))}

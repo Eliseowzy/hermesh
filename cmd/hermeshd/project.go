@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -14,21 +13,8 @@ import (
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	machinev1 "github.com/hermeshai/hermesh/gen/go/hermesh/machine/v1"
 	"github.com/hermeshai/hermesh/internal/machine"
+	"github.com/hermeshai/hermesh/pkg/identity"
 )
-
-var unsafeID = regexp.MustCompile(`[^a-z0-9._-]+`)
-
-// projectName makes a project id of a folder name, as the apps do.
-func projectName(folder string) string {
-	s := strings.Trim(unsafeID.ReplaceAllString(strings.ToLower(folder), "-"), "-._")
-	if s == "" {
-		return "project"
-	}
-	if len(s) > 60 {
-		s = s[:60]
-	}
-	return s
-}
 
 // projectCommand changes this machine's projects from its own shell
 // (docs/onboarding.md §6.7): through the running service's control socket,
@@ -71,7 +57,7 @@ func projectCommand(dataDir *string, openMachine func() (*machine.Machine, error
 				return fmt.Errorf("%s is not a folder", args[0])
 			}
 			if name == "" {
-				name = projectName(filepath.Base(dir))
+				name = identity.ProjectIDFromFolder(filepath.Base(dir), true, 60)
 			}
 			p := &identityv1.AddProject{ProjectId: name, Path: dir, DefaultBaseRef: base, Workspace: identityv1.Workspace_WORKSPACE_WORKTREE}
 			if inPlace {

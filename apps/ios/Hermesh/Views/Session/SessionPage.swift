@@ -5283,36 +5283,17 @@ private struct SessionTodoSpine: View {
     }
 }
 
-/// A step in progress: a dot, a ring going out from it and fading, every 1.6 s (still, with Reduce Motion on). The
-/// ring is the render server's (LayerLoop): the checklist stays on the page for as long as the agent works.
+/// A step in progress: a quiet accent dot with a soft static ring (no pulse; the working line below owns motion).
 private struct TodoRunningDot: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
         Circle()
             .fill(Color.accentColor)
             .frame(width: 6, height: 6)
             .overlay {
-                if reduceMotion {
-                    Circle()
-                        .strokeBorder(Color.accentColor, lineWidth: 1)
-                        .frame(width: 14, height: 14)
-                        .opacity(0.4)
-                } else {
-                    LayerLoop { c in
-                        let ring = CAShapeLayer()
-                        ring.frame = CGRect(origin: .zero, size: c.size)
-                        ring.path = UIBezierPath(ovalIn: ring.bounds.insetBy(dx: 0.5, dy: 0.5)).cgPath
-                        ring.fillColor = nil
-                        ring.strokeColor = c.color(c.accent)
-                        ring.lineWidth = 1
-                        ring.opacity = c.moving ? 0 : 0.4
-                        c.host.addSublayer(ring)
-                        c.loop(c.basic("transform.scale", from: 0.55, to: 1.1, duration: 1.6, timing: .easeOut), on: ring, key: "grow", period: 1.6)
-                        c.loop(c.basic("opacity", from: 0.9, to: 0, duration: 1.6, timing: .easeOut), on: ring, key: "fade", period: 1.6)
-                    }
+                Circle()
+                    .strokeBorder(Color.accentColor, lineWidth: 1)
                     .frame(width: 14, height: 14)
-                }
+                    .opacity(0.4)
             }
     }
 }

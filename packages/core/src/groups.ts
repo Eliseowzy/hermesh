@@ -12,6 +12,14 @@ export function machineCan(m: Machine | undefined, ability: GroupAbility): boole
   return m?.status?.abilities.includes(ability) === true;
 }
 
+/**
+ * Whether a machine's project ids may have letters of any script; one from before takes a-z only. One whose status is
+ * not here now (it is read again after a failed command) is taken to be no older: its name would be lost without a word.
+ */
+export function namesInAnyScript(m: Machine | undefined): boolean {
+  return !m?.status || m.status.abilities.includes("unicode_project_names");
+}
+
 /** Whether a project is a project group: one with members. */
 export function isProjectGroup(p: Pick<Project, "members"> | undefined): boolean {
   return (p?.members.length ?? 0) > 0;
@@ -31,10 +39,10 @@ export function groupsWith(projects: readonly Project[], machineId: string, proj
  * The name a repository found in a group's root folder is added under (§3.2): the root folder's name, a dash
  * and the repository's folder name ("~/code/shop/api" → "shop-api"), made unique as a project's name is.
  */
-export function memberProjectId(rootPath: string, repoPath: string, taken: ReadonlySet<string>): string {
+export function memberProjectId(rootPath: string, repoPath: string, taken: ReadonlySet<string>, anyScript: boolean): string {
   const root = folderName(rootPath);
   const leaf = folderName(repoPath);
-  return projectIdFromFolder(root ? `${root}-${leaf}` : leaf, taken);
+  return projectIdFromFolder(root ? `${root}-${leaf}` : leaf, taken, anyScript);
 }
 
 /** A branch offered to a group session: its name and the members that have it, in the order asked. */

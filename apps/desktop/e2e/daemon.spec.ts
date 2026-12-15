@@ -73,17 +73,26 @@ test("opened at login hides the Dock icon until a window opens; closing the wind
   await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && !w.webContents.isDestroyed() && !w.webContents.getURL().endsWith("#tray")).length)).toBe(0);
   expect(await app.evaluate(({ app }) => app.dock?.isVisible())).toBe(true);
 
-  // Both Dock right-click menu and Tray right-click menu expose background service status and controls.
+  // Dock right-click menu stays minimal (New Task, Settings, Quit Completely); Tray right-click keeps full daemon controls.
   const dock = await menuSnapshot(app, "dock");
-  expect(dock).toContainEqual({ id: "daemonStatus", label: "后台服务：运行中", enabled: false });
-  expect(dock).toContainEqual({ id: "stopDaemon", label: "停止后台服务…", enabled: true });
-  expect(dock).toContainEqual({ id: "quitStop", label: "退出并停止后台服务…", enabled: true });
+  expect(dock).toEqual([
+    { id: "newSession", label: "新建任务", enabled: true },
+    { id: "settings", label: "设置…", enabled: true },
+    { id: "quitStop", label: "完全退出…", enabled: true },
+  ]);
 
   const tray = await menuSnapshot(app, "context");
   expect(tray).toContainEqual({ id: "daemonStatus", label: "后台服务：运行中", enabled: false });
   expect(tray).toContainEqual({ id: "stopDaemon", label: "停止后台服务…", enabled: true });
   expect(tray).toContainEqual({ id: "quit", label: "仅退出界面（保持后台运行）", enabled: true });
   expect(tray).toContainEqual({ id: "quitStop", label: "退出并停止后台服务…", enabled: true });
+
+  // Clicking "新建任务" from the Dock reopens the main window directly on the new-task composer.
+  const reopened = app.waitForEvent("window", (w) => !w.url().endsWith("#tray"));
+  await clickNativeMenu(app, "dock", "newSession");
+  const main2 = await reopened;
+  await expect(main2.getByTestId("nav-new-thread")).toHaveClass(/\bsel\b/);
+  await expect(main2.getByTestId("thread-page")).toHaveClass(/\bth-new\b/);
 });
 
 test("Quit & Stop with active local tasks and pending approval explains every impact; Cancel aborts and Keep Running leaves daemon alive", async () => {
@@ -151,7 +160,7 @@ test("Quit & Stop with active tasks, choosing Stop Service & Quit, sends launchc
   await closed;
 });
 
-test("stopping the background service from the Dock explains impact, shows clean Stopped UI everywhere, and starting recovers", async () => {
+test("stopping the background service from the Tray explains impact, shows clean Stopped UI everywhere, and starting recovers", async () => {
   const app = await installer(true);
   const main = await app.firstWindow();
   await expect(await sessionList(main)).toContainText("写 hello");
@@ -166,8 +175,8 @@ test("stopping the background service from the Dock explains impact, shows clean
   // Starting and stopping is the menus' (docs/settings-environments.md §5.4): no row for it in settings.
   await expect(settings.getByRole("button", { name: "停止…" })).toHaveCount(0);
 
-  // 1) Stop from the Dock -> Cancel leaves it running.
-  await clickNativeMenu(app, "dock", "stopDaemon");
+  // 1) Stop from the Tray context menu -> Cancel leaves it running.
+  await clickNativeMenu(app, "context", "stopDaemon");
   await expect.poll(async () => (await dialogs(app)).length).toBe(1);
   const d1 = (await dialogs(app))[0];
   expect(d1.message).toBe("要停止 Hermesh 后台服务吗？");
@@ -180,7 +189,7 @@ test("stopping the background service from the Dock explains impact, shows clean
   expect((await launchctlCalls(app)).filter(([v]) => v === "kill")).toEqual([]);
 
   // 2) Confirmed: every surface says Stopped, this Mac's heading and General in the sidebar too.
-  await clickNativeMenu(app, "dock", "stopDaemon");
+  await clickNativeMenu(app, "context", "stopDaemon");
   await expect.poll(async () => (await dialogs(app)).length).toBe(2);
   await respond(app, 0);
 
@@ -206,7 +215,12 @@ test("stopping the background service from the Dock explains impact, shows clean
   await expect(await sessionList(main)).toContainText("写 hello");
   await expect(pill).not.toContainText("已停止");
   await expect.poll(() => app.evaluate(() => (globalThis as unknown as MainHook).hermeshTest.tray().view.state)).toBe("ok");
-  expect(await menuSnapshot(app, "dock")).toContainEqual({ id: "stopDaemon", label: "停止后台服务…", enabled: true });
+  expect(await menuSnapshot(app, "dock")).toEqual([
+    { id: "newSession", label: "新建任务", enabled: true },
+    { id: "settings", label: "设置…", enabled: true },
+    { id: "quitStop", label: "完全退出…", enabled: true },
+  ]);
+  expect(await menuSnapshot(app, "context")).toContainEqual({ id: "stopDaemon", label: "停止后台服务…", enabled: true });
 });
 
 test("Open at Login is its own switch; a normal Quit never asks or stops the service, while Quit & Stop confirms", async () => {
@@ -224,9 +238,13 @@ test("Open at Login is its own switch; a normal Quit never asks or stops the ser
   // The login item follows it.
   await expect.poll(() => app.evaluate(() => (globalThis as unknown as MainHook).installTest.loginItems)).toContainEqual({ type: "mainAppService", openAtLogin: true });
 
-  // The menus always offer "退出并停止后台服务…".
+  // The menus always offer full quit: Tray says "退出并停止后台服务…", Dock says "完全退出…".
   await expect.poll(() => menuSnapshot(app, "context")).toContainEqual({ id: "quitStop", label: "退出并停止后台服务…", enabled: true });
-  await expect.poll(() => menuSnapshot(app, "dock")).toContainEqual({ id: "quitStop", label: "退出并停止后台服务…", enabled: true });
+  await expect.poll(() => menuSnapshot(app, "dock")).toEqual([
+    { id: "newSession", label: "新建任务", enabled: true },
+    { id: "settings", label: "设置…", enabled: true },
+    { id: "quitStop", label: "完全退出…", enabled: true },
+  ]);
 
   // Normal Quit exits immediately with 0 dialogs and without stopping hermeshd.
   await Promise.all([app.waitForEvent("close"), app.evaluate(({ app }) => { setImmediate(() => app.quit()); })]);

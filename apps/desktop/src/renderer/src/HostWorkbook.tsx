@@ -1,3 +1,8 @@
+import { createContext, useContext } from "react";
+import type { XlsxPluginGeometry } from "@betteroffice/xlsx-react";
+import { OfficeActions } from "./OfficeActions";
+import { OfficeJump, useOfficeChat } from "./OfficeChat";
+import type { CellMark } from "./officeAgent";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Sheet } from "./officeEditors";
@@ -12,6 +17,19 @@ function isDisconnected(error: unknown) {
 }
 
 type Selection = XlsxPluginSnapshot["selection"];
+
+const Marks = createContext<{ cells: CellMark[]; sheets: string[] }>({ cells: [], sheets: [] });
+function Highlights({ geometry, context }: { geometry: XlsxPluginGeometry; context: XlsxPluginContext<null> }) {
+  const { cells, sheets } = useContext(Marks);
+  const selection = context.snapshot.selection;
+  if (!selection) return null;
+  return <>{cells.map(mark => {
+    if (mark.sheet !== sheets[selection.sheetIndex]) return null;
+    const rect = geometry.getCellRect({ sheetId: selection.sheetId, row: mark.row, col: mark.col });
+    return rect && <span key={mark.cell} data-office-cell={mark.cell} style={{ pointerEvents: "none", position: "absolute",
+      left: rect.x, top: rect.y, width: rect.width, height: rect.height, background: "var(--green-bg)", boxShadow: "inset 0 0 0 2px var(--ok)" }} />;
+  })}</>;
+}
 
 const kinds: StructureKind[] = ["insert_rows", "insert_columns", "delete_rows", "delete_columns"];
 
@@ -49,9 +67,36 @@ export default function HostWorkbook({ source, scope, back }: { source: Workbook
   const [kind, setKind] = useState<StructureKind>("insert_rows");
   const request = useRef<AbortController | null>(null);
   const restore = useRef<Selection>(null);
+  const chat = useOfficeChat(source.session);
+  const jump = useContext(OfficeJump);
+  const grid = useRef<XlsxPluginContext<null> | null>(null);
+  const edit = chat?.edits.findLast(e => e.epoch === view?.version.epoch && e.revision === view?.version.base_revision);
+  const [missing, setMissing] = useState(false);
+  const locate = useCallback(async (mark: CellMark) => {
+    const ctx = grid.current;
+    if (!ctx) return;
+    try {
+      const result = await ctx.read.readCells({ ranges: [] });
+      const sheetId = result.ok && result.sheets.find(s => s.name === mark.sheet)?.sheetId;
+      if (ctx.lifetimeSignal.aborted) return;
+      if (!sheetId) return setMissing(true);
+      const at = { row: mark.row, col: mark.col };
+      const nav = await ctx.navigation.selectCells({ sheetId, selection: { anchor: at, focus: at } }, { expectVersion: ctx.snapshot.version });
+      setMissing(!nav.ok);
+    } catch { setMissing(true); }
+  }, []);
+  const jumped = useRef(false);
   const plugins = useMemo(() => {
-    const select = async ({ snapshot, navigation }: XlsxPluginContext<null>) => {
+    const select = async (ctx: XlsxPluginContext<null>) => {
+      const { snapshot, navigation } = ctx;
       if (!bytes || bytes !== previous.current?.bytes) return;
+      grid.current = ctx;
+      if (jump && !jumped.current && snapshot.layout) {
+        jumped.current = true;
+        const v = previous.current.version;
+        if (jump.epoch === v.epoch && jump.revision === v.base_revision && jump.cells.length) void locate(jump.cells[0]);
+        else setMissing(true);
+      }
       const target = restore.current;
       if (target?.cells) {
         if (!snapshot.layout) return;
@@ -64,8 +109,8 @@ export default function HostWorkbook({ source, scope, back }: { source: Workbook
       }
       setFocus({ bytes, selection: snapshot.selection });
     };
-    return [defineXlsxPlugin({ id: "hermesh.selection", createState: () => null, initialize: select, onEvent: select })];
-  }, [bytes]);
+    return [defineXlsxPlugin({ id: "hermesh.selection", createState: () => null, initialize: select, onEvent: select, overlay: Highlights })];
+  }, [bytes, jump, locate]);
 
   const { rpc, session, path } = source;
   useEffect(() => {
@@ -189,11 +234,11 @@ export default function HostWorkbook({ source, scope, back }: { source: Workbook
     request.current = controller;
     setBusy(true);
     try {
-      await window.hermesh.saveOfficeCopy("offline.xlsx", current.view.bytes);
+      if (!await window.hermesh.saveOfficeCopy("offline.xlsx", current.view.bytes)) return;
       const next = await readWorkbook(source, controller.signal);
       controller.signal.throwIfAborted();
       if (!next.state.can_edit) throw new Error(t("files.retiredBranch"));
-      // Replace the draft only after a successful download and a complete read.
+      // Replace the draft only after a successful export and a complete read.
       await record.write({ view: next });
       controller.signal.throwIfAborted();
       setError("");
@@ -253,6 +298,24 @@ export default function HostWorkbook({ source, scope, back }: { source: Workbook
   const at = selection?.cells?.focus;
   const cell = at && address(at.row, at.col);
   const version = view?.version;
+  const anchor = selection?.cells?.anchor;
+  const first = anchor && at && address(Math.min(anchor.row, at.row), Math.min(anchor.col, at.col));
+  const last = anchor && at && address(Math.max(anchor.row, at.row), Math.max(anchor.col, at.col));
+  const range = first === last ? first : first + ":" + last;
+  const [excerpt, setExcerpt] = useState<{ key: string; text: string }>();
+  const excerptKey = JSON.stringify([version, sheet?.name, range]);
+  const size = anchor && at ? (Math.abs(anchor.row - at.row) + 1) * (Math.abs(anchor.col - at.col) + 1) : 0;
+  const readExcerpt = !!chat && size > 0 && size <= 100;
+  useEffect(() => {
+    if (!readExcerpt || !version || !sheet || !range || offline) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      void rpc.request("xlsx/cells", { version, sheet: sheet.name, range }).then(data => {
+        if (active) setExcerpt({ key: excerptKey, text: data.cells.map(c => c.cell + "=" + (c.formula ?? c.text)).join(" · ").slice(0, 4000) });
+      }).catch(() => { /* The address remains usable when a range cannot be read. */ });
+    }, 120);
+    return () => { active = false; clearTimeout(timer); };
+  }, [readExcerpt, version, sheet, range, offline, excerptKey, rpc]);
   const editable = !!draft && !submitted && !busy && !error && view?.state.can_edit && sheet && !sheet.protected && !sheet.chart && at && cell;
   const target = sheet && cell ? sheet.name + "!" + cell : "";
   const location = JSON.stringify([version?.epoch, version?.base_revision, count, target]);
@@ -343,7 +406,15 @@ export default function HostWorkbook({ source, scope, back }: { source: Workbook
         </div>)}
       </details>}
       {draftError && <div role="alert">{draftError}</div>}
-      {view && <div style={{ flex: 1, minHeight: 0 }}><Sheet key={view.version.epoch + ":" + view.version.base_revision + ":" + count} file={view.bytes} readOnly plugins={plugins} /></div>}
+      {version && <OfficeActions session={session} blocked={busy || offline || !!error || !!count}
+        selected={{ path, revision: version.base_revision, sheet: sheet?.name, range, text: excerpt?.key === excerptKey ? excerpt.text : undefined }}
+        edit={edit} locate={edit?.cells.length ? () => void locate(edit.cells[0]) : undefined} />}
+      {missing && <div role="alert">{t("officeAi.stale")}</div>}
+      {!!edit?.cells.length && <div className="office-ai">
+        {t("officeAi.changed")} ({edit.cells.length})
+        {edit.cells.slice(0, 8).map(mark => <button key={mark.sheet + "!" + mark.cell} onClick={() => void locate(mark)}>{mark.sheet}!{mark.cell}</button>)}
+      </div>}
+      {view && <div style={{ flex: 1, minHeight: 0 }}><Marks.Provider value={{ cells: edit?.cells ?? [], sheets: tabs.map(tab => tab.name) }}><Sheet key={view.version.epoch + ":" + view.version.base_revision + ":" + count} file={view.bytes} readOnly plugins={plugins} /></Marks.Provider></div>}
     </div>
   );
 }

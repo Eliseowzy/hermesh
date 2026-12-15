@@ -433,6 +433,7 @@ impl TypedTool for DocxEdit {
         let details = json!({
             "docx_id": entry.deck_id,
             "path": path,
+            "epoch": entry.epoch(),
             "edit": applied.then_some(edited.changed.revision),
             "revision": edited.changed.revision,
             "mode": args.mode,
@@ -698,6 +699,7 @@ mod tests {
         assert!(text_of(&out).starts_with("Made 1 tracked change(s) in 1 paragraph(s) of report.docx, by Her"), "{}", text_of(&out));
         let d = out.details.unwrap();
         assert_eq!((d["edit"].as_u64(), d["revision"].as_u64(), d["mode"].as_str()), (Some(1), Some(1), Some("suggest")));
+        assert!(d["epoch"].as_str().is_some_and(|epoch| !epoch.is_empty()));
         assert_eq!(d["paragraphs"], json!(["10000002"]));
         let number = d["revisions"][0].as_u64().unwrap();
         assert!(d["docx_id"].is_string() && d["path"].as_str().unwrap().ends_with("report.docx"));

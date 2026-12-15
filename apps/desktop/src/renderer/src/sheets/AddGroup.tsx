@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Workspace } from "@hermesh/proto/identity";
 import type { Machine } from "@hermesh/proto/local";
-import { folderName, isProjectGroup, memberProjectId, projectIdFromFolder } from "@hermesh/core";
+import { folderName, isProjectGroup, memberProjectId, namesInAnyScript, projectIdFromFolder } from "@hermesh/core";
 import { local } from "../api";
 import { Icon } from "../icons";
 import { forgetWorktree } from "../session/choices";
@@ -38,6 +38,7 @@ export function useGroupRepos(machine: Machine | undefined, root: string, groupI
   const [extra, setExtra] = useState<Candidate[]>([]);
   const [extraError, setExtraError] = useState("");
   const mine = st.projects.filter((p) => p.machineId === mid);
+  const anyScript = namesInAnyScript(machine);
 
   useEffect(() => {
     let gone = false;
@@ -59,7 +60,7 @@ export function useGroupRepos(machine: Machine | undefined, root: string, groupI
         setFound(
           r.repos.map((repo) => {
             const known = st.projects.find((p) => p.machineId === mid && p.path === repo.path && !isProjectGroup(p));
-            const projectId = known?.projectId ?? memberProjectId(root, repo.path, taken);
+            const projectId = known?.projectId ?? memberProjectId(root, repo.path, taken, anyScript);
             taken.add(projectId);
             return { path: repo.path, projectId, existing: !!known, branch: repo.branch, on: true };
           }),
@@ -90,7 +91,7 @@ export function useGroupRepos(machine: Machine | undefined, root: string, groupI
     }
     const known = mine.find((x) => x.path === p && !isProjectGroup(x));
     const taken = new Set([...mine.map((x) => x.projectId), ...list.map((c) => c.projectId), groupId]);
-    const projectId = known?.projectId ?? (root ? memberProjectId(root, p, taken) : projectIdFromFolder(folderName(p), taken));
+    const projectId = known?.projectId ?? (root ? memberProjectId(root, p, taken, anyScript) : projectIdFromFolder(folderName(p), taken, anyScript));
     setExtra((x) => [...x, { path: p, projectId, existing: !!known, branch: known && known.defaultBaseRef !== "HEAD" ? known.defaultBaseRef : "", on: true }]);
   };
   return { found, findError, extraError, list, picked, toggle, addOther };

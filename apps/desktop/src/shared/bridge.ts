@@ -15,7 +15,7 @@ export type MenuItem = { id: string; label: string; enabled?: boolean; checked?:
 
 /** Commands from the app menu and the menu bar, handled by the page. */
 export type Command =
-  | "overview" | "search" | "find" | "nextAttention" | "nextActive"
+  | "overview" | "newSession" | "search" | "find" | "nextAttention" | "nextActive"
   | "toggleInspector" | "toggleSidebar"
   | "newGrant" | "addMachine" | "addProject" | "enterCode"
   | "answer" | "interrupt" | "archive" | "unarchive" | "copySessionId" | "copyDiagnostics"
@@ -167,8 +167,10 @@ export type Bridge = {
   quickLookSessionFile(file: SessionFileRef, name: string): Promise<void>;
   /** Exact installed font for desktop rendering, or null to use bundled fonts. */
   officeFont(family: string, bold: boolean, italic: boolean): Promise<Uint8Array | null>;
+  /** Returns the selected name, or null on cancellation. Omit id for a one-off export. */
+  saveOfficeCopy(name: string, bytes: Uint8Array, id?: string, saveAs?: boolean): Promise<string | null>;
+  closeOfficeCopy(id: string): void;
   /** A session's file saved to Downloads (a number added when its name is taken), and shown there. */
-  saveOfficeCopy(name: string, bytes: Uint8Array): Promise<void>;
   saveSessionFile(file: SessionFileRef, name: string): Promise<void>;
   /** A session's file in Finder, when the session works on this Mac and the file is there; false otherwise. */
   revealSessionFile(file: SessionFileRef): Promise<boolean>;

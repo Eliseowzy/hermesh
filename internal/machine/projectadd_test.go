@@ -119,3 +119,27 @@ func TestProjectAgentsReachSessions(t *testing.T) {
 		t.Fatalf("after a restart: %q", ws.Agents)
 	}
 }
+
+// A project's name may be in any script, as its folder's is; sessions start in it as in any other.
+func TestAddProjectNamedInChinese(t *testing.T) {
+	n, err := Open(Config{DataDir: t.TempDir(), Discoverers: map[string]AgentDiscoverer{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.Close()
+	dir := filepath.Join(t.TempDir(), "个人简历")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := addProject(n, &identityv1.AddProject{ProjectId: "个人简历", Path: dir, Workspace: identityv1.Workspace_WORKSPACE_IN_PLACE}); err != nil {
+		t.Fatal(err)
+	}
+	if ws, err := n.sessions.Store().Workspace("个人简历"); err != nil || !samePath(ws.Path, dir) {
+		t.Fatalf("the sessions' workspace: %+v %v", ws, err)
+	}
+	for _, id := range []string{"My App", "个人 简历", "个人/简历"} {
+		if err := addProject(n, &identityv1.AddProject{ProjectId: id, Path: testRepo(t)}); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Errorf("a project named %q: %v", id, err)
+		}
+	}
+}

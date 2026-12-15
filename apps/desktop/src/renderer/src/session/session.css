@@ -71,8 +71,6 @@
 .trail-tick.hot{width:18px;background:var(--l1)}
 .trail-tick.err{background:color-mix(in srgb,var(--red) 70%,transparent)}
 .trail-tick.err:is(.in,.hot){background:var(--red)}
-.trail-tick.live{background:var(--accent);animation:trail-live 1.6s ease-in-out infinite}
-@keyframes trail-live{0%,100%{opacity:.45}50%{opacity:1}}
 /* Its card: the sidebar's hover card (.shover-card), beside the rail. */
 .trail-card{position:absolute;left:34px;width:340px;max-width:calc(100vw - 60px);padding:11px 13px 10px;border-radius:var(--r-card);pointer-events:none;
   background:color-mix(in srgb,var(--menu-solid) 92%,transparent);backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);
@@ -88,7 +86,7 @@
 .trail-a{margin-top:7px;font-size:12.5px;line-height:1.5;color:var(--l2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .trail-a.err{color:var(--red)}
 .trail-f{margin-top:9px;padding-top:8px;border-top:.5px solid var(--sep);font-size:11.5px;line-height:16px;color:var(--l3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (prefers-reduced-motion:reduce){.trail-tick,.trail-card{transition:none}.trail-tick.live{animation:none}}
+@media (prefers-reduced-motion:reduce){.trail-tick,.trail-card{transition:none}}
 /* A turn brought into view from the rail lands below the bar over the conversation's top. */
 .spage .cscroll{scroll-padding-top:calc(44px + var(--sp-2))}
 /* Her's: under her avatar and capsule, where her conversation starts. */

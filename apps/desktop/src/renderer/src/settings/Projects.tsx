@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Workspace } from "@hermesh/proto/identity";
 import type { Machine, Project } from "@hermesh/proto/local";
 import type { Repo } from "@hermesh/proto/machine";
-import { folderName, grantsReaching, groupsWith, isProjectGroup, machineCan, projectIdFromFolder } from "@hermesh/core";
+import { folderName, grantsReaching, groupsWith, isProjectGroup, machineCan, namesInAnyScript, projectIdFromFolder } from "@hermesh/core";
 import { agentName } from "@hermesh/ui";
 import { local } from "../api";
 import { PopMenu } from "../components";
@@ -126,7 +126,7 @@ export function Projects({ m, openGrants }: { m: Machine; openGrants?: () => voi
       if (several) return addGroup({ root: path });
     }
     const leaf = folderName(path) || (path.split(/[\\/]/).filter(Boolean).pop() ?? "");
-    const projectId = projectIdFromFolder(leaf, new Set(projects.map((x) => x.projectId)));
+    const projectId = projectIdFromFolder(leaf, new Set(projects.map((x) => x.projectId)), namesInAnyScript(m));
     const ok = await st.run(() => local.addProject({ machineId: m.machineId, projectId, path }));
     if (!ok) return;
     setSelected(projectId);

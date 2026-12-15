@@ -59,7 +59,6 @@ import io.hermesh.android.ui.colors
 import io.hermesh.android.ui.monospaced
 import io.hermesh.android.ui.press
 import io.hermesh.android.ui.reduceMotion
-import io.hermesh.android.ui.shimmer
 import io.hermesh.android.ui.tap
 import io.hermesh.android.ui.weight
 import io.hermesh.her.herEnvironments
@@ -378,7 +377,7 @@ private fun Tile(s: Session, alone: Boolean, paused: Boolean, open: () -> Unit) 
             }
         }
         Box(Modifier.padding(top = 10.dp)) {
-            T(s.displayTitle, Modifier.shimmer(paused = paused), style = Type.subheadline.weight(FontWeight.SemiBold), color = colors.label, maxLines = if (alone) 1 else 2)
+            T(s.displayTitle, style = Type.subheadline.weight(FontWeight.SemiBold), color = colors.label, maxLines = if (alone) 1 else 2)
         }
         T(model.listLine(s), Modifier.padding(top = 3.dp), style = Type.caption, color = colors.secondaryLabel, maxLines = 1)
         if (s.progress.currentTool.isNotEmpty()) {

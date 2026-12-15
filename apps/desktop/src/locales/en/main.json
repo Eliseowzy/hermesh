@@ -83,6 +83,10 @@
   "tray": {
     "open": "Open Hermesh"
   },
+  "dock": {
+    "newTask": "New Task",
+    "quitAll": "Quit Completely…"
+  },
   "signer": {
     "declined": "Windows asked for permission to set up Hermesh’s signer, and permission wasn’t granted. Without it, this PC can’t store your owner key.",
     "notAdmin": "Only an administrator account can make this PC a trusted device. Join as an environment only, or approve on another device.",

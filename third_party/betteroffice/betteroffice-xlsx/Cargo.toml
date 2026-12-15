@@ -24,16 +24,16 @@ unstable-track-moves = ["xlsx-ops/unstable-track-moves"]
 unstable-track-visibility = ["xlsx-ops/unstable-track-visibility"]
 
 [dependencies]
-betteroffice-fonts = { git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53", default-features = false }
-ooxml-drawingml = { package = "betteroffice-drawingml", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53", features = ["chart"] }
-ooxml-opc = { package = "betteroffice-opc", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53" }
-ooxml-text = { package = "betteroffice-ooxml-text", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53", optional = true }
-xlsx-model = { package = "betteroffice-xlsx-model", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53" }
-xlsx-parse = { package = "betteroffice-xlsx-parse", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53" }
-xlsx-calc = { package = "betteroffice-xlsx-calc", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53" }
-xlsx-ops = { package = "betteroffice-xlsx-ops", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53" }
-xlsx-render = { package = "betteroffice-xlsx-render", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53" }
-xlsx-raster = { package = "betteroffice-xlsx-raster", git = "https://github.com/Eliseowzy/betteroffice", rev = "cd1cf4a52767ad6d326026618bf85b2bfdf9be53", optional = true }
+betteroffice-fonts = { git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898", default-features = false }
+ooxml-drawingml = { package = "betteroffice-drawingml", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898", features = ["chart"] }
+ooxml-opc = { package = "betteroffice-opc", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898" }
+ooxml-text = { package = "betteroffice-ooxml-text", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898", optional = true }
+xlsx-model = { package = "betteroffice-xlsx-model", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898" }
+xlsx-parse = { package = "betteroffice-xlsx-parse", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898" }
+xlsx-calc = { package = "betteroffice-xlsx-calc", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898" }
+xlsx-ops = { package = "betteroffice-xlsx-ops", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898" }
+xlsx-render = { package = "betteroffice-xlsx-render", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898" }
+xlsx-raster = { package = "betteroffice-xlsx-raster", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.10"

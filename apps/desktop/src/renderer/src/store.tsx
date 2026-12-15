@@ -118,7 +118,6 @@ export type Sheet =
   // Sharing a session with another person (docs/collaboration.md §3): its owner's panel, an invite opened here, an observer's list of who is here.
   | { kind: "share"; machineId: string; sessionId: string; title: string }
   | { kind: "shareAccept"; url: string }
-  | { kind: "shareWho"; sessionId: string }
   | {
       kind: "migrate";
       sessionId: string;

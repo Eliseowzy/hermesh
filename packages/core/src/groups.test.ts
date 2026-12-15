@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { MachineSchema, ProjectSchema } from "@hermesh/proto/local";
 import { describe, expect, test } from "vitest";
-import { groupBranches, groupDefaultMembers, groupsWith, isProjectGroup, machineCan, memberProjectId } from "./groups";
+import { groupBranches, groupDefaultMembers, groupsWith, isProjectGroup, machineCan, memberProjectId, namesInAnyScript } from "./groups";
 
 describe("project groups", () => {
   const shop = create(ProjectSchema, {
@@ -28,10 +28,17 @@ describe("project groups", () => {
   });
 
   test("a repository found in a root is named after the root and its folder", () => {
-    expect(memberProjectId("/Users/me/code/shop", "/Users/me/code/shop/api", new Set())).toBe("shop-api");
-    expect(memberProjectId("/Users/me/code/shop", "/Users/me/code/shop/services/api", new Set(["shop-api"]))).toBe("shop-api-2");
-    expect(memberProjectId("", "/Users/me/code/Web App", new Set())).toBe("web-app");
-    expect(memberProjectId("C:\\code\\shop", "C:\\code\\shop\\api", new Set())).toBe("shop-api");
+    expect(memberProjectId("/Users/me/code/shop", "/Users/me/code/shop/api", new Set(), true)).toBe("shop-api");
+    expect(memberProjectId("/Users/me/code/shop", "/Users/me/code/shop/services/api", new Set(["shop-api"]), true)).toBe("shop-api-2");
+    expect(memberProjectId("", "/Users/me/code/Web App", new Set(), true)).toBe("web-app");
+    expect(memberProjectId("C:\\code\\shop", "C:\\code\\shop\\api", new Set(), true)).toBe("shop-api");
+  });
+
+  test("names in any script: not on a machine that says it is older; one whose status is not here is taken to be no older", () => {
+    const m = (status?: { abilities: string[] }) => create(MachineSchema, { machineId: "m1", status });
+    expect(namesInAnyScript(m({ abilities: ["project_groups", "unicode_project_names"] }))).toBe(true);
+    expect(namesInAnyScript(m({ abilities: ["project_groups"] }))).toBe(false);
+    expect(namesInAnyScript(m())).toBe(true);
   });
 
   test("branches: the ones every member has first, each with who has it", () => {

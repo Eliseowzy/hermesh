@@ -1,16 +1,21 @@
+import { useMemo } from "react";
+import type { DocxAsyncEditorProps, DocxEditorRef } from "@betteroffice/docx-react";
+import type { PptxPluginSnapshot, PptxPluginContext, PptxAsyncEditorApi } from "@betteroffice/pptx-react";
 import { lazy } from "react";
 import type { XlsxAsyncEditorProps } from "@betteroffice/xlsx-react";
 import type { OfficeCollaboration } from "./officeReplica";
 
-export type Exporter = { save(): Promise<ArrayBuffer | Uint8Array | null> };
-export type EditorProps = {
+export type Exporter = { save(): Promise<ArrayBuffer | Uint8Array | null> }
+  & Partial<Pick<DocxEditorRef, "readSelectionInfo" | "onSelectionChange" | "scrollToChange" | "scrollToParagraph"> & Pick<PptxAsyncEditorApi, "goToSlide">>;
+export type EditorProps = Pick<DocxAsyncEditorProps, "onOpen" | "onSaveRequest" | "onSaveAsRequest"> & {
+  onCommentAdd?: DocxAsyncEditorProps["onCommentAdd"];
+  onSlide?: (value: PptxPluginSnapshot["selection"]) => void;
   collaboration?: OfficeCollaboration;
   file: Uint8Array;
   fileName: string;
   readOnly: boolean;
   onReady?: (api: Exporter) => void;
   onDocumentChange?: () => void;
-  onSaveRequest: () => boolean;
   downloadOnSave: boolean;
 };
 
@@ -52,7 +57,7 @@ export const Sheet = lazy(async () => {
 });
 
 export const Slides = lazy(async () => {
-  const [{ PptxEditor }, { officeFonts }, i18n, font] = await Promise.all([
+  const [{ PptxEditor, definePptxPlugin }, { officeFonts }, i18n, font] = await Promise.all([
     import("@betteroffice/pptx-react"),
     import("./officeFonts"),
     locale({
@@ -66,5 +71,12 @@ export const Slides = lazy(async () => {
   const provider = officeFonts(window.hermesh?.officeFont, "powerpoint");
   const data = new Uint8Array(await (await fetch(font.default)).arrayBuffer());
   const fonts = [{ family: "Carlito", data }];
-  return { default: (props: EditorProps) => <PptxEditor {...props} i18n={i18n} fontSource={provider} fonts={fonts} /> };
+  return { default: function Presentation({ onSlide, ...props }: EditorProps) {
+    const plugins = useMemo(() => {
+      if (!onSlide) return;
+      const update = ({ snapshot }: PptxPluginContext<null>) => onSlide(snapshot.selection);
+      return [definePptxPlugin({ id: "hermesh.slide", createState: () => null, initialize: update, onEvent: update })];
+    }, [onSlide]);
+    return <PptxEditor {...props} plugins={plugins} i18n={i18n} fontSource={provider} fonts={fonts} />;
+  } };
 });

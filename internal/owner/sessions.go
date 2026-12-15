@@ -30,6 +30,7 @@ import (
 	"github.com/hermeshai/hermesh/internal/machine"
 	"github.com/hermeshai/hermesh/internal/peer"
 	"github.com/hermeshai/hermesh/internal/runtime"
+	"github.com/hermeshai/hermesh/pkg/identity"
 	"github.com/hermeshai/hermesh/pkg/metrics"
 )
 
@@ -2724,6 +2725,13 @@ func (o *Owner) addImportProjects(ctx context.Context, machineID string, items [
 	if err != nil {
 		return err
 	}
+	m, err := o.findMachine(ctx, machineID)
+	if err != nil {
+		return err
+	}
+	o.machineStatus([]*localv1.Machine{m})
+	// One whose status is not here now is taken to be no older.
+	anyScript := m.Status == nil || slices.Contains(m.Status.Abilities, identity.UnicodeProjectNames)
 	taken, byPath := map[string]bool{}, map[string]string{}
 	for _, p := range res.GetProjects() {
 		taken[p.ProjectId] = true
@@ -2735,7 +2743,7 @@ func (o *Owner) addImportProjects(ctx context.Context, machineID string, items [
 			it.ProjectId = id
 			continue
 		}
-		id := importProjectID(dir, taken)
+		id := importProjectID(dir, anyScript, taken)
 		if err := o.AddProject(ctx, &localv1.AddProjectRequest{MachineId: machineID, ProjectId: id, Path: dir}); err != nil {
 			return err
 		}
@@ -2744,23 +2752,13 @@ func (o *Owner) addImportProjects(ctx context.Context, machineID string, items [
 	return nil
 }
 
-// importProjectID names a project after its folder, as a project id may be (lowercase letters,
-// digits, '.', '_', '-'), and unlike the names taken.
-func importProjectID(dir string, taken map[string]bool) string {
-	base := strings.Map(func(r rune) rune {
-		switch {
-		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '.', r == '_', r == '-':
-			return r
-		case r >= 'A' && r <= 'Z':
-			return r + 'a' - 'A'
-		}
-		return '-'
-	}, filepath.Base(dir))
-	base = strings.TrimLeft(base, "._-")
-	if base == "" || base == kernel.ScratchProjectID {
+// importProjectID names a project after its folder, as a project id may be on its machine
+// (identity.ProjectIDFromFolder), and unlike the names taken.
+func importProjectID(dir string, anyScript bool, taken map[string]bool) string {
+	base := identity.ProjectIDFromFolder(filepath.Base(dir), anyScript, 56)
+	if base == kernel.ScratchProjectID {
 		base = "project"
 	}
-	base = base[:min(len(base), 56)]
 	id := base
 	for i := 2; taken[id]; i++ {
 		id = fmt.Sprintf("%s-%d", base, i)

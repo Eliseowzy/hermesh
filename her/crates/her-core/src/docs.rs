@@ -742,7 +742,7 @@ impl TypedTool for DocEdit {
         out.push_str(&message);
         let mut verification = crate::office::report("workbook", "formula_impact", status, &message);
         verification["removed_formulas"] = json!(removed);
-        Ok(ToolOutput::text(out).with_details(json!({ "doc_id": doc.id, "revision": revision, "dirty": dirty, "structure": args.structure, "impact": impact, "verification": verification })))
+        Ok(ToolOutput::text(out).with_details(json!({ "doc_id": doc.id, "path": doc.path, "epoch": doc.epoch, "revision": revision, "dirty": dirty, "structure": args.structure, "impact": impact, "verification": verification })))
     }
 }
 

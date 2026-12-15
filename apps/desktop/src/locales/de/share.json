@@ -6,11 +6,11 @@
   "role": {
     "owner": "Besitzer",
     "observer": "Beobachter",
-    "collab": "Mitarbeiter",
-    "collabReview": "Mitarbeiter · Ich bestätige",
+    "collabReview": "Mitarbeiter · Mit Bestätigung",
     "collabDirect": "Mitarbeiter · Sendet direkt"
   },
   "you": "{{name}} (du)",
+  "me": "du",
   "online": "Online",
   "lastSeen": "Zuletzt angesehen: {{when}}",
   "notOpened": "Noch nicht geöffnet",
@@ -19,17 +19,17 @@
     "none": "Niemand online"
   },
   "panel": {
-    "title": "Zur Zusammenarbeit an „{{title}}“ einladen",
-    "sub": "Beobachter können nur zusehen. Mitarbeiter können auch Nachrichten senden: jede nach deiner Bestätigung oder direkt.",
+    "title": "Zur Zusammenarbeit einladen",
     "remove": "Entfernen",
-    "requests": "Zu bestätigen",
-    "asks": "{{name}} hat deine Einladung angenommen und wartet auf deine Bestätigung",
+    "took": "Einladung angenommen,",
+    "tookEmail": "Eingeladen über {{email}},",
+    "becomes": "wird {{role}}",
     "confirm": "Bestätigen …",
     "decline": "Ablehnen",
     "invite": "Einladungslink kopieren",
-    "link": "Einladungslink",
+    "again": "Weiteren erstellen",
+    "linkCopied": "Einladungslink kopiert",
     "copy": "Link kopieren",
-    "copied": "Kopiert",
     "qr": "QR-Code",
     "hideQr": "QR-Code ausblenden",
     "waiting_one": "Nur für eine Person · {{count}} Tag gültig",
@@ -40,7 +40,8 @@
     "outdated": "Hermesh auf „{{machine}}“ ist zu alt, um beobachtet zu werden. Aktualisiere es, um diese Sitzung zu teilen."
   },
   "nick": {
-    "title": "Andere sehen deinen Spitznamen",
+    "title": "Andere sehen deinen Spitznamen.",
+    "withEmail": "Andere sehen deinen Spitznamen, die E-Mail zeigt auch deine Adresse.",
     "placeholder": "Spitzname",
     "continue": "Weiter"
   },
@@ -76,8 +77,8 @@
   },
   "who": {
     "title": "Wer ist da",
-    "sub": "Die Personen, die diese Sitzung sehen können, und wer sie gerade geöffnet hat.",
-    "foot": "Alle in dieser Liste sehen dieselbe Sitzung."
+    "manage": "Personen verwalten",
+    "waiting": "{{count}} zu bestätigen"
   },
   "observer": {
     "chip": "Nur beobachten",
@@ -131,14 +132,11 @@
   },
   "email": {
     "placeholder": "E-Mail-Adresse der Person",
-    "send": "Einladung senden",
-    "note": "Die E-Mail zeigt deine Adresse und deinen Namen.",
+    "send": "Einladen",
     "sent": "Einladung an {{email}} gesendet",
     "already": "{{email}} ist bereits eingeladen und hat noch nicht angenommen",
-    "took": "Per E-Mail eingeladen · {{email}}",
-    "waitingHead": "Ausstehend",
-    "waiting_one": "noch {{count}} Tag",
-    "waiting_other": "noch {{count}} Tage",
+    "waiting_one": "{{role}}, noch nicht angenommen, noch {{count}} Tag",
+    "waiting_other": "{{role}}, noch nicht angenommen, noch {{count}} Tage",
     "withdraw": "Zurückziehen",
     "withdrawn": "Einladung an {{email}} zurückgezogen",
     "tooMany": "Du hast gerade zu viele E-Mail-Einladungen gesendet. Warte, bis sie angenommen werden oder ablaufen, oder versuche es morgen noch einmal.",
@@ -152,15 +150,14 @@
     "collabDirect": "Nachrichten laufen sofort"
   },
   "invite": {
-    "role": "Rolle",
-    "send": "Nachrichten",
-    "review": "Ich bestätige",
-    "direct": "Direkt senden",
-    "collabNote": "Nachrichten von Mitarbeitern führt dein Agent in dieser Umgebung aus, mit deinem Modellkonto und den Zugangsdaten der Umgebung.",
-    "noteOk": "OK",
-    "directWarn": "Die Nachrichten laufen sofort. ",
-    "directMode": "Aktueller Berechtigungsmodus dieser Sitzung: {{mode}}. Alles darüber hinaus kannst weiterhin nur du genehmigen.",
-    "as": "Eingeladen als {{role}}"
+    "role": "Rolle: {{role}}"
+  },
+  "hint": {
+    "observer": "Sieht die Unterhaltung und Codeänderungen, kann aber nichts senden.",
+    "collabReview": "Nachrichten laufen nach deiner Bestätigung, mit deinem Modellkonto und den Zugangsdaten dieser Umgebung.",
+    "directNow": "Nachrichten laufen sofort",
+    "directRest": ", mit deinem Modellkonto und deinen Zugangsdaten.",
+    "directMode": " Berechtigungsmodus: {{mode}}."
   },
   "change": {
     "done": "{{name}} ist jetzt {{role}}",

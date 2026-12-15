@@ -2578,10 +2578,10 @@ export function SessionPage() {
       </div>
       {activeSessionId && (
         <Faces
+          key={activeSessionId}
           faces={faces}
-          onOpen={() =>
-            st.set({ sheet: shared ? { kind: "shareWho", sessionId: activeSessionId } : { kind: "share", machineId: currentSession?.machineId ?? "", sessionId: activeSessionId, title: shownSessionTitle } })
-          }
+          sessionId={activeSessionId}
+          onManage={shared ? undefined : () => st.set({ sheet: { kind: "share", machineId: currentSession?.machineId ?? "", sessionId: activeSessionId, title: shownSessionTitle } })}
         />
       )}
       {observing && <span className="share-chip" data-testid="observer-chip">{tsh(collab ? "collab.chip" : "observer.chip")}</span>}

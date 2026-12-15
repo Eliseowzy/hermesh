@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -235,8 +234,6 @@ func samePath(a, b string) bool {
 
 type adminService struct{ n *Machine }
 
-var projectIDRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-
 // maxDescription is the longest project description, in characters.
 const maxDescription = 200
 
@@ -377,8 +374,8 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 	switch c := cmd.Command.(type) {
 	case *identityv1.AdminCommand_AddProject:
 		p := c.AddProject
-		if !projectIDRE.MatchString(p.ProjectId) {
-			return "", connect.NewError(connect.CodeInvalidArgument, errors.New("project id must be lowercase letters, digits, '.', '_' or '-'"))
+		if !identity.ValidProjectID(p.ProjectId) {
+			return "", connect.NewError(connect.CodeInvalidArgument, errors.New(identity.ProjectIDError))
 		}
 		if p.ProjectId == kernel.ScratchProjectID {
 			return "", connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%q is the name of the machine's temporary workspace; choose another", kernel.ScratchProjectID))
@@ -568,8 +565,8 @@ func (n *Machine) setProjectGroup(ctx context.Context, g *identityv1.SetProjectG
 	invalid := func(format string, a ...any) (string, error) {
 		return "", connect.NewError(connect.CodeInvalidArgument, fmt.Errorf(format, a...))
 	}
-	if !projectIDRE.MatchString(g.ProjectId) {
-		return invalid("project id must be lowercase letters, digits, '.', '_' or '-'")
+	if !identity.ValidProjectID(g.ProjectId) {
+		return invalid(identity.ProjectIDError)
 	}
 	if g.ProjectId == kernel.ScratchProjectID {
 		return invalid("%q is the name of the machine's temporary workspace; choose another", kernel.ScratchProjectID)

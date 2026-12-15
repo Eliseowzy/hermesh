@@ -142,7 +142,7 @@ describe("the unified session composer", () => {
   });
 
   it("never names a project after the temporary workspace", () => {
-    expect(projectIdFromFolder("scratch", new Set())).toBe("scratch-2");
+    expect(projectIdFromFolder("scratch", new Set(), true)).toBe("scratch-2");
   });
 
   it("picks a project's working copy from what was remembered for it, falling back to its setting", () => {

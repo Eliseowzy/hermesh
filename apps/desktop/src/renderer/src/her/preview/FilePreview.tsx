@@ -1,3 +1,4 @@
+import { OfficeClose } from "../../OfficeChat";
 import { herAnswers } from "../../skew";
 import { OfficeView, offlineTransport, WorkbookRecovery } from "../../OfficeView";
 import { officeFormat } from "../../../../shared/office.ts";
@@ -31,6 +32,7 @@ export function FilePreview({ scope, path, snapshot, name, onSave, onClose }: { 
   const [source, setSource] = useState(false);
   // Over the page, not inside the bubble it came from; its keys stay its own (an approval waiting under it answers to Enter).
   return createPortal(
+    <OfficeClose.Provider value={onClose}>
     <Dialog label={name} width={officeFormat(name) ? "94vw" : "min(var(--md-rich-width), calc(100vw - 96px))"} className="fpv" onClose={onClose}>
       <div className="fpv-in" onKeyDown={(e) => e.key !== "Escape" && e.stopPropagation()}>
         <div className="fpv-head">
@@ -54,7 +56,8 @@ export function FilePreview({ scope, path, snapshot, name, onSave, onClose }: { 
           {officeFormat(name) || isPdf(name) ? <BinaryBody key={JSON.stringify([scope.bot, path, snapshot])} scope={scope} path={path} snapshot={snapshot} name={name} /> : <TextBody scope={scope} path={path} snapshot={snapshot} name={name} source={source || isText(name)} />}
         </div>
       </div>
-    </Dialog>,
+    </Dialog>
+    </OfficeClose.Provider>,
     document.body,
   );
 }

@@ -83,6 +83,10 @@
   "tray": {
     "open": "Hermesh öffnen"
   },
+  "dock": {
+    "newTask": "Neue Aufgabe",
+    "quitAll": "Vollständig beenden…"
+  },
   "signer": {
     "declined": "Windows hat um Erlaubnis zum Einrichten des Signierdienstes von Hermesh gebeten, aber sie wurde nicht erteilt. Ohne ihn kann dieser PC deinen Eigentümerschlüssel nicht speichern.",
     "notAdmin": "Nur ein Administratorkonto kann diesen PC als vertrauenswürdiges Gerät einrichten. Tritt nur als Umgebung bei oder genehmige auf einem anderen Gerät.",

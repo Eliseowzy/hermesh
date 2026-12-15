@@ -23,6 +23,8 @@ func init() {
 		// An assistant's other conversations, beside her main one.
 		"bots/conversation_new", "bots/conversations", "bots/conversation_delete",
 		"session/op", "session/history", "session/detach", "models/list", "files/list", "files/read",
+		// Read-only PDF operations, scoped on Her's side. General doc/* stays private.
+		"pdf/read", "pdf/translate",
 		// Scoped workbook commands require the session folder and a current version.
 		"office/history", "office/page", "office/open", "office/sync", "office/save", "office/review", "office/undo",
 		"xlsx/watch", "xlsx/cells", "xlsx/open", "xlsx/capabilities", "xlsx/recover", "xlsx/reset", "xlsx/merge", "xlsx/sync", "xlsx/structure", "xlsx/undo", "xlsx/redo", "xlsx/save",

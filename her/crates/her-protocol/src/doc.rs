@@ -349,6 +349,55 @@ pub struct DocIdParams {
     pub doc_id: String,
 }
 
+/// Read-only PDF access for a device attached to a bot. Never returns tokens or passwords.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct PdfReadParams {
+    pub session_id: String,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub doc_id: Option<String>,
+    #[serde(default)]
+    pub password: Option<String>,
+    /// The exact bytes displayed on the device.
+    #[serde(default)]
+    pub sha256: Option<String>,
+    #[serde(default)]
+    pub page: Option<u32>,
+    #[serde(default)]
+    pub target: Option<String>,
+    #[serde(default)]
+    pub selection: Option<PdfSelection>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct PdfSelection {
+    pub page: u32,
+    #[serde(default)]
+    pub quads: Vec<Rect>,
+    #[serde(default)]
+    pub rect: Option<Rect>,
+    #[serde(default)]
+    pub more: Vec<PageQuads>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct PdfReadResult {
+    pub doc_id: String,
+    pub path: String,
+    pub sha256: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<Anchor>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolved: Option<DocResolveResult>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct PdfTranslateParams {
+    pub language: String,
+    pub paragraphs: Vec<String>,
+}
+
 /// What a session's document column shows: the page, and what is selected.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct DocViewParams {
@@ -392,6 +441,8 @@ pub struct ResolvedPart {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct DocResolveResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block: Option<String>,
     pub anchor: Anchor,
     /// The text the kernel read there: a selection's, or what lies in a region.
     pub text: String,

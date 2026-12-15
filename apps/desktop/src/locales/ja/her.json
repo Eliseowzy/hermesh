@@ -305,6 +305,30 @@
       "clear": "すべてのソースを表示"
     }
   },
+  "pdf": {
+    "at": "{{page}} ページ",
+    "closeTab": "{{name}} を閉じる",
+    "region": "範囲を選択",
+    "text": "選択したテキスト",
+    "add": "チャットに追加",
+    "note": "質問やメモを入力（任意）",
+    "cancel": "キャンセル",
+    "remove": "引用を削除",
+    "source": "原文を表示",
+    "beside": "チャットの横で開く",
+    "hint": "ドラッグして範囲を選択。Esc で終了",
+    "unavailable": "引用元が見つかりません",
+    "stale": "PDF が変更されたため元の位置を表示できません",
+    "translate": "Her で PDF を翻訳",
+    "prev": "前のページ",
+    "next": "次のページ",
+    "translated": "訳文のみ",
+    "split": "対訳",
+    "translating": "翻訳中…",
+    "scanned": "文字がありません。範囲を選択して質問できます。",
+    "retry": "再試行",
+    "badTranslation": "翻訳が不完全です。再試行してください。"
+  },
   "preview": {
     "source": "ソース",
     "rendered": "プレビュー",

@@ -48,7 +48,7 @@ test("an attached page that refers to files beside it is told apart from one tha
   assert.equal(opensInApp("page.html"), true);
   assert.equal(opensInApp("notes.md"), true);
   assert.equal(opensInApp("main.go"), true);
-  assert.equal(opensInApp("report.pdf"), false);
+  assert.equal(opensInApp("report.pdf"), true);
   assert.equal(opensInApp("deck.key"), false);
 });
 

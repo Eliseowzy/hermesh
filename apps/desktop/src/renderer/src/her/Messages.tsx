@@ -1,3 +1,4 @@
+import { usePdf } from "../PdfChat";
 import { useEffect, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { imageRatio, imageRows, readSent, type BotFile, type RpcClient } from "@hermesh/her-client";
@@ -60,6 +61,7 @@ export function SentFiles({ scope, files, text }: { scope: FileScope; files: Bot
   const images = files.filter((f) => f.image && pictures[f.path] !== null);
   const others = files.filter((f) => !images.includes(f));
   const save = useSaveFile(scope.bot);
+  const pdf = usePdf();
   const [shown, setShown] = useState<BotFile | null>(null);
   return (
     <div className="batt">
@@ -72,7 +74,7 @@ export function SentFiles({ scope, files, text }: { scope: FileScope; files: Bot
       {others.length > 0 && (
         <div className="bfiles">
           {others.map((f, i) => (
-            <Tile key={i} name={f.name} meta={sizeText(f.size)} views={previews(f.name)} onOpen={() => (previews(f.name) ? setShown(f) : void save(f.path, f.name, f.snapshot))} />
+            <Tile key={i} name={f.name} meta={sizeText(f.size)} views={previews(f.name)} onOpen={() => (pdf && /\.pdf$/i.test(f.name) ? pdf.open(f) : previews(f.name) ? setShown(f) : void save(f.path, f.name, f.snapshot))} />
           ))}
         </div>
       )}

@@ -1,3 +1,5 @@
+import { PdfCards, PdfDraft, usePdf } from "../PdfChat";
+import { splitPdf, withPdf, type PdfPart } from "../pdfContext";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { botChat, busyBubble, pendingApproval, replyOf, runningAgents, type BotItem, type ReplyQuote, type SessionView } from "@hermesh/her-client";
@@ -87,7 +89,7 @@ const composerReturn = new Map<string, (sent: Draft) => void>();
 const composerReply = new Map<string, (reply: ReplyQuote) => void>();
 
 /** quotes: what the message replies to or marks (docs/her-reply.md, docs/message-select-reply.md). */
-type Draft = { text: string; attachments: Attachment[]; quotes?: ReplyQuote[] };
+type Draft = { pdf?: PdfPart[]; text: string; attachments: Attachment[]; quotes?: ReplyQuote[] };
 
 /**
  * What this Mac sent and HerSend has not answered for, or refused, by environment (docs/her-sending.md §5.2): with the
@@ -627,22 +629,25 @@ const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? 
 function UserBubble({ item, fresh, line, scope }: { item: Extract<BotItem, { kind: "user" }>; fresh: boolean; line: ReactNode; scope: FileScope }) {
   const { t } = useTranslation("her");
   const save = useSaveFile(scope.bot);
-  // A PDF or Markdown sent opens over the window, from where it was uploaded on the assistant's machine.
+  const pdf = usePdf();
+  // PDFs open beside the conversation. Other previews open over the window.
   const [shown, setShown] = useState<string | null>(null);
   // A message hermeshd delivered names its files after its words.
   const raw = item.files.length === 0 ? splitAttached(item.text) : { text: item.text, files: item.files };
   // One a chat channel brought says where and who first, and may end with the group's talk before it (docs/her-channels.md §6.8).
   const from = channelMessage(raw.text);
-  const said = from ? { ...raw, text: from.text } : raw;
+  const context = splitPdf(from?.text ?? raw.text);
+  const said = { ...raw, text: context.text };
+  const images = item.images.filter((_, i) => !context.quotes.some(q => q.image === i + 1));
   // The time and buttons go beside the bubble, or beside the files of a message with no words.
   const bubble = said.text !== "" || (item.replies?.length ?? 0) > 0;
-  const attached = (item.images.length > 0 || said.files.length > 0) && (
+  const attached = (images.length > 0 || said.files.length > 0) && (
     <div className="um-att">
-      {item.images.map((im, i) => (
+      {images.map((im, i) => (
         <Tile key={i} name={t("chat.image")} src={`data:${im.mime_type};base64,${im.data}`} />
       ))}
       {said.files.map((f) => (
-        <Tile key={f} name={baseName(f)} views={previews(f)} onOpen={previews(f) ? () => setShown(f) : undefined} />
+        <Tile key={f} name={baseName(f)} views={previews(f)} onOpen={pdf && /\.pdf$/i.test(f) ? () => pdf.open({ path: f }) : previews(f) ? () => setShown(f) : undefined} />
       ))}
     </div>
   );
@@ -656,6 +661,7 @@ function UserBubble({ item, fresh, line, scope }: { item: Extract<BotItem, { kin
             <span>{from.where}</span>
           </div>
         )}
+        <PdfCards parts={context.quotes.map(quote => ({ quote, png: quote.image ? item.images[quote.image - 1]?.data : undefined }))} />
         {bubble && attached}
         {shown && <FilePreview scope={scope} path={shown} name={baseName(shown)} onSave={() => void save(shown, baseName(shown))} onClose={() => setShown(null)} />}
         <div className="uline">
@@ -700,6 +706,8 @@ function SendingBubble({ item, line }: { item: SendingItem; line: ReactNode }) {
   const { t } = useTranslation("her");
   const her = useHer();
   const machineId = her.key;
+  const context = splitPdf(item.text);
+  const parts = outbox.get(machineId, item.id)?.draft.pdf;
   return (
     <>
       {line}
@@ -714,7 +722,8 @@ function SendingBubble({ item, line }: { item: SendingItem; line: ReactNode }) {
             ))}
           </div>
         )}
-        <OwnBubble text={item.text} replies={item.replies} stateId={item.id} />
+        <PdfCards parts={parts ?? context.quotes.map(quote => ({ quote }))} />
+        <OwnBubble text={context.text} replies={item.replies} stateId={item.id} />
         <div className={`um-wait ${item.refused !== null ? "warn" : ""}`} role="status">
           {item.refused === null ? (
             <span>{t("waiting.sending")}</span>
@@ -754,6 +763,7 @@ function WaitingBubble({ item, line, onDiscarded }: { item: WaitingItem; line: R
   const st = useStore();
   const her = useHer();
   const name = her.machine.machineName;
+  const context = splitPdf(item.text);
   const refused = item.error !== "" && item.error !== "offline";
   const discard = () =>
     local.deleteHerWaiting({ machineId: her.machine.machineId, id: item.id }).then(
@@ -771,7 +781,8 @@ function WaitingBubble({ item, line, onDiscarded }: { item: WaitingItem; line: R
             ))}
           </div>
         )}
-        <OwnBubble text={item.text} replies={item.replies} stateId={item.id} />
+        <PdfCards parts={context.quotes.map(quote => ({ quote }))} />
+        <OwnBubble text={context.text} replies={item.replies} stateId={item.id} />
         <div className={`um-wait ${refused ? "warn" : ""}`} role="status">
           <Icon name={refused ? "alert" : "clock"} className="sm" />
           <span title={refused ? item.error : undefined}>{refused ? t("waiting.failed", { error: item.error }) : t("waiting.until", { name })}</span>
@@ -882,6 +893,7 @@ function Dock({ bot, conv, op, state, scroller, onWaiting, onHeight, onSpoken }:
   const key = her.key;
   const asking = view && conv.rpc ? pendingApproval(view) : null;
   const waitsForChrome = useWaitsForChrome(conv.rpc, conv.session);
+  const pdf = usePdf();
   const [draft, setDraft] = useState<Draft>(() => drafts.get(key) ?? { text: "", attachments: [] });
   const change = (d: Draft) => {
     setDraft(d);
@@ -896,7 +908,15 @@ function Dock({ bot, conv, op, state, scroller, onWaiting, onHeight, onSpoken }:
     if (!returned?.length || handed.has(returned)) return;
     handed.add(returned);
     // What one replied to or marked goes back as that, not as words.
-    const text = returned.map((m) => m.content.flatMap((c) => (c.type === "text" && !replyOf(c.text) ? [c.text] : [])).join("\n")).filter(Boolean);
+    const text = returned.map(m => {
+      const images = m.content.filter(c => c.type === "image");
+      return m.content.flatMap(c => {
+        if (c.type !== "text" || replyOf(c.text)) return [];
+        const context = splitPdf(c.text);
+        for (const quote of context.quotes) pdf?.add({ quote, png: quote.image ? images[quote.image - 1]?.data : undefined });
+        return [context.text];
+      }).join("\n");
+    }).filter(Boolean);
     const quotes = returned.flatMap((m) => m.content.flatMap((c) => (c.type === "text" ? [replyOf(c.text)] : []))).filter((r) => r !== null);
     const d: Draft = drafts.get(key) ?? { text: "", attachments: [] };
     change({ ...d, text: [...text, d.text.trim()].filter(Boolean).join("\n\n"), quotes: quotes.reduce(addQuote, d.quotes ?? []) });
@@ -917,7 +937,8 @@ function Dock({ bot, conv, op, state, scroller, onWaiting, onHeight, onSpoken }:
   useEffect(() => {
     const put = (sent: Draft) => {
       const d: Draft = drafts.get(key) ?? { text: "", attachments: [] };
-      change({ text: [sent.text, d.text].filter(Boolean).join("\n"), attachments: addAttachments(sent.attachments, d.attachments), quotes: (d.quotes ?? []).reduce(addQuote, sent.quotes ?? []) });
+      sent.pdf?.forEach(part => pdf?.add(part));
+      change({ text: [splitPdf(sent.text).text, d.text].filter(Boolean).join("\n"), attachments: addAttachments(sent.attachments, d.attachments), quotes: (d.quotes ?? []).reduce(addQuote, sent.quotes ?? []) });
     };
     composerReturn.set(key, put);
     return () => {
@@ -956,6 +977,9 @@ function Dock({ bot, conv, op, state, scroller, onWaiting, onHeight, onSpoken }:
         a.kind === "image" ? [{ name: a.name, data: Uint8Array.from(atob(a.data), (ch) => ch.charCodeAt(0)) }] : a.kind === "text" ? [{ name: a.name, data: new TextEncoder().encode(a.text) }] : [],
       );
       try {
+        for (const part of m.draft.pdf ?? []) {
+          if (part.png) pictures.push({ name: "pdf-region-" + pictures.length + ".png", data: Uint8Array.from(atob(part.png), ch => ch.charCodeAt(0)) });
+        }
         const r = await local.herSend({
           id,
           machineId: her.machine.machineId,
@@ -990,8 +1014,12 @@ function Dock({ bot, conv, op, state, scroller, onWaiting, onHeight, onSpoken }:
       if (deliveries.get(key) === again) deliveries.delete(key);
     };
   }, [key, deliver]);
-  const sendDraft = (sent: Draft) => {
-    if (drafts.get(key) !== sent) return;
+  const sendDraft = (draftToSend: Draft) => {
+    if (drafts.has(key) && drafts.get(key) !== draftToSend) return;
+    const text = draftToSend.text;
+    const parts = pdf?.parts ?? [];
+    const sent = { ...draftToSend, pdf: parts, text: withPdf(text.trim(), parts, text.startsWith("/") ? undefined : pdf?.viewing(), draftToSend.attachments.filter(a => a.kind === "image").length) };
+    pdf?.update([]);
     onSpoken();
     change({ text: "", attachments: [] });
     const id = messageId();
@@ -1010,7 +1038,7 @@ function Dock({ bot, conv, op, state, scroller, onWaiting, onHeight, onSpoken }:
   };
   const send = () => {
     const sent = draft;
-    if (!sent.text.trim() && sent.attachments.length === 0 && !sendsAlone(sent.quotes ?? [])) return;
+    if (!sent.text.trim() && sent.attachments.length === 0 && !pdf?.parts.length && !sendsAlone(sent.quotes ?? [])) return;
     sendDraft(sent);
   };
   // Without a model, the onboarding in the conversation says what to do; the composer waits.
@@ -1038,7 +1066,8 @@ function Dock({ bot, conv, op, state, scroller, onWaiting, onHeight, onSpoken }:
       onAsText={(text, attachments) => change({ ...draft, text, attachments })}
       attachments={draft.attachments}
       onAttachments={(attachments) => change({ ...draft, attachments })}
-      quoted={
+      quoted={<>
+        <PdfDraft />
         <QuotesTray
           quotes={quotes}
           onChange={(q) => change({ ...draft, quotes: q })}
@@ -1046,8 +1075,8 @@ function Dock({ bot, conv, op, state, scroller, onWaiting, onHeight, onSpoken }:
           who={(q) => (q.own ? tc("quoting.yours") : tc("quoting.theirs", { name: bot.name }))}
           onFocus={() => document.querySelector<HTMLElement>(".her .cmp-in")?.focus()}
         />
-      }
-      sendsAlone={sendsAlone(quotes)}
+      </>}
+      sendsAlone={!!pdf?.parts.length || sendsAlone(quotes)}
       onUnquote={quotes.length > 0 && !quotesAreMarks(quotes) ? () => change({ text: draft.text, attachments: draft.attachments }) : undefined}
       onSend={send}
       canSend={!noModel}

@@ -1,3 +1,4 @@
+import { usePdf } from "../PdfChat";
 import { OfficeView, offlineTransport, WorkbookRecovery } from "../OfficeView";
 import { officeFormat } from "../../../shared/office.ts";
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
@@ -561,6 +562,7 @@ function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onC
 }) {
   const { t } = useTranslation("her");
   const her = useHer();
+  const pdf = usePdf();
   const v = file.versions[version];
   const n = file.versions.length;
   const kind = shows(file);
@@ -607,7 +609,7 @@ function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onC
       return <div className="fpv-msg">{error}</div>;
     }
     if (kind === "office") return <OfficeView host={host} key={scope} scope={scope} bytes={read.bytes} name={file.name} />;
-    if (kind === "pdf") return <PdfView key={v.seq} bytes={read.bytes} name={file.name} />;
+    if (kind === "pdf") return <PdfView key={v.seq} bytes={read.bytes} name={file.name} source={{ path: file.path, snapshot: v.snapshot ?? undefined, sha256: v.sha256 ?? undefined }} onAdded={() => { onClose(); pdf?.open({ path: file.path, snapshot: v.snapshot ?? undefined, sha256: v.sha256 ?? undefined }); }} />;
     if (kind === "image") return picture ? <div className="dlv-pic"><img src={picture} alt={file.name} /></div> : null;
     const text = new TextDecoder().decode(read.bytes);
     return (
@@ -630,6 +632,7 @@ function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onC
               {n > 1 && ` · ${t("files.version", { n: n - version })}${version === 0 ? t("files.latestMark") : ""}`}
             </small>
           </span>
+          {kind === "pdf" && pdf && <button className="tb" aria-label={t("pdf.beside")} title={t("pdf.beside")} onClick={() => pdf.open({ path: file.path, snapshot: v.snapshot ?? undefined, sha256: v.sha256 ?? undefined })}><Icon name="panelRight" /></button>}
           {kind === "markdown" && (
             <button
               className={`tb ${source ? "on" : ""}`}

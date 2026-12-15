@@ -234,6 +234,8 @@ impl Drop for Rollback {
 }
 
 pub struct Doc {
+    /// Identity of the exact PDF opened by the worker (even after its path is replaced).
+    pub pdf_sha256: Option<String>,
     pub epoch: String,
     changes: tokio::sync::Notify,
     pub id: String,
@@ -503,6 +505,11 @@ impl DocStore {
             sheets: Vec::new(),
         };
         let mut history = History::default();
+        let pdf_sha256 = if kind.is_sheet() {
+            None
+        } else {
+            Some(atomic::file_hash(&current).await?)
+        };
         let (handle, password) = if kind.is_sheet() {
             // A working copy kept from an earlier run keeps its edits, to undo or save.
             let journal = dir.join("revisions.jsonl");
@@ -560,6 +567,7 @@ impl DocStore {
             (handle, if encrypted { password } else { None })
         };
         Ok(Doc {
+            pdf_sha256,
             changes: tokio::sync::Notify::new(),
             epoch: uuid::Uuid::new_v4().to_string(),
             id: id.to_string(),
@@ -691,16 +699,16 @@ impl DocStore {
     }
 
     /// Reads the text at a selection or in a region of a page (`doc/resolve`, §9.4.1).
-    pub async fn resolve(&self, doc: &Doc, page: u32, quads: &[Rect], rect: Option<Rect>) -> Result<(Anchor, String, Vec<Rect>), DocError> {
+    pub async fn resolve(&self, doc: &Doc, page: u32, quads: &[Rect], rect: Option<Rect>) -> Result<(Anchor, String, Vec<Rect>, Option<String>), DocError> {
         let text = self.page(doc, page).await?;
         let rects: Vec<Rect> = rect.into_iter().chain(quads.iter().copied()).collect();
         let taken = layout::take(&text.chars, &rects);
         let block = taken.first.and_then(|i| layout::block_at(&text.blocks, &text.chars, i)).map(|b| b.id.clone());
         let anchor = match rect {
             Some(rect) if quads.is_empty() => Anchor::Region { page, rect },
-            _ => Anchor::Text { page, quads: taken.lines, text: taken.text.clone(), block },
+            _ => Anchor::Text { page, quads: taken.lines, text: taken.text.clone(), block: block.clone() },
         };
-        Ok((anchor, taken.text, taken.boxes))
+        Ok((anchor, taken.text, taken.boxes, block))
     }
 
     /// A page, or the part of it an anchor covers, as PNG.

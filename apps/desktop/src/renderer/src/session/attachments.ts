@@ -32,7 +32,7 @@ function notify() {
 
 /** A file sent with a prompt the app shows itself (a page, SVG, Markdown, code, text or Office); the rest go to Quick Look. */
 export function opensInApp(name: string): boolean {
-  return !!officeFormat(name) || ["page", "svg", "markdown", "code", "text"].includes(fileView(name));
+  return !!officeFormat(name) || ["pdf", "page", "svg", "markdown", "code", "text"].includes(fileView(name));
 }
 
 /**

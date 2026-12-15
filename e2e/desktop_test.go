@@ -154,7 +154,7 @@ func TestDesktop(t *testing.T) {
 		if name == "provider-maintenance" || name == "provider-versions" || name == "provider-install-login" || name == "session-import" || name == "session-import-first" { // Uses dedicated fixtures (TestDesktopSessionImport and TestDesktopFirstRunImport have their own).
 			continue
 		}
-		if name == "packaged" || name == "update" || name == "remote-update" || name == "her" || name == "her-notifications" || name == "her-chatgpt" || name == "her-older" || name == "her-before" || name == "her-reply" || name == "progress" || name == "her-deliveries" || name == "her-page" || name == "her-conversations" || name == "her-provider-install" || name == "her-long" || name == "coldstart" || name == "remote-desktop" || name == "office-relay" || name == "her-channels" { // TestDesktopHerChannels, TestDesktopPackaged, TestDesktopUpdate, TestDesktopRemoteMachineUpdate, TestDesktopHer, TestDesktopHerChatGPT, TestDesktopHerOlder, TestDesktopHerBeforeHer, TestDesktopHerReply, TestDesktopHerProgress, TestDesktopHerDeliveries, TestDesktopHerPage, TestDesktopHerConversations, TestDesktopHerProviderInstall, TestDesktopHerLong, TestDesktopColdStart, TestDesktopRemoteDesktop, TestDesktopOfficeRelay
+		if name == "packaged" || name == "update" || name == "remote-update" || name == "her" || name == "her-pdf" || name == "her-notifications" || name == "her-chatgpt" || name == "her-older" || name == "her-before" || name == "her-reply" || name == "progress" || name == "her-deliveries" || name == "her-page" || name == "her-conversations" || name == "her-provider-install" || name == "her-long" || name == "coldstart" || name == "remote-desktop" || name == "office-relay" || name == "her-channels" { // TestDesktopHerChannels, TestDesktopPackaged, TestDesktopUpdate, TestDesktopRemoteMachineUpdate, TestDesktopHer, TestDesktopHerChatGPT, TestDesktopHerOlder, TestDesktopHerBeforeHer, TestDesktopHerReply, TestDesktopHerProgress, TestDesktopHerDeliveries, TestDesktopHerPage, TestDesktopHerConversations, TestDesktopHerProviderInstall, TestDesktopHerLong, TestDesktopColdStart, TestDesktopRemoteDesktop, TestDesktopOfficeRelay
 			continue
 		}
 		// Windows runs its own spec and those ported to it (docs/windows.md §11).
@@ -242,6 +242,17 @@ func TestDesktopHer(t *testing.T) {
 		return
 	}
 	herSpec(t, f, "her.spec.ts")
+}
+
+// TestDesktopHerPDF sends document selections through Her and the model service.
+func TestDesktopHerPDF(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	if _, err := exec.LookPath("pnpm"); err != nil {
+		t.Skip("pnpm not installed")
+	}
+	herSpec(t, desktopHerWorld(t), "her-pdf.spec.ts")
 }
 
 // TestDesktopHerNotifications exercises the Mac window’s focus, visibility and Her notifications.

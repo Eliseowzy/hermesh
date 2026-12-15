@@ -44,6 +44,8 @@ func TestCheck(t *testing.T) {
 		{"no unscoped Word save", "docx/save", `{}`, connect.CodeUnimplemented},
 		{"no unscoped deck save", "deck/save", `{}`, connect.CodeUnimplemented},
 		{"a scoped workbook", "xlsx/open", `{"session_id":"s","path":"book.xlsx"}`, 0},
+		{"a scoped PDF selection", "pdf/read", `{"session_id":"s","path":"report.pdf"}`, 0},
+		{"PDF translation", "pdf/translate", `{}`, 0},
 		{"a document panel", "doc/open", `{}`, connect.CodeUnimplemented},
 		{"the rest of browser/*", "browser/reveal", `{}`, connect.CodeUnimplemented},
 		{"initialize is hermeshd's", "initialize", `{"protocol_version":2}`, connect.CodeUnimplemented},

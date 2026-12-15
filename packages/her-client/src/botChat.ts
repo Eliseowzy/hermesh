@@ -99,6 +99,7 @@ export interface BotFile {
   height?: number;
   /** The copy her kept of it as it was when sent (docs/her-deliverables.md §4.1), absolute: what to read. None from a her that keeps none, or for a file too large. */
   snapshot?: string;
+  sha256?: string;
 }
 
 /**
@@ -149,6 +150,7 @@ function filesOf(tool: ToolView): BotFile[] {
           path: f.path,
           name: baseName(f.path),
           ...officeStatus(f.verification, f.sha256),
+          ...(typeof f.sha256 === "string" && /^[0-9a-f]{64}$/.test(f.sha256) ? { sha256: f.sha256 } : {}),
           size: typeof f.size === "number" ? f.size : 0,
           image: f.image === true,
           ...(typeof f.width === "number" && typeof f.height === "number" ? { width: f.width, height: f.height } : {}),

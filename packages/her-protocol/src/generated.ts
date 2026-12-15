@@ -2432,6 +2432,7 @@ export type DocResolveParams = {
 
 export type DocResolveResult = {
   anchor: Anchor;
+  block?: string | null;
   /** The boxes of the characters the kernel took: the interface draws the selection with them. */
   boxes: Rect[];
   /** The pages after the first, for a selection that goes on (`more`); `text` is all of it. */
@@ -4031,6 +4032,39 @@ export type PasteAt = {
 
 /** How `paste` brings content in (粘贴选项). */
 export type PasteMode = "keep_source" | "use_destination_theme" | "plain_text";
+
+/** Read-only PDF access for a device attached to a bot. Never returns tokens or passwords. */
+export type PdfReadParams = {
+  doc_id?: string | null;
+  page?: number | null;
+  password?: string | null;
+  path?: string | null;
+  selection?: PdfSelection | null;
+  session_id: string;
+  /** The exact bytes displayed on the device. */
+  sha256?: string | null;
+  target?: string | null;
+};
+
+export type PdfReadResult = {
+  anchor?: Anchor | null;
+  doc_id: string;
+  path: string;
+  resolved?: DocResolveResult | null;
+  sha256: string;
+};
+
+export type PdfSelection = {
+  more?: PageQuads[];
+  page: number;
+  quads?: Rect[];
+  rect?: Rect | null;
+};
+
+export type PdfTranslateParams = {
+  language: string;
+  paragraphs: string[];
+};
 
 export type PeerInfo = {
   name: string;
@@ -5697,6 +5731,8 @@ export interface Methods {
   "office/save": [OfficeTarget, OfficeStatus];
   "office/sync": [OfficeSyncParams, OfficeSynced];
   "office/undo": [OfficeUndoParams, OfficeStatus];
+  "pdf/read": [PdfReadParams, PdfReadResult];
+  "pdf/translate": [PdfTranslateParams, ModelsTitleResult];
   "pptx/metafile": [PptxMetafileParams, PptxMetafileResult];
   "pptx/read": [PptxReadParams, PptxReadResult];
   "pptx/write": [PptxWriteParams, FilesWriteResult];

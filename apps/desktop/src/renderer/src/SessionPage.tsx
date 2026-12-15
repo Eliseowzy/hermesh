@@ -1,3 +1,5 @@
+import { PdfContext, PdfDraft, usePdfWorkspace } from "./PdfChat";
+import { withPdf, type PdfPart } from "./pdfContext";
 import { useNoticeTarget } from "./useNoticeTarget";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -105,7 +107,7 @@ import { SessionTurnRail } from "./session/TurnRail";
 import { MigrationBanner, PendingMigrationBanner } from "./session/MigrationBanner";
 import { addQuote, flashWords, MarkedWords, QuotesTray, SelectionPill, sendsAlone, type Quote } from "./quoting";
 import type { VirtualRows } from "./session/useVirtualRows";
-import { keepAttachmentBlob } from "./session/attachments";
+import { isImageAttachment, keepAttachmentBlob } from "./session/attachments";
 import {
   NEW_SESSION_DRAFT,
   addDraftAttachment,
@@ -1212,7 +1214,20 @@ export function SessionPage() {
 
   // Messages to a session go out one after another, in the order sent: the box is free at once, and an
   // Enter while the last one is still on its way to the machine is not lost.
+  const pdf = usePdfWorkspace(activeSessionId ?? "", effectiveMachineId);
   const sends = useRef<Promise<unknown>>(Promise.resolve());
+  const withRegions = async (sent: typeof attachments, parts: PdfPart[]) => {
+    const files = [...sent];
+    for (const part of parts) {
+      if (!part.png) continue;
+      const data = Uint8Array.from(atob(part.png), c => c.charCodeAt(0));
+      const { attachment } = await sessionApi.uploadBlob({ machineId: effectiveMachineId, name: "pdf-region-" + files.length + ".png", mimeType: "image/png", data });
+      if (!attachment) throw new Error("PDF image upload failed");
+      keepAttachmentBlob(attachment.blobSha256, data, attachment.mimeType, attachment.name);
+      files.push(attachment);
+    }
+    return files;
+  };
   // Sends one message into a running session, after any still on its way; a failure is thrown for the caller to report.
   const dispatchToSession = async (
     targetSessionId: string,
@@ -1220,6 +1235,7 @@ export function SessionPage() {
     sent: typeof attachments,
     sentQuotes: Quote[],
     explicitIntent?: DispatchIntent,
+    parts: PdfPart[] = [],
   ) => {
     setSpoken((n) => n + 1);
     // AUTO tries live steering on the machine and queues if the active provider cannot accept it.
@@ -1238,7 +1254,10 @@ export function SessionPage() {
       interactionMode,
       locale: language(),
     };
-    const job = sends.current.then(() => sessionApi.dispatchMessage(req));
+    const job = sends.current.then(async () => {
+      const attachments = await withRegions(sent, parts);
+      return sessionApi.dispatchMessage({ ...req, attachments });
+    });
     sends.current = job.catch(() => {});
     setDispatching((n) => n + 1);
     try {
@@ -1271,7 +1290,7 @@ export function SessionPage() {
   const submitMessage = async (explicitIntent?: DispatchIntent) => {
     const text = prompt.trim();
     const sentQuotes = activeSessionId ? (quotesBy[activeSessionId] ?? []) : [];
-    if (!text && attachments.length === 0 && !sendsAlone(sentQuotes)) return;
+    if (!text && attachments.length === 0 && !pdf.parts.length && !sendsAlone(sentQuotes)) return;
     if (activeSessionId && editingProposal) {
       // Saved as the next version of the same waiting message, where it was (§3.3).
       const p = editingProposal;
@@ -1282,8 +1301,13 @@ export function SessionPage() {
           sessionId: activeSessionId,
           proposalId: p.proposalId,
           revision: p.revision,
-          change: { case: "edit", value: { text, attachments, quotes: p.quotes } },
+          change: { case: "edit", value: {
+            text: withPdf(text, pdf.parts, undefined, attachments.filter(isImageAttachment).length),
+            attachments: await withRegions(attachments, pdf.parts),
+            quotes: p.quotes,
+          } },
         });
+        pdf.update([]);
         clearDraft(key);
         setEditingProposal(null);
       } catch (e) {
@@ -1311,14 +1335,19 @@ export function SessionPage() {
       const targetSessionId = activeSessionId;
       const targetKey = sessionDraftKey(targetSessionId);
       const sent = attachments;
+      const parts = pdf.parts;
+      const viewing = /^[!/]/.test(text) ? undefined : pdf.viewing();
+      pdf.update([]);
       clearDraft(targetKey);
       setQuotesBy((m) => ({ ...m, [targetSessionId]: [] }));
       setSlashOpenKey(null);
       try {
-        await dispatchToSession(targetSessionId, text, sent, sentQuotes, explicitIntent);
+        const message = withPdf(text, parts, viewing, sent.filter(isImageAttachment).length);
+        await dispatchToSession(targetSessionId, message, sent, sentQuotes, explicitIntent, parts);
       } catch (e) {
         st.show(errorText(e));
         restoreDraft(targetKey, { text, attachments: sent });
+        parts.forEach(pdf.add);
         setQuotesBy((m) => ({ ...m, [targetSessionId]: (m[targetSessionId] ?? []).reduce(addQuote, sentQuotes) }));
       }
       return;
@@ -2834,6 +2863,7 @@ export function SessionPage() {
   }
 
   return (
+    <PdfContext.Provider value={pdf}>
     <div className={`spage ${filesOpen || background ? "bgopen" : ""}`}>
       <div className="scol">
         <GlassBar className="ctool drag" flat={!activeSessionId || !underBar}>{header}</GlassBar>
@@ -3084,7 +3114,8 @@ export function SessionPage() {
                             modeNote={collab ? tsh("collab.modeNote", { name: sharerName }) : undefined}
                             submitText={editingProposal ? tsh("proposal.save") : review ? tsh("proposal.submit") : undefined}
                             note={editingProposal ? tsh("proposal.editing") : review ? tsh("proposal.waitsFor", { name: sharerName }) : undefined}
-                            quoted={
+                            quoted={<>
+                              <PdfDraft />
                               <QuotesTray
                                 quotes={quotes}
                                 onChange={setQuotes}
@@ -3092,8 +3123,8 @@ export function SessionPage() {
                                 who={(q) => (q.own ? tc("quoting.yours") : tc("quoting.theirs", { name: agentLabel }))}
                                 onFocus={() => document.querySelector<HTMLElement>('[data-testid="thread-composer-input"]')?.focus()}
                               />
-                            }
-                            sendsAlone={sendsAlone(quotes)}
+                            </>}
+                            sendsAlone={pdf.parts.length > 0 || sendsAlone(quotes)}
                           />
                         )}
                       </ComposerZone>
@@ -3114,6 +3145,7 @@ export function SessionPage() {
       {activeSessionId && background && !splitOpen && <Background tasks={allBgTasks} onStop={observing ? undefined : handleStopBackgroundTask} />}
       {activeSessionId && filesHome && <SidePanel key={activeSessionId} home={filesHome} running={running} ready={!filesHome.machine || filesHome.local || following} checkpoints={activeProjection?.checkpoints} changesOnly={observing} />}
     </div>
+    </PdfContext.Provider>
   );
 }
 

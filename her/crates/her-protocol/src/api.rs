@@ -93,6 +93,8 @@ pub mod method {
     pub const XLSX_SAVE: &str = "xlsx/save";
     pub const DOC_OPEN: &str = "doc/open";
     pub const DOC_CLOSE: &str = "doc/close";
+    pub const PDF_READ: &str = "pdf/read";
+    pub const PDF_TRANSLATE: &str = "pdf/translate";
     pub const DOC_VIEW: &str = "doc/view";
     pub const DOC_RESOLVE: &str = "doc/resolve";
     pub const DOC_LOCATE: &str = "doc/locate";

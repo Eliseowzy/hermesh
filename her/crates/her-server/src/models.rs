@@ -179,6 +179,14 @@ impl Server {
         &self,
         params: her_protocol::api::ModelsTitleParams,
     ) -> Result<her_protocol::api::ModelsTitleResult, RpcError> {
+        self.stateless_completion(params, None).await
+    }
+
+    pub(crate) async fn stateless_completion(
+        &self,
+        params: her_protocol::api::ModelsTitleParams,
+        output_limit: Option<u32>,
+    ) -> Result<her_protocol::api::ModelsTitleResult, RpcError> {
         let prompt = params.prompt.trim().to_string();
         if prompt.is_empty() {
             return Err(RpcError::invalid_params("prompt must not be empty"));
@@ -240,7 +248,7 @@ impl Server {
             };
             let opts = her_llm::RequestOptions {
                 thinking,
-                max_output_tokens: max_out,
+                max_output_tokens: output_limit.or(max_out),
                 temperature: None,
                 tool_choice: her_llm::ToolChoice::None,
                 cache_key: None,

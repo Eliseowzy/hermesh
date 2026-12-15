@@ -310,6 +310,30 @@
       "clear": "Show All Sources"
     }
   },
+  "pdf": {
+    "at": "Page {{page}}",
+    "closeTab": "Close {{name}}",
+    "region": "Select area",
+    "text": "Selected text",
+    "add": "Add to chat",
+    "note": "Add a question or note (optional)",
+    "cancel": "Cancel",
+    "remove": "Remove quote",
+    "source": "View source",
+    "beside": "Open beside chat",
+    "hint": "Drag to select an area. Esc to exit",
+    "unavailable": "Source unavailable",
+    "stale": "The PDF has changed. The original location is unavailable.",
+    "translate": "Translate PDF with Her",
+    "prev": "Previous page",
+    "next": "Next page",
+    "translated": "Translation only",
+    "split": "Side by side",
+    "translating": "Translating…",
+    "scanned": "No text on this page. Select an area to ask about it.",
+    "retry": "Retry",
+    "badTranslation": "Incomplete translation. Please retry."
+  },
   "preview": {
     "source": "Source",
     "rendered": "Preview",

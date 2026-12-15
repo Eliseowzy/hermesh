@@ -109,7 +109,7 @@ export const gfmSanitizeSchema: SanitizeOptions = {
   },
   protocols: {
     ...defaultSchema.protocols,
-    href: [...(defaultSchema.protocols?.href ?? []), "file"],
+    href: [...(defaultSchema.protocols?.href ?? []), "file", "herdoc"],
     src: [...(defaultSchema.protocols?.src ?? []), "file"],
   },
 };

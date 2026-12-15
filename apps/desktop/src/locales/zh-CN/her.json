@@ -305,6 +305,30 @@
       "clear": "看全部来源"
     }
   },
+  "pdf": {
+    "at": "第 {{page}} 页",
+    "closeTab": "关闭 {{name}}",
+    "region": "框选区域",
+    "text": "选中文字",
+    "add": "添加到对话",
+    "note": "添加问题或备注（可选）",
+    "cancel": "取消",
+    "remove": "移除引用",
+    "source": "查看原文",
+    "beside": "在对话旁打开",
+    "hint": "拖动框选区域，按 Esc 退出",
+    "unavailable": "找不到这条引用的原文",
+    "stale": "PDF 已更改，无法定位到原版本",
+    "translate": "使用 Her 翻译 PDF",
+    "prev": "上一页",
+    "next": "下一页",
+    "translated": "仅译文",
+    "split": "双语对照",
+    "translating": "正在翻译…",
+    "scanned": "本页没有可提取的文字，可框选区域提问。",
+    "retry": "重试",
+    "badTranslation": "译文不完整，请重试。"
+  },
   "preview": {
     "source": "源码",
     "rendered": "预览",

@@ -620,6 +620,15 @@
       "$ref": "#/definitions/Op"
     },
     {
+      "$ref": "#/definitions/PdfReadParams"
+    },
+    {
+      "$ref": "#/definitions/PdfReadResult"
+    },
+    {
+      "$ref": "#/definitions/PdfTranslateParams"
+    },
+    {
       "$ref": "#/definitions/PptxMetafileParams"
     },
     {
@@ -10970,6 +10979,12 @@
         "anchor": {
           "$ref": "#/definitions/Anchor"
         },
+        "block": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "boxes": {
           "description": "The boxes of the characters the kernel took: the interface draws the selection with them.",
           "items": {
@@ -17595,6 +17610,169 @@
         "plain_text"
       ],
       "type": "string"
+    },
+    "PdfReadParams": {
+      "description": "Read-only PDF access for a device attached to a bot. Never returns tokens or passwords.",
+      "properties": {
+        "doc_id": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "page": {
+          "default": null,
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "password": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "selection": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/PdfSelection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "sha256": {
+          "default": null,
+          "description": "The exact bytes displayed on the device.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "PdfReadResult": {
+      "properties": {
+        "anchor": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Anchor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "doc_id": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "resolved": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DocResolveResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc_id",
+        "path",
+        "sha256"
+      ],
+      "type": "object"
+    },
+    "PdfSelection": {
+      "properties": {
+        "more": {
+          "default": [],
+          "items": {
+            "$ref": "#/definitions/PageQuads"
+          },
+          "type": "array"
+        },
+        "page": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "quads": {
+          "default": [],
+          "items": {
+            "$ref": "#/definitions/Rect"
+          },
+          "type": "array"
+        },
+        "rect": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Rect"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "page"
+      ],
+      "type": "object"
+    },
+    "PdfTranslateParams": {
+      "properties": {
+        "language": {
+          "type": "string"
+        },
+        "paragraphs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "language",
+        "paragraphs"
+      ],
+      "type": "object"
     },
     "PeerInfo": {
       "properties": {
@@ -24297,6 +24475,14 @@
       "params": "OfficeUndoParams",
       "result": "OfficeStatus"
     },
+    "pdf/read": {
+      "params": "PdfReadParams",
+      "result": "PdfReadResult"
+    },
+    "pdf/translate": {
+      "params": "PdfTranslateParams",
+      "result": "ModelsTitleResult"
+    },
     "pptx/metafile": {
       "params": "PptxMetafileParams",
       "result": "PptxMetafileResult"
@@ -24656,6 +24842,8 @@
       "office/save": "stable",
       "office/sync": "stable",
       "office/undo": "stable",
+      "pdf/read": "stable",
+      "pdf/translate": "stable",
       "pptx/metafile": "experimental",
       "pptx/read": "experimental",
       "pptx/write": "experimental",

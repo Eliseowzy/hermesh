@@ -79,3 +79,56 @@
 .office-view>.sfv-bar button:disabled{opacity:.5;cursor:default}
 .office-view>.sfv-bar :is(input,select){color:var(--msg);background:var(--field);border:1px solid var(--field-bd);border-radius:6px;padding:5px 8px}
 .office-view>.sfv-bar input{flex:1;min-width:100px}
+
+/* The PDF panel shares the conversation's available width. */
+.her .her-panel.pdf-panel{width:54%;min-width:0;flex:none}
+.pdf-panel .fpv-head{padding:0 6px}
+.pdf-tabs,.pdf-tabs>div,.pdf-note header,.pdf-card,.pdf-card button,.pdf-translation header{display:flex;align-items:center;gap:6px;min-width:0}
+.pdf-tabs{flex:1;overflow-x:auto;scrollbar-width:none}
+.pdf-tabs>div{flex:none;max-width:174px;padding:0 4px 0 8px;border-radius:var(--r-sm)}
+.pdf-tabs>div.selected,.pdf-tabs>div:hover,.pdf-card:hover,.pdf-paragraphs button:hover,.pdf-translation header button:hover{background:var(--fill2)}
+.pdf-tabs button,.pdf-note header button,.pdf-card button,.pdf-translation button{font:inherit;border:0;background:transparent;color:inherit;padding:0}
+.pdf-tabs button,.pdf-note header{font-size:12px;color:var(--l2);height:28px}
+.pdf-tabs button,.pdf-note header span,.pdf-card span,.pdf-card b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pdf-tabs button:last-child,.pdf-card button+button{flex:none;width:22px;display:grid;place-items:center}
+.pdf-tabs .selected button,.pdf-note header b{color:var(--l1)}
+.dcp-in{min-width:0;container-type:inline-size}
+.dcp-in .dcp-bar{display:flex;justify-content:space-between;gap:2px;overflow-x:auto;scrollbar-width:none}
+.dcp-in .dcp-bar-start,.dcp-in .dcp-bar-end{flex:none}
+.dcp-bar .tb[aria-pressed=true]{color:var(--accent-t);background:var(--accent-bg)}
+.dcp-bar .tb{font-size:11px}
+@container (max-width:420px){
+  .dcp-bar .dcp-sep{display:none}
+  .dcp-bar .dcp-page{padding-right:0}
+  .dcp-side{position:absolute;inset:0 auto 0 0;background:var(--win);z-index:12}
+}
+.pdf-region .dcp-scroll .page,.pdf-region .dcp-scroll .textLayer{cursor:crosshair;user-select:none;-webkit-user-select:none}
+.pdf-region .page>*{pointer-events:none}
+.pdf-box,.pdf-flash,.pdf-selection{position:absolute;pointer-events:none;z-index:6}
+.pdf-flash,.pdf-selection{inset:0}
+.pdf-selection i,.pdf-flash i{position:absolute;display:block;background:rgba(65,141,248,.28);border-radius:2px}
+.pdf-flash i{background:rgba(255,188,35,.44);box-shadow:0 0 0 1px rgba(213,145,0,.35)}
+.pdf-box{border:1px solid var(--accent);background:rgba(65,141,248,.12)}
+.pdf-note,.pdf-hint{position:absolute;z-index:10;box-sizing:border-box;background:var(--menu-solid);border:1px solid var(--menu-bd);color:var(--l1);box-shadow:var(--shadow-win);border-radius:12px;font-size:12px}
+.pdf-hint{bottom:16px;left:50%;transform:translateX(-50%);width:max-content;max-width:96%;padding:6px 12px}
+.pdf-note{width:min(296px,calc(100% - 12px));padding:6px 10px 10px}
+.pdf-note header span{flex:1}
+.pdf-note textarea{box-sizing:border-box;width:100%;margin:6px 0;padding:6px;resize:none;outline:none;background:var(--field);font-size:13px;line-height:1.5;color:var(--l1);border-radius:6px;border:1px solid var(--field-bd)}
+.pdf-note textarea:focus{border-color:var(--accent)}
+.pdf-note button[type=submit]{float:right;border:0;border-radius:7px;padding:6px 10px;color:white;background:var(--accent)}
+.pdf-note button:disabled{opacity:.6}
+.pdf-cards{display:flex;max-width:100%;box-sizing:border-box;gap:6px;padding:6px;flex-wrap:wrap}
+.pdf-card{font-size:12px;line-height:1.55;color:var(--l2);background:var(--fill);border:1px solid var(--sep);border-radius:10px;max-width:min(268px,100%);padding:6px 8px}
+.pdf-card span,.pdf-card b{display:block;text-align:left}
+.pdf-card b{font-weight:500;color:var(--l1)}
+.pdf-card img{height:34px;width:46px;border-radius:4px;object-fit:cover}
+.pdf-detail{display:grid;gap:14px;padding:20px;font-size:14px;line-height:1.55;overflow-wrap:anywhere;white-space:pre-wrap;max-height:70vh;overflow:auto}
+.pdf-detail img{max-width:100%;max-height:40vh}
+.md .pdf-cite{border:0;background:var(--accent-bg);color:var(--accent-t);border-radius:6px;padding:1px 6px;font-size:.85em;vertical-align:baseline}
+.md .pdf-cite:hover{text-decoration:underline}
+.pdf-translation{flex:1;min-width:0;display:flex;flex-direction:column;border-left:1px solid var(--sep)}
+.pdf-translation header{padding:6px;font-size:12px;color:var(--l2);flex-wrap:wrap}
+.pdf-translation header button{padding:2px 7px;border-radius:6px}
+.pdf-translation header button:last-child{margin-left:auto;color:var(--accent-t)}
+.pdf-paragraphs{flex:1;min-height:0;overflow:auto;padding:10px 14px;color:var(--msg);font-size:14px;line-height:1.7;overflow-wrap:anywhere}
+.pdf-paragraphs button{display:block;width:100%;text-align:left;padding:8px;border-radius:8px;user-select:text}

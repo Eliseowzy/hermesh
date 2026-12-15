@@ -1095,6 +1095,8 @@ impl NativeProtocol {
             method::XLSX_UNDO => self.call(id, params, conn, |server, p: her_protocol::doc::XlsxVersion| async move { server.xlsx_step(p, false).await }),
             method::XLSX_REDO => self.call(id, params, conn, |server, p: her_protocol::doc::XlsxVersion| async move { server.xlsx_step(p, true).await }),
             method::XLSX_SAVE => self.call(id, params, conn, |server, p: her_protocol::doc::XlsxVersion| async move { server.xlsx_save(p).await }),
+            method::PDF_READ => self.call(id, params, conn, |server, p: her_protocol::doc::PdfReadParams| async move { server.pdf_read(p).await }),
+            method::PDF_TRANSLATE => self.call(id, params, conn, |server, p: her_protocol::doc::PdfTranslateParams| async move { server.pdf_translate(p).await }),
             method::DOC_OPEN => match her_rpc::params::<her_protocol::doc::DocOpenParams>(params) {
                 Ok(p) => {
                     server.watch_docs(conn);

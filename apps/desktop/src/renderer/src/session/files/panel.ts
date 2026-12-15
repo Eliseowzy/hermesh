@@ -227,7 +227,7 @@ export function openInPanel(file: SessionFile, at?: { line?: number; endLine?: n
 export function openFromTree(p: Panel, path: string) {
   const file = { session: p.session, run: "", path };
   const tab = p.tabs.find((t) => t.key === p.active);
-  if (kindOf(path) === "page" || !tab || tab.kind !== "files") return openInPanel(file);
+  if (kindOf(path) === "page" || fileView(path) === "pdf" || (tab && fileView(tab.file.path) === "pdf") || !tab || tab.kind !== "files") return openInPanel(file);
   go(p, tab, file);
   tab.replyRun = "";
   changed(p);

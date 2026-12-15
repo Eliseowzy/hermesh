@@ -310,6 +310,30 @@
       "clear": "Alle Quellen anzeigen"
     }
   },
+  "pdf": {
+    "at": "Seite {{page}}",
+    "closeTab": "{{name}} schließen",
+    "region": "Bereich auswählen",
+    "text": "Ausgewählter Text",
+    "add": "Zum Chat hinzufügen",
+    "note": "Frage oder Notiz (optional)",
+    "cancel": "Abbrechen",
+    "remove": "Zitat entfernen",
+    "source": "Quelle anzeigen",
+    "beside": "Neben dem Chat öffnen",
+    "hint": "Bereich aufziehen. Esc zum Beenden",
+    "unavailable": "Quelle nicht verfügbar",
+    "stale": "Die PDF wurde geändert. Die ursprüngliche Stelle ist nicht verfügbar.",
+    "translate": "PDF mit Her übersetzen",
+    "prev": "Vorherige Seite",
+    "next": "Nächste Seite",
+    "translated": "Nur Übersetzung",
+    "split": "Nebeneinander",
+    "translating": "Übersetzung läuft…",
+    "scanned": "Kein Text auf dieser Seite. Wähle einen Bereich für eine Frage aus.",
+    "retry": "Erneut versuchen",
+    "badTranslation": "Übersetzung unvollständig. Bitte erneut versuchen."
+  },
   "preview": {
     "source": "Quelltext",
     "rendered": "Vorschau",

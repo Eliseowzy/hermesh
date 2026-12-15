@@ -156,7 +156,7 @@ export function BinaryBody({ file, name }: { file: SessionFile; name: string }) 
   if (!bytes) return <Loading />;
   if ("error" in bytes) return <Card name={name} text={bytes.error} />;
   if (officeFormat(name)) return <OfficeView scope={JSON.stringify(["session", file.session, file.run, file.path])} bytes={bytes} name={name} />;
-  return <PdfView bytes={bytes} name={name} />;
+  return <PdfView bytes={bytes} name={name} source={{ path: file.path, run: file.run }} />;
 }
 
 /**
@@ -175,7 +175,7 @@ export function AttachmentBody({ file, open = true, onTitle }: { file: SessionFi
     sessions.downloadBlob({ sessionId: file.session, machineId: file.blob?.machine ?? "", blobSha256: file.blob?.sha ?? "" }).then(
       (r) => {
         if (!live) return;
-        if (officeFormat(file.path)) return setGot(r.data);
+        if (view === "pdf" || officeFormat(file.path)) return setGot(r.data);
         if (view === "svg") url = URL.createObjectURL(new Blob([r.data as BlobPart], { type: "image/svg+xml" }));
         setGot({ text: new TextDecoder().decode(r.data), url });
       },
@@ -186,6 +186,7 @@ export function AttachmentBody({ file, open = true, onTitle }: { file: SessionFi
       if (url) URL.revokeObjectURL(url);
     };
   }, [file.blob?.sha]);
+  if (got instanceof Uint8Array && view === "pdf") return <PdfView bytes={got} name={file.path} source={{ path: file.path, run: file.run, blob: file.blob }} />;
   if (got instanceof Uint8Array) return <OfficeView scope={JSON.stringify(["blob", file.session, file.blob?.machine, file.blob?.sha, file.path])} bytes={got} name={file.path} />;
   if (!got) return <Loading />;
   if ("error" in got) return <Card name={file.path} text={fileError(got.error, "")} />;

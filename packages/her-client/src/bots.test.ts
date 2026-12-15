@@ -266,12 +266,12 @@ test("a sent file is read from the copy her kept of it, and from where it is now
     user("u1", "发我", 10_000),
     assistant("a1", [attachCall("c1", ["报告.md", "old.md"])], 11_000),
     started("c1"),
-    sentFiles("c1", [{ path: "/b/files/报告.md", size: 9, sha256: "3f9a", snapshot: "/b/sent/3f9a/报告.md" }, { path: "/b/files/old.md", size: 4 }]),
+    sentFiles("c1", [{ path: "/b/files/报告.md", size: 9, sha256: "3f9a".repeat(16), snapshot: "/b/sent/3f9a/报告.md" }, { path: "/b/files/old.md", size: 4 }]),
   ]);
   const item = botChat(v)[1];
   assert.ok(item.kind === "attachment");
   const [kept, plain] = item.files;
-  assert.deepEqual(kept, { path: "/b/files/报告.md", name: "报告.md", size: 9, image: false, snapshot: "/b/sent/3f9a/报告.md" });
+  assert.deepEqual(kept, { path: "/b/files/报告.md", name: "报告.md", size: 9, image: false, sha256: "3f9a".repeat(16), snapshot: "/b/sent/3f9a/报告.md" });
   assert.equal(plain.snapshot, undefined);
 
   const asked: string[] = [];

@@ -42,6 +42,8 @@ pub fn document() -> Value {
         ),
         (method::XLSX_CELLS, Some(name::<crate::doc::XlsxCellsParams>(g)), name::<crate::doc::DocCellsResult>(g)),
         (method::XLSX_WATCH, Some(name::<crate::doc::XlsxWatchParams>(g)), name::<crate::doc::XlsxWatchResult>(g)),
+        (method::PDF_READ, Some(name::<crate::doc::PdfReadParams>(g)), name::<crate::doc::PdfReadResult>(g)),
+        (method::PDF_TRANSLATE, Some(name::<crate::doc::PdfTranslateParams>(g)), name::<api::ModelsTitleResult>(g)),
         (method::OFFICE_HISTORY, Some(name::<crate::doc::OfficeTarget>(g)), name::<crate::doc::OfficeHistory>(g)),
         (method::OFFICE_PAGE, Some(name::<crate::doc::OfficePageParams>(g)), name::<crate::doc::OfficePage>(g)),
         (method::OFFICE_OPEN, Some(name::<crate::doc::OfficeOpenParams>(g)), name::<crate::doc::OfficeOpened>(g)),

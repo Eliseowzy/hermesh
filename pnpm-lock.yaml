@@ -5,7 +5,6 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@betteroffice/fonts-cjk': file:third_party/betteroffice/fonts-cjk.tgz
   '@betteroffice/fonts-latin': file:third_party/betteroffice/fonts-latin.tgz
   '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz
   '@betteroffice/docx': file:third_party/betteroffice/docx.tgz
@@ -45,28 +44,25 @@ importers:
         version: file:third_party/betteroffice/docx-i18n.tgz
       '@betteroffice/docx-react':
         specifier: file:../../third_party/betteroffice/docx-react.tgz
-        version: file:third_party/betteroffice/docx-react.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: file:third_party/betteroffice/docx-react.tgz(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@betteroffice/fonts':
         specifier: file:../../third_party/betteroffice/fonts.tgz
-        version: file:third_party/betteroffice/fonts.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)
-      '@betteroffice/fonts-cjk':
-        specifier: file:../../third_party/betteroffice/fonts-cjk.tgz
-        version: file:third_party/betteroffice/fonts-cjk.tgz
+        version: file:third_party/betteroffice/fonts.tgz
       '@betteroffice/pptx-i18n':
         specifier: file:../../third_party/betteroffice/pptx-i18n.tgz
         version: file:third_party/betteroffice/pptx-i18n.tgz
       '@betteroffice/pptx-react':
         specifier: file:../../third_party/betteroffice/pptx-react.tgz
-        version: file:third_party/betteroffice/pptx-react.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: file:third_party/betteroffice/pptx-react.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@betteroffice/xlsx':
         specifier: file:../../third_party/betteroffice/xlsx.tgz
-        version: file:third_party/betteroffice/xlsx.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)
+        version: file:third_party/betteroffice/xlsx.tgz
       '@betteroffice/xlsx-i18n':
         specifier: file:../../third_party/betteroffice/xlsx-i18n.tgz
         version: file:third_party/betteroffice/xlsx-i18n.tgz
       '@betteroffice/xlsx-react':
         specifier: file:../../third_party/betteroffice/xlsx-react.tgz
-        version: file:third_party/betteroffice/xlsx-react.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: file:third_party/betteroffice/xlsx-react.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@bufbuild/protobuf':
         specifier: 2.16.0
         version: 2.16.0
@@ -472,10 +468,6 @@ packages:
   '@betteroffice/docx@file:third_party/betteroffice/docx.tgz':
     resolution: {integrity: sha512-rZpJXc1zqhIyj4BADUJ/t77fVfDJ37AiWtTbGwAWuuAetjP6W4QBDjt2S8feMe5LihfkTLJ0bTgTLKkjSMEZJQ==, tarball: file:third_party/betteroffice/docx.tgz}
     version: 0.6.1
-
-  '@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz':
-    resolution: {integrity: sha512-RdL202Ia+PMqzaQGPpFybtbGGke5ROWtFiVIZW08AcvV78lWNEyg0VedPovtUan4lcb0Ae+efH5DIENwP4Pchg==, tarball: file:third_party/betteroffice/fonts-cjk.tgz}
-    version: 0.5.0
 
   '@betteroffice/fonts-latin@file:third_party/betteroffice/fonts-latin.tgz':
     resolution: {integrity: sha512-H+zW6AYDjJVyyasl99r4PYSiklswRQlwL+7W5ajBjftnHiCSrwE1rYdBVhLlLYIMJ82MKvbmv/cfCCJApPXjnQ==, tarball: file:third_party/betteroffice/fonts-latin.tgz}
@@ -4213,11 +4205,11 @@ snapshots:
 
   '@betteroffice/docx-i18n@file:third_party/betteroffice/docx-i18n.tgz': {}
 
-  '@betteroffice/docx-react@file:third_party/betteroffice/docx-react.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@betteroffice/docx-react@file:third_party/betteroffice/docx-react.tgz(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@betteroffice/docx': file:third_party/betteroffice/docx.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)
+      '@betteroffice/docx': file:third_party/betteroffice/docx.tgz
       '@betteroffice/docx-i18n': file:third_party/betteroffice/docx-i18n.tgz
-      '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)
+      '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz
       '@radix-ui/react-select': 2.4.1(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       clsx: 2.1.1
       sonner: 2.0.8(@types/react@19.2.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -4230,29 +4222,25 @@ snapshots:
       - '@types/react'
       - '@types/react-dom'
 
-  '@betteroffice/docx@file:third_party/betteroffice/docx.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)':
+  '@betteroffice/docx@file:third_party/betteroffice/docx.tgz':
     dependencies:
-      '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)
+      '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz
     transitivePeerDependencies:
       - '@betteroffice/fonts-cjk'
       - '@betteroffice/fonts-intl'
 
-  '@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz': {}
-
   '@betteroffice/fonts-latin@file:third_party/betteroffice/fonts-latin.tgz': {}
 
-  '@betteroffice/fonts@file:third_party/betteroffice/fonts.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)':
+  '@betteroffice/fonts@file:third_party/betteroffice/fonts.tgz':
     dependencies:
       '@betteroffice/fonts-latin': file:third_party/betteroffice/fonts-latin.tgz
-    optionalDependencies:
-      '@betteroffice/fonts-cjk': file:third_party/betteroffice/fonts-cjk.tgz
 
   '@betteroffice/pptx-i18n@file:third_party/betteroffice/pptx-i18n.tgz': {}
 
-  '@betteroffice/pptx-react@file:third_party/betteroffice/pptx-react.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@betteroffice/pptx-react@file:third_party/betteroffice/pptx-react.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)
-      '@betteroffice/pptx': file:third_party/betteroffice/pptx.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)
+      '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz
+      '@betteroffice/pptx': file:third_party/betteroffice/pptx.tgz
       '@betteroffice/pptx-i18n': file:third_party/betteroffice/pptx-i18n.tgz
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -4260,19 +4248,19 @@ snapshots:
       - '@betteroffice/fonts-cjk'
       - '@betteroffice/fonts-intl'
 
-  '@betteroffice/pptx@file:third_party/betteroffice/pptx.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)':
+  '@betteroffice/pptx@file:third_party/betteroffice/pptx.tgz':
     dependencies:
-      '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)
+      '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz
     transitivePeerDependencies:
       - '@betteroffice/fonts-cjk'
       - '@betteroffice/fonts-intl'
 
   '@betteroffice/xlsx-i18n@file:third_party/betteroffice/xlsx-i18n.tgz': {}
 
-  '@betteroffice/xlsx-react@file:third_party/betteroffice/xlsx-react.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@betteroffice/xlsx-react@file:third_party/betteroffice/xlsx-react.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)
-      '@betteroffice/xlsx': file:third_party/betteroffice/xlsx.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)
+      '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz
+      '@betteroffice/xlsx': file:third_party/betteroffice/xlsx.tgz
       '@betteroffice/xlsx-i18n': file:third_party/betteroffice/xlsx-i18n.tgz
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -4280,9 +4268,9 @@ snapshots:
       - '@betteroffice/fonts-cjk'
       - '@betteroffice/fonts-intl'
 
-  '@betteroffice/xlsx@file:third_party/betteroffice/xlsx.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)':
+  '@betteroffice/xlsx@file:third_party/betteroffice/xlsx.tgz':
     dependencies:
-      '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz(@betteroffice/fonts-cjk@file:third_party/betteroffice/fonts-cjk.tgz)
+      '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz
     transitivePeerDependencies:
       - '@betteroffice/fonts-cjk'
       - '@betteroffice/fonts-intl'

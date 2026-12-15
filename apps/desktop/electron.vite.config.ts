@@ -25,8 +25,6 @@ function desktopAssets(): Plugin {
       });
     },
     generateBundle() {
-      const noto = path.join(import.meta.dirname, "node_modules/@betteroffice/fonts-cjk/LICENSES/OFL-NotoCJK.txt");
-      this.emitFile({ type: "asset", fileName: "licenses/OFL-NotoCJK.txt", source: fs.readFileSync(noto) });
       for (const dir of pdfjsData)
         for (const name of fs.readdirSync(path.join(pdfjsDir, dir)))
           this.emitFile({ type: "asset", fileName: `pdfjs/${dir}/${name}`, source: fs.readFileSync(path.join(pdfjsDir, dir, name)) });

@@ -12,7 +12,7 @@ let lock = readFileSync(lockfile, "utf8");
 const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 const manifest = { commit: git("rev-parse", "HEAD"), dirty: Boolean(git("status", "--porcelain")), packages: {} };
 copyFileSync(resolve(cwd, "LICENSE"), resolve(out, "LICENSE"));
-for (const name of ["fonts-cjk", "fonts-latin", "fonts", ...["docx", "pptx", "xlsx"].flatMap(f => [f, f+"-i18n", f+"-react"])]) {
+for (const name of ["fonts-latin", "fonts", ...["docx", "pptx", "xlsx"].flatMap(f => [f, f+"-i18n", f+"-react"])]) {
   const dir = resolve(cwd, "packages", name);
   const { version } = JSON.parse(readFileSync(resolve(dir, "package.json"), "utf8"));
   const archive = resolve(out, name + ".tgz");

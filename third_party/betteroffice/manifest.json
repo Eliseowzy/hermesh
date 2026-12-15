@@ -2,10 +2,6 @@
   "commit": "8d8b8224dc9a33cb53f52f00728c5f8647caf898",
   "dirty": false,
   "packages": {
-    "fonts-cjk": {
-      "version": "0.5.0",
-      "sha256": "83154c0cb004983189f4e0b290acbbe5a757c715f460f54048cfc17c096f0d43"
-    },
     "fonts-latin": {
       "version": "0.5.0",
       "sha256": "9c134b30b27fd0fd03adca7b977758a5cad4ad4179d1febbf7e489f083d6c321"

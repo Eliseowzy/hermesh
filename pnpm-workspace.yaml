@@ -3,7 +3,6 @@ packages:
   - apps/desktop
   - her/apps/console
 overrides:
-  "@betteroffice/fonts-cjk": file:third_party/betteroffice/fonts-cjk.tgz
   "@betteroffice/fonts-latin": file:third_party/betteroffice/fonts-latin.tgz
   "@betteroffice/fonts": file:third_party/betteroffice/fonts.tgz
   "@betteroffice/docx": file:third_party/betteroffice/docx.tgz

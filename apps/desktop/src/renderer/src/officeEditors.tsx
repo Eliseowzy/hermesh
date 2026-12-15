@@ -7,7 +7,7 @@ import type { OfficeCollaboration } from "./officeReplica";
 
 export type Exporter = { save(): Promise<ArrayBuffer | Uint8Array | null> }
   & Partial<Pick<DocxEditorRef, "readSelectionInfo" | "onSelectionChange" | "scrollToChange" | "scrollToParagraph"> & Pick<PptxAsyncEditorApi, "goToSlide">>;
-export type EditorProps = {
+export type EditorProps = Pick<DocxAsyncEditorProps, "onOpen" | "onSaveRequest" | "onSaveAsRequest"> & {
   onCommentAdd?: DocxAsyncEditorProps["onCommentAdd"];
   onSlide?: (value: PptxPluginSnapshot["selection"]) => void;
   collaboration?: OfficeCollaboration;
@@ -16,7 +16,6 @@ export type EditorProps = {
   readOnly: boolean;
   onReady?: (api: Exporter) => void;
   onDocumentChange?: () => void;
-  onSaveRequest: () => boolean;
   downloadOnSave: boolean;
 };
 

@@ -234,11 +234,11 @@ export default function HostWorkbook({ source, scope, back }: { source: Workbook
     request.current = controller;
     setBusy(true);
     try {
-      await window.hermesh.saveOfficeCopy("offline.xlsx", current.view.bytes);
+      if (!await window.hermesh.saveOfficeCopy("offline.xlsx", current.view.bytes)) return;
       const next = await readWorkbook(source, controller.signal);
       controller.signal.throwIfAborted();
       if (!next.state.can_edit) throw new Error(t("files.retiredBranch"));
-      // Replace the draft only after a successful download and a complete read.
+      // Replace the draft only after a successful export and a complete read.
       await record.write({ view: next });
       controller.signal.throwIfAborted();
       setError("");

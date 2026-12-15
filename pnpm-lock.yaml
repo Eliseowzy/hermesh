@@ -454,11 +454,11 @@ packages:
     engines: {node: '>=6.9.0'}
 
   '@betteroffice/docx-i18n@file:third_party/betteroffice/docx-i18n.tgz':
-    resolution: {integrity: sha512-uNjIQiSwMUSWGQw8nFcoH+jJN9sBGs8VLdWk4eX/id1TTLw8oxzDMfzbDMI4AAoOrNxmuPS9QB37wPg6w4kpCw==, tarball: file:third_party/betteroffice/docx-i18n.tgz}
+    resolution: {integrity: sha512-tzBho23hOkEt4cR/yHuWcP6XugmkbtRMZhR8Hd/AZc0f91VkpdNvkhE2BIW9BdrlYHn6Zpld5kiO7N4nR1l93w==, tarball: file:third_party/betteroffice/docx-i18n.tgz}
     version: 0.6.1
 
   '@betteroffice/docx-react@file:third_party/betteroffice/docx-react.tgz':
-    resolution: {integrity: sha512-i146rJ73lUYHraPCfITtPGthA6iRZBt7s3Ttz52evYmPZxR8JD8yeXhprxvRKRZ49XTmtUYv3gYeHoKOSZ/2Mg==, tarball: file:third_party/betteroffice/docx-react.tgz}
+    resolution: {integrity: sha512-1GKCNnexngIAM90A4JrtJDcEKWDLXw/X59hGH5z2b1zUpv8nRIRDVAGloaSlxp4mVqIBq4PzqyIBPsHMjKbiTA==, tarball: file:third_party/betteroffice/docx-react.tgz}
     version: 0.6.1
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
@@ -494,11 +494,11 @@ packages:
         optional: true
 
   '@betteroffice/pptx-i18n@file:third_party/betteroffice/pptx-i18n.tgz':
-    resolution: {integrity: sha512-CFfoZLft2LFWs4YHb7fIsvcmki3fLHfC6TJwB3zvCnoYqqYzVWlCa9DZ//oxv3uq9GkCL/GVthm/iKOnO2U8Hw==, tarball: file:third_party/betteroffice/pptx-i18n.tgz}
+    resolution: {integrity: sha512-1eFudMt+Lss8f7xo/dmxtmsvsXqUfkQ3E0znYwwTd71R4e/H6VAf5kg3sJwng/N1cemFDrpoUE5Z9zwsu3/kHg==, tarball: file:third_party/betteroffice/pptx-i18n.tgz}
     version: 0.6.1
 
   '@betteroffice/pptx-react@file:third_party/betteroffice/pptx-react.tgz':
-    resolution: {integrity: sha512-zH6mgihG5GoY5sEPz+KrGnxUOSiS1jGRONCYe5N6+Ov+zmO9Ls/OA3tMycnzIeTY3BlvaCbv7aaz68+cJLqSOg==, tarball: file:third_party/betteroffice/pptx-react.tgz}
+    resolution: {integrity: sha512-1kIrUcEH76HJGqvCiCIY2j8EIvsSOYH1xhvFpkUfRWOK2A3dCHni5ruiL7Rt2/xUwR0uxsloUjBZC4jiPrcE6Q==, tarball: file:third_party/betteroffice/pptx-react.tgz}
     version: 0.6.1
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
@@ -509,11 +509,11 @@ packages:
     version: 0.6.1
 
   '@betteroffice/xlsx-i18n@file:third_party/betteroffice/xlsx-i18n.tgz':
-    resolution: {integrity: sha512-AUbEcnVL/Ln8tNmINuGlkKmJG3SM9roPXPrWKDIVMIZ7mB8RkUKlOaRFbzMJJpOB1Uh0MkqhpDlAvPJSZH+M1w==, tarball: file:third_party/betteroffice/xlsx-i18n.tgz}
+    resolution: {integrity: sha512-l/XuvurS/mZRxWLXoIas6QxVjdCZIeRfY2iBLaf5sHW/2qV1N4HJWIjhArAoK9FCnuLiSYeO+ZDSR5+pLTsseQ==, tarball: file:third_party/betteroffice/xlsx-i18n.tgz}
     version: 0.6.1
 
   '@betteroffice/xlsx-react@file:third_party/betteroffice/xlsx-react.tgz':
-    resolution: {integrity: sha512-wcYJIpZ1TbnGRBZqnvQq0NU2Dg0kkzDqHfaHw1bVXcLTf97eyCJjzAu/YhEkE/ZM8yrNUv0XC6HElQO13fuu4g==, tarball: file:third_party/betteroffice/xlsx-react.tgz}
+    resolution: {integrity: sha512-dgoNQcEr9ShZl0yli79rCKLFt+tpzKdtC14wPpDWPp0EPFkI3Md4+Gu+/8CiwSSdYRmuc5wlDFnZkPXx6BfLVA==, tarball: file:third_party/betteroffice/xlsx-react.tgz}
     version: 0.6.1
     peerDependencies:
       react: ^18.0.0 || ^19.0.0

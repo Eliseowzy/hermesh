@@ -1,5 +1,5 @@
 {
-  "commit": "cd1cf4a52767ad6d326026618bf85b2bfdf9be53",
+  "commit": "8d8b8224dc9a33cb53f52f00728c5f8647caf898",
   "dirty": false,
   "packages": {
     "fonts-cjk": {
@@ -20,11 +20,11 @@
     },
     "docx-i18n": {
       "version": "0.6.1",
-      "sha256": "3e46d5ef6a918a7ae00a86c85ba6d43db9a522c595768568b1ea32b53384cd9b"
+      "sha256": "df38dbd99d895f244198def2ba9519f0d1a43e326c5ea936b4cb27fbc92ff3eb"
     },
     "docx-react": {
       "version": "0.6.1",
-      "sha256": "7e5385c38989bd97659af457c9ce5666a75bfe34a785df1356ba42976bdb95d1"
+      "sha256": "2f83f53ca9f275780c5a0a24212ae4c4d1732be4326e5127a717dfe06566f56d"
     },
     "pptx": {
       "version": "0.6.1",
@@ -32,11 +32,11 @@
     },
     "pptx-i18n": {
       "version": "0.6.1",
-      "sha256": "693a95bc74bc5186c0f79ad90c0c39473dce48dcff56d99a0ab32acb1ab1e422"
+      "sha256": "09db3d51e70c1826c001412d175d2a0af2cd4874b6d951e6b63372228e9a45dc"
     },
     "pptx-react": {
       "version": "0.6.1",
-      "sha256": "504943f6839029f1fedb63d37652622094c2470340e53282ebcaede36435fc54"
+      "sha256": "c76e16403b895abaf7d0bb7c938db286e7e054427edc4c419a19e63a5207d2ee"
     },
     "xlsx": {
       "version": "0.6.1",
@@ -44,13 +44,13 @@
     },
     "xlsx-i18n": {
       "version": "0.6.1",
-      "sha256": "20bbe9973bf38f74ded7b3c6fca015411f5b691e5dddd938f1986aeb80ea594f"
+      "sha256": "6ddb72a2ed8dc8082a6d8d6639d6d1f7a070a90c602d432a0ce49109922238a0"
     },
     "xlsx-react": {
       "version": "0.6.1",
-      "sha256": "720a4a688bdd395852afd33d196d25234e5849aa25538371326aedb831896e09"
+      "sha256": "14dea29816e58f283a31f7e1502c42c6208c110d0b2427f6e9bc544ef06428a4"
     }
   },
-  "xlsxNativeSha256": "d7eef8cbfb815b74046e4feaefe9fc5b34f2c8b810bd7615af4913a8113ab9c7",
-  "docxNativeSha256": "0d5bc634b3266984c25ca819390df6bb680c274b10bb5efa601f672515f947df"
+  "xlsxNativeSha256": "d5490b813da8e13876ef9e8082329cf2fa01db25447c7e6067865fe0c9a012ef",
+  "docxNativeSha256": "3a088648b2b11a9ccdc9a5e2d790f19c4aa7f7caa06028d67ed4938e636a6f20"
 }

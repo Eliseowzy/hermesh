@@ -5,9 +5,17 @@ import { OfficeView, WorkbookRecovery } from "../../src/renderer/src/OfficeView"
 const name = location.search.slice(1);
 document.documentElement.lang = navigator.language;
 window.fontRequests = [];
+window.saves = [];
 window.hermesh = {
+  pathForFile: file => file.name,
+  closeOfficeCopy: id => { window.closedCopy = id; },
   officeFont: async family => { window.fontRequests.push(family); return null; },
-  saveOfficeCopy: async (_name, data) => { window.saved = data; },
+  saveOfficeCopy: async (file, data, id, saveAs) => {
+    window.saves.push({ id, saveAs });
+    if (window.cancelSave) return null;
+    window.saved = data;
+    return "copy-" + file;
+  },
 };
 const rpc = {
   async request(method, params) {

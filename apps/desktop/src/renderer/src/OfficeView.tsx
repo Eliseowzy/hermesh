@@ -35,21 +35,37 @@ export function OfficeView(props: OfficeViewProps) {
   const [live, setLive] = useState(!!useContext(OfficeJump));
   if (live && host && officeFormat(name) !== "xlsx") return <SharedDocument key={JSON.stringify([scope, host.session, host.path])} source={host} scope={scope} name={name} back={() => setLive(false)} />;
   if (live && host) return <Suspense fallback="…"><HostWorkbook key={JSON.stringify([scope, host.session, host.path])} scope={scope} source={host} back={() => setLive(false)} /></Suspense>;
-  return <LocalDocument key={scope} {...props} openShared={() => setLive(true)} />;
+  return <LocalFiles key={scope} {...props} openShared={() => setLive(true)} />;
 }
 
-function LocalDocument({ bytes, name, scope, host, openShared }: OfficeViewProps & { openShared: () => void }) {
+type LocalProps = OfficeViewProps & { openShared: () => void };
+
+function LocalFiles(props: LocalProps) {
+  const [opened, setOpened] = useState<OfficeViewProps & { id: string }>();
+  async function open(file: File) {
+    const scope = JSON.stringify(["opened", window.hermesh?.pathForFile(file) || file.name]);
+    setOpened({ id: crypto.randomUUID(), name: file.name, bytes: new Uint8Array(await file.arrayBuffer()), scope });
+  }
+  return <LocalDocument key={opened?.id} {...(opened ?? props)} openShared={props.openShared} open={open} />;
+}
+
+function LocalDocument({ bytes, name, scope, host, openShared, open }: LocalProps & { open: (file: File) => Promise<void> }) {
   const { t } = useTranslation("session");
   const [draft, setDraft] = useState<Draft>();
   const edit = !!window.hermesh && !!draft;
   const [error, setError] = useState("");
-  const [status, setStatus] = useState<"pending" | "draft" | "saved">();
+  const [status, setStatus] = useState<"pending" | "draft">();
   const [editor, setEditor] = useState<Exporter>();
   const format = officeFormat(name);
   const source = edit && draft?.bytes ? draft.bytes : bytes;
   const file = useMemo(() => source.slice(), [source]);
-  const queue = useRef(Promise.resolve());
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const change = useRef(0);
+  const [id] = useState(() => crypto.randomUUID());
+
+  useEffect(() => () => {
+    void queue.current.then(() => window.hermesh?.closeOfficeCopy(id));
+  }, [id]);
 
   useEffect(() => {
     let live = true;
@@ -61,41 +77,39 @@ function LocalDocument({ bytes, name, scope, host, openShared }: OfficeViewProps
   }, [scope, bytes]);
 
   const onReady = useCallback((api: Exporter) => setEditor(api), []);
-  const save = useCallback((download: boolean) => {
+  const save = useCallback((mode: "draft" | "save" | "as") => {
     if (!editor || !draft || !edit) return false;
     const version = ++change.current;
-    setStatus("pending");
+    if (mode === "draft") setStatus("pending");
     setError("");
-    queue.current = queue.current.then(async () => {
-      if (!download && version !== change.current) return;
+    const result = queue.current.then(async () => {
+      if (mode === "draft" && version !== change.current) return;
       const data = await editor.save();
       if (!data) throw new Error("Office export failed");
       const copy = new Uint8Array(data);
-      if (download && window.hermesh) await window.hermesh.saveOfficeCopy(name, copy);
+      const saved = mode !== "draft" && await window.hermesh?.saveOfficeCopy(name, copy, id, mode === "as");
       await draft.write(copy);
-      if (version === change.current) setStatus(download ? "saved" : "draft");
+      if (version === change.current) setStatus(saved ? undefined : "draft");
+      if (saved) return { fileName: saved };
     }).catch((e: unknown) => {
       setStatus(undefined);
       setError(String(e));
     });
-    return false;
-  }, [draft, edit, editor, name]);
-  const onDocumentChange = useCallback(() => { save(false); }, [save]);
-  const onSaveRequest = useCallback(() => save(true), [save]);
+    queue.current = result;
+    return result;
+  }, [draft, edit, editor, name, id]);
+  const onDocumentChange = useCallback(() => { void save("draft"); }, [save]);
+  const onSaveRequest = useCallback(() => save("save"), [save]);
+  const onSaveAsRequest = useCallback(() => save("as"), [save]);
   const props: EditorProps = {
-    file, fileName: name, readOnly: !edit, downloadOnSave: false, onSaveRequest,
+    file, fileName: name, readOnly: !edit, downloadOnSave: false, onOpen: open, onSaveRequest, onSaveAsRequest,
     onReady: edit ? onReady : undefined, onDocumentChange: edit ? onDocumentChange : undefined,
   };
   if (window.hermesh && !draft && !error) return <>…</>;
   return (
     <div className="office-view" onKeyDown={e => e.stopPropagation()}>
       <div className="sfv-bar">
-        {edit && (
-          <>
-            <button type="button" disabled={!editor} onClick={onSaveRequest}>{t("files.save")}</button>
-            <span role="status">{status === "saved" ? t("files.saved") : status === "draft" ? t("files.draftSaved") : status === "pending" ? t("files.savingDraft") : t("files.officeCopyHint")}</span>
-          </>
-        )}
+        {edit && <span role="status">{status === "draft" ? t("files.draftSaved") : status === "pending" ? t("files.savingDraft") : t("files.officeCopyHint")}</span>}
         {host && <button type="button" onClick={openShared}>{t(format === "xlsx" ? "files.hostOpen" : "files.officeOpen")}</button>}
         {error && <span role="alert">{error}</span>}
       </div>

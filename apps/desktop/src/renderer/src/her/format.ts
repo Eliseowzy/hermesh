@@ -1,4 +1,4 @@
-import { callTarget, toolObject, hourMinute, isYesterday, modelName, monthDay, sameDay, weekday, withinWeek, workSummary, type ToolView, type WorkItem } from "@hermesh/her-client";
+import { browserOutcome, detailsOf, callTarget, toolObject, hourMinute, isYesterday, modelName, monthDay, sameDay, weekday, withinWeek, workSummary, type ToolView, type WorkItem } from "@hermesh/her-client";
 import type { ModelSummary, ModelsListResult, PermissionMode, ThinkingLevel } from "@hermesh/her-protocol";
 import { i18n } from "../../../shared/i18n";
 
@@ -95,7 +95,8 @@ export function toolVerb(tool: ToolView): string {
   if (tool.state === "awaiting_approval") return t("steps.awaiting");
   const live = tool.state === "running" || tool.state === "pending" || tool.state === "streaming";
   if (callTarget(tool.name, tool.args).name.startsWith("browser_")) {
-    return t(tool.state === "failed" ? "steps.browser.failed" : live ? "steps.browser.doing" : "steps.browser.done");
+    const status = live ? "doing" : browserOutcome(detailsOf(tool.result), tool.state === "failed");
+    return t(`steps.browser.${status}`);
   }
   return t(`steps.${tool.category}.${live ? "doing" : "done"}`);
 }

@@ -1302,6 +1302,28 @@ fn plan(shared: &Shared, messages: &[Value], name: &str, arg: &str, prompt: &str
             0 => Plan::Step(Step::calls(vec![("read", json!({"path": arg}))])),
             _ => done("read"),
         },
+        "browser_probe" => match step {
+            0 if arg.starts_with("price ") => Plan::Step(Step::calls(vec![("browser_navigate", json!({"url":&arg[6..]}))])),
+            1 if arg.starts_with("price ") && last_tool_result(messages).contains("Values may change") => {
+                Plan::Step(Step::calls(vec![("browser_wait", json!({"text_gone":"Old price"}))]))
+            }
+            2 if arg.starts_with("price ") => Plan::Step(Step::calls(vec![("browser_snapshot", json!({}))])),
+            0 if arg.starts_with("evidence ") => Plan::Step(Step::calls(vec![("browser_navigate", json!({"url":&arg[9..]}))])),
+            1 if arg.starts_with("evidence ") => Plan::Step(Step::calls(vec![("browser_js", json!({"code":format!("await page.goto('{}')", &arg[9..])}))])),
+            2 if arg.starts_with("evidence ") => {
+                let page = messages.iter().rev().filter(|m| m["role"] == "tool").nth(1).map(content_text).unwrap_or_default();
+                last_words(bot, format!("{}\n{page}", last_tool_result(messages)))
+            }
+            0 if arg.starts_with("slow ") => Plan::Step(Step {
+                delay: Duration::from_millis(100),
+                ..Step::calls(vec![("browser_navigate", json!({"url":&arg[5..]}))])
+            }),
+            0 if arg == "recover" => Plan::Step(Step::calls(vec![("browser_snapshot", json!({}))])),
+            0 if arg.starts_with("js ") => Plan::Step(Step::calls(vec![("browser_js", json!({"code": &arg[3..]}))])),
+            0..=3 if arg == "repeat" => Plan::Step(Step::calls(vec![("browser_wait", json!({"seconds":"invalid"}))])),
+            0 => Plan::Step(Step::calls(vec![("browser_navigate", json!({"url":arg}))])),
+            _ => last_words(bot, last_tool_result(messages)),
+        },
         "browser" => match step {
             0 => Plan::Step(Step::calls(vec![("browser_navigate", json!({"url": arg}))])),
             1 => {

@@ -641,6 +641,16 @@ async fn scripts_run_only_when_enabled_and_ask_once_per_site_unless_bypass() {
     let text = last_results(&h.api).pop().unwrap();
     assert!(text.contains("\"n\": 42") && text.contains("\"title\": \"Other\""), "{text}");
     assert!(text.contains("Changed"), "the change shows: {text}");
+    let script = json!({"expression": "document.querySelector('h1').textContent += ' once'; throw Error('stop')"});
+    h.api.push(Script::tool_call("c3", "browser_eval", script.clone()));
+    h.api.push(Script::tool_call("c4", "browser_eval", script));
+    h.api.push(Script::tool_call("c5", "browser_snapshot", json!({})));
+    h.api.push(Script::text("checked"));
+    run(&mut h.kernel, "check interrupted script").await;
+    let results = last_results(&h.api);
+    assert!(results[results.len()-2].contains("standalone browser_snapshot"));
+    let page = results.last().unwrap();
+    assert!(page.contains("Changed once") && !page.contains("once once"), "{page}");
     h.kernel.shutdown().await;
 
     // Other modes ask once per site, even where the site is allowed to act.

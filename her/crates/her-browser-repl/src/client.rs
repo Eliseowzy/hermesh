@@ -209,8 +209,12 @@ impl ReplClient {
             }
         };
 
-        for task in inflight {
+        for task in &inflight {
             task.abort();
+        }
+        // Do not let a cancelled host action race the next script's checkpoint.
+        for task in inflight {
+            let _ = task.await;
         }
 
         if let Err(err) = outcome {

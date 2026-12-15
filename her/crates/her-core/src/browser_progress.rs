@@ -57,6 +57,7 @@ impl Progress {
             }
             (name == "browser_snapshot"
                 && !result.is_error
+                && details["browser_steps"][0]["readiness"] == "loaded"
                 && self.write_tab.as_deref() == Some(id))
             .then(|| fingerprint((call.arguments.as_str(), result.text_content())))
         });
@@ -127,7 +128,6 @@ impl Progress {
             }
             return false;
         }
-        ctx.tools.clear();
         true
     }
 }

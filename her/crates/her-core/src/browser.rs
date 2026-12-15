@@ -941,6 +941,7 @@ fn output(report: her_browser::session::Report, note: Option<&str>) -> ToolOutpu
     };
     ToolOutput::text(text).with_details(json!({
         "url": report.url, "title": report.title, "tab_id": report.tab, "write_observed": report.write_observed,
+        "browser_steps": [report.observation],
     }))
 }
 
@@ -1249,8 +1250,13 @@ impl TypedTool for BrowserSnapshot {
         if idle.is_some()
             && let Some(previous) = Checkpoint::load(&ctx.output_dir)?
         {
-            note = Some(previous.note());
-            Checkpoint::clear(&ctx.output_dir)?;
+            let mut message = previous.note();
+            if report.observation.readiness == "loaded" {
+                Checkpoint::clear(&ctx.output_dir)?;
+            } else {
+                message.push_str(" Page still changing. Take another standalone browser_snapshot when ready.");
+            }
+            note = Some(message);
         }
         Ok(output(report, note.as_deref()))
     }
@@ -1489,12 +1495,41 @@ impl TypedTool for BrowserAct {
             Authority::ConfirmAction { what, .. } => Some(what.as_str()),
             _ => None,
         });
-        let report = match session.act_confirmed(&action, &place, &ctx.cancel, confirmation).await {
-            Ok(report) => report,
-            Err(err) => return Err(failed_or_probe(&session, err).await),
-        };
-        Ok(output(report, None))
+        // A batch owns its own checkpoint. Standalone calls run under the
+        // kernel's exclusive tool gate, including calls through call_tool.
+        let handle = handle(&ctx)?;
+        let standalone = handle.batch.try_lock().ok();
+        let guard = standalone.is_some() && !matches!(action, Action::Scroll { .. } | Action::Hover);
+        if guard {
+            Checkpoint::require_clear(&ctx.output_dir)?;
+            Checkpoint::begin(&ctx.output_dir, "browser action")?;
+        }
+        let result = session.act_confirmed(&action, &place, &ctx.cancel, confirmation).await;
+        action_output(&ctx, &session, result, guard).await
     }
+}
+
+async fn action_output(
+    ctx: &ToolCtx,
+    session: &BrowserSession,
+    result: Result<her_browser::session::Report, BrowserError>,
+    guarded: bool,
+) -> Result<ToolOutput, ToolError> {
+    let report = match result {
+        Ok(report) => report,
+        Err(err) => {
+            let error = failed_or_probe(session, err).await;
+            if !guarded {
+                return Err(error);
+            }
+            return Ok(ToolOutput::error(format!("{error} Take a standalone browser_snapshot and verify the result before retrying."))
+                .with_details(json!({"write_uncertain": true})));
+        }
+    };
+    if guarded && report.observation.write != Some("unknown") {
+        Checkpoint::clear(&ctx.output_dir)?;
+    }
+    Ok(output(report, None))
 }
 
 async fn browser_task(
@@ -1519,7 +1554,8 @@ async fn browser_task(
     let plan = session.plan_task(&page, name, args.inputs).map_err(failed)?;
     let total = plan.actions().len();
     let judge = handle.judge.get().ok_or_else(|| ToolError::Failed("Cannot check task permissions here.".into()))?;
-    let mut checkpoint = Checkpoint { completed: 0, total, in_flight: false };
+    let mut checkpoint = Checkpoint::batch(total);
+    let mut observations = Vec::new();
     for (i, action) in plan.actions().iter().enumerate() {
         let n = i + 1;
         if ctx.cancel.is_cancelled() { return Err(ToolError::Cancelled); }
@@ -1540,6 +1576,7 @@ async fn browser_task(
                 )));
             }
         }
+        crate::task::check_budget()?;
         checkpoint.in_flight = true;
         checkpoint.save(&ctx.output_dir)?;
         ctx.progress.emit(&format!("Step {n} of {total} (browser_act)\n"));
@@ -1552,9 +1589,22 @@ async fn browser_task(
                 )));
             }
         };
+        observations.push(report.observation.clone());
+        if report.observation.write == Some("unknown") {
+            let mut result = output(report, Some("Stopped. Take a standalone browser_snapshot and check the record before continuing."));
+            result.is_error = true;
+            if let Some(details) = &mut result.details {
+                details["browser_steps"] = json!(observations);
+            }
+            return Ok(result);
+        }
         if n == total {
             Checkpoint::clear(&ctx.output_dir)?;
-            return Ok(output(report, Some(&format!("Ran all {total} steps of {name}. Verify the task outcome."))));
+            let mut result = output(report, Some(&format!("Ran all {total} steps of {name}. Verify the task outcome.")));
+            if let Some(details) = &mut result.details {
+                details["browser_steps"] = json!(observations);
+            }
+            return Ok(result);
         }
         checkpoint.completed = n;
         checkpoint.in_flight = false;
@@ -2510,18 +2560,17 @@ impl TypedTool for BrowserEval {
     async fn run(&self, args: EvalArgs, ctx: ToolCtx) -> Result<ToolOutput, ToolError> {
         let (page, which) = approved(&ctx).ok_or_else(|| ToolError::Failed("the call has no approved page".into()))?;
         let session = in_use(&ctx, which).await?;
-        let report = match session.eval(&page, &args.expression).await {
-            Ok(report) => report,
-            Err(err) => return Err(failed_or_probe(&session, err).await),
-        };
-        Ok(output(report, None))
+        Checkpoint::require_clear(&ctx.output_dir)?;
+        Checkpoint::begin(&ctx.output_dir, "browser script")?;
+        let result = session.eval(&page, &args.expression).await;
+        action_output(&ctx, &session, result, true).await
     }
 }
 
 // ---- browser_batch ----
 
 mod checkpoint;
-use checkpoint::Checkpoint;
+pub(crate) use checkpoint::Checkpoint;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(crate) struct BatchArgs {
@@ -2621,7 +2670,8 @@ impl TypedTool for BrowserBatch {
         }
         let judge = handle.judge.get().cloned();
         let total = steps.len();
-        let mut checkpoint = Checkpoint { completed: 0, total, in_flight: false };
+        let mut checkpoint = Checkpoint::batch(total);
+        let mut observations = Vec::new();
         let mut content = Vec::new();
         let mut texts = Vec::new();
         let mut details = None;
@@ -2674,6 +2724,10 @@ impl TypedTool for BrowserBatch {
             };
             // Steps before the last report briefly; the last one shows every change since
             // the batch began.
+            if crate::task::check_budget().is_err() {
+                stopped = Some(crate::task::RESERVED.to_string());
+                break;
+            }
             checkpoint.in_flight = true;
             checkpoint.save(&ctx.output_dir)?;
             ctx.progress.emit(&format!("Step {n} of {total} ({name})\n"));
@@ -2692,8 +2746,15 @@ impl TypedTool for BrowserBatch {
                 }
             }
             texts.push(format!("Step {n} of {total} ({name}):\n{text}"));
-            if output.details.is_some() {
-                details = output.details;
+            if let Some(mut step) = output.details {
+                if let Some(items) = step["browser_steps"].as_array_mut() {
+                    observations.append(items);
+                }
+                details = Some(step);
+            }
+            if observations.last().is_some_and(|step| step["write"] == "unknown") {
+                stopped = Some(format!("Step {n} has an unverified write. Check the record before continuing."));
+                break;
             }
             if output.is_error {
                 stopped = Some(format!("Step {n} ({name}) failed, so the batch stopped. {}", checkpoint.note()));
@@ -2711,6 +2772,9 @@ impl TypedTool for BrowserBatch {
             texts.push(format!(
                 "{why} {ran} of {total} steps ran; the rest did not. Take a snapshot to see the page."
             ));
+        }
+        if let Some(details) = &mut details {
+            details["browser_steps"] = Value::Array(observations);
         }
         content.insert(0, UserContent::Text { text: texts.join("\n\n") });
         Ok(ToolOutput {

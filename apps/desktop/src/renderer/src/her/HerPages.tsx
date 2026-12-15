@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import type { BrowserPathsParams, BrowserStatus, ChatGptStatus, ModelsListResult, ProviderSummary, SkillsFilesResult, SkillsListResult, StorageUsage, WebSearchSource, WebSearchStatus } from "@hermesh/her-protocol";
+import type { BrowserPathsParams, BrowserStatus, ChatGptStatus, ModelsListResult, OpenCodeStatus, ProviderSummary, SkillsFilesResult, SkillsListResult, StorageUsage, WebSearchSource, WebSearchStatus } from "@hermesh/her-protocol";
 import type { SessionView } from "@hermesh/her-client";
 import { agoText } from "@hermesh/core";
 import { ComputerUse } from "../her-computer/ComputerUse";
@@ -154,13 +154,57 @@ export function ModelPage({ view, op, onBack, onClose }: { view: SessionView | n
   const st = useStore();
   const now = useNow(60_000);
   const models = her.env.models;
+  const { call } = her;
   const read = useCallback(() => her.call("chatgpt/status", {}), [her.call]);
   const gpt = useRead<ChatGptStatus>(herAnswers(her.machine, "chatgpt/status") === false ? null : read, ["models/changed"]);
+  const readOc = useCallback(() => call("opencode/status", {}), [call]);
+  const oc = useRead<OpenCodeStatus>(herAnswers(her.machine, "opencode/status") === false ? null : readOc, ["models/changed"]);
+  const { again: ocAgain } = oc;
   const [signingIn, setSigningIn] = useState(false);
+  const [ocBusy, setOcBusy] = useState(false);
   const g = group(models.providers);
   const status = gpt.value;
   const ready = status?.connection?.state === "ready";
   const gptModels = models.models.filter((m) => m.provider === status?.connection?.provider_id);
+  const ocStatus = oc.value;
+  const ocPending = ocStatus?.state === "pending";
+  const ocReady = ocStatus?.connection?.state === "ready";
+  const ocModels = models.models.filter((m) => m.provider === ocStatus?.connection?.provider_id);
+  useEffect(() => {
+    if (!ocPending) return;
+    const timer = window.setInterval(() => void ocAgain(), 2000);
+    return () => window.clearInterval(timer);
+  }, [ocPending, ocAgain]);
+  const signInOc = () => {
+    setOcBusy(true);
+    her
+      .call("opencode/login", {})
+      .then((started) => {
+        if (started.authorize_url) window.hermesh?.openExternal(started.authorize_url);
+        return oc.again();
+      })
+      .catch((e: unknown) => st.show(errorText(e)))
+      .finally(() => setOcBusy(false));
+  };
+  const cancelOc = () => {
+    if (!ocStatus?.login_id) return;
+    setOcBusy(true);
+    her
+      .call("opencode/cancel", { login_id: ocStatus.login_id })
+      .then(() => oc.again())
+      .catch((e: unknown) => st.show(errorText(e)))
+      .finally(() => setOcBusy(false));
+  };
+  const disconnectOc = () =>
+    st.set({
+      sheet: {
+        kind: "confirm",
+        title: t("hp.opencodeForgetTitle"),
+        message: t("hp.opencodeForgetMessage", { machine: her.machine.machineName }),
+        button: t("hp.opencodeDisconnect"),
+        run: () => her.call("opencode/logout", {}).then(() => oc.again()),
+      },
+    });
   const signIn = () => {
     setSigningIn(true);
     const ended = window.hermesh ? window.hermesh.signInHerChatGpt(her.machine.machineId) : Promise.reject(new Error("no bridge"));
@@ -233,6 +277,38 @@ export function ModelPage({ view, op, onBack, onClose }: { view: SessionView | n
                   </button>
                 )}
               </div>
+              {herAnswers(her.machine, "opencode/status") !== false && (
+                <div className="frow mrow" data-testid="her-opencode">
+                  <span className="hp-mark">O</span>
+                  <span className="ft">
+                    <span className="fn">OpenCode Go</span>
+                    <span className={`fdesc ${ocStatus?.connection?.state === "needs_login" ? "warn" : ""}`}>
+                      {ocPending
+                        ? ocStatus?.user_code
+                          ? t("hp.opencodeWaitingCode", { code: ocStatus.user_code })
+                          : t("hp.chatgptWaiting")
+                        : ocReady
+                          ? t("hp.chatgptReady", { shown: ocModels.filter((m) => m.shown).length, count: ocModels.length })
+                          : ocStatus?.connection?.state === "needs_login"
+                            ? t("hp.chatgptExpired")
+                            : t("hp.opencodeNote")}
+                    </span>
+                  </span>
+                  {ocPending ? (
+                    <button className="btn" disabled={ocBusy} onClick={cancelOc}>
+                      {t("sheet.cancel")}
+                    </button>
+                  ) : ocReady ? (
+                    <button className="btn" disabled={ocBusy} onClick={disconnectOc}>
+                      {t("hp.opencodeDisconnect")}
+                    </button>
+                  ) : (
+                    <button className="btn primary" disabled={ocBusy || !reachable(her.machine)} data-testid="her-opencode-sign-in" onClick={signInOc}>
+                      {t("hp.signIn")}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
             <p className="set-note">{t("hp.subscriptionNote")}</p>
           </section>

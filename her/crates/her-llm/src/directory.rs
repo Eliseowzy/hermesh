@@ -1204,7 +1204,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let directory = ModelDirectory::new(Some(dir.path().to_path_buf()));
         let mut p = provider(vec![ModelToml::new("deepseek-flash")]);
-        p.plan = Some(crate::catalog::PlanConfig { key_url: "https://example.invalid/plan".into() });
+        p.plan = Some(crate::catalog::PlanConfig { key_url: "https://example.invalid/plan".into(), verify_url: None });
         let seeds = directory.models(&p);
         assert_eq!(seeds.source, IdSource::Config);
         assert_eq!(seeds.models.len(), 1, "do not import the full API catalog");

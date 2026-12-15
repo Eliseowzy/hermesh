@@ -8,23 +8,30 @@ import UIKit
 // Shared conversation row, ending, scroll-follow, toolbar, and failure components used by
 // SessionPage and Her sub-agent records (ProgressPage).
 
-/// The archived note at the top of a conversation, with Unarchive.
+/// The archived note at the top of a conversation, with Unarchive for its owner.
 struct ArchivedNote: View {
     @Environment(AppModel.self) private var model
     let session: Session
+    /// Who shares the session with this owner, when it is another's: only they unarchive it.
+    var sharer: String? = nil
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "archivebox")
-            if session.workspaceStrategy.worktreeKept {
+            if let sharer {
+                Text("\(sharer) archived this session. It’s read-only.")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if session.workspaceStrategy.worktreeKept {
                 Text("Archived: read-only; the worktree is kept for local files.")
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 Text("Archived: read-only; the worktree is released and the changes stay on the branch.")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Button("Unarchive") { Task { await model.setArchived(session, false) } }
-                .foregroundStyle(.tint)
+            if sharer == nil {
+                Button("Unarchive") { Task { await model.setArchived(session, false) } }
+                    .foregroundStyle(.tint)
+            }
         }
         .font(.footnote).foregroundStyle(.secondary)
         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -92,13 +99,15 @@ struct StepView: View, Equatable {
     var copyText: String?
     var replyEnd = false
     var checkpoint: Hermesh_Session_V1_Checkpoint?
+    /// A message a person the session is shared with wrote, or its owner's in a session shared with this one (§3.4).
+    var byline: MessageByline?
 
     /// The same row while its step is, and what it reads of the session: the session itself is another value at
     /// every event (its last event's number), and every row was drawn again at each word that streamed in.
     nonisolated static func == (a: StepView, b: StepView) -> Bool {
         let (s, t) = (a.session, b.session)
         return a.step == b.step && a.previousTurn == b.previousTurn && a.live == b.live && a.copyText == b.copyText
-            && a.replyEnd == b.replyEnd && a.checkpoint == b.checkpoint
+            && a.replyEnd == b.replyEnd && a.checkpoint == b.checkpoint && a.byline == b.byline
             && s.sessionID == t.sessionID && s.machineID == t.machineID && s.status == t.status && s.createdBy == t.createdBy
             && s.offlineQueued == t.offlineQueued && s.isHerConversation == t.isHerConversation
             && s.progress.hasLastFailure == t.progress.hasLastFailure && s.progress.lastFailure == t.progress.lastFailure
@@ -161,10 +170,23 @@ struct StepView: View, Equatable {
             let turnActions: PromptTurnActions? = (!steered && turn > 0 && !session.offlineQueued && session.status != .archived && !session.isHerConversation)
                 ? promptTurnActions
                 : nil
-            PromptBubble(text: text, sent: at, from: sender(asker.isEmpty ? session.createdBy : asker),
-                         attachments: attachments, sessionID: session.sessionID, machineID: session.machineID,
-                         faded: session.offlineQueued,
-                         note: note, turn: turn, turnActions: turnActions, seq: item.seq, quotes: quotes) { EmptyView() }
+            VStack(alignment: .trailing, spacing: 4) {
+                if let byline, !byline.text.isEmpty {
+                    HStack(spacing: 5) {
+                        if let person = byline.person { PersonAvatar(person: person, size: 16) }
+                        Text(verbatim: byline.text).lineLimit(1)
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .accessibilityIdentifier("message-byline")
+                }
+                // A person's words are theirs, not an agent's: no agent header on them; other humans still use the quiet bubble.
+                PromptBubble(text: text, sent: at, from: byline != nil ? nil : sender(asker.isEmpty ? session.createdBy : asker),
+                             quiet: byline != nil && !byline!.text.isEmpty,
+                             attachments: attachments, sessionID: session.sessionID, machineID: session.machineID,
+                             faded: session.offlineQueued,
+                             note: note, turn: turn, turnActions: turnActions, seq: item.seq, quotes: quotes) { EmptyView() }
+            }
         case .workspace(let row):
             WorkspaceLine(row: row)
         case .modelSwitch(let row):
@@ -535,13 +557,15 @@ func isSessionImageAttachment(_ ref: Hermesh_Session_V1_AttachmentRef) -> Bool {
     ref.mimeType.lowercased().hasPrefix("image/") || fileView(ref.name) == .image
 }
 
-/// What was sent to the agent, on the right, under `sender`; a long press copies it. The owner's is a blue bubble;
-/// one another of the owner's agents sent (`from`) is a quiet one with that agent's face on its corner.
+/// What was sent to the agent, on the right, under `sender`; a long press copies it. The current viewer speaks in the
+/// primary blue bubble; other humans (`quiet`) and agents (`from`) speak in a quiet neutral bubble with a header above it.
 struct PromptBubble<Sender: View>: View {
     @Environment(AppModel.self) private var model
     let text: String
     let sent: Date?
     var from: PromptSender?
+    /// Another human wrote it: quiet bubble without an agent header (their byline sits above).
+    var quiet = false
     var attachments: [Hermesh_Session_V1_AttachmentRef] = []
     var sessionID = ""
     var machineID = ""
@@ -585,8 +609,10 @@ struct PromptBubble<Sender: View>: View {
     var body: some View {
         let store = SessionAttachmentStore.shared
         let hasText = !text.isEmpty || attachments.isEmpty
+        let isOther = from != nil || quiet
         VStack(alignment: .trailing, spacing: 5) {
             sender()
+            if let from { agentHeader(from) }
             VStack(alignment: .trailing, spacing: 6) {
                 if !attachments.isEmpty {
                     HerWrap(spacing: 6) {
@@ -595,20 +621,18 @@ struct PromptBubble<Sender: View>: View {
                         }
                     }
                     .contextMenu { if !hasText { bubbleMenu } }
-                    .overlay(alignment: .topLeading) { if !hasText, let from { badge(from).offset(x: -10, y: -10) } }
                 }
                 if hasText || !quotes.isEmpty {
                     let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
                     VStack(alignment: .leading, spacing: 7) {
                         if !quotes.isEmpty, let quoting {
-                            QuotedInBubble(quotes: quotes.map(QuoteDraft.init), name: quoting.name, wholeAsReply: false, onBlue: from == nil, show: quoting.show)
+                            QuotedInBubble(quotes: quotes.map(QuoteDraft.init), name: quoting.name, wholeAsReply: false, onBlue: !isOther, show: quoting.show)
                         }
                         if !text.isEmpty { words }
                     }
-                    .foregroundStyle(from == nil ? Palette.bubbleText : Color.primary)
+                    .foregroundStyle(!isOther ? Palette.bubbleText : Color.primary)
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(from == nil ? Palette.bubble : Palette.fill2, in: shape)
-                    .overlay(alignment: .topLeading) { if let from { badge(from).offset(x: -10, y: -10) } }
+                    .background(!isOther ? Palette.bubble : Palette.fill2, in: shape)
                 }
             }
             .opacity(faded ? 0.62 : 1)
@@ -616,7 +640,7 @@ struct PromptBubble<Sender: View>: View {
         }
         .padding(.leading, 48)
         .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.top, from == nil ? 8 : 14).padding(.bottom, 8)
+        .padding(.top, 8).padding(.bottom, 8)
         .quickLookPreview($preview)
         .fullScreenCover(item: $lightbox) { SessionImageLightbox(presentation: $0) }
     }
@@ -716,13 +740,21 @@ struct PromptBubble<Sender: View>: View {
         if mark { quoting.mark(q) } else { quoting.reply(q) }
     }
 
-    /// The sender's face on the bubble's corner: its grant's avatar (Her's cat, an app's logo, an initial), ringed by the page.
-    private func badge(_ from: PromptSender) -> some View {
-        Group {
-            if let c = from.client { GrantAvatar(client: c, size: 20) } else { AgentLogo(id: from.name, size: 20, initialOnly: true) }
+    /// Unified header above an agent-sent bubble (Scheme A): its grant's avatar (or neutral cpu glyph), name, and Agent tag.
+    private func agentHeader(_ from: PromptSender) -> some View {
+        HStack(spacing: 5) {
+            if let c = from.client {
+                GrantAvatar(client: c, size: 16)
+            } else {
+                Image(systemName: "cpu")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 16, height: 16)
+                    .background(Palette.fill2, in: .circle)
+            }
+            Text(verbatim: from.name).fontWeight(.medium).lineLimit(1)
         }
-        .padding(2)
-        .background(Color(UIColor.systemBackground), in: .circle)
+        .font(.caption).foregroundStyle(.secondary)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Sent by \(from.name)"))
         .accessibilityIdentifier("prompt-sender")
@@ -821,14 +853,16 @@ struct SessionBar: View {
     static let facesWidth: CGFloat = 60
 
     var body: some View {
-        // A session another owner shares with this one: watched only (docs/collaboration.md §3.2).
-        let observing = session.map { model.sharedSession($0.sessionID) != nil } ?? false
+        // A session another owner shares with this one (docs/collaboration.md §3.2).
+        let shared = session.flatMap { model.sharedSession($0.sessionID) }
+        let observing = shared != nil
+        let collab = collaborates(shared?.role)
         let wide = model.wide != nil && session != nil && !observing
-        // Who else can see the owner's session, lit while they have it open (§3.4); an observer's are in its bar.
-        let faces = observing ? [] : session.map { model.faces(of: $0.sessionID) } ?? []
+        // Who else can see the session, lit while they have it open (§3.4); an observer's are in the composer's place.
+        let faces = observing && !collab ? [] : session.map { model.faces(of: $0.sessionID) } ?? []
         // As wide on the left as on the right, so the title is in the middle.
-        let buttons = 1 + (wide || observing ? 1 : 0)
-        let side: CGFloat = sideBars ? 0 : CGFloat(buttons) * 44 + CGFloat(buttons - 1) * 8 + (faces.isEmpty ? 0 : Self.facesWidth + 8)
+        let buttons = 1 + (wide || (observing && !collab) ? 1 : 0)
+        let side: CGFloat = (sideBars ? 0 : CGFloat(buttons) * 44 + CGFloat(buttons - 1) * 8) + (faces.isEmpty ? 0 : Self.facesWidth + 8)
         HStack(spacing: 8) {
             HStack(spacing: 8) {
                 if sideBars {
@@ -846,20 +880,17 @@ struct SessionBar: View {
             if let session { title(session).layoutPriority(1) } else if let starting { capsule(starting.title, starting.place).layoutPriority(1) }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                if let session, !sideBars, observing {
-                    ObserverButtons(session: session)
-                } else if let session, !sideBars {
-                    if !faces.isEmpty {
-                        Button { model.sheet = .share(session.sessionID) } label: {
-                            ShareFaces(faces: Array(faces.prefix(2)), size: 24)
-                                .frame(width: Self.facesWidth, height: 44)
-                                .glassEffect(.regular.interactive(), in: .capsule)
-                                .contentShape(.capsule)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(ShareFaces.label(faces))
-                        .accessibilityIdentifier("share-faces")
+                if let session, !faces.isEmpty {
+                    ShareFacesButton(sessionID: session.sessionID) {
+                        ShareFaces(faces: Array($0.prefix(2)), size: 24)
+                            .frame(width: Self.facesWidth, height: 44)
+                            .glassEffect(.regular.interactive(), in: .capsule)
+                            .contentShape(.capsule)
                     }
+                }
+                if let session, !sideBars, observing {
+                    ObserverButtons(session: session, collab: collab)
+                } else if let session, !sideBars {
                     if wide { SidePanelButton(sessionID: session.sessionID) }
                     Menu {
                         SessionMore(session: session, renaming: $renaming, deleting: $deleting, backgroundTasks: backgroundTasks)
@@ -975,19 +1006,27 @@ private struct SidePanelButton: View {
     }
 }
 
-/// An observer's buttons in a shared session's bar (docs/collaboration.md §3.2): its code changes, and ⋯ with
-/// only Remove This Share.
+/// The buttons in a shared session's bar for someone it is shared with (docs/collaboration.md §3.2): its code changes,
+/// and ⋯ with Remove This Share. A collaborator's bar has the faces, so their code changes are in ⋯.
 private struct ObserverButtons: View {
     @Environment(AppModel.self) private var model
     let session: Session
+    let collab: Bool
     @State private var removing = false
 
     var body: some View {
-        Button { model.sheet = .sessionChanges(session.sessionID, 0) } label: { BarIcon(systemImage: "plusminus") }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Changes")
-            .accessibilityIdentifier("observer-changes")
+        if !collab {
+            Button { model.sheet = .sessionChanges(session.sessionID, 0) } label: { BarIcon(systemImage: "plusminus") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Changes")
+                .accessibilityIdentifier("observer-changes")
+        }
         Menu {
+            if collab {
+                Button("Changes", systemImage: "plusminus") { model.sheet = .sessionChanges(session.sessionID, 0) }
+                    .accessibilityIdentifier("observer-changes")
+                Divider()
+            }
             Button("Remove This Share…", systemImage: "person.crop.circle.badge.minus", role: .destructive) { removing = true }
                 .accessibilityIdentifier("share-remove")
         } label: {

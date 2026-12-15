@@ -25,6 +25,16 @@ sealed class Need {
         override val id get() = "p:$code"
     }
 
+    /** Someone asks to observe a session this device shared (docs/collaboration.md §3.1), by the offer's id. */
+    data class ShareRequest(val offerId: String) : Need() {
+        override val id get() = "sr:$offerId"
+    }
+
+    /** An invite to someone's session, sent to this account's email address (§4.10), by the offer's id. */
+    data class ShareInvite(val offerId: String) : Need() {
+        override val id get() = "si:$offerId"
+    }
+
     /** A session's last turn failed. */
     data class Failed(val sessionId: String) : Need() {
         override val id get() = "f:$sessionId"
@@ -56,8 +66,19 @@ sealed class Need {
 }
 
 /** What needs the owner, the most pressing first: questions (the latest first), requests to connect, failures, reminders. */
-fun needs(team: TeamState, pairings: List<String>, expiring: List<String>, guide: Boolean, herOff: Boolean, notificationsOff: Boolean, secondDevice: Boolean): List<Need> =
-    team.waiting.map { Need.Question(it.sessionId) } + pairings.map { Need.Pairing(it) } + team.failed.map { Need.Failed(it.sessionId) } +
+fun needs(
+    team: TeamState,
+    pairings: List<String>,
+    expiring: List<String>,
+    guide: Boolean,
+    herOff: Boolean,
+    notificationsOff: Boolean,
+    secondDevice: Boolean,
+    shareRequests: List<String> = emptyList(),
+    shareInvites: List<String> = emptyList(),
+): List<Need> =
+    team.waiting.map { Need.Question(it.sessionId) } + pairings.map { Need.Pairing(it) } + shareRequests.map { Need.ShareRequest(it) } +
+        shareInvites.map { Need.ShareInvite(it) } + team.failed.map { Need.Failed(it.sessionId) } +
         expiring.map { Need.Expiring(it) } + listOfNotNull(
             Need.Guide.takeIf { guide }, Need.HerOff.takeIf { herOff },
             Need.NotificationsOff.takeIf { notificationsOff }, Need.SecondDevice.takeIf { secondDevice },
@@ -72,9 +93,9 @@ fun deckFront(needs: List<Need>, was: String?, at: Int): Int {
     return max(0, min(at, needs.size - 1))
 }
 
-/** What just came that waits on the owner (a question, a request to connect): it goes in front of the deck. */
+/** What just came that waits on the owner (a question, a request to connect or to share): it goes in front of the deck. */
 fun arrived(needs: List<Need>, before: List<String>): Need? =
-    needs.firstOrNull { (it is Need.Question || it is Need.Pairing) && it.id !in before }
+    needs.firstOrNull { (it is Need.Question || it is Need.Pairing || it is Need.ShareRequest || it is Need.ShareInvite) && it.id !in before }
 
 /**
  * Who may use the owner's environments, the environments, and one line per (sender, environment) pair that has

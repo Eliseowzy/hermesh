@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>谁在线小弹窗 · Hermesh Demo</title>
+<style>
+@font-face{font-family:"Google Sans Flex";src:url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-flex.ttf") format("truetype");font-weight:100 1000;font-stretch:25% 151%;font-display:swap}
+/* Values from apps/desktop/src/renderer/src/styles/app.css (dark and light) and share/share.css. */
+:root{--ease:cubic-bezier(.2,0,0,1);--font:"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,monospace;--r-ctl:7px}
+[data-theme=dark]{
+  color-scheme:dark;
+  --page:#0d0e12;--page-fg:#ececf1;--page-fg2:#9a9ca8;--page-card:#16171b;--page-bd:rgba(255,255,255,.08);--desk:#141418;
+  --win:#1e1e21;--l1:rgba(255,255,255,.88);--l2:rgba(255,255,255,.55);--l3:rgba(255,255,255,.32);--l4:rgba(255,255,255,.14);
+  --sep:rgba(255,255,255,.09);--fill:rgba(255,255,255,.05);--fill2:rgba(255,255,255,.085);
+  --accent:#4a66ff;--accent-t:#8fa2ff;--accent-bg:rgba(91,121,255,.16);--green:#3fcf86;--orange:#ffab3d;--red:#ff6670;
+  --btn:rgba(255,255,255,.12);--btn-sh:0 0 0 .5px rgba(255,255,255,.08);--field:rgba(255,255,255,.06);--field-bd:rgba(255,255,255,.16);
+  --menu:#2c2c30;--card:rgba(255,255,255,.035);--card-bd:rgba(255,255,255,.15);--menu-bd:rgba(255,255,255,.12);--scrim:rgba(0,0,0,.4);
+}
+[data-theme=light]{
+  color-scheme:light;
+  --page:#e8eaf0;--page-fg:#1b1c22;--page-fg2:#62646f;--page-card:#fff;--page-bd:rgba(0,0,0,.08);--desk:#f4f4f7;
+  --win:#fff;--l1:rgba(0,0,0,.86);--l2:rgba(0,0,0,.54);--l3:rgba(0,0,0,.32);--l4:rgba(0,0,0,.14);
+  --sep:rgba(0,0,0,.075);--fill:rgba(0,0,0,.045);--fill2:rgba(0,0,0,.075);
+  --accent:#3d5bff;--accent-t:#2d4ae6;--accent-bg:rgba(61,91,255,.10);--green:#17924f;--orange:#d0700a;--red:#d7333f;
+  --btn:#fff;--btn-sh:0 0 0 .5px rgba(0,0,0,.14),0 1px 1.5px rgba(0,0,0,.08);--field:#fff;--field-bd:rgba(0,0,0,.16);
+  --menu:#f8f8fa;--card:#fff;--card-bd:rgba(0,0,0,.2);--menu-bd:rgba(0,0,0,.10);--scrim:rgba(0,0,0,.22);
+}
+
+:root{--ease-out:cubic-bezier(.2,0,0,1);--win2:var(--fill)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--page-fg);font:14px/1.5 var(--font);-webkit-font-smoothing:antialiased;padding:26px 24px 60px}
+button{font:inherit;color:inherit;cursor:default}
+h1,h2,h3,p{margin:0}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ic.sm{width:14px;height:14px}.ic.xs{width:11px;height:11px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:860px;margin:0 auto}
+.top{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-bottom:18px}
+.top h1{font-size:18px;font-weight:650;margin-right:auto}
+.pick{display:flex;gap:2px;flex-wrap:wrap;background:var(--page-card);border:1px solid var(--page-bd);border-radius:9px;padding:2px}
+.pick button{border:0;background:none;padding:4px 11px;border-radius:7px;font-size:12.5px;color:var(--page-fg2)}
+.pick button.on{background:var(--fill2);color:var(--page-fg)}
+
+/* The session's window */
+.app{position:relative;height:600px;border-radius:12px;background:var(--win);box-shadow:0 0 0 .5px var(--page-bd),0 20px 50px rgba(0,0,0,.2);overflow:hidden;font:13px/1.38 var(--font);color:var(--l1)}
+.bar{height:44px;display:flex;align-items:center;gap:4px;padding:0 10px 0 18px;border-bottom:.5px solid var(--sep)}
+.bar h2{font-size:13px;font-weight:600;white-space:nowrap}
+.bar .where{font-size:12px;color:var(--l3);margin:0 auto 0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tb{height:28px;min-width:28px;border:0;background:transparent;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--l2);padding:0 6px}
+.tb:hover{background:var(--fill2);color:var(--l1)}
+.talk{max-width:560px;margin:26px auto;padding:0 20px;display:flex;flex-direction:column;gap:16px;line-height:1.65;color:var(--l1)}
+.talk .q{align-self:flex-end;background:var(--fill2);border-radius:14px;padding:7px 13px}
+.av{border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:600;flex:none}
+.share-chip{height:24px;padding:0 9px;border-radius:999px;background:var(--fill);color:var(--l2);font-size:12px;display:inline-flex;align-items:center;flex:none;margin-right:4px}
+
+.pres{height:26px;padding:0 4px;border-radius:999px;display:inline-flex;align-items:center;flex:none;margin-right:4px;border:0;background:none;cursor:default;transition:background .12s}
+.pres:hover{background:var(--fill2)}
+.pvs{display:inline-flex}
+.pv{position:relative;margin-left:-6px;border-radius:50%;box-shadow:0 0 0 1.5px var(--win);display:inline-flex}
+.pv:first-child{margin-left:0}
+.pv .pav{width:20px;height:20px;font-size:10px}
+.pv:not(.on) .pav{opacity:.42;filter:saturate(.3)}
+.pv.on::after{content:"";position:absolute;right:-1px;bottom:-1px;width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 1.5px var(--win)}
+
+
+/* Each face lies over the next, so none hides another's dot. */
+.pvs{isolation:isolate}
+.pres[aria-expanded=true]{background:var(--fill2)}
+
+/* ---- The popover: the app's menu surface, the share panel's people ---- */
+.who{position:absolute;z-index:30;width:264px;border-radius:14px;background:var(--menu);box-shadow:0 0 0 .5px var(--menu-bd),0 12px 36px rgba(0,0,0,.28);transform-origin:calc(100% - 24px) 0;animation:who-in .16s var(--ease-out)}
+@keyframes who-in{from{opacity:0;transform:translateY(-4px) scale(.98)}}
+.who-h{padding:11px 14px 3px;font-size:12px;color:var(--l3)}
+.who-l{max-height:308px;overflow-y:auto;padding:0 14px 6px}
+.who .sp-row{min-height:44px;gap:10px}
+.who .sp-face .pav{width:28px;height:28px;font-size:12px}
+.who .sp-face.on::after{box-shadow:0 0 0 2px var(--menu)}
+.who .sp-row:not(.lit) .sp-face{opacity:.5}
+.who .sp-end{padding-right:0}
+.who-f{display:flex;align-items:center;width:calc(100% - 10px);height:30px;margin:0 5px 5px;padding:0 9px;border:0;border-radius:9px;background:none;font-size:13px;color:var(--l1);text-align:left}
+.who-f:hover{background:var(--fill2)}
+.who-f .ic{margin-left:auto;color:var(--l3)}
+.who-f span{margin-left:auto;font-size:12px;color:var(--orange)}
+.who-f span+.ic{margin-left:6px}
+.who hr{height:.5px;border:0;margin:0 14px 5px;background:var(--sep)}
+
+/* ---- What Manage opens: the invite panel as it is now ---- */
+.scrim{position:absolute;inset:0;z-index:40;background:var(--scrim);display:grid;place-items:start center;padding-top:34px}
+.sheet{width:min(480px,calc(100% - 24px));max-height:540px;overflow:auto;background:var(--win);border-radius:18px;box-shadow:0 0 0 .5px var(--menu-bd),0 20px 60px rgba(0,0,0,.35);padding:22px 24px 18px}
+.sheet h3{font-size:15px;font-weight:600}
+.btn{height:26px;padding:0 13px;border-radius:999px;border:0;background:var(--btn);box-shadow:var(--btn-sh);font-size:13px;display:inline-flex;align-items:center;white-space:nowrap;color:var(--l1);flex:none}
+.btn.primary{background:var(--accent);color:#fff;box-shadow:0 1px 2px rgba(40,60,200,.3)}
+.btn:disabled{opacity:.42}
+.rolebtn{height:24px;border-radius:7px;font-size:12px;color:var(--l2);display:inline-flex;align-items:center;flex:none;border:0;background:none}
+.rolebtn:hover{background:var(--fill2);color:var(--l1)}
+/* The share panel (docs/collaboration.md §3.1) and who is here (§3.4), as docs/share-panel-refine-demo.html draws them: three text styles (the title, 13px, 12px), one box, and one column for what ends a row. */
+.share-panel{--sp-end:15px;display:flex;flex-direction:column}
+.share-panel .sub{margin:4px 0 8px}
+.share-panel .note{margin:14px 0 6px;font-size:12px;line-height:1.55;color:var(--l2)}
+.share-panel .sheet-foot{margin-top:12px}
+.share-panel .hint{margin-right:auto;font-size:12px;color:var(--l3)}
+.sp-head{display:flex;align-items:flex-start;gap:12px}
+.sp-head>div{flex:1;min-width:0}
+.share-panel .sp-head h3{margin:0;line-height:20px}
+.sp-head .tb{min-width:26px;height:26px;padding:0;margin:-3px -6px 0 0;color:var(--l3)}
+.sp-head .tb:hover{color:var(--l1)}
+.sp-ses{font-size:12px;line-height:17px;color:var(--l2);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.sp-card{display:flow-root;margin:16px 0 8px;border-radius:12px;background:color-mix(in srgb,var(--field) 60%,transparent);box-shadow:inset 0 0 0 .5px var(--field-bd);transition:box-shadow .15s}
+.sp-card:has(input:focus){box-shadow:inset 0 0 0 1px var(--accent),0 0 0 3px var(--accent-bg)}
+.sp-in{display:flex;align-items:center;gap:8px;height:40px;padding:4px 7px 0 13px}
+.sp-in input{all:unset;flex:1;min-width:0;font-size:13px;color:var(--l1)}
+.sp-in input::placeholder{color:var(--l3)}
+.sp-lead{flex:1;min-width:0;font-size:12px;color:var(--l3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.share-panel .sp-go{font-size:12px;font-weight:500}
+.sp-hint{display:grid;padding:0 13px 11px;font-size:12px;line-height:17px;color:var(--l2)}
+.sp-hint span{grid-area:1/1;visibility:hidden;opacity:0}
+.sp-hint .on{visibility:visible;opacity:1;transition:opacity .16s var(--ease-out)}
+.sp-hint b{color:var(--orange);font-weight:500}
+.sp-link{display:flex;align-items:center;gap:14px;height:36px;padding:0 13px;border-top:.5px solid var(--sep);font-size:12px;color:var(--l3);white-space:nowrap}
+.sp-link button{border:0;background:none;padding:0;color:var(--l2);display:inline-flex;align-items:center;gap:7px;flex:none;transition:color .12s}
+.sp-link button:hover{color:var(--l1)}
+.sp-link button:disabled{opacity:.42;pointer-events:none}
+.sp-link .sp-copy,.sp-link .sp-copy:hover{color:var(--accent-t)}
+.sp-copy:hover{filter:brightness(1.15)}
+.sp-link .sp-ok{color:var(--l1)}
+.sp-ok .ic{color:var(--green)}
+.sp-url{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-family:var(--mono);font-size:11.5px;color:var(--l2);user-select:text;-webkit-user-select:text}
+.sp-more{margin-left:auto;display:flex;gap:14px}
+.sp-qr{width:132px;height:132px;margin:8px auto 14px;border-radius:10px;overflow:hidden}
+.sp-qr svg{display:block;width:100%;height:100%}
+
+.sp-row{display:flex;align-items:center;gap:12px;min-height:50px}
+.sp-row.fresh{animation:sp-rise .24s var(--ease-out)}
+.sp-t{flex:1;min-width:0;line-height:17px;padding:5px 0}
+.sp-n{display:flex;align-items:baseline;gap:7px;font-size:13px;font-weight:500}
+.sp-n>span{flex:none;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-n small{min-width:0;font-size:12px;font-weight:400;color:var(--l3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Two parts of a line keep whole: the second goes under the first where both don't fit. */
+.sp-d{display:flex;flex-wrap:wrap;column-gap:.3em;margin-top:1px;font-size:12px;color:var(--l2)}
+:root:is(:lang(zh),:lang(ja)) .sp-d{column-gap:0}
+.sp-d span{min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-face{position:relative;display:inline-flex;flex:none}
+.sp-face .pav{width:32px;height:32px;font-size:13px;font-weight:500}
+.sp-face.on::after{content:"";position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 2px var(--win)}
+.sp-mail{width:32px;height:32px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--l4);color:var(--l3);display:grid;place-items:center;flex:none}
+.sp-row.wait .sp-n{font-weight:400;color:var(--l2)}
+.sp-row.wait .sp-d{color:var(--l3)}
+.sp-end{font-size:12px;color:var(--l3);padding-right:var(--sp-end);flex:none}
+.sp-quiet{height:24px;padding:0 8px;border:0;border-radius:7px;background:none;font-size:12px;color:var(--l2);flex:none;transition:background .12s,color .12s}
+.sp-quiet:hover{background:var(--fill2);color:var(--l1)}
+.sp-quiet:disabled{opacity:.42;pointer-events:none}
+.sp-row>.sp-quiet{margin-right:calc(var(--sp-end) - 8px)}
+.sp-row>.im-spin{margin-right:var(--sp-end)}
+.sp-acts{display:flex;align-items:center;gap:4px;flex:none}
+.share-panel .rolebtn{gap:4px;padding:0 6px 0 8px;transition:background .12s,color .12s}
+.share-panel .rolebtn .ic{color:var(--l3)}
+.sp-row>.rolebtn{margin-right:-6px}
+@keyframes sp-rise{from{opacity:0;transform:translateY(4px)}}
+
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+@media (max-width:560px){body{padding:16px 12px}.bar .where{display:none}.bar h2{margin-right:auto;overflow:hidden;text-overflow:ellipsis}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>点头像，看谁在线</h1>
+    <div class="pick" id="scene"></div>
+    <div class="pick" id="theme"><button data-v="dark" class="on">深色</button><button data-v="light">浅色</button></div>
+  </div>
+  <div class="app" id="app"></div>
+</div>
+<script>
+const I={x:'<path d="M4 4l8 8M12 4l-8 8"/>',r:'<path d="M6 3.5L10.5 8 6 12.5"/>',d:'<path d="M3.5 6L8 10.5 12.5 6"/>',link:'<path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.9.9M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.9-.9"/>',
+ info:'<circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.9M8 5v.1"/>',more:'<g fill="currentColor" stroke="none"><circle cx="3.6" cy="8" r="1.15"/><circle cx="8" cy="8" r="1.15"/><circle cx="12.4" cy="8" r="1.15"/></g>',panel:'<g stroke-width="1"><rect x="1.5" y="2.5" width="13" height="11" rx="1.6"/><path d="M10.5 2.5v11"/></g>'};
+const ic=(n,c="")=>`<svg class="ic ${c}" viewBox="0 0 16 16" aria-hidden="true">${I[n]}</svg>`;
+const C={林:"linear-gradient(145deg,#4a5fd0,#7a35b5)",周:"linear-gradient(145deg,#b5cf5a,#5cae4c)",陈:"linear-gradient(145deg,#3fa7b5,#2f6fb8)",何:"linear-gradient(145deg,#4a5fd0,#6a35b5)",y:"linear-gradient(145deg,#c97b55,#b3ad45)"};
+const av=(n)=>`<span class="av pav" style="background:${C[n[0]]}">${n[0].toUpperCase()}</span>`;
+const lan={n:"林岚",on:1,s:"在线",r:"协作者 · 直接发送"},zhou={n:"周一鸣",s:"上次查看：2 小时前",r:"观察者"},chen={n:"陈乔",s:"还没有打开过",r:"协作者 · 需确认"};
+const scenes={
+  own:{t:"拥有者",p:[lan,zhou,chen]},
+  ask:{t:"有待确认的请求",p:[lan,zhou],ask:1},
+  none:{t:"无人在线",p:[zhou,chen]},
+  guest:{t:"被邀请的人",guest:1,p:[{n:"yipengfei",on:1,s:"在线",r:"拥有者"},{n:"周一鸣",on:1,s:"在线"}]},
+};
+let k="own",open=true,sheet=false;
+const row=(p,end)=>`<div class="sp-row ${p.on?"lit":""}"><span class="sp-face ${p.on?"on":""}">${av(p.n)}</span><div class="sp-t"><div class="sp-n"><span>${p.n}</span>${p.me?"<small>你</small>":""}</div>${p.s?`<div class="sp-d"><span>${p.s}</span></div>`:""}</div>${end}</div>`;
+const $=(s)=>document.querySelector(s);
+function draw(){
+  const s=scenes[k],n=s.p.filter(p=>p.on).length;
+  $("#scene").innerHTML=Object.entries(scenes).map(([i,x])=>`<button data-v="${i}" class="${i===k?"on":""}">${x.t}</button>`).join("");
+  $("#app").innerHTML=`<div class="bar"><h2>hermesh 项目协作</h2><span class="where">${s.guest?"yipengfei · ":""}MacBook Pro · hermesh</span>
+    <button class="pres" id="faces" aria-haspopup="dialog" aria-expanded="${open}" aria-label="${n?n+" 人在线":"无人在线"}"><span class="pvs">${s.p.map((p,i)=>`<span class="pv ${p.on?"on":""}" style="z-index:${s.p.length-i}">${av(p.n)}</span>`).join("")}</span></button>
+    ${s.guest?'<span class="share-chip">仅观察</span>':""}
+    <button class="tb" aria-label="信息">${ic("info")}</button><button class="tb" aria-label="更多">${ic("more")}</button><button class="tb" aria-label="面板">${ic("panel")}</button></div>
+    <div class="talk"><div class="q">把分享面板的间距统一一下</div><p>面板里的三处间距各不相同，我先把它们统一成同一组变量，再核对深色和浅色下的效果。</p><p>改完后跑了一遍桌面端的测试，全部通过。</p></div>
+    ${open?`<div class="who" id="who" role="dialog" aria-label="谁在线"><div class="who-h">${n?n+" 人在线":"无人在线"}</div><div class="who-l">${s.p.map(p=>row(p,p.r?`<span class="sp-end">${p.r}</span>`:"")).join("")}</div>${s.guest?"":`<hr><button class="who-f" id="manage">管理协作者${s.ask?"<span>1 个待确认</span>":""}${ic("r","xs")}</button>`}</div>`:""}
+    ${sheet?`<div class="scrim" id="scrim"><div class="sheet share-panel" role="dialog" aria-label="邀请协作"><div class="sp-head"><div><h3>邀请协作</h3><div class="sp-ses">hermesh 项目协作</div></div><button class="tb" id="close" aria-label="关闭">${ic("x")}</button></div>
+      <div class="sp-card"><div class="sp-in"><input placeholder="对方的邮箱" aria-label="对方的邮箱"><button class="rolebtn">观察者${ic("d","xs")}</button><button class="btn sp-go" disabled>发送邀请</button></div><div class="sp-hint"><span class="on">只能查看对话和代码改动，不能发送消息。</span></div><div class="sp-link"><button class="sp-copy">${ic("link","sm")}拷贝邀请链接</button><span class="sp-more">仅限一人 · 7 天内有效</span></div></div>
+      <div class="sp-list">${s.ask?row({n:"何舟",s:"接受了邀请，将成为协作者 · 需确认"},'<span class="sp-acts"><button class="sp-quiet">拒绝</button><button class="btn primary sp-go">确认…</button></span>'):""}${row({n:"yipengfei",me:1},'<span class="sp-end">拥有者</span>')}${s.p.map(p=>row(p,`<button class="rolebtn">${p.r}${ic("d","xs")}</button>`)).join("")}</div></div></div>`:""}`;
+  const w=$("#who");
+  if(w){const a=$("#app").getBoundingClientRect(),f=$("#faces").getBoundingClientRect();w.style.top=f.bottom-a.top+6+"px";w.style.left=Math.max(8,Math.min(f.right-a.left-w.offsetWidth+8,a.width-w.offsetWidth-8))+"px"}
+}
+document.addEventListener("click",e=>{
+  const q=s=>e.target.closest(s);let b;
+  if(b=q("#scene button")){k=b.dataset.v;open=true;sheet=false}
+  else if(b=q("#theme button")){document.documentElement.dataset.theme=b.dataset.v;document.querySelectorAll("#theme button").forEach(x=>x.classList.toggle("on",x===b));return}
+  else if(q("#faces"))open=!open;
+  else if(q("#manage")){open=false;sheet=true}
+  else if(q("#close")||e.target.id==="scrim")sheet=false;
+  else if(open&&!q("#who"))open=false;
+  else return;
+  draw();
+});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&(open||sheet)){if(sheet)sheet=false;else open=false;draw();$("#faces").focus()}});
+addEventListener("resize",draw);
+draw();
+</script>
+</body>
+</html>

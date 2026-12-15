@@ -349,6 +349,55 @@ pub struct DocIdParams {
     pub doc_id: String,
 }
 
+/// Read-only PDF access for a device attached to a bot. Never returns tokens or passwords.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct PdfReadParams {
+    pub session_id: String,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub doc_id: Option<String>,
+    #[serde(default)]
+    pub password: Option<String>,
+    /// The exact bytes displayed on the device.
+    #[serde(default)]
+    pub sha256: Option<String>,
+    #[serde(default)]
+    pub page: Option<u32>,
+    #[serde(default)]
+    pub target: Option<String>,
+    #[serde(default)]
+    pub selection: Option<PdfSelection>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct PdfSelection {
+    pub page: u32,
+    #[serde(default)]
+    pub quads: Vec<Rect>,
+    #[serde(default)]
+    pub rect: Option<Rect>,
+    #[serde(default)]
+    pub more: Vec<PageQuads>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct PdfReadResult {
+    pub doc_id: String,
+    pub path: String,
+    pub sha256: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<Anchor>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolved: Option<DocResolveResult>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct PdfTranslateParams {
+    pub language: String,
+    pub paragraphs: Vec<String>,
+}
+
 /// What a session's document column shows: the page, and what is selected.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct DocViewParams {
@@ -392,6 +441,8 @@ pub struct ResolvedPart {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct DocResolveResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block: Option<String>,
     pub anchor: Anchor,
     /// The text the kernel read there: a selection's, or what lies in a region.
     pub text: String,
@@ -729,4 +780,221 @@ pub struct SheetChart {
     /// Pixels.
     pub width: f32,
     pub height: f32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct XlsxCellsParams {
+    pub version: XlsxVersion,
+    pub sheet: String,
+    pub range: String,
+}
+
+/// A workbook inside this session's working directory.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct XlsxOpenParams {
+    pub session_id: String,
+    pub path: String,
+}
+
+/// Host-command mode. Stale versions must reload before editing.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct XlsxState {
+    pub info: DocInfo,
+    pub epoch: String,
+    pub can_edit: bool,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    /// Stable through saves and restarts. Retired on a history fork.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offline_base: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conflicts: Vec<XlsxConflict>,
+    pub chunk_bytes: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct XlsxVersion {
+    pub session_id: String,
+    pub path: String,
+    pub epoch: String,
+    pub base_revision: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct XlsxWatchParams {
+    pub version: XlsxVersion,
+    pub dirty: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct XlsxWatchResult {
+    pub changed: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct XlsxStructureParams {
+    pub version: XlsxVersion,
+    pub change: SheetStructure,
+}
+
+/// Each operation uses the grid after the preceding edits in the same branch.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum XlsxEdit {
+    Input { sheet: String, cell: String, input: String },
+    Structure { change: SheetStructure },
+    AddSheet { at: u32, name: String },
+    RenameSheet { sheet: String, name: String },
+    MoveSheet { sheet: String, to: u32 },
+    DeleteSheet { sheet: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct XlsxBranch {
+    pub offline_base: String,
+    pub base_revision: u64,
+    pub batch_id: String,
+    pub edits: Vec<XlsxEdit>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct XlsxMergeParams {
+    /// Current authorized session. The branch carries the version it actually observed.
+    pub version: XlsxVersion,
+    pub branch: XlsxBranch,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct XlsxConflict {
+    pub input: String,
+    pub sheet: String,
+    pub cell: String,
+    /// Lossless actor IDs, causal vector, stable target and competing operation.
+    pub evidence_json: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct XlsxMerged {
+    pub revision: u64,
+    pub conflicts: Vec<XlsxConflict>,
+}
+
+/// Atomic sheet operations for a command-mode client. No Yrs updates in this room.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct XlsxSyncParams {
+    pub version: XlsxVersion,
+    pub ops: Vec<SheetOp>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct XlsxResetParams {
+    pub version: XlsxVersion,
+    pub offset: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct XlsxChunk {
+    pub size: u64,
+    pub data_base64: String,
+}
+
+/// Scoped DOCX and PPTX replicas. Only the Host resolves a path or chooses a save target.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct OfficeOpenParams {
+    pub session_id: String,
+    pub path: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct OfficeOpened {
+    pub epoch: String,
+    pub engine: String,
+    pub source: String,
+    pub state: String,
+    pub status: OfficeStatus,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct OfficeTarget {
+    pub session_id: String,
+    pub path: String,
+    pub epoch: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct OfficeStatus {
+    pub revision: u64,
+    pub dirty: bool,
+    pub conflict: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct OfficeSyncParams {
+    pub target: OfficeTarget,
+    pub state_vector: String,
+    pub update: Option<String>,
+    pub known_revision: Option<u64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct OfficeSynced {
+    pub status: OfficeStatus,
+    pub update: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct OfficeUndoParams {
+    pub target: OfficeTarget,
+    pub edit: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct OfficeReviewParams {
+    pub target: OfficeTarget,
+    pub action: crate::docx::DocxReviewAction,
+    pub ids: Vec<u64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct OfficeHistory {
+    pub revision: u64,
+    /// Host undo stack, oldest first. Includes review actions.
+    pub edits: Vec<u64>,
+    pub changes: Vec<OfficeChange>,
+    pub activity: Vec<OfficeActivity>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct OfficeActivity {
+    pub revision: u64,
+    pub action: String,
+    pub author: String,
+    pub note: String,
+    pub targets: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct OfficeChange {
+    pub id: String,
+    pub kind: String,
+    pub author: String,
+    pub date: String,
+    pub text: String,
+    pub paragraph: String,
+}
+
+/// 1-based page of the current, possibly unsaved, Word or PowerPoint document.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct OfficePageParams {
+    pub session_id: String,
+    pub path: String,
+    pub page: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct OfficePage {
+    pub page: u32,
+    pub total: u32,
+    pub revision: u64,
+    pub png: String,
 }

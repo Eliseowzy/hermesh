@@ -96,3 +96,33 @@ func TestCollaboratorBetweenOwners(t *testing.T) {
 		return err == nil && res.Proposal != nil
 	})
 }
+
+// While the machine is off, a collaborator's message is refused, not kept
+// to send later (docs/collaboration-collaborator.md §5.4).
+func TestCollaboratorSendsNothingLater(t *testing.T) {
+	l := newShareLab(t)
+	bg := context.Background()
+	an, bo := l.newOwner("An"), l.newOwner("Bo")
+	m, shared, _, stop := an.newMachineToStop()
+	a, b := an.newDevice(), bo.newDevice()
+	l.ready(a, b)
+	id := l.share(a, b, m.MachineID(), shared)
+	if _, err := a.local.ChangeShare(bg, &localv1.ChangeShareRequest{ShareId: id, Role: identityv1.ShareRole_SHARE_ROLE_COLLABORATOR_DIRECT}); err != nil {
+		t.Fatal(err)
+	}
+	l.eventually("Bo collaborates", func() bool {
+		s := b.state().SharedWithMe
+		return len(s) == 1 && s[0].Online && s[0].Role == identityv1.ShareRole_SHARE_ROLE_COLLABORATOR_DIRECT
+	})
+	stop()
+	l.eventually("Bo sees the machine is off", func() bool {
+		s := b.state().SharedWithMe
+		return len(s) == 1 && !s[0].Online
+	})
+	if _, err := b.sessions.DispatchMessage(bg, &sessionv1.DispatchMessageRequest{SessionId: shared, CommandId: "c1", Text: "hello"}); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("Bo sends while the machine is off: %v", err)
+	}
+	if out, _ := b.sessions.ListOutbox(bg, &sessionv1.ListOutboxRequest{}); len(out.GetEntries()) != 0 {
+		t.Fatalf("kept to send later: %v", out.Entries)
+	}
+}

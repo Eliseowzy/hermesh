@@ -64,7 +64,7 @@ test("on Japanese, Korean, and German systems the app renders menus, pages, and 
       overview: "概要",
       usage: "使用量",
       settingsNav: "設定",
-      pages: ["一般", "通知", "アクセス権", "アカウントとデバイス"],
+      pages: ["一般", "通知", "アクセス権", "アカウント"],
     },
     {
       sys: "ko-KR",
@@ -73,7 +73,7 @@ test("on Japanese, Korean, and German systems the app renders menus, pages, and 
       overview: "개요",
       usage: "사용량",
       settingsNav: "설정",
-      pages: ["일반", "알림", "액세스 권한", "계정 및 기기"],
+      pages: ["일반", "알림", "액세스 권한", "계정"],
     },
     {
       sys: "de-DE",
@@ -82,7 +82,7 @@ test("on Japanese, Korean, and German systems the app renders menus, pages, and 
       overview: "Übersicht",
       usage: "Nutzung",
       settingsNav: "Einstellungen",
-      pages: ["Allgemein", "Mitteilungen", "Zugriff", "Konto & Geräte"],
+      pages: ["Allgemein", "Mitteilungen", "Zugriff", "Konto"],
     },
   ] as const) {
     const { app, page } = await launch(undefined, { systemLanguages: [c.sys] });

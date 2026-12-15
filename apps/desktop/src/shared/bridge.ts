@@ -15,10 +15,10 @@ export type MenuItem = { id: string; label: string; enabled?: boolean; checked?:
 
 /** Commands from the app menu and the menu bar, handled by the page. */
 export type Command =
-  | "overview" | "search" | "find" | "nextAttention" | "nextActive"
+  | "overview" | "newSession" | "search" | "find" | "nextAttention" | "nextActive"
   | "toggleInspector" | "toggleSidebar"
   | "newGrant" | "addMachine" | "addProject" | "enterCode"
-  | "answer" | "interrupt" | "archive" | "unarchive" | "copySessionId"
+  | "answer" | "interrupt" | "archive" | "unarchive" | "copySessionId" | "copyDiagnostics"
   | `open:${string}` | `pairing:${string}`
   | `searchGrant:${string}` | `searchMachine:${string}` | "undo" | "upgrade"
   /** The Her entry at an environment: `her:<machine id>` (a notification's). */
@@ -131,7 +131,7 @@ export type Bridge = {
   /** Whether this window is visible on screen (not hidden or minimized): now, and whenever it changes. */
   onWindowVisible?(cb: (visible: boolean) => void): () => void;
   /** Shows the main window with its session list narrowed to a grant (its client id) or a machine. */
-  showInMain(filter: { grant: string } | { machine: string } | { session: string }): void;
+  showInMain(filter: { grant: string } | { machine: string } | { session: string } | { her: string }): void;
   /** Shows the main window joining the owner as a trusted device (a machine only becoming one). */
   showUpgrade(): void;
   /** Windows: shows the app menu at x, y (the window's menu bar stays hidden). */
@@ -165,6 +165,11 @@ export type Bridge = {
   openSessionPageInBrowser(file: SessionFileRef): Promise<void>;
   /** A session's file in Quick Look, read from its machine. */
   quickLookSessionFile(file: SessionFileRef, name: string): Promise<void>;
+  /** Exact installed font for desktop rendering, or null to use bundled fonts. */
+  officeFont(family: string, bold: boolean, italic: boolean): Promise<Uint8Array | null>;
+  /** Returns the selected name, or null on cancellation. Omit id for a one-off export. */
+  saveOfficeCopy(name: string, bytes: Uint8Array, id?: string, saveAs?: boolean): Promise<string | null>;
+  closeOfficeCopy(id: string): void;
   /** A session's file saved to Downloads (a number added when its name is taken), and shown there. */
   saveSessionFile(file: SessionFileRef, name: string): Promise<void>;
   /** A session's file in Finder, when the session works on this Mac and the file is there; false otherwise. */
@@ -291,11 +296,10 @@ export type Preferences = {
   /** The app's language; a change takes effect when the app next starts. */
   language: LanguageChoice;
   /**
-   * Stay online (docs/settings-environments.md §5.4): Hermesh opens in the menu bar at login and
-   * quitting it leaves the background service running, so the owner's other devices and agents
-   * reach this computer at any time. Off, the service runs while the app does.
+   * Hermesh opens in the menu bar at login, and its background service with it (docs/settings-environments.md
+   * §5.4). Quitting the app always leaves the service running; the menus stop it.
    */
-  stayOnline: boolean;
+  launchAtLogin: boolean;
   /** Keep this MacBook awake when the lid is closed while the background service runs. */
   keepAwakeLidClosed: boolean;
 };

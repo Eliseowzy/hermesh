@@ -24,12 +24,12 @@ target_include_directories(cmark PUBLIC ${swift_cmark_SOURCE_DIR}/src/include ${
 target_compile_options(cmark PRIVATE -O2 -w)
 set_target_properties(cmark PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-add_library(hermeshjni SHARED hermesh_jni.c markdown_jni.c)
+add_library(hermeshjni SHARED hermesh_jni.c markdown_jni.c office_jni.c)
 target_include_directories(hermeshjni PRIVATE ${CORE_DIR}/include)
 target_compile_options(hermeshjni PRIVATE -Wall -Werror -O2)
 # 16 KB pages (Android 15 and later devices).
 target_link_options(hermeshjni PRIVATE -Wl,-z,max-page-size=16384)
-target_link_libraries(hermeshjni hermeshcore cmark)
+target_link_libraries(hermeshjni hermeshcore cmark ${CORE_DIR}/libher_office_mobile.a log android dl m)
 
 # AndroidMath's FreeType and its JNI, which load as libmain.so (scripts/fetch-androidmath.sh fetches them).
 set(AM_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../build/androidmath/cpp)

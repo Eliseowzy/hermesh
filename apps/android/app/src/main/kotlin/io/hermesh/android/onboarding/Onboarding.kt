@@ -902,7 +902,7 @@ private fun OwnServer(
         if (claiming) L("Set up your own server") else L("Join your own server"),
         back = back,
         lede = if (claiming) L("Type your server’s address and the claim code it printed when it started. This iPhone becomes its owner.")
-        else L("Type the connection address one of your trusted devices shows (on a Mac: Settings › Account and Devices)."),
+        else L("Type the connection address one of your trusted devices shows (on a Mac: Settings › Account)."),
         footer = {
             GuideButton(
                 L("Continue"), id = "continue",

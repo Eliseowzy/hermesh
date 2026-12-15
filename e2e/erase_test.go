@@ -129,7 +129,7 @@ func TestEraseEverything(t *testing.T) {
 	}
 	eventually(t, 30*time.Second, "mac2 sees the machines", func() bool {
 		res, err := app2.client.ListMachines(ctx, &localv1.ListMachinesRequest{})
-		return err == nil && len(res.Machines) == 5
+		return err == nil && len(res.Machines) == 6 // and its own
 	})
 
 	// What it would erase, shown before asking: each device, machine and

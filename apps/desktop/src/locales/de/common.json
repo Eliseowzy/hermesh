@@ -3,7 +3,8 @@
     "connecting": "Mit Hintergrunddienst verbinden…",
     "needsApproval": "Erlaube den Hintergrunddienst von Hermesh unter Systemeinstellungen › Anmeldeobjekte, damit er ausgeführt werden kann.",
     "openLoginItems": "Anmeldeobjekte öffnen",
-    "noResponse": "Der Hintergrunddienst von Hermesh reagiert nicht. Normalerweise startet er automatisch; falls das Problem anhält, öffne Hermesh neu.",
+    "noResponse": "Der Hintergrunddienst von Hermesh reagiert nicht. Starte ihn neu; falls das Problem anhält, öffne Hermesh neu.",
+    "restart": "Hintergrunddienst neu starten",
     "stopped": "Hintergrunddienst ist gestoppt",
     "stoppedDesc": "Starte ihn, um Aufgaben zu sehen, Her zu nutzen und anderen Geräten die Verbindung zu diesem Mac zu ermöglichen.",
     "stoppedDesc_win": "Starte ihn, um Aufgaben zu sehen, Her zu nutzen und anderen Geräten die Verbindung zu diesem PC zu ermöglichen.",
@@ -99,8 +100,7 @@
     "herSection": "Her"
   },
   "accountMenu": {
-    "settings": "Einstellungen…",
-    "newGrant": "Agent verbinden…"
+    "settings": "Einstellungen…"
   },
   "sessionMenu": {
     "open": "Öffnen",
@@ -130,6 +130,8 @@
     "deleteButton": "Löschen",
     "deleted": "„{{title}}“ gelöscht",
     "stillRunning": "Aufgaben laufen noch",
+    "deleteEndsSharing_one": "{{count}} Person, für die sie freigegeben ist, verliert den Zugriff.",
+    "deleteEndsSharing_other": "{{count}} Personen, für die sie freigegeben ist, verlieren den Zugriff.",
     "deleteKeepsChildren": "Von ihr gestartete Aufgaben bleiben erhalten.",
     "addRepo": "Repository hinzufügen",
     "addRepoIdle": "Repositorys werden hinzugefügt, wenn die Sitzung ruht",

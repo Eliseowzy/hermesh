@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>邀请协作面板精简 · Hermesh Demo</title>
+<style>
+@font-face{font-family:"Google Sans Flex";src:url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-flex.ttf") format("truetype");font-weight:100 1000;font-stretch:25% 151%;font-display:swap}
+/* Values from apps/desktop/src/renderer/src/styles/app.css (dark and light) and share/share.css. */
+:root{--ease:cubic-bezier(.2,0,0,1);--font:"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,monospace;--r-ctl:7px}
+[data-theme=dark]{
+  color-scheme:dark;
+  --page:#0d0e12;--page-fg:#ececf1;--page-fg2:#9a9ca8;--page-card:#16171b;--page-bd:rgba(255,255,255,.08);--desk:#141418;
+  --win:#1e1e21;--l1:rgba(255,255,255,.88);--l2:rgba(255,255,255,.55);--l3:rgba(255,255,255,.32);--l4:rgba(255,255,255,.14);
+  --sep:rgba(255,255,255,.09);--fill:rgba(255,255,255,.05);--fill2:rgba(255,255,255,.085);
+  --accent:#4a66ff;--accent-t:#8fa2ff;--accent-bg:rgba(91,121,255,.16);--green:#3fcf86;--orange:#ffab3d;--red:#ff6670;
+  --btn:rgba(255,255,255,.12);--btn-sh:0 0 0 .5px rgba(255,255,255,.08);--field:rgba(255,255,255,.06);--field-bd:rgba(255,255,255,.16);
+  --menu:#2c2c30;--card:rgba(255,255,255,.035);--card-bd:rgba(255,255,255,.15);--menu-bd:rgba(255,255,255,.12);--scrim:rgba(0,0,0,.4);
+}
+[data-theme=light]{
+  color-scheme:light;
+  --page:#e8eaf0;--page-fg:#1b1c22;--page-fg2:#62646f;--page-card:#fff;--page-bd:rgba(0,0,0,.08);--desk:#f4f4f7;
+  --win:#fff;--l1:rgba(0,0,0,.86);--l2:rgba(0,0,0,.54);--l3:rgba(0,0,0,.32);--l4:rgba(0,0,0,.14);
+  --sep:rgba(0,0,0,.075);--fill:rgba(0,0,0,.045);--fill2:rgba(0,0,0,.075);
+  --accent:#3d5bff;--accent-t:#2d4ae6;--accent-bg:rgba(61,91,255,.10);--green:#17924f;--orange:#d0700a;--red:#d7333f;
+  --btn:#fff;--btn-sh:0 0 0 .5px rgba(0,0,0,.14),0 1px 1.5px rgba(0,0,0,.08);--field:#fff;--field-bd:rgba(0,0,0,.16);
+  --menu:#f8f8fa;--card:#fff;--card-bd:rgba(0,0,0,.2);--menu-bd:rgba(0,0,0,.10);--scrim:rgba(0,0,0,.22);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--page-fg);font:14px/1.5 var(--font);-webkit-font-smoothing:antialiased;padding:26px 24px 60px}
+button{font:inherit;color:inherit;cursor:pointer}
+h1,h2,h3,p{margin:0}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ic.sm{width:14px;height:14px}.ic.xs{width:11px;height:11px}
+
+/* The demo's own page */
+.wrap{max-width:1120px;margin:0 auto}
+.top{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;margin-bottom:20px}
+.top h1{font-size:18px;font-weight:650;margin-right:auto}
+.pick{display:flex;gap:2px;flex-wrap:wrap;background:var(--page-card);border:1px solid var(--page-bd);border-radius:9px;padding:2px}
+.pick button{border:0;background:none;padding:4px 11px;border-radius:7px;font-size:12.5px;color:var(--page-fg2)}
+.pick button.on{background:var(--fill2);color:var(--page-fg)}
+.pick.sm button{padding:2px 9px;font-size:12px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,500px),1fr));gap:24px;align-items:start}
+.cap{display:flex;justify-content:space-between;align-items:center;height:28px;font-size:12.5px;color:var(--page-fg2);margin-bottom:8px}
+.cap b{color:var(--page-fg);font-weight:600}
+.stage{position:relative;border-radius:12px;background:linear-gradient(var(--scrim),var(--scrim)),var(--desk);box-shadow:0 0 0 .5px var(--page-bd);padding:28px 16px;min-height:600px}
+
+/* The app's sheet, button and field */
+.sheet{position:relative;margin:0 auto;max-width:480px;background:var(--win);border-radius:18px;box-shadow:0 0 0 .5px var(--menu-bd),0 20px 60px rgba(0,0,0,.35);padding:22px 24px 18px;font:13px/1.38 var(--font);color:var(--l1)}
+.sheet h3{font-size:15px;font-weight:600}
+.sheet .sub{margin:4px 0 0;color:var(--l2);font-size:12.5px;line-height:1.55}
+.sheet-foot{display:flex;justify-content:flex-end;gap:8px;align-items:center;margin-top:4px}
+.sheet-foot .left{margin-right:auto}
+.btn{height:26px;padding:0 13px;border-radius:999px;border:0;background:var(--btn);box-shadow:var(--btn-sh);font-size:13px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;color:var(--l1);flex:none}
+.btn:hover{filter:brightness(1.06)}
+.btn.primary{background:var(--accent);color:#fff;box-shadow:0 1px 2px rgba(40,60,200,.3)}
+.btn.destructive{background:var(--red);color:#fff;box-shadow:none}
+.btn.sm{height:22px;padding:0 10px;font-size:12px}
+.btn:disabled{opacity:.42;pointer-events:none}
+.link{border:0;background:none;padding:0;color:var(--accent-t);font-size:inherit}
+.link:hover{text-decoration:underline}
+.field{height:26px;border-radius:var(--r-ctl);border:0;box-shadow:inset 0 0 0 1px var(--field-bd);background:var(--field);padding:0 9px;font:13px var(--font);color:var(--l1);outline:none;width:100%;min-width:0}
+.field:focus{box-shadow:inset 0 0 0 1px var(--accent),0 0 0 3px var(--accent-bg)}
+.field::placeholder,.ibox input::placeholder{color:var(--l3)}
+.av{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:600;flex:none}
+.av.mail{background:var(--fill2);color:var(--l2)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---- Today (share.css) ---- */
+.now{display:flex;flex-direction:column;gap:12px}
+.now .plist{border-radius:10px;background:var(--fill);overflow:hidden}
+.now .prow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-top:.5px solid var(--sep);min-height:44px}
+.now .prow:first-child{border-top:0}
+.now .pt{flex:1;min-width:0}
+.now .pn{font-weight:500}
+.now .pd{font-size:11.5px;color:var(--l2)}
+.now .pd.live{color:var(--green)}
+.now .role{font-size:12px;color:var(--l2);display:inline-flex;align-items:center;gap:3px}
+.now .reqrow{background:color-mix(in srgb,var(--orange) 8%,transparent);flex-wrap:wrap}
+.now .racts{display:flex;gap:6px;margin-left:38px;width:100%;padding-bottom:2px}
+.now .sub-h{font-size:11px;font-weight:600;color:var(--l3);margin:2px 2px -6px}
+.now .rowx{display:flex;gap:8px}
+.now .note{margin:6px 0 0;font-size:11.5px;color:var(--l3)}
+.now .irole{border-radius:10px;background:var(--fill);padding:10px;display:flex;flex-direction:column;gap:9px}
+.now .ln{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--l2)}
+.now .ln>span{width:56px;flex:none}
+.now .sg{display:inline-flex;background:var(--fill2);border-radius:8px;padding:2px;gap:2px}
+.now .sg button{height:22px;padding:0 10px;border-radius:6px;font-size:12px;color:var(--l2);border:0;background:none}
+.now .sg button.on{background:var(--btn);box-shadow:var(--btn-sh);color:var(--l1)}
+.now .once,.now .warn{font-size:11.5px;line-height:1.5;color:var(--l2);border-radius:8px;padding:7px 9px}
+.now .once{background:var(--win);border:.5px solid var(--sep);display:flex;gap:8px;align-items:flex-start}
+.now .once .link{flex:none}
+.now .warn{background:color-mix(in srgb,var(--orange) 12%,transparent)}
+.now .warn b{color:var(--orange);font-weight:600}
+.now .linkbtn{background:none;box-shadow:none;color:var(--accent-t);padding:0 8px 0 4px}
+
+/* ---- Proposed ---- */
+.new h3{margin:0}
+.new .ses{color:var(--l2);font-size:12.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.new .compose{margin-top:16px}
+.new .rowx{display:flex;gap:8px;align-items:center}
+.new .ibox{flex:1;min-width:0;height:32px;display:flex;align-items:center;border-radius:9px;background:var(--field);box-shadow:inset 0 0 0 1px var(--field-bd);padding:0 4px 0 11px}
+.new .ibox:focus-within{box-shadow:inset 0 0 0 1px var(--accent),0 0 0 3px var(--accent-bg)}
+.new .ibox input{all:unset;flex:1;min-width:0;font:13px var(--font);color:var(--l1)}
+.new .rowx .btn{height:32px;padding:0 15px}
+.new .rb{height:24px;padding:0 6px 0 8px;border-radius:6px;border:0;background:none;font-size:12px;color:var(--l2);display:inline-flex;align-items:center;gap:4px;flex:none;white-space:nowrap}
+.new .rb:hover,.new .rb[aria-expanded=true]{background:var(--fill2);color:var(--l1)}
+.new .rb.solo{height:32px;padding:0 10px 0 12px;border-radius:9px;background:var(--field);box-shadow:inset 0 0 0 1px var(--field-bd);color:var(--l1);font-size:13px;margin-right:auto}
+.new .hint{height:17px;margin-top:7px;font-size:11.5px;line-height:17px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.new .hint b{color:var(--orange);font-weight:550}
+.new .lk{display:flex;align-items:center;gap:12px;height:22px;margin-top:12px;font-size:12px;color:var(--l3)}
+.new .lk .go{display:inline-flex;align-items:center;gap:5px;font-size:12.5px}
+.new .lk .go:hover{text-decoration:none;filter:brightness(1.15)}
+.new .lk .ok{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:var(--green)}
+.new .lk .r{margin-left:auto;display:flex;gap:12px}
+.new .qr{width:132px;height:132px;background:#fff;border-radius:10px;padding:9px;margin:10px auto 2px}
+.new .qr svg{display:block;width:100%;height:100%}
+.new .people{margin-top:14px;padding-top:8px;border-top:.5px solid var(--sep)}
+.new .p{display:flex;align-items:center;gap:10px;min-height:46px}
+.new .p .t{flex:1;min-width:0}
+.new .p .n{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.new .p .n small{font-size:11.5px;font-weight:400;color:var(--l3);margin-left:6px}
+.new .p .d{font-size:11.5px;color:var(--l2);margin-top:1px;overflow:hidden;text-overflow:ellipsis}
+.new .p .d.live{color:var(--green)}
+.new .p .rb{margin-right:-6px}
+.new .p .fix{font-size:12px;color:var(--l3);padding-right:15px}
+.new .p .fix.end{padding-right:0}
+.new .p .quiet{border:0;background:none;padding:0 0 0 8px;font-size:12px;color:var(--l2)}
+.new .p .quiet:hover{color:var(--l1)}
+.new .p.wait .n{font-weight:400;color:var(--l2)}
+.new .p.wait .d{color:var(--l3)}
+.new .p.ask{background:var(--fill);border-radius:10px;margin:2px -10px 6px;padding:8px 10px}
+.new .p .acts{display:flex;gap:6px;flex:none}
+.spin{width:12px;height:12px;border-radius:50%;border:1.6px solid var(--l4);border-top-color:var(--accent);animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
+.new .sheet-foot{margin-top:12px}
+
+/* ---- This version: three text styles (15/600, 13, 12), two greys, one box, one right-hand column. ---- */
+.fine{--tail:15px}
+.fine .hd{display:flex;align-items:flex-start;gap:12px}
+.fine .hd>div{flex:1;min-width:0}
+.fine h3{line-height:20px}
+.fine .ses{font-size:12px;line-height:17px;color:var(--l2);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fine .x{width:26px;height:26px;margin:-3px -6px 0 0;border:0;border-radius:8px;background:none;color:var(--l3);display:grid;place-items:center;transition:background .12s,color .12s}
+.fine .x:hover{background:var(--fill2);color:var(--l1)}
+.fine .card{display:flow-root;margin-top:16px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 .5px var(--card-bd);transition:box-shadow .15s}
+.fine .card:has(input:focus){box-shadow:inset 0 0 0 1px var(--accent),0 0 0 3px var(--accent-bg)}
+.fine .in{display:flex;align-items:center;gap:8px;height:40px;padding:4px 7px 0 13px}
+.fine .in input{all:unset;flex:1;min-width:0;font:13px var(--font);color:var(--l1)}
+.fine .in input::placeholder{color:var(--l3)}
+.fine .in .lead{flex:1;min-width:0;display:flex;align-items:center;gap:7px;font-size:12px;color:var(--l3);white-space:nowrap}
+.fine .role{height:24px;border:0;border-radius:7px;background:none;font-size:12px;color:var(--l2);display:inline-flex;align-items:center;gap:4px;padding:0 6px 0 8px;flex:none;white-space:nowrap;transition:background .12s,color .12s}
+.fine .role .ic{color:var(--l3)}
+.fine .role:hover,.fine .role[aria-expanded=true]{background:var(--fill2);color:var(--l1)}
+.fine .go{height:26px;padding:0 13px;border:0;border-radius:999px;background:var(--accent);color:#fff;font-size:12px;font-weight:500;flex:none;transition:background .15s,color .15s}
+.fine .go:hover{filter:brightness(1.08)}
+.fine .go:disabled{background:var(--fill);color:var(--l3);pointer-events:none}
+.fine .say{height:28px;padding:0 13px;font-size:12px;line-height:17px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fine .say b{color:var(--orange);font-weight:500}
+.fine .lk{display:flex;align-items:center;gap:14px;height:36px;padding:0 13px;border-top:.5px solid var(--sep);font-size:12px;color:var(--l3)}
+.fine .lk button,.fine .lead button{border:0;background:none;padding:0;color:var(--l2);display:inline-flex;align-items:center;gap:7px;transition:color .12s}
+.fine .lk button:hover,.fine .lead button:hover{color:var(--l1)}
+.fine .lk .cp{color:var(--accent-t)}
+.fine .lk .cp:hover{color:var(--accent-t);filter:brightness(1.15)}
+.fine .lk .cp:disabled{opacity:.42;pointer-events:none}
+.fine .ok{display:inline-flex;align-items:center;gap:7px;color:var(--l1)}
+.fine .ok .ic{color:var(--green)}
+.fine .lk .r{margin-left:auto;display:flex;gap:14px}
+.fine .qr{width:128px;height:128px;background:#fff;border-radius:10px;padding:9px;margin:8px auto 14px}
+.fine .qr svg{display:block;width:100%;height:100%}
+.fine .who{margin:12px 0 -4px}
+.fine .p{display:flex;align-items:center;gap:12px;height:50px}
+.fine .p .t{flex:1;min-width:0;line-height:17px}
+.fine .n{display:flex;align-items:baseline;gap:7px;font-weight:500}
+.fine .n>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none;max-width:100%}
+.fine .n small{font-size:12px;font-weight:400;color:var(--l3);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fine .d{display:flex;font-size:12px;color:var(--l2);white-space:nowrap;margin-top:1px}
+.fine .d .cut{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.fine .d .keep{flex:none}
+.fine .av{position:relative;width:32px;height:32px;font-weight:500;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16)}
+.fine .av.mail{background:none;color:var(--l3);box-shadow:inset 0 0 0 1px var(--l4)}
+.fine .av.on::after{content:"";position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 2px var(--win)}
+.fine .p .role{margin-right:-6px;padding-right:6px}
+.fine .fix{font-size:12px;color:var(--l3);padding-right:var(--tail)}
+.fine .txt{height:24px;border:0;border-radius:7px;background:none;padding:0 8px;font-size:12px;color:var(--l2);flex:none;transition:background .12s,color .12s}
+.fine .txt:hover{background:var(--fill2);color:var(--l1)}
+.fine .txt:disabled{opacity:.42;pointer-events:none}
+.fine .txt.end{margin-right:calc(var(--tail) - 8px)}
+.fine .acts{display:flex;align-items:center;gap:4px;flex:none}
+.fine .wait .n{font-weight:400;color:var(--l2)}
+.fine .wait .d{color:var(--l3)}
+.fine .spin{margin-right:var(--tail)}
+.fine .fresh{animation:rise .24s var(--ease)}
+.fine .swap{animation:swap .16s var(--ease)}
+.fine .ok .ic path{stroke-dasharray:14;animation:tick .26s var(--ease)}
+@keyframes rise{from{opacity:0;transform:translateY(4px)}}
+@keyframes swap{from{opacity:0}}
+@keyframes tick{from{stroke-dashoffset:14}}
+@keyframes drop{from{opacity:0;transform:scale(.97)}}
+.menu{transform-origin:top right;animation:drop .13s var(--ease)}
+@media (prefers-reduced-motion:reduce){.fine *,.menu{animation:none!important;transition:none!important}}
+/* The system's own menu in the app (popupMenu); drawn here. */
+.menu{position:absolute;z-index:5;width:232px;background:var(--menu);border-radius:10px;box-shadow:0 0 0 .5px var(--menu-bd),0 12px 36px rgba(0,0,0,.34);padding:5px}
+.menu button{display:grid;grid-template-columns:16px 1fr;column-gap:5px;width:100%;border:0;background:none;text-align:left;padding:5px 8px 5px 5px;border-radius:6px;font-size:13px;line-height:1.35}
+.menu button:hover,.menu button:focus-visible{background:var(--accent);color:#fff;outline:0}
+.menu small{grid-column:2;font-size:11px;color:var(--l2)}
+.menu button:hover small,.menu button:focus-visible small{color:rgba(255,255,255,.8)}
+.menu .ic{margin-top:2px}
+.menu hr{border:0;border-top:.5px solid var(--sep);margin:5px 8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>邀请协作面板</h1>
+    <div class="pick" id="states">
+      <button data-s="ask">有人待确认</button><button data-s="empty">还没有人</button><button data-s="many">多人</button><button data-s="first">第一次邀请</button><button data-s="noMail">邮件不可用</button>
+    </div>
+    <div class="pick" id="theme"><button data-t="dark">深色</button><button data-t="light">浅色</button></div>
+  </div>
+  <div class="two">
+    <div><div class="cap"><span class="pick sm" id="left"><button data-l="v1">上一版</button><button data-l="now">应用现在</button></span><span id="hNow"></span></div><div class="stage"><div class="sheet" id="now"></div></div></div>
+    <div><div class="cap"><b>这一版</b><span id="hNew"></span></div><div class="stage"><div class="sheet" id="new"></div></div></div>
+  </div>
+</div>
+<script>
+const I={
+  mail:'<rect x="2" y="3.4" width="12" height="9.2" rx="1.6"/><path d="M2.6 4.4L8 8.6l5.4-4.2"/>',
+  link:'<path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.8.8M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.8-.8"/>',
+  x:'<path d="M4.3 4.3l7.4 7.4M11.7 4.3l-7.4 7.4"/>',check:'<path d="M3.4 8.4l3 3 6.2-6.8"/>',chevD:'<path d="M4.5 6.3L8 9.8l3.5-3.5"/>'};
+const ic=(n,c="")=>`<svg class="ic ${c}" viewBox="0 0 16 16" aria-hidden="true">${I[n]}</svg>`;
+const esc=(s)=>String(s).replace(/[&<>"]/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+const $=(id)=>document.getElementById(id);
+const mailOk=(s)=>/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(s.trim());
+const TITLE="hermesh 项目协作",MODE="自动接受编辑",ME={name:"yipengfei",color:"#6f7f9e"};
+const av=(p)=>`<span class="av" style="background:${p.color}">${esc(p.name[0].toUpperCase())}</span>`;
+
+// The three roles: today's words, the proposed ones, the menu's line (share:roleNote.*), and the line under the field.
+const R={
+  observer:{old:"观察者",name:"观察者",note:"只能查看",hint:"只能查看对话和代码改动，不能发送消息。"},
+  review:{old:"协作者 · 需要我确认",name:"协作者 · 需确认",note:"对方的消息由你确认后发送",hint:"消息经你确认后执行，使用你的模型账号和这个环境里的凭据。"},
+  direct:{old:"协作者 · 直接发送",name:"协作者 · 直接发送",note:"对方的消息立即执行",hint:`<b>消息立即执行</b>，使用你的模型账号和凭据。权限模式：${MODE}。`}};
+
+const P={
+  lan:()=>({name:"林岚",color:"#7b9384",role:"direct",status:"在线",live:true}),
+  zhou:()=>({name:"周一鸣",color:"#a08e74",role:"observer",status:"上次查看：2 小时前"}),
+  he:()=>({name:"何舟",color:"#8a7fa0",role:"review",by:"github",acct:"h***@outlook.com"}),
+  bai:()=>({name:"白露",color:"#7a95a6",role:"observer",by:"google",acct:"b***@gmail.com",email:"bailu@example.com"})};
+const presets={
+  ask:()=>({asks:[P.he()]}),
+  empty:()=>({}),
+  many:()=>({shares:[P.lan(),P.zhou()],asks:[P.he(),P.bai()],mails:[{email:"chen.qiao@example.com",days:6,role:"observer"}]}),
+  first:()=>({named:false}),
+  noMail:()=>({byEmail:false,shares:[P.lan()]})};
+let S,N;
+function reset(k){
+  S={role:"observer",email:"",shares:[],asks:[],mails:[],byEmail:true,named:true,nick:null,then:"",link:false,qr:false,signing:null,revoking:null,...presets[k]()};
+  N={role:"observer",seen:false};
+  document.querySelectorAll("#states button").forEach((b)=>b.classList.toggle("on",b.dataset.s===k));
+  base=null;was={};preset=k;draw();
+}
+let preset,base;
+
+/* ---------- Today ---------- */
+function drawNow(){
+  const c=N.role!=="observer",seg=(k,o,v)=>`<div class="sg">${o.map(([x,l])=>`<button data-n="${x}" class="${x===v?"on":""}">${l}</button>`).join("")}</div>`;
+  $("now").innerHTML=`<div class="now">
+    <div><h3>邀请协作「${TITLE}」</h3><p class="sub">观察者只能查看。协作者还能发消息：可以每条由你确认后再发送，也可以直接发送。</p></div>
+    <div class="irole"><div class="ln"><span>角色</span>${seg("r",[["observer","观察者"],["review","协作者"]],c?"review":"observer")}</div>
+      ${c?`<div class="ln"><span>消息发送</span>${seg("s",[["review","需要我确认"],["direct","直接发送"]],N.role)}</div>`:""}
+      ${c&&!N.seen?`<div class="once"><span>协作者的消息由你的 Agent 在这个环境里执行，使用你的模型账号和环境里的凭据。</span><button class="link" data-n="seen">知道了</button></div>`:""}
+      ${N.role==="direct"?`<div class="warn"><b>对方的消息会立即执行。</b>这个会话当前的权限模式：${MODE}。超出它的操作仍然只有你能批准。</div>`:""}</div>
+    ${S.byEmail?`<div><div class="rowx"><input class="field" placeholder="对方的邮箱" aria-label="对方的邮箱"><button class="btn" disabled>发送邀请</button></div><p class="note">邮件会显示你的邮箱和昵称。</p></div>`:""}
+    <div class="plist"><div class="prow">${av(ME)}<div class="pt"><div class="pn">${ME.name}（你）</div></div><span class="role">拥有者</span></div>
+      ${S.shares.map((p)=>`<div class="prow">${av(p)}<div class="pt"><div class="pn">${p.name}</div><div class="pd ${p.live?"live":""}">${p.status}</div></div><span class="role">${R[p.role].old}${ic("chevD","xs")}</span></div>`).join("")}</div>
+    ${S.asks.length?`<div class="sub-h">待确认</div><div class="plist">${S.asks.map((p)=>`<div class="prow reqrow">${av(p)}<div class="pt"><div class="pn">${p.name} 接受了邀请，等你确认</div><div class="pd">${p.by} · ${p.acct}</div>${p.email?`<div class="pd">经邮件邀请 · ${p.email}</div>`:""}<div class="pd">邀请为${R[p.role].old}</div></div><div class="racts"><button class="btn sm primary" tabindex="-1">确认…</button><button class="btn sm" tabindex="-1">拒绝</button></div></div>`).join("")}</div>`:""}
+    ${S.mails.length?`<div class="sub-h">待接受</div><div class="plist">${S.mails.map((m)=>`<div class="prow"><span class="av mail">${ic("mail","sm")}</span><div class="pt"><div class="pn">${esc(m.email)}</div><div class="pd">还有 ${m.days} 天 · ${R[m.role].old}</div></div><button class="btn sm" tabindex="-1">撤回</button></div>`).join("")}</div>`:""}
+    <div class="sheet-foot"><button class="btn linkbtn left" tabindex="-1">${ic("link","sm")}拷贝邀请链接</button><button class="btn" tabindex="-1">完成</button></div></div>`;
+}
+
+/* ---------- Proposed ---------- */
+function compose(){
+  if(S.nick!==null)return `<div class="compose"><div class="rowx"><div class="ibox"><input data-f="nick" maxlength="32" placeholder="昵称" aria-label="昵称" value="${esc(S.nick)}"></div><button class="btn primary" data-a="nick" ${S.nick.trim()?"":"disabled"}>继续</button></div><div class="hint">对方会看到你的昵称${S.then==="mail"?"，邮件里还会显示你的邮箱":""}。</div></div>`;
+  const role=(solo)=>`<button class="rb ${solo}" data-a="role" aria-haspopup="menu" aria-label="角色：${R[S.role].name}">${R[S.role].name}${ic("chevD","xs")}</button>`;
+  const facts=`仅限一人 · 7 天内有效`;
+  const ok=mailOk(S.email);
+  const row=S.byEmail
+    ?`<div class="rowx"><div class="ibox"><input data-f="email" type="email" placeholder="对方的邮箱" aria-label="对方的邮箱" value="${esc(S.email)}">${role("")}</div><button class="btn ${ok?"primary":""}" data-a="send" ${ok?"":"disabled"}>发送邀请</button></div>`
+    :`<div class="rowx">${role("solo")}<button class="btn ${S.link?"":"primary"}" data-a="link">${ic(S.link?"check":"link","sm")}${S.link?"已拷贝":"拷贝邀请链接"}</button></div>`;
+  const more=`<button class="link" data-a="qr">${S.qr?"收起二维码":"二维码"}</button>`;
+  const lk=S.byEmail
+    ?(S.link?`<div class="lk"><span class="ok">${ic("check","sm")}已拷贝邀请链接</span><span class="r">${more}<button class="link" data-a="link">再生成一条</button></span></div>`
+            :`<div class="lk"><button class="link go" data-a="link">${ic("link","sm")}拷贝邀请链接</button><span class="r">${R[S.role].name.split(" · ")[0]} · ${facts}</span></div>`)
+    :`<div class="lk" style="margin-top:6px"><span>${facts}</span><span class="r">${S.link?more:""}</span></div>`;
+  return `<div class="compose">${row}<div class="hint">${R[S.role].hint}</div>${lk}${S.link&&S.qr?`<div class="qr">${qr()}</div>`:""}</div>`;
+}
+function revokeView(){
+    return `<h3>停止向「${S.shares[S.revoking].name}」共享？</h3><p class="sub">对方将无法再查看，设备上保存的内容也会清除。</p><div class="sheet-foot" style="margin-top:18px"><button class="btn" data-a="keep">取消</button><button class="btn primary destructive" data-a="revoke">停止共享</button></div>`;
+}
+function v1(){
+  const signing=`<i class="spin"></i>`,approve="在「Hermesh 授权」窗口中批准";
+  const dis=S.signing?"disabled":"";
+  return `<div class="new"><h3>邀请协作</h3><div class="ses">${TITLE}</div>${compose()}
+    <div class="people">
+      ${S.asks.map((p,i)=>`<div class="p ask">${av(p)}<div class="t"><div class="n">${p.name}<small>${p.by} · ${p.acct}</small></div><div class="d">${S.signing===p?approve:`${p.email?`接受了发到 ${p.email} 的邀请`:"接受了邀请"}，将成为${R[p.role].name}`}</div></div>${S.signing===p?signing:`<div class="acts"><button class="btn sm" data-a="decline" data-i="${i}" ${dis}>拒绝</button><button class="btn sm primary" data-a="approve" data-i="${i}" ${dis}>确认…</button></div>`}</div>`).join("")}
+      <div class="p">${av(ME)}<div class="t"><div class="n">${ME.name}（你）</div></div><span class="fix ${S.shares.length?"":"end"}">拥有者</span></div>
+      ${S.shares.map((p,i)=>`<div class="p">${av(p)}<div class="t"><div class="n">${p.name}</div><div class="d ${p.live&&S.signing!==p?"live":""}">${S.signing===p?approve:p.status}</div></div>${S.signing===p?signing:`<button class="rb" data-a="change" data-i="${i}" aria-haspopup="menu" ${dis}>${R[p.role].name}${ic("chevD","xs")}</button>`}</div>`).join("")}
+      ${S.mails.map((m,i)=>`<div class="p wait"><span class="av mail">${ic("mail","sm")}</span><div class="t"><div class="n">${esc(m.email)}</div><div class="d">${R[m.role].name}，待接受，还有 ${m.days} 天</div></div><button class="quiet" data-a="withdraw" data-i="${i}">撤回</button></div>`).join("")}
+    </div>
+    <div class="sheet-foot"><button class="btn" data-a="done">完成</button></div></div>`;
+}
+/* ---------- This version ---------- */
+let was={};
+const swap=(k,v)=>{const c=was[k]!==undefined&&was[k]!==v;was[k]=v;return c?"swap":"";};
+function fine(){
+  const dis=S.signing?"disabled":"",ok=mailOk(S.email),nick=S.nick!==null;
+  const role=`<button class="role" data-a="role" aria-haspopup="menu" aria-label="角色：${R[S.role].name}">${R[S.role].name}${ic("chevD","xs")}</button>`;
+  const copied=`<span class="ok">${ic("check","sm")}已拷贝邀请链接</span>`,code=`<button data-a="qr">${S.qr?"收起二维码":"二维码"}</button>`,facts="仅限一人 · 7 天内有效";
+  const row=nick?`<input data-f="nick" maxlength="32" placeholder="昵称" aria-label="昵称" value="${esc(S.nick)}"><button class="go" data-a="nick" ${S.nick.trim()?"":"disabled"}>继续</button>`
+    :S.byEmail?`<input data-f="email" type="email" placeholder="对方的邮箱" aria-label="对方的邮箱" value="${esc(S.email)}">${role}<button class="go" data-a="send" ${ok?"":"disabled"}>发送邀请</button>`
+    :`<span class="lead">${facts}</span>${role}`;
+  const say=nick?`对方会看到你的昵称${S.then==="mail"?"，邮件里还会显示你的邮箱":""}。`:R[S.role].hint;
+  const link=S.link?`<div class="lk">${copied}<span class="r">${code}<button data-a="link">再生成一条</button></span></div>`
+    :`<div class="lk"><button class="cp" data-a="link" ${nick?"disabled":""}>${ic("link","sm")}拷贝邀请链接</button><span class="r">${S.byEmail?facts:""}</span></div>`;
+  const face=(p)=>av(p).replace('class="av"',`class="av ${p.live?"on":""}"`);
+  const approve=`<div class="d">在「Hermesh 授权」窗口中批准</div>`;
+  return `<div class="fine">
+    <div class="hd"><div><h3>邀请协作</h3><div class="ses">${TITLE}</div></div><button class="x" data-a="done" aria-label="关闭">${ic("x")}</button></div>
+    <div class="card"><div class="in">${row}</div><div class="say"><span class="${swap("say",say)}" style="display:block;overflow:hidden;text-overflow:ellipsis">${say}</span></div>${link}${S.link&&S.qr?`<div class="qr">${qr()}</div>`:""}</div>
+    <div class="who">
+      ${S.asks.map((p,i)=>`<div class="p">${face(p)}<div class="t"><div class="n"><span>${p.name}</span><small>${p.by} · ${p.acct}</small></div>${S.signing===p?approve:`<div class="d">${p.email?`<span class="keep">经&nbsp;</span><span class="cut" title="${p.email}">${p.email}</span><span class="keep">&nbsp;邀请，`:`<span class="keep">接受了邀请，`}将成为${R[p.role].name}</span></div>`}</div>${S.signing===p?`<i class="spin"></i>`:`<div class="acts"><button class="txt" data-a="decline" data-i="${i}" ${dis}>拒绝</button><button class="go" data-a="approve" data-i="${i}" ${dis}>确认…</button></div>`}</div>`).join("")}
+      <div class="p">${av(ME)}<div class="t"><div class="n"><span>${esc(ME.name)}</span><small>你</small></div></div><span class="fix">拥有者</span></div>
+      ${S.shares.map((p,i)=>`<div class="p ${S.fresh===p?"fresh":""}">${face(p)}<div class="t"><div class="n"><span>${p.name}</span></div>${S.signing===p?approve:`<div class="d">${p.status}</div>`}</div>${S.signing===p?`<i class="spin"></i>`:`<button class="role" data-a="change" data-i="${i}" aria-haspopup="menu" ${dis}>${R[p.role].name}${ic("chevD","xs")}</button>`}</div>`).join("")}
+      ${S.mails.map((m,i)=>`<div class="p wait ${S.fresh===m?"fresh":""}"><span class="av mail">${ic("mail","sm")}</span><div class="t"><div class="n"><span>${esc(m.email)}</span></div><div class="d">${R[m.role].name}，待接受，还有 ${m.days} 天</div></div><button class="txt end" data-a="withdraw" data-i="${i}">撤回</button></div>`).join("")}
+    </div></div>`;
+}
+let left="v1";
+function draw(f,root=$("new")){
+  closeMenu();
+  if(left==="now")drawNow();else $("now").innerHTML=S.revoking!==null?revokeView():v1();
+  $("new").innerHTML=S.revoking!==null?revokeView():fine();
+  S.fresh=null;
+  const e=f&&root.querySelector(`[data-f=${f}]`);if(e){e.focus({preventScroll:true});if(f==="nick")e.select();}
+  heights();
+}
+function heights(){
+  const a=$("now").offsetHeight,b=$("new").offsetHeight;
+  base??={a,b};
+  const d=(x,y)=>x===y?"":`（${x>y?"+":""}${x-y}）`;
+  $("hNow").textContent=`高 ${a}${d(a,base.a)}`;$("hNew").textContent=`高 ${b}${d(b,base.b)}`;
+}
+
+/* The role menu: one control for inviting and for changing. */
+let menuEl;
+function closeMenu(){menuEl?.of.removeAttribute("aria-expanded");menuEl?.remove();menuEl=null;}
+function openMenu(btn,now,remove,pick){
+  const was=menuEl;closeMenu();if(was?.of===btn)return;
+  const st=btn.closest(".stage"),s=st.getBoundingClientRect(),r=btn.getBoundingClientRect();
+  menuEl=document.createElement("div");menuEl.className="menu";menuEl.of=btn;menuEl.setAttribute("role","menu");
+  menuEl.innerHTML=Object.entries(R).map(([k,v])=>`<button role="menuitemradio" aria-checked="${k===now}" data-r="${k}">${k===now?ic("check","sm"):"<i></i>"}<span>${v.name}</span><small>${v.note}</small></button>`).join("")+(remove?`<hr><button role="menuitem" data-r="remove"><i></i><span>移除</span></button>`:"");
+  menuEl.style.left=Math.max(8,Math.min(r.right-s.left-232,s.width-240))+"px";menuEl.style.top=r.bottom-s.top+4+"px";
+  menuEl.onclick=(e)=>{const b=e.target.closest("[data-r]");if(b){closeMenu();pick(b.dataset.r);}};
+  st.append(menuEl);btn.setAttribute("aria-expanded","true");menuEl.querySelector("[aria-checked=true]").focus();
+}
+function sign(p,then){S.signing=p;draw();const s=S;setTimeout(()=>{if(S!==s)return;S.signing=null;then();draw();},1300);}
+function go(what){
+  if(!S.named){S.then=what;S.nick=ME.name;return draw("nick",at);}
+  if(what==="mail"){const e=S.email.trim().toLowerCase();if(!S.mails.some((m)=>m.email===e))S.mails.push(S.fresh={email:e,days:7,role:S.role});S.email="";return draw("email",at);}
+  S.link=true;S.qr=false;draw();
+}
+function named(){if(!S.nick.trim())return;ME.name=S.nick.trim();S.named=true;S.nick=null;go(S.then);}
+let at;
+for(const root of [$("now"),$("new")]){
+root.addEventListener("input",(e)=>{
+  const f=e.target.dataset.f;if(!f)return;S[f]=e.target.value;const ok=f==="email"?mailOk(S.email):!!S.nick.trim();
+  for(const o of [$("now"),$("new")]){const i=o.querySelector(`[data-f=${f}]`),b=o.querySelector(f==="email"?"[data-a=send]":"[data-a=nick]");if(i&&i!==e.target)i.value=e.target.value;if(b){b.disabled=!ok;if(f==="email"&&b.classList.contains("btn"))b.classList.toggle("primary",ok);}}
+});
+root.addEventListener("keydown",(e)=>{if(e.key!=="Enter")return;at=root;if(e.target.dataset.f==="email"&&mailOk(S.email))go("mail");if(e.target.dataset.f==="nick")named();});
+root.addEventListener("click",(e)=>{
+  const b=e.target.closest("[data-a]");if(!b)return;at=root;const i=+b.dataset.i;
+  switch(b.dataset.a){
+    case"role":return openMenu(b,S.role,false,(r)=>{S.role=r;S.link=S.qr=false;draw();});
+    case"change":return openMenu(b,S.shares[i].role,true,(r)=>{const p=S.shares[i];if(r==="remove"){S.revoking=i;return draw();}if(r!==p.role)sign(p,()=>{p.role=r;});});
+    case"send":return go("mail");
+    case"link":return go("link");
+    case"nick":return named();
+    case"qr":S.qr=!S.qr;return draw();
+    case"approve":{const p=S.asks[i];return sign(p,()=>{S.asks.splice(S.asks.indexOf(p),1);S.shares.push(S.fresh={...p,status:"还没有打开过"});});}
+    case"decline":S.asks.splice(i,1);return draw();
+    case"withdraw":S.mails.splice(i,1);return draw();
+    case"keep":S.revoking=null;return draw();
+    case"revoke":S.shares.splice(S.revoking,1);S.revoking=null;return draw();
+    case"done":return reset(preset);
+  }
+});
+}
+$("now").addEventListener("click",(e)=>{const b=e.target.closest("[data-n]");if(!b)return;if(b.dataset.n==="seen")N.seen=true;else N.role=b.dataset.n;drawNow();heights();});
+document.addEventListener("click",(e)=>{if(menuEl&&!menuEl.contains(e.target)&&!menuEl.of.contains(e.target))closeMenu();});
+document.addEventListener("keydown",(e)=>{
+  if(!menuEl)return;
+  if(e.key==="Escape"){const b=menuEl.of;closeMenu();b.focus();}
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();const a=[...menuEl.querySelectorAll("button")],n=a.indexOf(document.activeElement)+(e.key==="ArrowDown"?1:-1);a[(n+a.length)%a.length].focus();}
+});
+/* Not a real code: the app draws the link's. */
+function qr(){
+  const n=25;let x=2463534242,o="";const rnd=()=>((x^=x<<13),(x^=x>>>17),(x^=x<<5),(x>>>0)/4294967296);
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++){const f=[[0,0],[0,n-7],[n-7,0]].find(([a,b])=>r>=a&&r<a+7&&c>=b&&c<b+7);let on;
+    if(f){const i=r-f[0],j=c-f[1];on=i===0||i===6||j===0||j===6||(i>=2&&i<=4&&j>=2&&j<=4);}else on=rnd()<.48;
+    if(on)o+=`<rect x="${c}" y="${r}" width="1.02" height="1.02"/>`;}
+  return `<svg viewBox="0 0 ${n} ${n}" fill="#111">${o}</svg>`;
+}
+function side(l){left=l;document.querySelectorAll("#left button").forEach((b)=>b.classList.toggle("on",b.dataset.l===l));base=null;draw();}
+$("left").onclick=(e)=>{const b=e.target.closest("button");if(b)side(b.dataset.l);};
+$("states").onclick=(e)=>{const b=e.target.closest("button");if(b)reset(b.dataset.s);};
+function theme(t){document.documentElement.dataset.theme=t;document.querySelectorAll("#theme button").forEach((b)=>b.classList.toggle("on",b.dataset.t===t));}
+$("theme").onclick=(e)=>{const b=e.target.closest("button");if(b)theme(b.dataset.t);};
+theme(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");reset("ask");side("v1");
+document.fonts?.ready.then(()=>{base=null;heights();});
+</script>
+</body>
+</html>

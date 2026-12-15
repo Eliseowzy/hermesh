@@ -62,6 +62,19 @@ Protocol version 2. Generated from `her protocol schema` by `tools/gen-protocol-
 | `models/refresh` | `ModelsRefreshParams` | `ModelsRefreshResult` | Parameters of `models/refresh`. |
 | `models/show` | `ModelsShowParams` | `Empty` | Parameters of `models/show`. |
 | `models/title` | `ModelsTitleParams` | `ModelsTitleResult` | `models/title`: stateless, tool-free completion on the smallest available chat model. |
+| `office/history` | `OfficeTarget` | `OfficeHistory` |  |
+| `office/open` | `OfficeOpenParams` | `OfficeOpened` | Scoped DOCX and PPTX replicas. Only the Host resolves a path or chooses a save target. |
+| `office/page` | `OfficePageParams` | `OfficePage` | 1-based page of the current, possibly unsaved, Word or PowerPoint document. |
+| `office/review` | `OfficeReviewParams` | `OfficeStatus` |  |
+| `office/save` | `OfficeTarget` | `OfficeStatus` |  |
+| `office/sync` | `OfficeSyncParams` | `OfficeSynced` |  |
+| `office/undo` | `OfficeUndoParams` | `OfficeStatus` |  |
+| `opencode/cancel` | `OpenCodeCancelParams` | `OpenCodeStatus` |  |
+| `opencode/login` | — | `OpenCodeStatus` |  |
+| `opencode/logout` | — | `OpenCodeStatus` |  |
+| `opencode/status` | — | `OpenCodeStatus` |  |
+| `pdf/read` | `PdfReadParams` | `PdfReadResult` | Read-only PDF access for a device attached to a bot. Never returns tokens or passwords. |
+| `pdf/translate` | `PdfTranslateParams` | `ModelsTitleResult` |  |
 | `resource/read` | `ResourceReadParams` | `ResourceReadResult` |  |
 | `server/shutdown` | — | `Empty` | The result of methods that return nothing: `{}`. |
 | `session/archive` | `SessionIdParams` | `Empty` | Parameters of `session/detach`, `session/close` and `session/delete`. |
@@ -90,6 +103,18 @@ Protocol version 2. Generated from `her protocol schema` by `tools/gen-protocol-
 | `web_search/set_key` | `WebSearchSetKeyParams` | `WebSearchSetKeyResult` |  |
 | `web_search/status` | — | `WebSearchStatus` | The result of `web_search/status`. |
 | `web_search/test` | `WebSearchTestParams` | `WebSearchTestResult` |  |
+| `xlsx/capabilities` | `XlsxOpenParams` | `XlsxState` | A workbook inside this session's working directory. |
+| `xlsx/cells` | `XlsxCellsParams` | `DocCellsResult` |  |
+| `xlsx/merge` | `XlsxMergeParams` | `XlsxMerged` |  |
+| `xlsx/open` | `XlsxOpenParams` | `XlsxState` | A workbook inside this session's working directory. |
+| `xlsx/recover` | `XlsxOpenParams` | `XlsxState` | A workbook inside this session's working directory. |
+| `xlsx/redo` | `XlsxVersion` | `DocApplyResult` |  |
+| `xlsx/reset` | `XlsxResetParams` | `XlsxChunk` |  |
+| `xlsx/save` | `XlsxVersion` | `DocInfo` |  |
+| `xlsx/structure` | `XlsxStructureParams` | `DocApplyResult` |  |
+| `xlsx/sync` | `XlsxSyncParams` | `DocApplyResult` | Atomic sheet operations for a command-mode client. No Yrs updates in this room. |
+| `xlsx/undo` | `XlsxVersion` | `DocApplyResult` |  |
+| `xlsx/watch` | `XlsxWatchParams` | `XlsxWatchResult` |  |
 
 ## Experimental methods
 

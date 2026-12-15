@@ -74,7 +74,7 @@ struct EnvironmentRows: View {
 }
 
 /// An environment: its icon, name and state; paused, a banner to resume; its name, agent providers,
-/// projects, Her and storage, each a page; its system and Hermesh; pausing and removing it.
+/// projects, Her and storage, each a page; its system and Hermesh; removing it.
 struct EnvironmentView: View {
     @Environment(AppModel.self) private var model
     let id: String
@@ -143,14 +143,7 @@ struct EnvironmentView: View {
                 }
             }
             Section {
-                NavigationLink(value: Route.environmentName(m.machineID)) {
-                    LabeledContent("Name", value: m.machineName)
-                }
-                .disabled(!m.online)
-                .accessibilityIdentifier("env-name")
-            }
-            Section {
-                entry("Agent Providers", symbol: "chevron.left.forwardslash.chevron.right", color: .gray, route: .providers(m.machineID), id: "env-providers", off: !m.online && model.providerMachine(m).status.providerMaintenance.isEmpty) {
+                entry("Agent Providers", symbol: "terminal", route: .providers(m.machineID), id: "env-providers", off: !m.online && model.providerMachine(m).status.providerMaintenance.isEmpty) {
                     if m.online {
                         Text("\(ready) available")
                             + (unsigned > 0 ? Text(" · \(unsigned)").foregroundStyle(.orange) : Text(verbatim: ""))
@@ -159,23 +152,16 @@ struct EnvironmentView: View {
                         Text(verbatim: "—")
                     }
                 }
-                entry("Network", symbol: "globe", color: .cyan, route: .network(m.machineID), id: "env-network", off: !m.online) {
-                    if !m.online {
-                        Text(verbatim: "—")
-                    } else if machineAnswers(m, "TestNetworkProxy") == false {
-                        Text("Needs Update")
-                    } else {
-                        Text(networkSummaryText(m))
-                    }
-                }
-                entry("Projects", symbol: "folder.fill", color: .teal, route: .projects(m.machineID), id: "env-projects", off: !m.online) {
+                entry("Projects", symbol: "folder", route: .projects(m.machineID), id: "env-projects", off: !m.online) {
                     Text(m.online ? "\(projects)" : "—")
                 }
-                entry("Her", symbol: "heart.fill", color: .purple, route: .environmentHer(m.machineID), id: "env-her", off: false) {
+                entry("Her", icon: Image(uiImage: herCatUIImage), route: .environmentHer(m.machineID), id: "env-her", off: false) {
                     Text(m.her.enabled ? "On" : "Off")
                 }
-                if m.hasRemoteDesktop {
-                    entry("Remote Desktop", symbol: "display", color: .blue, route: .remoteDesktop(m.machineID), id: "env-screen", off: !m.online) {
+            }
+            if m.hasRemoteDesktop {
+                Section {
+                    entry("Remote Desktop", symbol: "display", route: .remoteDesktop(m.machineID), id: "env-screen", off: !m.online) {
                         if !m.online {
                             Text(verbatim: "—")
                         } else if m.status.screen.off {
@@ -191,32 +177,13 @@ struct EnvironmentView: View {
                         }
                     }
                 }
-                entry("Storage", symbol: "externaldrive.fill", color: .brown, route: .storage(m.machineID), id: "env-storage", off: !m.online) {
-                    let snap = model.workspaceSnapshots[m.machineID] ?? storage
-                    let cleanup = model.activeStorageCleanup(for: m.machineID)
-                    let totalBytes = snap.map { $0.workspaces.reduce(0) { $0 + $1.sizeBytes } + ($0.hasData ? $0.data.totalBytes : 0) }
-                    if !m.online {
-                        Text(verbatim: "—")
-                    } else if answers == false {
-                        Text("Needs Update")
-                    } else if storageCleanupIsActive(cleanup) {
-                        HStack(spacing: 6) {
-                            ProgressView().controlSize(.small)
-                            if let totalBytes {
-                                Text("Cleaning · \(byteText(totalBytes))")
-                            } else {
-                                Text("Cleaning…")
-                            }
-                        }
-                        .foregroundStyle(.tint)
-                    } else if let totalBytes {
-                        Text(byteText(totalBytes))
-                    } else {
-                        Text(verbatim: "")
-                    }
-                }
             }
             Section {
+                NavigationLink(value: Route.environmentName(m.machineID)) {
+                    LabeledContent("Name", value: m.machineName)
+                }
+                .disabled(!m.online)
+                .accessibilityIdentifier("env-name")
                 let platform = platformText(m.status.platform)
                 if !platform.isEmpty { LabeledContent("Operating System", value: platform) }
                 if !version.isEmpty {
@@ -247,13 +214,29 @@ struct EnvironmentView: View {
                         Text(verbatim: "Hermesh")
                     }
                 }
-            }
-            if m.online {
-                Section {
-                    Button(m.status.paused ? "Accept New Tasks" : "Stop Accepting New Tasks") { Task { await model.setPaused(m, !m.status.paused) } }
-                        .accessibilityIdentifier("accept-sessions")
-                } footer: {
-                    Text("Running tasks aren’t affected.")
+                entry("Storage", route: .storage(m.machineID), id: "env-storage", off: !m.online) {
+                    let snap = model.workspaceSnapshots[m.machineID] ?? storage
+                    let cleanup = model.activeStorageCleanup(for: m.machineID)
+                    let totalBytes = snap.map { $0.workspaces.reduce(0) { $0 + $1.sizeBytes } + ($0.hasData ? $0.data.totalBytes : 0) }
+                    if !m.online {
+                        Text(verbatim: "—")
+                    } else if answers == false {
+                        Text("Needs Update")
+                    } else if storageCleanupIsActive(cleanup) {
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.small)
+                            if let totalBytes {
+                                Text("Cleaning · \(byteText(totalBytes))")
+                            } else {
+                                Text("Cleaning…")
+                            }
+                        }
+                        .foregroundStyle(.tint)
+                    } else if let totalBytes {
+                        Text(byteText(totalBytes))
+                    } else {
+                        Text(verbatim: "")
+                    }
                 }
             }
             Section {
@@ -275,7 +258,7 @@ struct EnvironmentView: View {
         .sheet(item: $help) { h in
             switch h {
             case .reconnect:
-                CommandSheet(title: "How to Reconnect", message: "Make sure it’s on and online, then run this there:",
+                CommandSheet(title: "How to Reconnect", message: "If Remote Control is off on that computer, turn it on there in Settings › Remote Control. Otherwise, make sure it’s on and online, then run this there:",
                              command: "hermeshd status", details: model.unreachable.first { $0.machineID == m.machineID }?.error ?? "")
             case .update:
                 CommandSheet(title: "Update Hermesh", message: "On \(m.machineName), run the install command again:", command: AddMachineSheet.install)
@@ -344,13 +327,21 @@ struct EnvironmentView: View {
         }
     }
 
-    /// A row that opens one of its pages: a tile, its name and a value.
-    private func entry(_ title: LocalizedStringKey, symbol: String, color: Color, route: Route, id: String, off: Bool, @ViewBuilder value: () -> some View) -> some View {
+    /// A row that opens one of its pages: its symbol (none among the computer's own facts), its name and a value.
+    private func entry(_ title: LocalizedStringKey, symbol: String? = nil, route: Route, id: String, off: Bool, @ViewBuilder value: () -> some View) -> some View {
+        entry(title, icon: symbol.map { Image(systemName: $0) }, route: route, id: id, off: off, value: value)
+    }
+
+    private func entry(_ title: LocalizedStringKey, icon: Image?, route: Route, id: String, off: Bool, @ViewBuilder value: () -> some View) -> some View {
         NavigationLink(value: route) {
             LabeledContent {
                 value().foregroundStyle(.secondary).monospacedDigit()
             } label: {
-                Label { Text(title) } icon: { SettingsIcon(symbol: symbol, color: color) }
+                if let icon {
+                    Label { Text(title) } icon: { icon.foregroundStyle(.primary).accessibilityHidden(true) }
+                } else {
+                    Text(title)
+                }
             }
         }
         .disabled(off)
@@ -759,6 +750,26 @@ struct ProvidersView: View {
                     .accessibilityIdentifier("provider-history")
                 }
             }
+            if let net = model.machines.first(where: { $0.machineID == id }) {
+                Section {
+                    NavigationLink(value: Route.network(id)) {
+                        LabeledContent("Network Proxy") {
+                            Group {
+                                if !net.online {
+                                    Text(verbatim: "—")
+                                } else if machineAnswers(net, "TestNetworkProxy") == false {
+                                    Text("Needs Update")
+                                } else {
+                                    Text(networkSummaryText(net))
+                                }
+                            }
+                            .foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(!net.online)
+                    .accessibilityIdentifier("env-network")
+                }
+            }
         }
         .navigationTitle("Agent Providers")
         .navigationBarTitleDisplayMode(.inline)
@@ -795,7 +806,7 @@ struct ProjectsView: View {
                             Text(p.isGroup ? String(localized: "\(p.members.count) repositories") : workspaceText(p.workspace)).font(.subheadline)
                         } label: {
                             HStack(spacing: 12) {
-                                SettingsIcon(symbol: p.isGroup ? "square.stack.3d.up.fill" : "folder.fill", color: p.isGroup ? .indigo : .teal)
+                                SettingsIcon(symbol: p.isGroup ? "square.stack.3d.up" : "folder")
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(p.projectID)
                                     // A group: its root folder, else its members.

@@ -770,13 +770,7 @@ struct AddProjectSheet: View {
     private var name: String {
         if let existing { return existing.projectID }
         let names = Set(model.projects.filter { $0.machineID == machineID }.map(\.projectID))
-        let base = projectID(folderName(path))
-        var n = base, i = 2
-        while names.contains(n) {
-            n = "\(base)-\(i)"
-            i += 1
-        }
-        return n
+        return projectIDFromFolder(folderName(path), taken: names, anyScript: machine?.namesInAnyScript == true)
     }
     /// Whether the folder is a git repository; nil when its machine couldn't say.
     private var isRepo: Bool? { folder.map(\.repo) ?? (repos?.contains { $0.path == path } == true ? true : nil) }
@@ -889,7 +883,7 @@ struct AddProjectSheet: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    let base = projectID(folderName(path))
+                    let base = projectIDFromFolder(folderName(path), taken: [], anyScript: machine?.namesInAnyScript == true)
                     if name != base {
                         Text("Agents call it “\(name)”: another project here is called “\(base)”.")
                     } else if name != folderName(path) {
@@ -978,12 +972,6 @@ struct AddProjectSheet: View {
         Task {
             if let r = try? await model.api?.repos(machine: machineID, under: listing.fullPath.isEmpty ? at : listing.fullPath), path == at { reposInside = r.count }
         }
-    }
-
-    private func projectID(_ folder: String) -> String {
-        let s = folder.lowercased().map { c in c.isLetter && c.isASCII || c.isNumber && c.isASCII || "._-".contains(c) ? String(c) : "-" }.joined()
-        let t = s.drop { "-._".contains($0) }
-        return t.isEmpty ? "project" : String(t.prefix(60))
     }
 
     private func add() {

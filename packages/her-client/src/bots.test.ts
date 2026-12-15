@@ -266,12 +266,12 @@ test("a sent file is read from the copy her kept of it, and from where it is now
     user("u1", "发我", 10_000),
     assistant("a1", [attachCall("c1", ["报告.md", "old.md"])], 11_000),
     started("c1"),
-    sentFiles("c1", [{ path: "/b/files/报告.md", size: 9, sha256: "3f9a", snapshot: "/b/sent/3f9a/报告.md" }, { path: "/b/files/old.md", size: 4 }]),
+    sentFiles("c1", [{ path: "/b/files/报告.md", size: 9, sha256: "3f9a".repeat(16), snapshot: "/b/sent/3f9a/报告.md" }, { path: "/b/files/old.md", size: 4 }]),
   ]);
   const item = botChat(v)[1];
   assert.ok(item.kind === "attachment");
   const [kept, plain] = item.files;
-  assert.deepEqual(kept, { path: "/b/files/报告.md", name: "报告.md", size: 9, image: false, snapshot: "/b/sent/3f9a/报告.md" });
+  assert.deepEqual(kept, { path: "/b/files/报告.md", name: "报告.md", size: 9, image: false, sha256: "3f9a".repeat(16), snapshot: "/b/sent/3f9a/报告.md" });
   assert.equal(plain.snapshot, undefined);
 
   const asked: string[] = [];
@@ -398,4 +398,20 @@ test("a message that replies names what it replies to by that message's key, sen
   assert.deepEqual(second.replies, [{ ref: "c1", own: false, text: "西湖边的", partial: true }]);
   assert.equal(third.queued, true);
   assert.deepEqual(third.replies, [{ ref: "u2", own: true, text: "这家远吗？", partial: true }]);
+});
+
+test("Office attachment checks follow the delivered snapshot, never an earlier hash", () => {
+  const v = play([
+    { type: "task_started", task_id: "t1" },
+    user("u1", "交付", 10_000),
+    assistant("a1", [attachCall("c1", ["a.docx", "b.xlsx"])], 11_000),
+    started("c1"),
+    sentFiles("c1", [
+      { path: "/a.docx", size: 10, sha256: "new", verification: { status: "passed", sha256: "old" } },
+      { path: "/b.xlsx", size: 20, sha256: "now", verification: { status: "warning", sha256: "now" } },
+    ]),
+  ]);
+  const item = botChat(v)[1];
+  assert.ok(item.kind === "attachment");
+  assert.deepEqual(item.files.map((f) => f.verification), ["not_checked", "warning"]);
 });

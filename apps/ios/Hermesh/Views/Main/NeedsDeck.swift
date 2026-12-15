@@ -119,7 +119,7 @@ struct NeedCard: View {
             }
         case .shareInvite(let id):
             if let i = model.sharing.invitesForMe.first(where: { $0.offerID == id }) {
-                card(label: Text("Sharing"), title: Text("\(personName(i.sharer)) invited you to observe a session"),
+                card(label: Text("Sharing"), title: Text("\(personName(i.sharer)) invited you to collaborate on a session"),
                      detail: Text("Sent to your email address. They confirm after you accept."), lines: 2) {
                     PersonAvatar(person: i.sharer, size: 30)
                 } actions: {

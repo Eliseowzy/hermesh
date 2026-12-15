@@ -51,23 +51,29 @@ function Root() {
   if (daemon && (daemon.state === "stopped" || daemon.state === "stopping" || daemon.state === "starting")) {
     return <DaemonUnavailable daemon={daemon} />;
   }
-  if (st.status === undefined) return <div className="empty drag"><Mark size={40} variant="seq" /></div>;
-  if (st.status === null) return <DaemonUnavailable daemon={daemon} />;
+  if (!st.status) return <DaemonUnavailable daemon={daemon} opening={st.status === undefined} />;
   if (upgrading)
     return <Join owner={st.status.ownerId} center={st.status.relayUrl} relay={st.status.relayUrl} machine={false} cancel={() => st.set({ upgrading: false })} />;
   return ready ? <MainWindow /> : <FirstRun />;
 }
 
-function DaemonUnavailable({ daemon }: { daemon: DaemonInfo | null }) {
+/** Until hermeshd answers. opening: it was only just asked, so the mark alone shows for the moment that usually takes. */
+function DaemonUnavailable({ daemon, opening = false }: { daemon: DaemonInfo | null; opening?: boolean }) {
   const { t } = useTranslation("common");
   // The installed app's background service waits until the person allows it in System Settings › Login Items.
   const [approval, setApproval] = useState(false);
-  // It usually answers within moments of starting; the explanation only if it doesn't.
+  // It usually answers within moments of starting; what is going on only if it doesn't, and then what to do.
+  const [slow, setSlow] = useState(false);
   const [late, setLate] = useState(false);
   useEffect(() => {
-    window.hermesh?.daemonNeedsApproval().then(setApproval);
-    const timer = setTimeout(() => setLate(true), 8000);
-    return () => clearTimeout(timer);
+    const ask = () => void window.hermesh?.daemonNeedsApproval().then(setApproval);
+    ask();
+    const asking = setInterval(ask, 1000);
+    const timers = [setTimeout(() => setSlow(true), 1500), setTimeout(() => setLate(true), 8000)];
+    return () => {
+      clearInterval(asking);
+      timers.forEach(clearTimeout);
+    };
   }, []);
   if (daemon?.state === "stopped") {
     return (
@@ -95,6 +101,7 @@ function DaemonUnavailable({ daemon }: { daemon: DaemonInfo | null }) {
       </div>
     );
   }
+  if (opening && !slow) return <div className="empty drag"><Mark size={40} variant="seq" /></div>;
   return (
     <div className="empty drag" style={{ height: "100%" }}>
       <Mark size={40} variant="wait" />
@@ -105,7 +112,12 @@ function DaemonUnavailable({ daemon }: { daemon: DaemonInfo | null }) {
           <button className="btn" onClick={() => window.hermesh?.openLoginItems()}>{t("daemon.openLoginItems")}</button>
         </>
       ) : (
-        late && <span>{t("daemon.noResponse")}</span>
+        late && (
+          <>
+            <span>{t("daemon.noResponse")}</span>
+            {daemon?.manageable && <button className="btn" onClick={() => void window.hermesh?.startDaemon()}>{t("daemon.restart")}</button>}
+          </>
+        )
       )}
     </div>
   );

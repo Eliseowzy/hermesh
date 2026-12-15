@@ -1,3 +1,4 @@
+import { usePdf } from "../PdfChat";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { botWorking, runningAgents, type SessionView } from "@hermesh/her-client";
@@ -23,6 +24,7 @@ import { useStore } from "../store";
  * actions (when in a task conversation) and the environment's console.
  */
 export function TopBar({ view, task, greet = false, onGreetEnd }: { view?: SessionView | null; task?: Session; greet?: boolean; onGreetEnd?: () => void } = {}) {
+  const pdf = usePdf();
   const { t } = useTranslation("her");
   const her = useHer();
   const bot = her.bot;
@@ -42,6 +44,7 @@ export function TopBar({ view, task, greet = false, onGreetEnd }: { view?: Sessi
         <Capsule view={view} name={bot?.name ?? "Her"} />
       </div>
       <span className="bhead-gap" />
+      {!!pdf?.tabs.length && <button className="tb no-drag" aria-pressed={pdf.host?.visible} onClick={() => pdf.host?.visible ? her.setPanel(null) : pdf.host?.show()}>PDF</button>}
       {bot && <ProgressButton view={view} task={task} />}
       <MoreMenu task={task} />
     </div>

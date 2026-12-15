@@ -82,6 +82,10 @@ const paths: Record<string, string> = {
   reply: "<path d=\"M6.3 4.1L2.8 7.6l3.5 3.5\"/><path d=\"M2.8 7.6h6.3a4.1 4.1 0 0 1 4.1 4.1v1.1\"/>",
   mark: "<path d=\"M9.5 3l3.5 3.5-6 6H3.5V9z\"/><path d=\"M2.5 14h11\"/>",
   devices: "<rect x=\"1.4\" y=\"3.4\" width=\"9\" height=\"6.4\" rx=\"1\"/><path d=\"M.8 12h10.4\"/><rect x=\"11.6\" y=\"5.8\" width=\"3.6\" height=\"7.2\" rx=\".9\"/>",
+  // This computer, open to the others: a laptop sending (Settings › Remote Control).
+  remote: "<rect x=\"2.6\" y=\"7\" width=\"10.8\" height=\"6.2\" rx=\"1.1\"/><path d=\"M1.2 14.8h13.6\"/><path d=\"M6.1 4.6a2.7 2.7 0 0 1 3.8 0\"/><path d=\"M4.1 2.6a5.5 5.5 0 0 1 7.8 0\"/>",
+  // The system share glyph: a box, an arrow out of it (Settings › Sharing).
+  share: "<path d=\"M8 1.8v8.2M5.4 4.3 8 1.8l2.6 2.5\"/><path d=\"M5.6 6.6H4.6a1.2 1.2 0 0 0-1.2 1.2v5.2a1.2 1.2 0 0 0 1.2 1.2h6.8a1.2 1.2 0 0 0 1.2-1.2V7.8a1.2 1.2 0 0 0-1.2-1.2h-1\"/>",
   warn: "<path d=\"M8 2.2l6.2 11H1.8z\"/><path d=\"M8 6.4v3.2M8 11.4v.1\"/>",
   q: "<circle cx=\"8\" cy=\"8\" r=\"6\"/><path d=\"M6.3 6.2a1.8 1.8 0 1 1 2.5 1.7c-.5.2-.8.6-.8 1.1v.3M8 11.3v.1\"/>",
   bolt: "<path d=\"M9 1.8L3.6 9h4l-1 5.2L12.4 7h-4z\"/>",

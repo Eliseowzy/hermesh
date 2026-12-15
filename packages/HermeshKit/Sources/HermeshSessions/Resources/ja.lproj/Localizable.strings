@@ -202,7 +202,8 @@
 "Someone" = "誰か";
 "%@ accepted your invite" = "%@ が招待を承諾しました";
 "They see the session only after you confirm." = "確認するまで、相手はこのセッションを見られません。";
-"%@ invited you to observe a session" = "%@ からセッションの閲覧に招待されました";
-"You can observe it once you accept and they confirm." = "承諾し、相手が確認すると閲覧できます。";
+"%@ invited you to collaborate on a session" = "%@ からセッションの共同作業に招待されました";
+"You’ll see it once you accept and they confirm." = "承諾し、相手が確認すると表示されます。";
 "%@ confirmed the share" = "%@ が共有を確認しました";
-"You can now observe the session." = "このセッションを閲覧できるようになりました。";
+"%@’s message waits for you" = "%@ のメッセージがあなたの確認待ち";
+"You can now open the session." = "このセッションを開けるようになりました。";

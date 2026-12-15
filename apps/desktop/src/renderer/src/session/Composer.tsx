@@ -61,7 +61,7 @@ const HiddenFileInput = memo(function HiddenFileInput({
  * The box (docs/thread-composer.md §17): the text, growing with what is written, over a row that holds ＋, the model
  * and how hard it thinks, Stop and Send. It is always both: it does not fold to one line while empty.
  */
-export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onStop, running, liveSteer = false, waitingInput = false, sending, placeholder, attachments, onAttach, onRemove, offline, blocked = false, mode, maxCeiling, onMode, model, quoted, sendsAlone = false }: {
+export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onStop, running, liveSteer = false, waitingInput = false, sending, placeholder, attachments, onAttach, onRemove, offline, blocked = false, mode, maxCeiling, onMode, model, quoted, sendsAlone = false, modeNote, submitText, note }: {
   value: string;
   onChange: (v: string) => void;
   onSend: () => void;
@@ -93,6 +93,12 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
   quoted?: ReactNode;
   /** Marks are a message by themselves: Send with no words. */
   sendsAlone?: boolean;
+  /** Set for a collaborator: the modes are shown, none can be picked, and this says why (docs/collaboration-collaborator.md §3.3). */
+  modeNote?: string;
+  /** The send button in words instead of the arrow: Submit for a message that waits for the owner, Save while one is edited. */
+  submitText?: string;
+  /** A line in the bar beside Send, such as who the message waits for. */
+  note?: string;
 }) {
   const { t } = useTranslation("thread");
   const area = useRef<HTMLDivElement>(null);
@@ -191,12 +197,13 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
                 checked={mode === m}
                 label={t(`mode.${modeKey(m)}`)}
                 desc={allowed ? t(`mode.${modeKey(m)}Hint`) : t("mode.ceilingMachine")}
-                disabled={!allowed}
+                disabled={!allowed || modeNote !== undefined}
                 testId={`runtime-mode-${m}`}
                 onClick={() => (close(), onMode(m))}
               />
             );
           })}
+          {modeNote && <div className="mfoot" data-testid="composer-mode-note">{modeNote}</div>}
         </div>
       )}
     </MenuButton>
@@ -289,6 +296,7 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
           </span>
         )}
         <span className="th-grow" />
+        {note && <span className="cmp-note" data-testid="composer-note">{note}</span>}
         {running && onStop && (
           <button className="th-stop" title={t("composer.stop")} aria-label={t("composer.stop")} data-testid="composer-stop-btn" onClick={onStop}>
             <Icon name="stop" />
@@ -297,7 +305,7 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
         <button
           ref={sendBtn}
           type="button"
-          className="send"
+          className={submitText ? "send txt" : "send"}
           disabled={!ready}
           title={sendTitle}
           aria-label={sendLabel}
@@ -340,7 +348,7 @@ export function ThreadComposer({ value, onChange, onSend, onSteer, onQueue, onSt
             onSend();
           }}
         >
-          <Icon name="arrowUp" />
+          {submitText ?? <Icon name="arrowUp" />}
         </button>
         {canAltSend && sendMenuAt &&
           createPortal(

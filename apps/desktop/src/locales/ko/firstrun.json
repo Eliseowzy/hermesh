@@ -29,7 +29,7 @@
   "joinAddress": {
     "invalid": "올바르지 않은 연결 주소입니다. 예상 형식: relay.example.com/o_xxxxxxxx",
     "title": "기존 Hermesh에 참여",
-    "body": "기존 기기의 Hermesh에서 ‘설정 › 계정 및 기기 › 고급…’으로 이동해 연결 주소를 확인하세요.",
+    "body": "기존 기기의 Hermesh에서 ‘설정 › 계정 › 고급…’으로 이동해 연결 주소를 확인하세요.",
     "address": "연결 주소"
   },
   "authorize": {
@@ -404,7 +404,7 @@
     "ownJoin": "다른 기기에서 사용 중인가요? 참여하기…",
     "joinTitle": "기존 Hermesh에 참여",
     "joinAddress": "연결 주소",
-    "joinNote": "연결 주소는 다른 기기의 '설정 › 계정 및 기기 › 고급…'에 있습니다.",
+    "joinNote": "연결 주소는 다른 기기의 '설정 › 계정 › 고급…'에 있습니다.",
     "authTitle": "이 Mac을 신뢰할 수 있는 기기로 설정할까요?",
     "authTitle_win": "이 PC를 신뢰할 수 있는 기기로 설정할까요?",
     "authTitle_linux": "이 컴퓨터를 신뢰할 수 있는 기기로 설정할까요?",

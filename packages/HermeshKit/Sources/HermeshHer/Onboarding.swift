@@ -187,7 +187,7 @@ public func herKeyChoices(_ providers: [HerProvider]) -> [HerProvider] {
 }
 
 /// The Token Plans in the console's order (her/apps/console providers.tsx), then by name.
-private let plans = ["bailian-token-plan", "tencent-token-plan", "volcengine-agent-plan", "volcengine-coding-plan", "zai-coding-plan", "zhipu-coding-plan"]
+private let plans = ["bailian-token-plan", "tencent-token-plan", "volcengine-agent-plan", "volcengine-coding-plan", "zai-coding-plan", "zhipu-coding-plan", "opencode-go"]
 
 /// The Token Plans offered: all that her knows.
 public func herPlanChoices(_ providers: [HerProvider]) -> [HerProvider] {

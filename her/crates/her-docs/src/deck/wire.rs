@@ -16,12 +16,16 @@ pub struct Envelope<T> {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Request {
+    /// A local editor asks for a specific installed font, without opening a document.
+    Font { family: String, bold: bool, italic: bool },
     /// Opens the deck in `dir` (its source, snapshot and log), on a thread of its own.
     Open { deck: String, dir: PathBuf },
     /// Merges a replica's update, logs it, and replies with the new revision.
     Sync { deck: String, update: String },
     /// What a replica with `state_vector` lacks.
     Diff { deck: String, state_vector: String },
+    History { deck: String },
+    Page { deck: String, page: u32 },
     /// The whole state, for a replica joining.
     State { deck: String },
     /// Saves to `to` after the guard (her-slide `Deck::save`).
@@ -62,6 +66,8 @@ impl Request {
             Request::Open { deck, .. }
             | Request::Sync { deck, .. }
             | Request::Diff { deck, .. }
+            | Request::History { deck }
+            | Request::Page { deck, .. }
             | Request::State { deck }
             | Request::Save { deck, .. }
             | Request::Summary { deck }
@@ -76,7 +82,7 @@ impl Request {
             | Request::WordState { deck, .. }
             | Request::WordCheck { deck, .. }
             | Request::WordWrite { deck, .. } => Some(deck),
-            Request::Exit => None,
+            Request::Font { .. } | Request::Exit => None,
         }
     }
 }
@@ -99,6 +105,7 @@ pub struct Synced {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Bytes {
+    pub revision: u64,
     pub data: String,
 }
 
@@ -159,6 +166,8 @@ pub enum WordQuery {
 /// What `WordApply` did; as `Edited`, the revision it made is the edit's id for `Undo`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WordEdited {
+    #[serde(default)]
+    pub mixed_styles: Vec<String>,
     #[serde(flatten)]
     pub changed: Changed,
     /// Revisions the batch made, by their numbers (`her_word::revision_number`): the ids the

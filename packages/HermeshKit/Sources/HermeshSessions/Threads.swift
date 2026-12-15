@@ -176,6 +176,11 @@ public enum SessionWorkspaceStrings {
     public static var rewindFiles: String { String(localized: "Rewind Files", bundle: .module) }
 }
 
+/// Whether a message waiting for a session's owner still shows: while it waits, or declined until its author has seen that.
+public func shownProposal(_ p: Hermesh_Session_V1_MessageProposal) -> Bool {
+    p.status == .pending || (p.status == .declined && !p.acknowledged)
+}
+
 /// Deterministic client-side event-sourced reducer matching Go `kernel.Engine` and `@hermesh/core`.
 public func applySessionEvent(
     _ event: Hermesh_Session_V1_SessionEvent,
@@ -240,6 +245,17 @@ public func applySessionEvent(
         if maxOrd == 0 {
             next.hasEarlierItems = false
         }
+    }
+
+    // A message a person the session is shared with wrote, waiting for its owner (docs/collaboration-collaborator.md §3.2):
+    // kept while it waits, or declined and not yet seen by its author.
+    if event.hasProposal {
+        if let idx = next.proposals.firstIndex(where: { $0.proposalID == event.proposal.proposalID }) {
+            next.proposals[idx] = event.proposal
+        } else {
+            next.proposals.append(event.proposal)
+        }
+        next.proposals.removeAll { !shownProposal($0) }
     }
 
     if event.hasRequest {

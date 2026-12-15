@@ -87,6 +87,8 @@ impl From<WorkerError> for DeckError {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Meta {
+    #[serde(default)]
+    epoch: String,
     path: PathBuf,
     hash: String,
     size: u64,
@@ -107,6 +109,22 @@ pub struct DeckInfo {
     pub writable: bool,
     /// The file changed on disk under unsaved edits.
     pub conflict: bool,
+}
+
+/// Check the serialized candidate before publication, without exposing a staging path to tools.
+pub type SaveCheck = Option<Box<dyn FnOnce(&[u8]) -> Result<(), String> + Send>>;
+
+pub(crate) async fn check_candidate(path: &Path, check: SaveCheck) -> Result<(), String> {
+    if let Some(check) = check {
+        let path = path.to_owned();
+        tokio::task::spawn_blocking(move || {
+            if std::fs::metadata(&path).map_err(|e| e.to_string())?.len() > 32 * 1024 * 1024 {
+                return Err("Candidate exceeds the 32 MiB verification limit".into());
+            }
+            check(&std::fs::read(path).map_err(|e| e.to_string())?)
+        }).await.map_err(|e| e.to_string())??;
+    }
+    Ok(())
 }
 
 /// One open file.
@@ -138,6 +156,20 @@ impl DeckEntry {
             writable: self.writable,
             conflict: *self.conflict.lock(),
         }
+    }
+
+    pub fn epoch(&self) -> String {
+        self.meta.lock().epoch.clone()
+    }
+
+    // Replies for two concurrent requests may resume on different executor threads.
+    pub(crate) fn advance(&self, revision: u64) {
+        let mut current = self.revision.lock();
+        *current = (*current).max(revision);
+    }
+
+    pub fn held_by(&self, session: &str) -> bool {
+        self.sessions.lock().contains(session)
     }
 
     pub fn source(&self) -> PathBuf {
@@ -244,15 +276,23 @@ impl DeckStore {
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir)?;
             atomic::write(&dir.join(self.source), &bytes)?;
-            let fresh = Meta { path: canonical.clone(), ..disk.clone() };
+            let fresh = Meta { epoch: uuid::Uuid::new_v4().to_string(), path: canonical.clone(), ..disk.clone() };
             write_meta(&dir, &fresh)?;
             meta = Some(fresh);
         }
-        let meta = meta.expect("set above");
+        let mut meta = meta.expect("set above");
+        if meta.epoch.is_empty() {
+            meta.epoch = uuid::Uuid::new_v4().to_string();
+            write_meta(&dir, &meta)?;
+        }
         let opened = match self.worker.open(&id, dir.clone()).await {
             Ok(o) => o,
             Err(e) => return Err(e.into()),
         };
+        if opened.set_aside.is_some() {
+            meta.epoch = uuid::Uuid::new_v4().to_string();
+            write_meta(&dir, &meta)?;
+        }
         let dirty = opened.revision != meta.saved_revision;
         if conflict && !dirty {
             // The file moved on and nothing here is unsaved: start over from the file.
@@ -278,6 +318,14 @@ impl DeckStore {
         Ok(OpenedDeck { entry, state, recovered: opened.recovered, set_aside: opened.set_aside })
     }
 
+    pub async fn history(&self, entry: &DeckEntry) -> Result<her_protocol::doc::OfficeHistory, DeckError> {
+        Ok(self.worker.request(Request::History { deck: entry.deck_id.clone() }).await?)
+    }
+
+    pub async fn page(&self, entry: &DeckEntry, page: u32) -> Result<her_protocol::doc::OfficePage, DeckError> {
+        Ok(self.worker.request(Request::Page { deck: entry.deck_id.clone(), page }).await?)
+    }
+
     pub(crate) async fn state(&self, entry: &DeckEntry) -> Result<Vec<u8>, DeckError> {
         let bytes: Bytes = self.worker.request(Request::State { deck: entry.deck_id.clone() }).await?;
         decode(&bytes.data)
@@ -289,24 +337,29 @@ impl DeckStore {
         let entry = self.get(deck_id)?;
         if !update.is_empty() {
             let synced: Synced = self.worker.request(Request::Sync { deck: deck_id.to_owned(), update: B64.encode(update) }).await?;
-            *entry.revision.lock() = synced.revision;
+            entry.advance(synced.revision);
             self.emit(DeckEvent::Update { deck_id: deck_id.to_owned(), session: session.map(str::to_owned), update: update.to_vec(), revision: synced.revision });
             self.emit(DeckEvent::Changed(entry.info()));
         }
-        let missing = match state_vector {
+        match state_vector {
             Some(sv) => {
                 let bytes: Bytes = self.worker.request(Request::Diff { deck: deck_id.to_owned(), state_vector: B64.encode(sv) }).await?;
-                Some(decode(&bytes.data)?)
+                // Return exactly the revision encoded by the worker, never a
+                // later edit which raced the delivery of this diff.
+                Ok((bytes.revision, Some(decode(&bytes.data)?)))
             }
-            None => None,
-        };
-        Ok((*entry.revision.lock(), missing))
+            None => Ok((*entry.revision.lock(), None)),
+        }
     }
 
     /// Saves the deck to its file, or to `to`. In place, a file that changed on disk since it
     /// was read is not written over unless `force`; nothing unsaved writes nothing.
     pub async fn save(&self, deck_id: &str, to: Option<&Path>, force: bool) -> Result<DeckInfo, DeckError> {
-        self.save_with(deck_id, to, force, "pptx", |staged| async move {
+        self.save_checked(deck_id, to, force, None).await
+    }
+
+    pub async fn save_checked(&self, deck_id: &str, to: Option<&Path>, force: bool, check: SaveCheck) -> Result<DeckInfo, DeckError> {
+        self.save_with(deck_id, to, force, "pptx", check, |staged| async move {
             let saved: Saved = self.worker.request(Request::Save { deck: deck_id.to_owned(), to: staged }).await?;
             Ok((saved.revision, saved.hash))
         })
@@ -315,7 +368,7 @@ impl DeckStore {
 
     /// The save guard and the write around `stage`, which writes the document to the path it is
     /// given and returns the revision and hash of what it wrote.
-    pub(crate) async fn save_with<F, Fut>(&self, deck_id: &str, to: Option<&Path>, force: bool, extension: &str, stage: F) -> Result<DeckInfo, DeckError>
+    pub(crate) async fn save_with<F, Fut>(&self, deck_id: &str, to: Option<&Path>, force: bool, extension: &str, check: SaveCheck, stage: F) -> Result<DeckInfo, DeckError>
     where
         F: FnOnce(PathBuf) -> Fut,
         Fut: std::future::Future<Output = Result<(u64, String), DeckError>>,
@@ -348,6 +401,7 @@ impl DeckStore {
                 }
             }
             if !entry.info().dirty && !*entry.conflict.lock() {
+                check_candidate(&target, check).await.map_err(DeckError::Refused)?;
                 return Ok(entry.info());
             }
         }
@@ -360,11 +414,32 @@ impl DeckStore {
                 return Err(e);
             }
         };
-        atomic::copy(&staged, &target)?;
+        // The serializer may have taken seconds. Recheck the actual bytes now,
+        // even if another program preserved both the length and modification time.
+        let written = async {
+            check_candidate(&staged, check).await.map_err(DeckError::Refused)?;
+            if in_place && !force {
+                let hash = match atomic::file_hash(&target).await {
+                    Ok(hash) => hash,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(DeckError::Deleted(target.display().to_string())),
+                    Err(e) => return Err(e.into()),
+                };
+                if entry.meta.lock().hash != hash {
+                    *entry.conflict.lock() = true;
+                    self.emit(DeckEvent::Changed(entry.info()));
+                    return Err(DeckError::Conflict(target.display().to_string()));
+                }
+                if !is_writable(&target) {
+                    return Err(DeckError::Refused(format!("{} is read only", target.display())));
+                }
+            }
+            atomic::copy(&staged, &target).map_err(DeckError::from)
+        }.await;
         let _ = std::fs::remove_file(&staged);
+        written?;
         if in_place {
             let m = std::fs::metadata(&target)?;
-            let meta = Meta { path: entry.path.clone(), hash, size: m.len(), modified_ms: modified_ms(&m), saved_revision: revision };
+            let meta = Meta { epoch: entry.epoch(), path: entry.path.clone(), hash, size: m.len(), modified_ms: modified_ms(&m), saved_revision: revision };
             write_meta(&entry.dir, &meta)?;
             *entry.meta.lock() = meta;
             *entry.conflict.lock() = false;
@@ -407,7 +482,7 @@ impl DeckStore {
     /// After a change of the worker's own: its update to every replica, the state to all.
     pub(crate) fn changed(&self, entry: &DeckEntry, changed: &Changed) -> Result<(), DeckError> {
         if !changed.update.is_empty() {
-            *entry.revision.lock() = changed.revision;
+            entry.advance(changed.revision);
             self.emit(DeckEvent::Update { deck_id: entry.deck_id.clone(), session: None, update: decode(&changed.update)?, revision: changed.revision });
         }
         self.emit(DeckEvent::Changed(entry.info()));
@@ -509,7 +584,7 @@ fn read_file(path: &Path) -> Result<(Meta, Vec<u8>), DeckError> {
         return Err(DeckError::TooLarge(path.display().to_string()));
     }
     let bytes = std::fs::read(path)?;
-    let meta = Meta { path: path.to_owned(), hash: sha256_hex(&bytes), size: m.len(), modified_ms: modified_ms(&m), saved_revision: 0 };
+    let meta = Meta { epoch: String::new(), path: path.to_owned(), hash: sha256_hex(&bytes), size: m.len(), modified_ms: modified_ms(&m), saved_revision: 0 };
     Ok((meta, bytes))
 }
 

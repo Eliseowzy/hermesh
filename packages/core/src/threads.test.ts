@@ -7,11 +7,13 @@ import {
   BackgroundTaskStatus,
   CheckpointSchema,
   InteractionMode,
+  MessageProposalSchema,
   ModelCatalogEntrySchema,
   OptionChoiceSchema,
   OptionDescriptorSchema,
   OptionDescriptorType,
   OptionValueSchema,
+  ProposalStatus,
   ProviderInstanceSchema,
   RunSchema,
   RunStatus,
@@ -157,6 +159,16 @@ describe("unified session domain helpers & event reducer", () => {
       }),
     );
     expect(pendingRequestOf(cleared)).toBeUndefined();
+
+    // A message that waits for the owner shows until it is sent; a declined one, until its author has seen it.
+    const waiting = create(MessageProposalSchema, { proposalId: "p1", status: ProposalStatus.PENDING, text: "hi" });
+    let withProposal = applySessionEvent(proj, create(SessionEventSchema, { sessionId: "s_1", seq: 7n, type: "proposal.updated", proposal: waiting }));
+    expect(withProposal.proposals.map((p) => p.proposalId)).toEqual(["p1"]);
+    withProposal = applySessionEvent(withProposal, create(SessionEventSchema, { sessionId: "s_1", seq: 8n, type: "proposal.updated", proposal: { ...waiting, status: ProposalStatus.DECLINED } }));
+    expect(withProposal.proposals).toHaveLength(1);
+    withProposal = applySessionEvent(withProposal, create(SessionEventSchema, { sessionId: "s_1", seq: 9n, type: "proposal.updated", proposal: { ...waiting, status: ProposalStatus.DECLINED, acknowledged: true } }));
+    expect(withProposal.proposals).toHaveLength(0);
+    expect(applySessionEvent(withProposal, create(SessionEventSchema, { sessionId: "s_1", seq: 10n, type: "item.updated" })).proposals).toHaveLength(0);
 
     proj = applySessionEvent(
       proj,

@@ -20,8 +20,8 @@ const OFFICE_APPS: [&str; 3] = ["PowerPoint", "Word", "Excel"];
 const OFFICE_FONT_APPS: [&str; 4] = ["PowerPoint", "Word", "Excel", "Outlook"];
 /// The largest standalone face the host will send to the editor (the RPC limit is 20 MiB).
 const MAX_FACE_BYTES: u64 = 16 << 20;
-/// The glyph-fallback face is only drawn natively, where the engine's limit is 32 MiB.
-const MAX_FALLBACK_BYTES: u64 = 30 << 20;
+/// Local rendering and desktop IPC bypass the remote RPC cap. SimSun alone is 17 MiB.
+const MAX_LOCAL_BYTES: u64 = 30 << 20;
 const ASSETS: &str = "/System/Library/AssetsV2";
 /// PingFang SC's faces in PingFang.ttc.
 const PINGFANG_REGULAR: usize = 3;
@@ -71,6 +71,17 @@ const LAST_RESORT: [&str; 3] = ["Helvetica Neue", "Helvetica", "Arial"];
 pub struct SystemFonts;
 
 impl SystemFonts {
+    /// The requested family only. The desktop engine supplies its own substitutes.
+    pub fn installed_bytes(family: &str, bold: bool, italic: bool) -> Option<Vec<u8>> {
+        let name = family.trim().to_lowercase();
+        let lookup = |family| installed_face_within(family, bold, italic, MAX_LOCAL_BYTES);
+        lookup(&name)
+            .or_else(|| name.strip_suffix("_gb2312").and_then(lookup))?
+            .load()
+            .ok()
+            .filter(|b| b.len() as u64 <= MAX_LOCAL_BYTES)
+    }
+
     pub fn new() -> Result<Arc<Self>, FontError> {
         Ok(Arc::new(Self))
     }
@@ -146,7 +157,7 @@ impl FontProvider for SystemFonts {
         italic: bool,
         _office: LastResortOffice,
     ) -> Option<FontFaceHandle> {
-        installed_face_within("Arial Unicode MS", bold, italic, MAX_FALLBACK_BYTES)
+        installed_face_within("Arial Unicode MS", bold, italic, MAX_LOCAL_BYTES)
     }
 
     fn resolve_last_resort(
@@ -232,6 +243,20 @@ fn catalog() -> &'static Catalog {
     static CATALOG: OnceLock<Catalog> = OnceLock::new();
     CATALOG.get_or_init(|| {
         let mut dirs: Vec<PathBuf> = Vec::new();
+        #[cfg(windows)]
+        for (var, folder) in [("WINDIR", "Fonts"), ("LOCALAPPDATA", "Microsoft/Windows/Fonts")] {
+            if let Some(root) = std::env::var_os(var) {
+                dirs.push(PathBuf::from(root).join(folder));
+            }
+        }
+        #[cfg(target_os = "linux")]
+        {
+            if let Some(home) = std::env::var_os("HOME") {
+                dirs.push(Path::new(&home).join(".fonts"));
+                dirs.push(Path::new(&home).join(".local/share/fonts"));
+            }
+            dirs.extend(["/usr/local/share/fonts", "/usr/share/fonts"].map(PathBuf::from));
+        }
         if let Some(home) = std::env::var_os("HOME") {
             dirs.push(Path::new(&home).join("Library/Fonts"));
         }
@@ -258,13 +283,19 @@ fn catalog() -> &'static Catalog {
         let mut index: HashMap<String, Vec<Installed>> = HashMap::new();
         let mut families: Vec<SystemFamily> = Vec::new();
         let mut listed = std::collections::HashSet::new();
-        for dir in dirs {
+        let mut dirs = std::collections::VecDeque::from(dirs);
+        while let Some(dir) = dirs.pop_front() {
             let Ok(entries) = std::fs::read_dir(&dir) else {
                 continue;
             };
             let mut files: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
             files.sort();
             for path in files {
+                #[cfg(target_os = "linux")]
+                if !path.is_symlink() && path.is_dir() {
+                    dirs.push_back(path);
+                    continue;
+                }
                 let ext = path
                     .extension()
                     .and_then(|e| e.to_str())
@@ -727,6 +758,14 @@ mod tests {
         );
         assert_eq!(office_files("宋体"), Some(("SimSun.ttf", None)));
         assert_eq!(office_files("Arial"), None);
+    }
+
+    #[test]
+    fn desktop_font_requests_never_substitute_unknown_families() {
+        assert!(SystemFonts::installed_bytes("missing-font-not-installed", false, false).is_none());
+        assert!(SystemFonts::installed_bytes("../Arial.ttf", false, false).is_none());
+        #[cfg(target_os = "macos")]
+        assert!(SystemFonts::installed_bytes("Arial", false, false).is_some());
     }
 
     #[test]

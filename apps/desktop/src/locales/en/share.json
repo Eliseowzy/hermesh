@@ -5,9 +5,12 @@
   },
   "role": {
     "owner": "Owner",
-    "observer": "Observer"
+    "observer": "Observer",
+    "collabReview": "Collaborator · Reviewed",
+    "collabDirect": "Collaborator · Sends Directly"
   },
   "you": "{{name}} (you)",
+  "me": "you",
   "online": "Online",
   "lastSeen": "Viewed {{when}}",
   "notOpened": "Hasn’t opened it yet",
@@ -16,17 +19,17 @@
     "none": "Nobody online"
   },
   "panel": {
-    "title": "Invite to Collaborate on “{{title}}”",
-    "sub": "They can only view. They can’t send messages or do anything.",
+    "title": "Invite to Collaborate",
     "remove": "Remove",
-    "requests": "To Confirm",
-    "asks": "{{name}} accepted your invite and waits for you to confirm",
+    "took": "Accepted your invite,",
+    "tookEmail": "Invited at {{email}},",
+    "becomes": "joining as {{role}}",
     "confirm": "Confirm…",
     "decline": "Decline",
     "invite": "Copy Invite Link",
-    "link": "Invite Link",
+    "again": "Make Another",
+    "linkCopied": "Invite Link Copied",
     "copy": "Copy Link",
-    "copied": "Copied",
     "qr": "QR Code",
     "hideQr": "Hide QR Code",
     "waiting_one": "One person only · valid for {{count}} day",
@@ -37,7 +40,8 @@
     "outdated": "Hermesh on “{{machine}}” is too old to be observed. Update it to share this session."
   },
   "nick": {
-    "title": "They’ll see your nickname",
+    "title": "They’ll see your nickname.",
+    "withEmail": "They’ll see your nickname, and the email shows your address.",
     "placeholder": "Nickname",
     "continue": "Continue"
   },
@@ -48,7 +52,7 @@
     "done": "Stopped sharing with {{name}}"
   },
   "accept": {
-    "title": "{{name}} invites you to observe a session",
+    "title": "{{name}} invites you to collaborate on a session",
     "fromCenter": "The name and picture come from their Hermesh account.",
     "body": "Once you accept, {{name}} confirms on their device. You see nothing until then. While you watch, the people who can see this session see your nickname, picture and whether you’re online.",
     "seen": "They’ll see",
@@ -73,14 +77,15 @@
   },
   "who": {
     "title": "Who’s Here",
-    "sub": "The people who can see this session, and who has it open now.",
-    "foot": "Everyone on this list sees the same session."
+    "manage": "Manage People",
+    "waiting": "{{count}} to confirm"
   },
   "observer": {
     "chip": "Observing Only",
     "bar": "Observing only",
     "barText": "This is {{name}}’s session. You can’t send messages.",
     "offline": "{{name}}’s {{machine}} is offline. This is what was last read.",
+    "archived": "{{name}} archived this session. It’s read-only.",
     "goneTitle": "{{name}} stopped sharing this session",
     "goneBody": "What this device saved of it is cleared. To see it again, {{name}} needs to invite you again.",
     "goneOk": "OK",
@@ -109,32 +114,90 @@
   "notice": {
     "title": "{{name}} accepted your invite",
     "body": "They see the session only after you confirm.",
-    "invited": "{{name}} invited you to observe a session",
-    "invitedBody": "You can observe it once you accept and they confirm.",
+    "invited": "{{name}} invited you to collaborate on a session",
+    "invitedBody": "You’ll see it once you accept and they confirm.",
     "ready": "{{name}} confirmed the share",
-    "readyBody": "You can now observe the session."
+    "readyBody": "You can now open the session.",
+    "proposal": "{{name}}’s message waits for you"
   },
   "attention": {
     "asks": "{{name}} accepted your invite to “{{title}}” and waits for you to confirm",
     "open": "Review",
-    "invited": "{{name}} invited you to observe a session",
-    "invitedDetail": "Sent to your email address. They confirm after you accept."
+    "invited": "{{name}} invited you to collaborate on a session",
+    "invitedDetail": "Sent to your email address. They confirm after you accept.",
+    "proposals_one": "{{name}}’s message waits for you · {{count}}",
+    "proposals_other": "{{name}}’s messages wait for you · {{count}}",
+    "and": ", ",
+    "proposalsShort_one": "{{count}} message waits for you",
+    "proposalsShort_other": "{{count}} messages wait for you"
   },
   "email": {
     "placeholder": "Their email address",
     "send": "Send invite",
-    "note": "The email shows them your address and name.",
     "sent": "Invite sent to {{email}}",
     "already": "{{email}} was already invited and hasn't accepted yet",
-    "took": "Invited by email · {{email}}",
-    "waitingHead": "Pending",
-    "waiting_one": "{{count}} day left",
-    "waiting_other": "{{count}} days left",
+    "waiting_one": "{{role}}, not accepted yet, {{count}} day left",
+    "waiting_other": "{{role}}, not accepted yet, {{count}} days left",
     "withdraw": "Withdraw",
     "withdrawn": "Withdrew the invite to {{email}}",
     "tooMany": "You've sent too many email invites for now. Wait until people accept them or they expire, or try again tomorrow.",
     "bad": "Enter one email address.",
     "paused": "Invites by email are unavailable right now. Invite with a link instead.",
     "stopped": "Invites by email are turned off for your account. Invite with a link instead."
+  },
+  "roleNote": {
+    "observer": "Can only view",
+    "collabReview": "Their messages are sent after you confirm them",
+    "collabDirect": "Their messages run at once"
+  },
+  "invite": {
+    "role": "Role: {{role}}"
+  },
+  "hint": {
+    "observer": "Can see the conversation and code changes, but can’t send messages.",
+    "collabReview": "Messages run after you confirm them, with your model account and this environment’s credentials.",
+    "directNow": "Messages run at once",
+    "directRest": ", with your model account and credentials.",
+    "directMode": " Permission mode: {{mode}}."
+  },
+  "change": {
+    "done": "{{name}} is now {{role}}",
+    "later": "{{name}} will be {{role}} once the environment is online"
+  },
+  "collab": {
+    "chip": "Collaborator",
+    "modeNote": "{{name}} chooses the permission mode. Your messages run in this session’s mode.",
+    "offline": "{{name}}’s {{machine}} is offline. You can send messages once it’s back.",
+    "changed": {
+      "observer": "{{name}} made you an observer",
+      "collabReview": "{{name}} now confirms each of your messages",
+      "collabDirect": "{{name}} now lets your messages run at once"
+    }
+  },
+  "proposal": {
+    "forYou": "Waiting for You",
+    "forOwner": "Waiting for {{name}} to confirm",
+    "answerPrefix": "Answer: ",
+    "collapse": "Collapse",
+    "answers": "Answers a question",
+    "edited": "Edited",
+    "model": "Model {{model}}",
+    "runsAs": "Runs in “{{mode}}” once sent",
+    "decline": "Decline",
+    "send": "Send",
+    "edit": "Edit",
+    "withdraw": "Withdraw",
+    "declined": "{{name}} didn’t send this message",
+    "ok": "OK",
+    "approvesPlan": "Approve the plan",
+    "answerWaits": "Your answer waits for {{name}} to confirm it.",
+    "save": "Save",
+    "submit": "Submit",
+    "editing": "Editing a message that waits",
+    "waitsFor": "Sent once {{name}} confirms"
+  },
+  "chat": {
+    "approvedBy": "Confirmed by {{name}}",
+    "approvedByYou": "Confirmed by you"
   }
 }

@@ -155,7 +155,7 @@ export function keyChoices(providers: ProviderSummary[]): ProviderSummary[] {
 }
 
 /** The Token Plans in the console's order (her/apps/console providers.tsx), then by name. */
-const plans = ["bailian-token-plan", "tencent-token-plan", "volcengine-agent-plan", "volcengine-coding-plan", "zai-coding-plan", "zhipu-coding-plan"];
+const plans = ["bailian-token-plan", "tencent-token-plan", "volcengine-agent-plan", "volcengine-coding-plan", "zai-coding-plan", "zhipu-coding-plan", "opencode-go"];
 const planRank = (p: ProviderSummary) => (plans.includes(p.id) ? plans.indexOf(p.id) : plans.length);
 
 /** The Token Plans offered: all that her knows. */

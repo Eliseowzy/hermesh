@@ -22,6 +22,7 @@ export type Panel =
   | { kind: "settings"; page?: "memory" }
   | { kind: "routines"; route: RoutinesRoute }
   | { kind: "files" }
+  | { kind: "pdf" }
   | { kind: "skills" }
   | { kind: "skill"; dir: string }
   | { kind: "search" }

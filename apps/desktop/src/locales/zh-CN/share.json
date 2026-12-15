@@ -5,9 +5,12 @@
   },
   "role": {
     "owner": "拥有者",
-    "observer": "观察者"
+    "observer": "观察者",
+    "collabReview": "协作者 · 需确认",
+    "collabDirect": "协作者 · 直接发送"
   },
   "you": "{{name}}（你）",
+  "me": "你",
   "online": "在线",
   "lastSeen": "上次查看：{{when}}",
   "notOpened": "还没有打开过",
@@ -16,17 +19,17 @@
     "none": "无人在线"
   },
   "panel": {
-    "title": "邀请协作「{{title}}」",
-    "sub": "对方只能查看，不能发消息或操作。",
+    "title": "邀请协作",
     "remove": "移除",
-    "requests": "待确认",
-    "asks": "{{name}} 接受了邀请，等你确认",
+    "took": "接受了邀请，",
+    "tookEmail": "经 {{email}} 邀请，",
+    "becomes": "将成为{{role}}",
     "confirm": "确认…",
     "decline": "拒绝",
     "invite": "拷贝邀请链接",
-    "link": "邀请链接",
+    "again": "再生成一条",
+    "linkCopied": "已拷贝邀请链接",
     "copy": "拷贝链接",
-    "copied": "已拷贝",
     "qr": "二维码",
     "hideQr": "收起二维码",
     "waiting_other": "仅限一人 · {{count}} 天内有效",
@@ -36,7 +39,8 @@
     "outdated": "「{{machine}}」上的 Hermesh 版本太旧，不能被观察。更新后才能共享这个会话。"
   },
   "nick": {
-    "title": "对方会看到你的昵称",
+    "title": "对方会看到你的昵称。",
+    "withEmail": "对方会看到你的昵称，邮件里还会显示你的邮箱。",
     "placeholder": "昵称",
     "continue": "继续"
   },
@@ -47,7 +51,7 @@
     "done": "已停止向 {{name}} 共享"
   },
   "accept": {
-    "title": "{{name}} 邀请你观察一个会话",
+    "title": "{{name}} 邀请你协作一个会话",
     "fromCenter": "名字和头像来自对方的 Hermesh 账号。",
     "body": "接受后，{{name}} 会在自己的设备上确认。确认之前你看不到任何内容。观看时，能看到这个会话的人会看到你的昵称、头像和是否在线。",
     "seen": "对方会看到",
@@ -72,14 +76,15 @@
   },
   "who": {
     "title": "谁在线",
-    "sub": "能看到这个会话的人，以及谁现在正开着它。",
-    "foot": "名单里的每个人看到的都是这一份。"
+    "manage": "管理协作者",
+    "waiting": "{{count}} 个待确认"
   },
   "observer": {
     "chip": "仅观察",
     "bar": "仅观察",
     "barText": "这是 {{name}} 的会话，你不能发送消息",
     "offline": "{{name}} 的 {{machine}} 离线了，这里是上次读到的内容。",
+    "archived": "{{name}} 已归档这个会话，现在只能查看。",
     "goneTitle": "{{name}} 已停止共享这个会话",
     "goneBody": "这台设备上保存的内容已经清除。要再看，需要 {{name}} 重新邀请。",
     "goneOk": "好",
@@ -107,31 +112,87 @@
   "notice": {
     "title": "{{name}} 接受了你的邀请",
     "body": "确认后对方才能看到这个会话。",
-    "invited": "{{name}} 邀请你观察一个会话",
-    "invitedBody": "你接受、对方确认后即可观察。",
+    "invited": "{{name}} 邀请你协作一个会话",
+    "invitedBody": "你接受、对方确认后即可查看。",
     "ready": "{{name}} 确认了共享",
-    "readyBody": "现在可以观察这个会话了。"
+    "readyBody": "现在可以打开这个会话了。",
+    "proposal": "{{name}} 的消息等你确认"
   },
   "attention": {
     "asks": "{{name}} 接受了「{{title}}」的邀请，等你确认",
     "open": "查看",
-    "invited": "{{name}} 邀请你观察一个会话",
-    "invitedDetail": "邀请发到了你的邮箱。你接受后，对方还要确认。"
+    "invited": "{{name}} 邀请你协作一个会话",
+    "invitedDetail": "邀请发到了你的邮箱。你接受后，对方还要确认。",
+    "proposals_other": "{{name}} 的消息等你确认 · {{count}} 条",
+    "and": "、",
+    "proposalsShort_other": "{{count}} 条消息等你确认"
   },
   "email": {
     "placeholder": "对方的邮箱",
     "send": "发送邀请",
-    "note": "邮件会显示你的邮箱和昵称。",
     "sent": "已发送邀请到 {{email}}",
     "already": "已经邀请过 {{email}}，对方还没有接受",
-    "took": "经邮件邀请 · {{email}}",
-    "waitingHead": "待接受",
-    "waiting_other": "还有 {{count}} 天",
+    "waiting_other": "{{role}}，待接受，还有 {{count}} 天",
     "withdraw": "撤回",
     "withdrawn": "已撤回发给 {{email}} 的邀请",
     "tooMany": "你发出的邮件邀请暂时太多了。等对方接受或邀请过期后再发，或者明天再试。",
     "bad": "请输入一个邮箱地址。",
     "paused": "邮件邀请暂时不可用，请用链接邀请。",
     "stopped": "你的账号已停用邮件邀请，请用链接邀请。"
+  },
+  "roleNote": {
+    "observer": "只能查看",
+    "collabReview": "对方的消息由你确认后发送",
+    "collabDirect": "对方的消息立即执行"
+  },
+  "invite": {
+    "role": "角色：{{role}}"
+  },
+  "hint": {
+    "observer": "只能查看对话和代码改动，不能发送消息。",
+    "collabReview": "消息经你确认后执行，使用你的模型账号和这个环境里的凭据。",
+    "directNow": "消息立即执行",
+    "directRest": "，使用你的模型账号和凭据。",
+    "directMode": "权限模式：{{mode}}。"
+  },
+  "change": {
+    "done": "已把 {{name}} 改为{{role}}",
+    "later": "已把 {{name}} 改为{{role}}，环境上线后生效"
+  },
+  "collab": {
+    "chip": "协作者",
+    "modeNote": "权限模式由 {{name}} 决定。你的消息按这个会话当前的模式执行。",
+    "offline": "{{name}} 的 {{machine}} 离线，恢复后才能发消息",
+    "changed": {
+      "observer": "{{name}} 把你改成了观察者",
+      "collabReview": "{{name}} 把你的消息改为需要确认",
+      "collabDirect": "{{name}} 把你的消息改为直接发送"
+    }
+  },
+  "proposal": {
+    "forYou": "等你确认",
+    "forOwner": "等待 {{name}} 确认",
+    "answerPrefix": "回答提问：",
+    "collapse": "收起",
+    "answers": "回答提问",
+    "edited": "已编辑",
+    "model": "模型 {{model}}",
+    "runsAs": "发送后按「{{mode}}」执行",
+    "decline": "拒绝",
+    "send": "发送",
+    "edit": "编辑",
+    "withdraw": "撤回",
+    "declined": "{{name}} 没有发送这条消息",
+    "ok": "知道了",
+    "approvesPlan": "批准计划",
+    "answerWaits": "你的回答在等 {{name}} 确认。",
+    "save": "保存",
+    "submit": "提交",
+    "editing": "正在编辑等待确认的消息",
+    "waitsFor": "消息由 {{name}} 确认后发送"
+  },
+  "chat": {
+    "approvedBy": "由 {{name}} 确认",
+    "approvedByYou": "由你确认"
   }
 }

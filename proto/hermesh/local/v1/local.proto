@@ -76,7 +76,10 @@ service LocalService {
   // app's child (Windows: docs/windows.md §7.3).
   rpc ShowSigner(ShowSignerRequest) returns (ShowSignerResponse);
 
-  // This Mac as an execution machine.
+  // Remote control ("远程控制"): whether the owner's other devices and
+  // agents may use this device's own machine. Its own use goes on either
+  // way: off pauses the machine's relay link and listeners, it does not
+  // stop it. The first time on signs the machine's cert (Touch ID).
   rpc SetLocalMachine(SetLocalMachineRequest) returns (SetLocalMachineResponse);
 
   // Pairing.
@@ -584,6 +587,10 @@ message GetStatusResponse {
   // mcp_allowed with no choice made yet: the connections from before there
   // was one keep it on.
   bool mcp_inherited = 24;
+  // Remote control is on (SetLocalMachine): the owner's other devices and
+  // agents may use this device's machine. Always on for machine_only.
+  // While signed out they cannot, all the same.
+  bool remote_control = 25;
 }
 
 message RelayHealth {

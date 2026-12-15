@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Sharing } from "@hermesh/proto/local";
-import { emailInvitesOf, facesFor, looksLikeEmail, mailLocale, requestsOf, sharedSession, sharesByPerson } from "./share/model.ts";
+import { emailInvitesOf, facesFor, looksLikeEmail, mailLocale, requestsOf, sharedSession, sharedWithCount, sharesByPerson } from "./share/model.ts";
 
 // The sharing state as Watch sends it: lists empty unless given.
 const sharing = (x: Record<string, unknown>): Sharing =>
@@ -86,4 +86,18 @@ test("an email address is one bare address", () => {
 test("the email is written in the app's language, as the center names it", () => {
   assert.equal(mailLocale("zh-CN"), "zh");
   assert.equal(mailLocale("ja"), "ja");
+});
+
+test("deleting a session says how many people lose it: each once, however many shares they have", () => {
+  const sh = sharing({
+    shares: [
+      { shareId: "1", sessionId: "x", person: bo },
+      { shareId: "2", sessionId: "x", person: bo },
+      { shareId: "3", sessionId: "x", person: cy },
+      { shareId: "4", sessionId: "y", person: ana },
+    ],
+  });
+  assert.equal(sharedWithCount(sh, "x"), 2);
+  assert.equal(sharedWithCount(sh, "none"), 0);
+  assert.equal(sharedWithCount(undefined, "x"), 0);
 });

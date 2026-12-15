@@ -15,6 +15,8 @@
 /* What a message quotes or marks (docs/message-select-reply.md): a panel per quote at the bubble's top. */
 .um .bub .mq{display:flex;flex-direction:column;width:calc(100% + 12px);border:0;font:inherit;color:inherit;text-align:left;cursor:default;margin:-2px -6px 7px;padding:6px 9px 7px 11px;border-radius:var(--r-md);background:rgba(255,255,255,.16);box-shadow:inset 2.5px 0 0 rgba(255,255,255,.85);font-size:13px;line-height:1.45;white-space:normal}
 .um .bub .mq:hover{background:rgba(255,255,255,.24)}
+.um.from .bub .mq{background:var(--fill);box-shadow:inset 2.5px 0 0 var(--l3)}
+.um.from .bub .mq:hover{background:var(--fill2)}
 .um .bub .mq b{font-size:12px;font-weight:600;opacity:.85}
 .um .bub .mq-w{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;opacity:.82;white-space:pre-wrap}
 .um .bub .mq-n{margin-top:2px;font-size:13.5px;font-weight:500;white-space:pre-wrap}
@@ -69,8 +71,6 @@
 .trail-tick.hot{width:18px;background:var(--l1)}
 .trail-tick.err{background:color-mix(in srgb,var(--red) 70%,transparent)}
 .trail-tick.err:is(.in,.hot){background:var(--red)}
-.trail-tick.live{background:var(--accent);animation:trail-live 1.6s ease-in-out infinite}
-@keyframes trail-live{0%,100%{opacity:.45}50%{opacity:1}}
 /* Its card: the sidebar's hover card (.shover-card), beside the rail. */
 .trail-card{position:absolute;left:34px;width:340px;max-width:calc(100vw - 60px);padding:11px 13px 10px;border-radius:var(--r-card);pointer-events:none;
   background:color-mix(in srgb,var(--menu-solid) 92%,transparent);backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);
@@ -86,8 +86,17 @@
 .trail-a{margin-top:7px;font-size:12.5px;line-height:1.5;color:var(--l2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .trail-a.err{color:var(--red)}
 .trail-f{margin-top:9px;padding-top:8px;border-top:.5px solid var(--sep);font-size:11.5px;line-height:16px;color:var(--l3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (prefers-reduced-motion:reduce){.trail-tick,.trail-card{transition:none}.trail-tick.live{animation:none}}
+@media (prefers-reduced-motion:reduce){.trail-tick,.trail-card{transition:none}}
 /* A turn brought into view from the rail lands below the bar over the conversation's top. */
 .spage .cscroll{scroll-padding-top:calc(44px + var(--sp-2))}
 /* Her's: under her avatar and capsule, where her conversation starts. */
 .her .cscroll{scroll-padding-top:56px}
+
+/* Unified sender header above non-self prompt bubbles (Scheme A: other humans and agents). */
+.um .u-name{display:inline-flex;align-items:center;justify-content:flex-end;gap:5px;font-size:11.5px;line-height:16px;color:var(--l2);margin-bottom:4px;padding-right:2px}
+.um .u-name .u-label{font-weight:var(--font-weight-medium);color:var(--l1)}
+.um .u-name .u-tag{font-size:10px;font-weight:var(--font-weight-semibold);line-height:1;padding:2px 6px;border-radius:999px;letter-spacing:.01em}
+.um .u-name .u-tag.agent{background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent-t)}
+.um .u-name .u-tag.disc{background:var(--fill2);color:var(--l3)}
+.u-agent-ic{width:16px;height:16px;border-radius:50%;background:var(--fill2);color:var(--l2);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.u-agent-ic .ic{width:11px;height:11px}

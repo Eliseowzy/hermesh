@@ -14,6 +14,9 @@ enum GroupAbility: String {
 
 extension Machine {
     func can(_ ability: GroupAbility) -> Bool { status.abilities.contains(ability.rawValue) }
+    /// Whether its project ids may have letters of any script; an older machine takes a-z only. One whose
+    /// status is not here now is taken to be no older.
+    var namesInAnyScript: Bool { !hasStatus || status.abilities.contains("unicode_project_names") }
 }
 
 extension Project {
@@ -28,11 +31,21 @@ func groupsWith(_ projects: [Project], machineID: String, projectID: String) -> 
     projects.filter { $0.machineID == machineID && $0.members.contains { $0.projectID == projectID } }
 }
 
-/// A project's name from a folder's: lower case, what a name can't hold as dashes, numbered when taken.
-func projectIDFromFolder(_ folder: String, taken: Set<String>) -> String {
-    let s = folder.lowercased().map { c in c.isLetter && c.isASCII || c.isNumber && c.isASCII || "._-".contains(c) ? String(c) : "-" }.joined()
-    let t = s.drop { "-._".contains($0) }
-    let base = t.isEmpty ? "project" : String(t.prefix(60))
+/// A project's name from a folder's: lower case, what a name can't hold as dashes, numbered when taken. It holds letters
+/// that are not upper case, with their marks, digits and ._- (as pkg/identity/projectid.go); anyScript: its machine
+/// takes letters of any script (Machine.namesInAnyScript).
+func projectIDFromFolder(_ folder: String, taken: Set<String>, anyScript: Bool) -> String {
+    func isLetterOrDigit(_ c: Unicode.Scalar) -> Bool {
+        [.lowercaseLetter, .otherLetter, .modifierLetter, .decimalNumber].contains(c.properties.generalCategory)
+    }
+    func isMark(_ c: Unicode.Scalar) -> Bool {
+        [.nonspacingMark, .spacingMark].contains(c.properties.generalCategory) && !c.properties.isVariationSelector
+    }
+    let s = folder.lowercased().precomposedStringWithCanonicalMapping.unicodeScalars.map { c -> Unicode.Scalar in
+        (isLetterOrDigit(c) || isMark(c) || "._-".unicodeScalars.contains(c)) && (anyScript || c.isASCII) ? c : "-"
+    }
+    let t = s.drop { !isLetterOrDigit($0) }.prefix(60)
+    let base = t.isEmpty ? "project" : t.map(String.init).joined()
     var n = base, i = 2
     while taken.contains(n) {
         n = "\(base)-\(i)"
@@ -43,9 +56,9 @@ func projectIDFromFolder(_ folder: String, taken: Set<String>) -> String {
 
 /// The name a repository found in a group's root folder is added under (§3.2): the root folder's name, a dash and
 /// the repository's folder name ("~/code/shop/api" → "shop-api"), made unique as a project's name is.
-func memberProjectID(root: String, repo: String, taken: Set<String>) -> String {
+func memberProjectID(root: String, repo: String, taken: Set<String>, anyScript: Bool) -> String {
     let r = folderName(root), leaf = folderName(repo)
-    return projectIDFromFolder(r.isEmpty ? leaf : "\(r)-\(leaf)", taken: taken)
+    return projectIDFromFolder(r.isEmpty ? leaf : "\(r)-\(leaf)", taken: taken, anyScript: anyScript)
 }
 
 /// A branch a group session can start from, and the members that have it.

@@ -380,9 +380,8 @@ fun herMapLivePoint(x: Double, y: Double, containerWidth: Double, containerHeigh
     val renderedH = ph * scale
     val offsetX = (containerWidth - renderedW) / 2
     val offsetY = (containerHeight - renderedH) / 2
-    val rx = maxOf(0.0, minOf(1.0, (x - offsetX) / renderedW))
-    val ry = maxOf(0.0, minOf(1.0, (y - offsetY) / renderedH))
-    return rounded(rx * pw) to rounded(ry * ph)
+    if (x < offsetX || y < offsetY || x >= offsetX + renderedW || y >= offsetY + renderedH) return null
+    return minOf(pw - 1, rounded((x - offsetX) / scale)) to minOf(ph - 1, rounded((y - offsetY) / scale))
 }
 
 // Storage
@@ -437,6 +436,33 @@ data class HerChatGPT(
     }
 }
 
+/** The OpenCode Go subscription's sign-in (opencode/status). */
+data class HerOpenCode(
+    val state: String,
+    val loginId: String?,
+    val authorizeUrl: String?,
+    val userCode: String?,
+    val message: String?,
+    val connection: String?,
+    val provider: String?,
+) {
+    val ready: Boolean get() = connection == "ready"
+    val expired: Boolean get() = connection == "needs_login"
+    val pending: Boolean get() = state == "pending"
+
+    companion object {
+        fun of(j: JSON) = HerOpenCode(
+            j["state"].string ?: "idle",
+            j["login_id"].text,
+            j["authorize_url"].text,
+            j["user_code"].text,
+            j["message"].text,
+            j["connection"]["state"].string,
+            j["connection"]["provider_id"].string,
+        )
+    }
+}
+
 /** A provider as the Models page lists it (her's ProviderSummary). */
 data class HerProviderRow(
     val id: String,
@@ -488,7 +514,7 @@ data class HerProviderRow(
 }
 
 /** The order the Token Plans are offered in; one not named here comes after them, by name. */
-private val herPlanOrder = listOf("bailian-token-plan", "tencent-token-plan", "volcengine-agent-plan", "volcengine-coding-plan", "zai-coding-plan", "zhipu-coding-plan")
+private val herPlanOrder = listOf("bailian-token-plan", "tencent-token-plan", "volcengine-agent-plan", "volcengine-coding-plan", "zai-coding-plan", "zhipu-coding-plan", "opencode-go")
 
 /** models/list's providers as the Models page groups them. */
 data class HerProviders(val all: List<HerProviderRow>) {
@@ -573,6 +599,11 @@ class HerAbilityCalls(val call: suspend (method: String, params: JSON) -> JSON) 
         call("connections/remove", JSON.obj("connection_id" to "chatgpt-api"))
         return chatGPT()
     }
+
+    suspend fun openCode(): HerOpenCode = HerOpenCode.of(call("opencode/status", JSON.obj()))
+    suspend fun openCodeLogin(): HerOpenCode = HerOpenCode.of(call("opencode/login", JSON.obj()))
+    suspend fun openCodeCancel(loginId: String): HerOpenCode = HerOpenCode.of(call("opencode/cancel", JSON.obj("login_id" to loginId)))
+    suspend fun openCodeLogout(): HerOpenCode = HerOpenCode.of(call("opencode/logout", JSON.obj()))
 
     suspend fun providers(): Pair<HerProviders, HerModels> {
         val j = call("models/list", JSON.obj())

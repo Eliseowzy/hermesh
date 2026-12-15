@@ -16,10 +16,32 @@ use std::time::Duration;
 use crate::api::Timeouts;
 use crate::error::ErrorKind;
 use crate::error::LlmError;
+use crate::model::Model;
 use crate::types::AssistantContent;
 use crate::types::Context;
 use crate::types::Message;
+use crate::types::RequestOptions;
 use crate::types::UserContent;
+
+/// Attaches the provider's required session header when configured (e.g. `x-opencode-session`).
+/// Uses the stable per-conversation `cache_key`, falling back to a fresh per-request id for
+/// stateless auxiliary calls such as title generation so gateways requiring the header accept them.
+pub(crate) fn apply_session_header(
+    builder: reqwest::RequestBuilder,
+    model: &Model,
+    options: &RequestOptions,
+) -> reqwest::RequestBuilder {
+    let Some(header) = model.compat.session_header.as_deref().filter(|h| !h.is_empty()) else {
+        return builder;
+    };
+    let value = options
+        .cache_key
+        .as_deref()
+        .filter(|v| !v.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("ses_{:032x}", rand::random::<u128>()));
+    builder.header(header, value)
+}
 
 pub(crate) type SseStream = Pin<Box<dyn Stream<Item = Result<Event, String>> + Send>>;
 

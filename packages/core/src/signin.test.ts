@@ -60,9 +60,15 @@ describe("sign-in", () => {
   });
 
   test("project ids from folder names", () => {
-    expect(projectIdFromFolder("My App", new Set())).toBe("my-app");
-    expect(projectIdFromFolder(".dotfiles", new Set())).toBe("dotfiles");
-    expect(projectIdFromFolder("笔记", new Set())).toBe("project");
-    expect(projectIdFromFolder("app", new Set(["app", "app-2"]))).toBe("app-3");
+    expect(projectIdFromFolder("My App", new Set(), true)).toBe("my-app");
+    expect(projectIdFromFolder(".dotfiles", new Set(), true)).toBe("dotfiles");
+    expect(projectIdFromFolder("个人简历", new Set(), true)).toBe("个人简历");
+    expect(projectIdFromFolder("简历 2026", new Set(["简历-2026"]), true)).toBe("简历-2026-2");
+    expect(projectIdFromFolder("Cafe\u0301", new Set(), true)).toBe("caf\u00e9"); // as macOS may give it
+    expect(projectIdFromFolder("❤️ App", new Set(), true)).toBe("app");
+    expect(projectIdFromFolder("🚀", new Set(), true)).toBe("project");
+    // A machine from before names in any script takes none.
+    expect(projectIdFromFolder("个人简历", new Set(), false)).toBe("project");
+    expect(projectIdFromFolder("app", new Set(["app", "app-2"]), true)).toBe("app-3");
   });
 });

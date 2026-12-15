@@ -179,7 +179,7 @@ extension HermeshUITests {
         tap("account")
         // At the bottom of the account's page: the list makes its rows as they scroll in.
         tap("account-card")
-        XCTAssertTrue(app.descendants(matching: .any)["device-this"].firstMatch.waitForExistence(timeout: 20), "the account")
+        XCTAssertTrue(app.descendants(matching: .any)["account-service"].firstMatch.waitForExistence(timeout: 20), "the account")
         let erase = app.descendants(matching: .any)["erase-everything"].firstMatch
         for _ in 0 ..< 6 where !(erase.exists && erase.isHittable) { app.swipeUp() }
         XCTAssertTrue(erase.waitForExistence(timeout: 5), "Erase Everything, at the bottom of the account")

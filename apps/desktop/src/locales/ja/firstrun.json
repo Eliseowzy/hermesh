@@ -29,7 +29,7 @@
   "joinAddress": {
     "invalid": "接続アドレスの形式が正しくありません。例：relay.example.com/o_xxxxxxxx",
     "title": "既存の Hermesh に参加",
-    "body": "既存のデバイスの Hermesh で「設定 › アカウントとデバイス › 詳細設定…」から接続アドレスを確認してください。",
+    "body": "既存のデバイスの Hermesh で「設定 › アカウント › 詳細設定…」から接続アドレスを確認してください。",
     "address": "接続アドレス"
   },
   "authorize": {
@@ -404,7 +404,7 @@
     "ownJoin": "別のデバイスで利用中ですか？参加する…",
     "joinTitle": "既存の Hermesh に参加",
     "joinAddress": "接続アドレス",
-    "joinNote": "接続アドレスは既存デバイスの「設定 › アカウントとデバイス › 詳細…」にあります。",
+    "joinNote": "接続アドレスは既存デバイスの「設定 › アカウント › 詳細…」にあります。",
     "authTitle": "この Mac を信頼済みデバイスにしますか？",
     "authTitle_win": "この PC を信頼済みデバイスにしますか？",
     "authTitle_linux": "このコンピュータを信頼済みデバイスにしますか？",

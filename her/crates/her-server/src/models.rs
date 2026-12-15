@@ -87,6 +87,7 @@ impl Server {
     /// sessions. May read saved keys (the keychain), so it blocks.
     pub fn list_models(&self) -> ModelsListResult {
         let _ = self.0.connections.chatgpt.sync();
+        let _ = self.0.connections.opencode.sync();
         let llm = &self.0.llm;
         let refreshing = self.0.model_upkeep.refreshing.lock().clone();
         let result = her_core::models::list(llm, &self.0.defaults, &|id| refreshing.contains(id));
@@ -179,6 +180,14 @@ impl Server {
         &self,
         params: her_protocol::api::ModelsTitleParams,
     ) -> Result<her_protocol::api::ModelsTitleResult, RpcError> {
+        self.stateless_completion(params, None).await
+    }
+
+    pub(crate) async fn stateless_completion(
+        &self,
+        params: her_protocol::api::ModelsTitleParams,
+        output_limit: Option<u32>,
+    ) -> Result<her_protocol::api::ModelsTitleResult, RpcError> {
         let prompt = params.prompt.trim().to_string();
         if prompt.is_empty() {
             return Err(RpcError::invalid_params("prompt must not be empty"));
@@ -187,6 +196,7 @@ impl Server {
         let with_images = !params.images.is_empty();
         let candidates = tokio::task::spawn_blocking(move || {
             let _ = server.0.connections.chatgpt.sync();
+            let _ = server.0.connections.opencode.sync();
             her_core::models::smallest_models(
                 &server.0.llm,
                 server.0.defaults.model.as_deref(),
@@ -240,7 +250,7 @@ impl Server {
             };
             let opts = her_llm::RequestOptions {
                 thinking,
-                max_output_tokens: max_out,
+                max_output_tokens: output_limit.or(max_out),
                 temperature: None,
                 tool_choice: her_llm::ToolChoice::None,
                 cache_key: None,
@@ -336,12 +346,32 @@ impl Server {
         let llm = self.0.llm.clone();
         let provider = llm.provider(provider_id).ok_or_else(|| RpcError::invalid_params("unknown provider"))?;
         let target = provider.listing.from.clone().unwrap_or_else(|| provider_id.to_string());
+        let verify_url = provider.plan.as_ref().and_then(|p| p.verify_url.as_deref());
+        let verified_by_endpoint = if let Some(url) = verify_url {
+            match llm.verify_bearer(url, key).await {
+                Ok(()) => Some(true),
+                Err(error) if error.kind == ErrorKind::Auth => {
+                    return Err(RpcError {
+                        code: error_code::KEY_REJECTED,
+                        message: error.message,
+                        data: Some(serde_json::json!({ "kind": "key_rejected" })),
+                    });
+                }
+                Err(error) => {
+                    tracing::info!(provider = %provider_id, "could not verify the key: {}", error.message);
+                    Some(false)
+                }
+            }
+        } else {
+            None
+        };
         let asked = llm.provider(&target).is_some_and(|p| p.listing.path.is_some());
         let checked = if asked { Some(llm.refresh_list(&target, Some(key.to_string())).await) } else { None };
         let result = match checked {
-            Some(Ok(refresh)) if refresh.source == ListSource::Provider => {
-                AuthSetResult { verified: true, models: Some(refresh.models as u32) }
-            }
+            Some(Ok(refresh)) if refresh.source == ListSource::Provider => AuthSetResult {
+                verified: verified_by_endpoint.unwrap_or(true),
+                models: Some(refresh.models as u32),
+            },
             Some(Err(error)) if error.kind == ErrorKind::Auth => {
                 return Err(RpcError {
                     code: error_code::KEY_REJECTED,
@@ -354,9 +384,9 @@ impl Server {
                 let upkeep = &self.0.model_upkeep;
                 upkeep.stale.lock().insert(target.clone());
                 upkeep.wake.notify_one();
-                AuthSetResult { verified: false, models: None }
+                AuthSetResult { verified: verified_by_endpoint.unwrap_or(false), models: None }
             }
-            _ => AuthSetResult { verified: false, models: None },
+            _ => AuthSetResult { verified: verified_by_endpoint.unwrap_or(false), models: None },
         };
         let (provider_id, key) = (provider_id.to_string(), key.to_string());
         tokio::task::spawn_blocking(move || her_llm::credentials::set(&provider_id, &key))

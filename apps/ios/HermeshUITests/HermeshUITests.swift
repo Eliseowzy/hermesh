@@ -178,11 +178,11 @@ final class HermeshUITests: XCTestCase {
         XCTAssertLessThan(machines.frame.minY, addEnvironment.frame.minY)
         reach("account-privacy-policy")
         XCTAssertLessThan(addEnvironment.frame.minY, app.staticTexts["account-about"].frame.minY)
-        // Account and Devices, from the card at the top: the trusted devices, then what ends, at the bottom.
+        // Account, from the card at the top: who and where, then what ends, at the bottom.
         let card = app.buttons["account-card"]
         for _ in 0..<8 where !card.isHittable { app.swipeDown() }
         card.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["device-this"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.descendants(matching: .any)["account-service"].firstMatch.waitForExistence(timeout: 20))
         reach("erase-everything")
         let actions = app.staticTexts["account-actions"]
         XCTAssertTrue(actions.exists)
@@ -200,7 +200,7 @@ final class HermeshUITests: XCTestCase {
         let card = app.buttons["account-card"]
         for _ in 0..<8 where !card.isHittable { app.swipeDown() }
         card.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["device-this"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.descendants(matching: .any)["account-service"].firstMatch.waitForExistence(timeout: 20))
         reach("erase-everything")
         let signOut = app.buttons["退出登录…"]
         XCTAssertTrue(signOut.exists && signOut.isHittable)
@@ -212,7 +212,7 @@ final class HermeshUITests: XCTestCase {
         XCTAssertTrue(alert.buttons["取消"].exists && alert.buttons["退出登录"].exists, "both Cancel and Sign Out are selectable")
         alert.buttons["取消"].tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.navigationBars["账号与设备"].exists)
+        XCTAssertTrue(app.navigationBars["账号"].exists)
 
         signOut.tap()
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
@@ -288,7 +288,7 @@ final class HermeshUITests: XCTestCase {
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15))
         XCTAssertTrue(safari.staticTexts["Fixture: Account deletion is unavailable"].waitForExistence(timeout: 30))
         app.activate()
-        XCTAssertTrue(app.navigationBars["账号与设备"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.navigationBars["账号"].waitForExistence(timeout: 15))
         XCTAssertTrue(deletion.exists)
         XCTAssertTrue(app.buttons["erase-everything"].exists)
         XCTAssertFalse(app.buttons["scan-computer"].exists, "returning from the browser does not sign out or erase the phone")
@@ -571,7 +571,7 @@ final class HermeshUITests: XCTestCase {
         let drawer = app.descendants(matching: .any)["drawer"]
         XCTAssertTrue(drawer.descendants(matching: .any)["Hermesh"].exists, "the logo")
         // Her (off, she runs nowhere) and the overview, then every session (docs/her-team.md §16); no machines
-        // or agents: those are in Account and Devices.
+        // or agents: those are in Settings.
         for id in ["her-place", "overview-place", "view-options"] {
             XCTAssertTrue(drawer.descendants(matching: .any)[id].firstMatch.waitForExistence(timeout: 20), id)
         }
@@ -998,10 +998,9 @@ final class HermeshUITests: XCTestCase {
         XCTAssertTrue(m.waitForExistence(timeout: 20))
         m.tap()
         // Its page (docs/settings-environments.md §5.9): the name, its agent providers, projects, Her and storage,
-        // each a page; pausing is a button, removing at the end.
+        // each a page; removing at the end.
         XCTAssertTrue(app.descendants(matching: .any)["env-name"].firstMatch.waitForExistence(timeout: 20))
         XCTAssertFalse(app.descendants(matching: .any)["machine-offline"].exists, "online: nothing about reconnecting")
-        reach("accept-sessions")
         reach("env-remove")
         XCTAssertTrue(app.buttons["env-remove"].exists)
         reach("env-name")
@@ -1067,10 +1066,9 @@ final class HermeshUITests: XCTestCase {
         let mac = app.buttons["machine-owner-mac"]
         XCTAssertTrue(mac.waitForExistence(timeout: 20))
         XCTAssertTrue(mac.label.contains("可信设备"), mac.label)
-        // The trusted devices are the account's, this iPhone first.
-        let card = app.buttons["account-card"] // at the top, out of the list once scrolled past
-        for _ in 0..<8 where !card.isHittable { app.swipeDown() }
-        card.tap()
+        // The trusted devices are the account's, on a page of their own, this iPhone first.
+        reach("account-devices")
+        tap("account-devices")
         let phone = app.descendants(matching: .any)["device-this"].firstMatch
         XCTAssertTrue(phone.waitForExistence(timeout: 20), "this iPhone")
         XCTAssertTrue(phone.label.contains("这台 iPhone"), phone.label)
@@ -1132,7 +1130,7 @@ final class HermeshUITests: XCTestCase {
         XCTAssertTrue(app.switches["notify-started"].exists && text("新任务").exists, "new tasks, on by default")
         XCTAssertEqual(app.switches["notify-started"].value as? String, "1")
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        // This server's MCP address, with its key, beside its connection address: on Account and Devices.
+        // This server's MCP address, with its key, beside its connection address: on Account.
         let address = try control("mcp")["address"] as! String
         let card = app.buttons["account-card"]
         for _ in 0..<8 where !card.isHittable { app.swipeDown() }
@@ -1500,7 +1498,6 @@ final class HermeshUITests: XCTestCase {
         tap("machine-owner-mac", timeout: 20)
         tap("machine-offline", timeout: 20)
         XCTAssertTrue(text("hermeshd status").waitForExistence(timeout: 10), "the command to run there")
-        XCTAssertFalse(app.buttons["accept-sessions"].exists, "no pausing it can't take while offline")
         let page = XCTAttachment(screenshot: app.screenshot())
         page.name = "how to reconnect a machine gone offline"
         page.lifetime = .keepAlways
@@ -1714,7 +1711,7 @@ final class HermeshUITests: XCTestCase {
         openMenu()
     }
 
-    /// Machines, or the connected agents: from Account and Devices (the menu lists sessions only).
+    /// Machines, or the connected agents: from Settings (the menu lists sessions only).
     func openManaged(_ id: String) {
         openMenu()
         tap("account"); app.openAccountSettings()

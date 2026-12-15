@@ -44,6 +44,29 @@ struct PersonAvatar: View {
     }
 }
 
+/// A person's picture, with a dot while they have the session open.
+private struct PersonFace: View {
+    let person: SharePerson?
+    let size: CGFloat
+    let online: Bool
+    /// Faded while they don't have it open.
+    var fades = true
+    /// What it lies on, which the dot is cut out of.
+    var ground = Color(.systemBackground)
+
+    var body: some View {
+        PersonAvatar(person: person, size: size)
+            .opacity(online || !fades ? 1 : 0.45)
+            .background(ground, in: .circle)
+            .overlay(alignment: .bottomTrailing) {
+                if online {
+                    Circle().fill(.green).padding(1.5).background(ground, in: .circle)
+                        .frame(width: size * 0.34, height: size * 0.34)
+                }
+            }
+    }
+}
+
 /// The people who can see a session, overlapping: lit while they have it open, faded otherwise. Only pictures (§3.4).
 struct ShareFaces: View {
     let faces: [ShareFace]
@@ -51,16 +74,11 @@ struct ShareFaces: View {
 
     var body: some View {
         HStack(spacing: -size * 0.32) {
-            ForEach(faces.prefix(3)) { f in
-                PersonAvatar(person: f.person, size: size)
-                    .overlay(Circle().strokeBorder(Color(.systemBackground), lineWidth: 1.5))
-                    .overlay(alignment: .bottomTrailing) {
-                        if f.online {
-                            Circle().fill(.green).frame(width: size * 0.32, height: size * 0.32)
-                                .overlay(Circle().strokeBorder(Color(.systemBackground), lineWidth: 1.5))
-                        }
-                    }
-                    .opacity(f.online ? 1 : 0.45)
+            ForEach(Array(faces.prefix(3).enumerated()), id: \.element.id) { i, f in
+                PersonFace(person: f.person, size: size, online: f.online)
+                    .padding(1.5).background(Color(.systemBackground), in: .circle)
+                    // Each lies over the next, so none hides another's dot.
+                    .zIndex(Double(-i))
             }
         }
     }
@@ -71,28 +89,127 @@ struct ShareFaces: View {
     }
 }
 
+/// The faces, and who they are in a popover at them (§3.4), as the desktop app has: read only. The session's owner
+/// goes on from it to the share panel.
+struct ShareFacesButton<Faces: View>: View {
+    @Environment(AppModel.self) private var model
+    let sessionID: String
+    /// Where the popover's arrow is: at its top under a bar at the top, at its bottom over one at the bottom.
+    var arrowEdge = Edge.top
+    @ViewBuilder let label: ([ShareFace]) -> Faces
+    @State private var open = false
+    @State private var managing = false
+
+    var body: some View {
+        let faces = model.faces(of: sessionID)
+        Button { open = true } label: { label(faces) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(ShareFaces.label(faces))
+            .accessibilityIdentifier("share-faces")
+            .popover(isPresented: $open, arrowEdge: arrowEdge) {
+                SharePeople(sessionID: sessionID, faces: faces) {
+                    managing = true
+                    open = false
+                }
+                .presentationCompactAdaptation(.popover)
+                // Over a message's blue, the system's clear glass leaves the small print unreadable.
+                .presentationBackground(.thickMaterial)
+                // A sheet can't come up while the popover is still there.
+                .onDisappear {
+                    if managing { model.sheet = .share(sessionID) }
+                    managing = false
+                }
+            }
+    }
+}
+
+/// Who can see a session, and who has it open now.
+private struct SharePeople: View {
+    @Environment(AppModel.self) private var model
+    let sessionID: String
+    let faces: [ShareFace]
+    let manage: () -> Void
+
+    var body: some View {
+        let shared = model.sharedSession(sessionID)
+        let waiting = model.shareRequests(of: sessionID).count
+        VStack(alignment: .leading, spacing: 0) {
+            Text(ShareFaces.label(faces)).font(.footnote).foregroundStyle(.secondary)
+                .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 4)
+            // So many that they scroll: the popover is as tall as what is in it.
+            if faces.count > 6 { ScrollView { people(shared) }.frame(height: 320) } else { people(shared) }
+            if shared == nil {
+                Divider().padding(.horizontal, 16).padding(.top, 4)
+                Button(action: manage) {
+                    HStack(spacing: 6) {
+                        Text("Manage People")
+                        Spacer(minLength: 16)
+                        if waiting > 0 { Text("\(waiting) to confirm").font(.footnote).foregroundStyle(.orange) }
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .font(.subheadline)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 46)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("share-manage")
+            } else {
+                Color.clear.frame(height: 6)
+            }
+        }
+        .frame(minWidth: 270, maxWidth: 350)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("share-who")
+    }
+
+    private func people(_ shared: SharedSession?) -> some View {
+        VStack(spacing: 0) {
+            ForEach(faces) { f in
+                // Others' roles, and when they last looked, only the owner holds.
+                let share = model.shares(of: sessionID).first { $0.person.ownerID == f.person.ownerID }
+                let owns = shared?.sharer.ownerID == f.person.ownerID
+                PersonRow(person: f.person, role: share.map { roleName($0.role) } ?? (owns ? String(localized: "Owner") : ""),
+                          status: share != nil ? seenText(f.person, model.presence(of: sessionID)) : f.online ? String(localized: "Online") : nil,
+                          online: f.online, fades: true, ground: Color(.systemBackground), id: "share-who-person")
+                    .font(.subheadline)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 48)
+            }
+        }
+    }
+}
+
+/// Whether a person a session is shared with has it open, else when they last did.
+private func seenText(_ person: SharePerson, _ p: SessionPresence?) -> String {
+    let v = p?.viewers.first { $0.person.ownerID == person.ownerID }
+    if v?.online == true { return String(localized: "Online") }
+    if let v, v.hasLastSeen { return String(localized: "Viewed \(v.lastSeen.date.formatted(.relative(presentation: .named)))") }
+    return String(localized: "Hasn’t opened it yet")
+}
+
 /// A row for one person: picture, name, a line under it, and their role.
 private struct PersonRow<Trailing: View>: View {
     let person: SharePerson?
     var me = false
-    let role: String
+    var role = ""
     var status: String?
-    var live = false
+    var online = false
+    var fades = false
+    var ground = Color(.secondarySystemGroupedBackground)
     var id = ""
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
         HStack(spacing: 12) {
             HStack(spacing: 12) {
-                PersonAvatar(person: person, size: 34)
+                PersonFace(person: person, size: 34, online: online, fades: fades, ground: ground)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(me ? String(localized: "\(personName(person)) (you)") : personName(person)).lineLimit(1)
-                    if let status {
-                        Text(status).font(.footnote).foregroundStyle(live ? Color.green : .secondary).lineLimit(1)
-                    }
+                    if let status { Text(status).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 Spacer(minLength: 8)
-                Text(role).font(.footnote).foregroundStyle(.secondary)
+                if !role.isEmpty { Text(role).font(.footnote).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.trailing) }
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier(id)
@@ -102,16 +219,18 @@ private struct PersonRow<Trailing: View>: View {
 }
 
 extension PersonRow where Trailing == EmptyView {
-    init(person: SharePerson?, me: Bool = false, role: String, status: String? = nil, live: Bool = false) {
-        self.init(person: person, me: me, role: role, status: status, live: live, id: "") { EmptyView() }
+    init(person: SharePerson?, me: Bool = false, role: String, status: String? = nil, online: Bool = false, fades: Bool = false,
+         ground: Color = Color(.secondarySystemGroupedBackground), id: String = "") {
+        self.init(person: person, me: me, role: role, status: status, online: online, fades: fades, ground: ground, id: id) { EmptyView() }
     }
 }
 
 /// Whether the first invite already said that the other person sees this account's nickname (§3.1).
 private let nickShownKey = "share.nickShown"
 
-/// The owner's share panel for one of their sessions (§3.1): invite by email or by a link, who it is shared with,
-/// requests to answer, and invites by email nobody took yet.
+/// The owner's share panel for one of their sessions (§3.1), as the desktop app has it: one group to invite with,
+/// whose role is for both the email and the link, then one list of people: requests to answer, this owner, who it is
+/// shared with, and emailed invites nobody took yet.
 struct SharePanel: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -126,144 +245,44 @@ struct SharePanel: View {
     @State private var busy = false
     @State private var error = ""
     @State private var revoking: SessionShare?
+    /// The role an invite gives (docs/collaboration-collaborator.md §3.1).
+    @State private var inviteRole: Hermesh_Identity_V1_ShareRole = .observer
     @FocusState private var emailFocused: Bool
+    @FocusState private var nickFocused: Bool
 
     private var session: Session? { model.session(sessionID) }
 
     var body: some View {
-        let sh = model.sharing
-        let shares = model.shares(of: sessionID)
-        let requests = model.shareRequests(of: sessionID)
-        let emailed = model.emailInvites(of: sessionID)
         let presence = model.presence(of: sessionID)
-        let old = session.map { sh.outdatedMachineIds.contains($0.machineID) } ?? false
         NavigationStack {
-            ScrollViewReader { scroller in
             List {
-                Section {
-                    Text("They can only view. They can’t send messages or do anything.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
-                }
-                if old, let s = session {
+                if let s = session, model.sharing.outdatedMachineIds.contains(s.machineID) {
                     Section {
                         Text("Hermesh on “\(model.machineName(s.machineID))” is too old to be observed. Update it to share this session.")
                             .font(.subheadline)
                             .accessibilityIdentifier("share-outdated")
                     }
-                }
-                if sh.byEmail && nick == nil && !old {
-                    Section {
-                        HStack(spacing: 10) {
-                            TextField("Their email address", text: $email)
-                                .keyboardType(.emailAddress).textContentType(.emailAddress)
-                                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                                .submitLabel(.send)
-                                .focused($emailFocused)
-                                .onSubmit { if ShareLinks.looksLikeEmail(email) && !busy { asked(email: true) } }
-                                .onChange(of: email) { error = "" }
-                                .accessibilityIdentifier("share-email")
-                            Button("Send invite") { asked(email: true) }
-                                .buttonStyle(.borderless)
-                                .disabled(busy || !ShareLinks.looksLikeEmail(email))
-                                .accessibilityIdentifier("share-email-go")
-                        }
-                    } footer: {
-                        Text("The email shows them your address and name.")
-                    }
-                }
-                Section {
-                    PersonRow(person: model.me, me: true, role: String(localized: "Owner"))
-                    ForEach(shares, id: \.shareID) { s in
-                        let x = status(s.person, presence)
-                        PersonRow(person: s.person, role: String(localized: "Observer"), status: x.text, live: x.live, id: "share-person") {
-                            Button("Remove") { revoking = s }
-                                .buttonStyle(.borderless).foregroundStyle(.red)
-                                .disabled(busy)
-                                .accessibilityIdentifier("share-revoke")
-                        }
-                    }
-                }
-                if !requests.isEmpty {
-                    Section("To Confirm") {
-                        ForEach(requests, id: \.offerID) { r in request(r) }
-                    }
-                }
-                if !emailed.isEmpty {
-                    Section("Pending") {
-                        ForEach(emailed, id: \.offerID) { e in
-                            HStack(spacing: 12) {
-                                Image(systemName: "envelope").frame(width: 34, height: 34)
-                                    .background(Color(.tertiarySystemFill), in: Circle())
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: e.email).lineLimit(1)
-                                    Text("\(ShareLinks.daysLeft(e.hasExpiresAt ? e.expiresAt.date : nil)) days left")
-                                        .font(.footnote).foregroundStyle(.secondary)
-                                }
-                                .accessibilityElement(children: .combine)
-                                .accessibilityIdentifier("share-emailed")
-                                Spacer(minLength: 8)
-                                Button("Withdraw") { withdraw(e) }
-                                    .buttonStyle(.borderless).disabled(busy)
-                                    .accessibilityIdentifier("share-withdraw")
-                            }
-                        }
-                    }
-                }
-                if let n = nick {
-                    Section {
-                        TextField("Nickname", text: Binding(get: { n }, set: { nick = String($0.prefix(32)); error = "" }))
-                            .submitLabel(.continue)
-                            .onSubmit { nickGo() }
-                            .accessibilityIdentifier("share-nick")
-                        Button("Continue") { nickGo() }
-                            .disabled(busy || n.trimmingCharacters(in: .whitespaces).isEmpty)
-                            .accessibilityIdentifier("share-nick-go")
-                    } header: {
-                        Text("They’ll see your nickname").id("nick-step")
-                    } footer: {
-                        Text("What the people you share sessions with see. Your picture comes from how you sign in.")
-                    }
-                }
-                if let invite {
-                    Section {
-                        Text(verbatim: invite.link).font(.footnote.monospaced()).textSelection(.enabled).lineLimit(3)
-                            .accessibilityIdentifier("share-link")
-                        if qr {
-                            ShareQRCode(text: invite.link).frame(maxWidth: 200).frame(maxWidth: .infinity)
-                        }
-                        CopyShareButtons(text: invite.link)
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets())
-                    } header: {
-                        HStack {
-                            Text("Invite Link").id("invite-link")
-                            Spacer()
-                            Button(qr ? "Hide QR Code" : "QR Code") { qr.toggle() }.font(.footnote).textCase(nil)
-                        }
-                    } footer: {
-                        Text("One person only · valid for \(invite.days) days")
-                    }
-                } else if nick == nil && !old {
-                    Section {
-                        Button { asked(email: false) } label: { Label("Copy Invite Link", systemImage: "link") }
-                            .disabled(busy)
-                            .accessibilityIdentifier("share-invite")
-                    }
+                } else if let n = nick {
+                    nickSection(n)
+                } else {
+                    inviteSection
                 }
                 if !error.isEmpty {
                     Section { Text(error).foregroundStyle(.red).font(.footnote) }
                 }
-            }
-            // The nickname asked for and the link just made, in sight: below the people, they can start past the
-            // sheet's foot.
-            .onChange(of: nick != nil) { _, asked in
-                if asked { withAnimation { scroller.scrollTo("nick-step", anchor: .top) } }
-            }
-            .onChange(of: invite?.link) { _, link in
-                if link != nil { withAnimation { scroller.scrollTo("invite-link", anchor: .top) } }
-            }
+                Section {
+                    ForEach(model.shareRequests(of: sessionID), id: \.offerID) { r in request(r) }
+                    PersonRow(person: model.me, me: true, role: String(localized: "Owner"))
+                    ForEach(model.shares(of: sessionID), id: \.shareID) { s in
+                        PersonRow(person: s.person, status: seenText(s.person, presence),
+                                  online: presence?.viewers.first { $0.person.ownerID == s.person.ownerID }?.online == true, id: "share-person") {
+                            roleMenu(s)
+                        }
+                    }
+                    ForEach(model.emailInvites(of: sessionID), id: \.offerID) { e in emailed(e) }
+                }
+                // Under the names, past the pictures.
+                .alignmentGuide(.listRowSeparatorLeading) { _ in 46 }
             }
             .navigationTitle(Text("Invite to Collaborate"))
             .navigationBarTitleDisplayMode(.inline)
@@ -281,19 +300,114 @@ struct SharePanel: View {
         .accessibilityIdentifier("share-panel")
     }
 
+    private var inviteSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Invite as")
+                    Spacer(minLength: 8)
+                    Menu { roleItems(inviteRole) { inviteRole = $0; invite = nil; qr = false } } label: { roleLabel(inviteRole) }
+                        .accessibilityIdentifier("share-invite-role")
+                }
+                // All three take the room of the longest, so picking another moves nothing below.
+                ZStack(alignment: .topLeading) {
+                    ForEach(shareRoles, id: \.self) { r in
+                        roleHint(r).opacity(r == inviteRole ? 1 : 0).accessibilityHidden(r != inviteRole)
+                    }
+                }
+                .font(.footnote).foregroundStyle(.secondary)
+            }
+            .disabled(busy)
+            if model.sharing.byEmail {
+                HStack(spacing: 10) {
+                    TextField("Their email address", text: $email)
+                        .keyboardType(.emailAddress).textContentType(.emailAddress)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .submitLabel(.send)
+                        .focused($emailFocused)
+                        .onSubmit { if ShareLinks.looksLikeEmail(email) && !busy { asked(email: true) } }
+                        .onChange(of: email) { error = "" }
+                        .accessibilityIdentifier("share-email")
+                    Button("Send invite") { asked(email: true) }
+                        .buttonStyle(.borderless)
+                        .disabled(busy || !ShareLinks.looksLikeEmail(email))
+                        .accessibilityIdentifier("share-email-go")
+                }
+                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+            }
+            if let invite {
+                HStack(spacing: 20) {
+                    Button { UIPasteboard.general.string = invite.link; model.show(String(localized: "Copied")) } label: {
+                        Label { Text("Invite Link Copied").foregroundStyle(Color.primary) } icon: { Image(systemName: "checkmark").foregroundStyle(.green) }
+                    }
+                    .accessibilityIdentifier("share-link")
+                    Spacer(minLength: 0)
+                    Button { qr.toggle() } label: { Image(systemName: "qrcode") }
+                        .accessibilityLabel(qr ? Text("Hide QR Code") : Text("QR Code"))
+                        .accessibilityIdentifier("share-qr")
+                    ShareLink(item: invite.link) { Image(systemName: "square.and.arrow.up") }
+                        .accessibilityLabel(Text("Share…"))
+                }
+                .buttonStyle(.borderless)
+                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+                if qr {
+                    ShareQRCode(text: invite.link).frame(maxWidth: 200).frame(maxWidth: .infinity)
+                }
+            } else {
+                Button { asked(email: false) } label: { Label("Copy Invite Link", systemImage: "link") }
+                    .disabled(busy)
+                    .accessibilityIdentifier("share-invite")
+            }
+        } footer: {
+            HStack {
+                Text("One person only · valid for \(invite?.days ?? 7) days")
+                Spacer(minLength: 8)
+                if invite != nil {
+                    Button("Make Another") { asked(email: false) }.font(.footnote).disabled(busy)
+                        .accessibilityIdentifier("share-invite")
+                }
+            }
+        }
+    }
+
+    private func nickSection(_ n: String) -> some View {
+        Section {
+            HStack(spacing: 10) {
+                TextField("Nickname", text: Binding(get: { n }, set: { nick = String($0.prefix(32)); error = "" }))
+                    .submitLabel(.continue)
+                    .focused($nickFocused)
+                    .onSubmit { nickGo() }
+                    .accessibilityIdentifier("share-nick")
+                Button("Continue") { nickGo() }
+                    .buttonStyle(.borderless)
+                    .disabled(busy || n.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .accessibilityIdentifier("share-nick-go")
+            }
+            .onAppear { nickFocused = true }
+        } footer: {
+            thenEmail ? Text("They’ll see your nickname, and the email shows your address.") : Text("They’ll see your nickname.")
+        }
+    }
+
     private func request(_ r: ShareRequest) -> some View {
-        let name = personName(r.requester)
         let hint = [r.requester.provider, r.requester.accountHint].filter { !$0.isEmpty }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 PersonAvatar(person: r.requester, size: 34)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(name) accepted your invite and waits for you to confirm").lineLimit(2)
-                    if !hint.isEmpty { Text(verbatim: hint).font(.footnote).foregroundStyle(.secondary) }
-                    if !r.email.isEmpty {
-                        Text("Invited by email · \(r.email)").font(.footnote).foregroundStyle(.secondary)
-                            .accessibilityIdentifier("share-request-email")
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(verbatim: personName(r.requester)).layoutPriority(1)
+                        Text(verbatim: hint).font(.footnote).foregroundStyle(.secondary)
                     }
+                    .lineLimit(1)
+                    Group {
+                        if r.email.isEmpty {
+                            Text("Accepted your invite, joining as \(roleName(r.role))")
+                        } else {
+                            Text("Invited at \(r.email), joining as \(roleName(r.role))")
+                        }
+                    }
+                    .font(.footnote).foregroundStyle(.secondary)
                 }
             }
             HStack(spacing: 10) {
@@ -304,7 +418,8 @@ struct SharePanel: View {
                     .buttonStyle(.glassProminent)
                     .accessibilityIdentifier("share-approve")
             }
-            .controlSize(.regular)
+            .font(.subheadline)
+            .padding(.leading, 46)
             .disabled(busy)
         }
         .padding(.vertical, 4)
@@ -312,13 +427,24 @@ struct SharePanel: View {
         .accessibilityIdentifier("share-request")
     }
 
-    private func status(_ person: SharePerson, _ p: SessionPresence?) -> (text: String, live: Bool) {
-        let v = p?.viewers.first { $0.person.ownerID == person.ownerID }
-        if v?.online == true { return (String(localized: "Online"), true) }
-        if let v, v.hasLastSeen {
-            return (String(localized: "Viewed \(v.lastSeen.date.formatted(.relative(presentation: .named)))"), false)
+    private func emailed(_ e: EmailInvite) -> some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: "envelope").font(.footnote).foregroundStyle(.secondary).frame(width: 34, height: 34)
+                    .overlay(Circle().strokeBorder(Color(.separator)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: e.email).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text("\(roleName(e.role)), not accepted yet, \(ShareLinks.daysLeft(e.hasExpiresAt ? e.expiresAt.date : nil)) days left")
+                        .font(.footnote).foregroundStyle(.tertiary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("share-emailed")
+            Spacer(minLength: 8)
+            Button("Withdraw") { withdraw(e) }
+                .buttonStyle(.borderless).font(.subheadline).foregroundStyle(Color.secondary).disabled(busy)
+                .accessibilityIdentifier("share-withdraw")
         }
-        return (String(localized: "Hasn’t opened it yet"), false)
     }
 
     /// The first invite says once that the other person sees this account's nickname, and lets it be changed
@@ -351,7 +477,7 @@ struct SharePanel: View {
     /// Made to be sent on: copied at once, and the link stays on screen to copy or send again.
     private func makeInviteNow() async throws {
         guard let s = session else { return }
-        let r = try await model.createShareInvite(machineID: s.machineID, sessionID: sessionID)
+        let r = try await model.createShareInvite(machineID: s.machineID, sessionID: sessionID, role: inviteRole)
         invite = (r.link, ShareLinks.daysLeft(r.hasExpiresAt ? r.expiresAt.date : nil))
         qr = false
         UIPasteboard.general.string = r.link
@@ -364,7 +490,7 @@ struct SharePanel: View {
         guard let s = session else { return }
         let to = email.trimmingCharacters(in: .whitespaces).lowercased()
         do {
-            let already = try await model.inviteByEmail(machineID: s.machineID, sessionID: sessionID, email: to)
+            let already = try await model.inviteByEmail(machineID: s.machineID, sessionID: sessionID, email: to, role: inviteRole)
             model.show(already ? String(localized: "\(to) was already invited and hasn't accepted yet") : String(localized: "Invite sent to \(to)"))
             email = ""
         } catch {
@@ -393,6 +519,68 @@ struct SharePanel: View {
         run {
             try await model.declineShare(offerID: e.offerID)
             model.show(String(localized: "Withdrew the invite to \(e.email)"))
+        }
+    }
+
+    /// What an invite's role lets the person do, and whose account and credentials it takes.
+    private func roleHint(_ r: Hermesh_Identity_V1_ShareRole) -> Text {
+        switch r {
+        case .collaborator:
+            return Text("Messages run after you confirm them, with your model account and this environment’s credentials.")
+        case .collaboratorDirect:
+            let mode = runtimeModeName(session?.effectiveRuntimeMode ?? .unspecified)
+            let words = String(localized: "**Messages run at once**, with your model account and credentials. Permission mode: \(mode).")
+            var text = (try? AttributedString(markdown: words)) ?? AttributedString(words)
+            for run in text.runs where run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true {
+                text[run.range].foregroundColor = .orange
+            }
+            return Text(text)
+        default:
+            return Text("Can see the conversation and code changes, but can’t send messages.")
+        }
+    }
+
+    /// The roles, as an invite's menu and a person's list them (docs/collaboration-collaborator.md §3.1).
+    private func roleItems(_ now: Hermesh_Identity_V1_ShareRole, pick: @escaping (Hermesh_Identity_V1_ShareRole) -> Void) -> some View {
+        ForEach(shareRoles, id: \.self) { r in
+            Button { pick(r) } label: {
+                if r == (collaborates(now) ? now : .observer) { Label(roleName(r), systemImage: "checkmark") } else { Text(roleName(r)) }
+                Text(roleNote(r))
+            }
+        }
+    }
+
+    private func roleLabel(_ r: Hermesh_Identity_V1_ShareRole) -> some View {
+        HStack(spacing: 3) {
+            // A long role goes on two lines rather than cut the name beside it.
+            Text(roleName(r)).lineLimit(2).multilineTextAlignment(.trailing)
+            Image(systemName: "chevron.up.chevron.down").font(.caption2)
+        }
+        // The colour itself: in a menu's label, the style is a paler accent.
+        .font(.subheadline).foregroundStyle(Color.secondary)
+    }
+
+    /// A person's one control: their role, or Remove, as on the Mac.
+    private func roleMenu(_ s: SessionShare) -> some View {
+        Menu {
+            roleItems(s.role) { change(s, to: $0) }
+            Divider()
+            Button("Remove", role: .destructive) { revoking = s }
+                .accessibilityIdentifier("share-revoke")
+        } label: {
+            roleLabel(s.role)
+        }
+        .disabled(busy)
+        .accessibilityIdentifier("share-role-menu")
+    }
+
+    private func change(_ s: SessionShare, to role: Hermesh_Identity_V1_ShareRole) {
+        guard role != (collaborates(s.role) ? s.role : .observer) else { return }
+        let name = personName(s.person)
+        let roleText = roleName(role)
+        run {
+            let applied = try await model.changeShare(s.shareID, role: role)
+            model.show(applied ? String(localized: "\(name) is now \(roleText)") : String(localized: "\(name) will be \(roleText) once the environment is online"))
         }
     }
 
@@ -488,7 +676,7 @@ struct AcceptShareSheet: View {
             Section {
                 VStack(spacing: 10) {
                     PersonAvatar(person: sharer, size: 64)
-                    Text("\(who) invites you to observe a session").font(.title3.weight(.semibold)).multilineTextAlignment(.center)
+                    Text("\(who) invites you to collaborate on a session").font(.title3.weight(.semibold)).multilineTextAlignment(.center)
                     Text("The name and picture come from their Hermesh account.").font(.footnote).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                     Text("Once you accept, \(who) confirms on their device. You see nothing until then. While you watch, the people who can see this session see your nickname, picture and whether you’re online.")
@@ -558,40 +746,6 @@ struct AcceptShareSheet: View {
     }
 }
 
-/// For an observer: who can see the session, and who has it open now (§3.4).
-struct ShareWhoSheet: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let sessionID: String
-
-    var body: some View {
-        let shared = model.sharedSession(sessionID)
-        let p = model.presence(of: sessionID)
-        let online = String(localized: "Online")
-        NavigationStack {
-            List {
-                Section {
-                    PersonRow(person: shared?.sharer, role: String(localized: "Owner"), status: p?.ownerOnline == true ? online : nil, live: true)
-                    PersonRow(person: model.me, me: true, role: String(localized: "Observer"))
-                    ForEach((p?.viewers ?? []).filter { $0.hasPerson && $0.person.ownerID != model.status.ownerID }, id: \.person.ownerID) { v in
-                        PersonRow(person: v.person, role: String(localized: "Observer"), status: v.online ? online : nil, live: true)
-                    }
-                } header: {
-                    Text("The people who can see this session, and who has it open now.").textCase(nil)
-                } footer: {
-                    Text("Everyone on this list sees the same session.")
-                }
-            }
-            .navigationTitle(Text("Who’s Here"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-        }
-        .accessibilityIdentifier("share-who")
-    }
-}
-
 /// In the composer's place on a shared session (§3.2): it can only be watched; the people who can see it at the end
 /// (§3.4).
 struct ObserverBar: View {
@@ -600,18 +754,14 @@ struct ObserverBar: View {
     let name: String
 
     var body: some View {
-        let faces = model.faces(of: sessionID)
         HStack(spacing: 10) {
             Image(systemName: "eye").foregroundStyle(.secondary)
             (Text("Observing only").fontWeight(.semibold) + Text(verbatim: " · ") + Text("This is \(name)’s session. You can’t send messages."))
                 .font(.subheadline).foregroundStyle(.secondary)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if !faces.isEmpty {
-                Button { model.sheet = .shareWho(sessionID) } label: { ShareFaces(faces: faces, size: 24) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(ShareFaces.label(faces))
-                    .accessibilityIdentifier("share-faces")
+            if !model.faces(of: sessionID).isEmpty {
+                ShareFacesButton(sessionID: sessionID, arrowEdge: .bottom) { ShareFaces(faces: $0, size: 24).frame(minHeight: 34).contentShape(.rect) }
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
@@ -626,13 +776,15 @@ struct ObserverBar: View {
 /// answered (§3.2).
 struct ObserverRequest<Content: View>: View {
     let name: String
+    /// In place of "Only … can answer": a collaborator's answer that waits for the owner.
+    var note: String?
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Waiting for \(name)").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 16)
             content().disabled(true).opacity(0.7)
-            Text("Only \(name) can answer.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+            Text(note ?? String(localized: "Only \(name) can answer.")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("observer-request")

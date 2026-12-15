@@ -56,6 +56,7 @@ fun herPlanTitle(id: String): Pair<String, String>? = when (id) {
     "volcengine-coding-plan" -> L("Volcengine Ark Coding Plan") to L("Coding Plan key only")
     "zai-coding-plan" -> L("Z.ai GLM Coding Plan") to L("International account")
     "zhipu-coding-plan" -> L("Zhipu GLM Coding Plan") to L("China account")
+    "opencode-go" -> L("OpenCode Go") to L("OpenCode subscription · multi-model")
     else -> null
 }
 

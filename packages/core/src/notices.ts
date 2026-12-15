@@ -65,6 +65,8 @@ export interface NoticeSnapshot {
   turns: number;
   question: string;
   failed: boolean;
+  /** The people whose messages wait for the owner (docs/collaboration-collaborator.md §3.5). */
+  proposers?: string[];
 }
 
 export function noticeSnapshot(s: Session): NoticeSnapshot {
@@ -73,6 +75,7 @@ export function noticeSnapshot(s: Session): NoticeSnapshot {
     turns: s.progress?.turnCount ?? 0,
     question: pendingQuestion(s)?.questionId || s.pendingRequestId,
     failed: isFailed(s),
+    proposers: s.pendingProposalAuthors,
   };
 }
 
@@ -201,6 +204,11 @@ export function noticeDiff(
           ...formatted,
         });
       }
+    }
+    // A person's first message waiting for the owner; more from them only change the count (§3.5).
+    for (const name of s.pendingProposalAuthors) {
+      if (before?.proposers?.includes(name)) continue;
+      out.push({ kind: "question", sessionId: s.sessionId, agent: agentId, title: t("notice.proposalTitle", { name }), subtitle: titleText, body: "" });
     }
     if (!before && !newlyCreated) continue;
     const turns = s.progress?.turnCount ?? 0;

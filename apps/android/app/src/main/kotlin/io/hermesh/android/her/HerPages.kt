@@ -101,6 +101,7 @@ import io.hermesh.her.HerChatGPT
 import io.hermesh.her.HerMachine
 import io.hermesh.her.HerModel
 import io.hermesh.her.HerModels
+import io.hermesh.her.HerOpenCode
 import io.hermesh.her.HerProviderRow
 import io.hermesh.her.HerProviders
 import io.hermesh.her.HerSignInEnd
@@ -117,6 +118,7 @@ import io.hermesh.kit.SigningPreview
 import io.hermesh.kit.Strings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.net.URI
 import java.time.Duration
@@ -133,7 +135,7 @@ fun herProviderTitle(p: HerProviderRow): String = herPlanTitle(p.id)?.first ?: p
 
 private val herProviderLogos = mapOf(
     "deepseek" to "deepseek", "anthropic" to "claude", "google" to "gemini", "gemini" to "gemini", "xai" to "grok", "moonshot" to "kimi",
-    "moonshotai" to "kimi", "kimi" to "kimi", "qwen" to "qwen", "alibaba" to "qwen", "bailian-token-plan" to "qwen",
+    "moonshotai" to "kimi", "kimi" to "kimi", "qwen" to "qwen", "alibaba" to "qwen", "bailian-token-plan" to "qwen", "opencode-go" to "opencode",
 )
 
 /** A provider's mark: its logo where the app has one, else its first letters. */
@@ -240,13 +242,18 @@ private fun HerModelList(chat: HerChat, machine: HerMachine) {
     val model = LocalModel.current
     val p = colors
     val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
     var gpt by remember { mutableStateOf<HerChatGPT?>(null) }
+    var opencode by remember { mutableStateOf<HerOpenCode?>(null) }
     var providers by remember { mutableStateOf<HerProviders?>(null) }
     var models by remember { mutableStateOf(HerModels.none) }
     var failed by remember { mutableStateOf<String?>(null) }
     var signingIn by remember { mutableStateOf<Job?>(null) }
+    var ocPolling by remember { mutableStateOf<Job?>(null) }
     var forgetting by remember { mutableStateOf(false) }
+    var forgettingOc by remember { mutableStateOf(false) }
     val forgetFrom = remember { ConfirmAnchor() }
+    val forgetOcFrom = remember { ConfirmAnchor() }
     var enablingThinking by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf<HerKeyKind?>(null) }
     var addingShown by remember { mutableStateOf<HerKeyKind?>(null) }
@@ -260,6 +267,7 @@ private fun HerModelList(chat: HerChat, machine: HerMachine) {
             providers = pr
             models = m
             gpt = if (herAnswers(machine.her, "chatgpt/status") == false) null else runCatching { chat.abilities.chatGPT() }.getOrNull()
+            opencode = if (herAnswers(machine.her, "opencode/status") == false) null else runCatching { chat.abilities.openCode() }.getOrNull()
             failed = null
         } catch (e: CancellationException) {
             throw e
@@ -268,7 +276,48 @@ private fun HerModelList(chat: HerChat, machine: HerMachine) {
         }
     }
     LaunchedEffect(reachable, chat.settingsChanged) { load() }
-    DisposableEffect(Unit) { onDispose { signingIn?.cancel() } }
+    DisposableEffect(Unit) { onDispose { signingIn?.cancel(); ocPolling?.cancel() } }
+
+    fun signInOpenCode() {
+        ocPolling?.cancel()
+        ocPolling = scope.launch {
+            try {
+                val started = chat.abilities.openCodeLogin()
+                opencode = started
+                started.authorizeUrl?.let { runCatching { uriHandler.openUri(it) } }
+                while (true) {
+                    delay(2_000)
+                    val next = chat.abilities.openCode()
+                    opencode = next
+                    if (!next.pending) {
+                        if (next.ready) {
+                            model.show(L("Signed in to OpenCode Go"))
+                        } else if (next.state == "failed" && !next.message.isNullOrEmpty()) {
+                            model.show(next.message!!)
+                        }
+                        break
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                model.show(e.message ?: "")
+            } finally {
+                ocPolling = null
+            }
+            load()
+        }
+    }
+
+    fun cancelOpenCode() {
+        ocPolling?.cancel()
+        ocPolling = null
+        val id = opencode?.loginId ?: return
+        scope.launch {
+            opencode = runCatching { chat.abilities.openCodeCancel(id) }.getOrNull()
+            load()
+        }
+    }
 
     fun signIn() {
         signingIn = scope.launch {
@@ -310,6 +359,9 @@ private fun HerModelList(chat: HerChat, machine: HerMachine) {
             pr != null -> {
                 section("chatgpt", L("Use a Subscription"), L("Uses the account’s subscription; API keys are billed separately.")) {
                     ChatGPTRow(gpt, models, signingIn != null, reachable, { signingIn?.cancel() }, forgetFrom, { forgetting = true }, ::signIn)
+                    if (herAnswers(machine.her, "opencode/status") != false) {
+                        OpenCodeRow(opencode, models, reachable, ::cancelOpenCode, forgetOcFrom, { forgettingOc = true }, ::signInOpenCode)
+                    }
                 }
                 if (pr.plans.isNotEmpty()) {
                     section("plans", L("Token Plan")) {
@@ -362,6 +414,21 @@ private fun HerModelList(chat: HerChat, machine: HerMachine) {
             from = forgetFrom,
         )
     }
+    if (forgettingOc) {
+        Alert(
+            L("Disconnect OpenCode Go?"), L("Her stops using the OpenCode Go subscription on %@, and its sign-in is deleted there.", machine.machineName), { forgettingOc = false },
+            buttons = listOf(
+                AlertButton(L("Cancel"), AlertButton.Role.CANCEL),
+                AlertButton(L("Disconnect"), AlertButton.Role.DESTRUCTIVE) {
+                    scope.launch {
+                        try { opencode = chat.abilities.openCodeLogout() } catch (e: CancellationException) { throw e } catch (e: Exception) { model.show(e.message ?: "") }
+                        load()
+                    }
+                },
+            ),
+            from = forgetOcFrom,
+        )
+    }
     addingShown?.let { kind ->
         HerKeySheet(chat, machine, kind, if (kind == HerKeyKind.PLAN) providers?.plansLeft ?: emptyList() else providers?.keyChoices ?: emptyList(), adding != null, close = { adding = null }) {
             scope.launch { load() }
@@ -400,6 +467,43 @@ private fun ChatGPTRow(
             signingIn -> SmallButton(L("Cancel")) { cancel() }
             gpt?.ready == true -> SmallButton(L("Forget Account"), Modifier.confirmAnchor(forgetFrom), id = "her-chatgpt-forget") { forget() }
             else -> SmallButton(L("Sign In"), look = ButtonLook.PROMINENT, enabled = reachable, id = "her-chatgpt-sign-in") { signIn() }
+        }
+    }
+}
+
+@Composable
+private fun OpenCodeRow(
+    oc: HerOpenCode?,
+    models: HerModels,
+    reachable: Boolean,
+    cancel: () -> Unit,
+    forgetFrom: ConfirmAnchor,
+    forget: () -> Unit,
+    signIn: () -> Unit,
+) {
+    val p = colors
+    val provider = oc?.provider
+    ListRow {
+        HerProviderTile("opencode-go", "OpenCode Go")
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            T("OpenCode Go", style = Type.body)
+            when {
+                oc?.pending == true -> {
+                    val text = oc.userCode?.let { L("Confirm code %@ in the browser…", it) } ?: L("Waiting for the sign-in in the browser…")
+                    T(text, style = Type.footnote, color = p.secondaryLabel)
+                }
+                oc?.ready == true && provider != null -> T(
+                    L("Connected · %lld of %lld models shown", models.models.count { it.provider == provider && it.shown }.toLong(), models.models.count { it.provider == provider }.toLong()),
+                    style = Type.footnote, color = p.secondaryLabel,
+                )
+                oc?.expired == true -> T(L("The sign-in expired; sign in again"), style = Type.footnote, color = p.orange)
+                else -> T(L("Sign in with an OpenCode account (Go)"), style = Type.footnote, color = p.secondaryLabel)
+            }
+        }
+        when {
+            oc?.pending == true -> SmallButton(L("Cancel")) { cancel() }
+            oc?.ready == true -> SmallButton(L("Disconnect"), Modifier.confirmAnchor(forgetFrom), id = "her-opencode-disconnect") { forget() }
+            else -> SmallButton(L("Sign In"), look = ButtonLook.PROMINENT, enabled = reachable, id = "her-opencode-sign-in") { signIn() }
         }
     }
 }

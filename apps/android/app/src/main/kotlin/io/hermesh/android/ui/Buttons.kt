@@ -58,7 +58,7 @@ fun SmallButton(
             .then(if (look == ButtonLook.GLASS) Modifier.glass(Capsule) else Modifier.background(fill, Capsule))
             .tap(enabled = enabled, id = id, label = title, onClick = onClick)
             .padding(horizontal = if (small) 10.dp else 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading?.invoke()

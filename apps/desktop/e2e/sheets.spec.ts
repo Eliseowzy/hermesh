@@ -3,7 +3,7 @@ import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_pro
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { answerMenu, fixture, launch, snap, sessionList } from "./app";
+import { fixture, launch, snap, sessionList } from "./app";
 
 // The sheets over the main window: adding a project, connecting an agent,
 // adding a machine with its pairing code, and approving a request from a
@@ -254,8 +254,7 @@ test("in settings: two machines ask at once, one at a time; a notification's cli
   const before = new Set((await api<{ machines: { machineId: string }[] }>(page, "ListMachines")).machines.map((m) => m.machineId));
   const [settings] = await Promise.all([app.waitForEvent("window"), page.evaluate(() => window.hermesh?.openSettings("machines"))]);
   await settings.waitForLoadState();
-  // + beside 环境, then 添加其他电脑或服务器… in its menu.
-  await answerMenu(app, "other");
+  // + beside 其他环境.
   await settings.getByRole("button", { name: "添加环境…" }).click();
   const sheet = settings.getByRole("dialog");
   await expect(sheet.getByRole("heading", { name: "添加环境" })).toBeVisible();

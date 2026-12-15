@@ -1,17 +1,15 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
-import { launch, thisComputer } from "./app";
+import { launch } from "./app";
 
 test("managed providers hide upgrade actions when installed version is newer than recipe target", async () => {
   const { app, page } = await launch();
   try {
     const [settings] = await Promise.all([
       app.waitForEvent("window"),
-      page.evaluate(() => window.hermesh?.openSettings("env")),
+      page.evaluate(() => window.hermesh?.openSettings("providers")),
     ]);
     await settings.waitForLoadState();
-    const panel = settings.getByRole("main", { name: thisComputer });
-    await panel.getByRole("list", { name: "owner-mac" }).getByRole("listitem", { name: "Agent 提供方" }).click();
 
     const providers = settings.getByRole("main", { name: "Agent 提供方" });
     const list = providers.getByRole("list", { name: "Agent 提供方" });

@@ -3,7 +3,8 @@
     "connecting": "백그라운드 서비스에 연결 중…",
     "needsApproval": "백그라운드 서비스를 실행하려면 '시스템 설정 › 로그인 항목'에서 Hermesh를 허용하세요.",
     "openLoginItems": "로그인 항목 설정 열기",
-    "noResponse": "Hermesh 백그라운드 서비스가 응답하지 않습니다. 일반적으로 자동 시작되며, 문제가 계속되면 Hermesh를 다시 여세요.",
+    "noResponse": "Hermesh 백그라운드 서비스가 응답하지 않습니다. 서비스를 다시 시작해 보세요. 문제가 계속되면 Hermesh를 다시 여세요.",
+    "restart": "백그라운드 서비스 다시 시작",
     "stopped": "백그라운드 서비스 중지됨",
     "stoppedDesc": "서비스를 시작하면 작업을 확인하고 Her를 사용하며 다른 기기에서 이 Mac에 연결할 수 있습니다.",
     "stoppedDesc_win": "서비스를 시작하면 작업을 확인하고 Her를 사용하며 다른 기기에서 이 PC에 연결할 수 있습니다.",
@@ -93,8 +94,7 @@
     "herSection": "Her"
   },
   "accountMenu": {
-    "settings": "설정…",
-    "newGrant": "에이전트 연결…"
+    "settings": "설정…"
   },
   "sessionMenu": {
     "open": "열기",
@@ -121,6 +121,7 @@
     "deleteButton": "삭제",
     "deleted": "\"{{title}}\" 작업을 삭제했습니다",
     "stillRunning": "아직 실행 중인 작업이 있습니다",
+    "deleteEndsSharing_other": "협업자 {{count}}명이 더 이상 볼 수 없게 됩니다.",
     "deleteKeepsChildren": "이 작업이 보낸 하위 작업은 유지됩니다.",
     "addRepo": "저장소 추가",
     "addRepoIdle": "저장소는 세션이 유휴 상태일 때 추가할 수 있습니다",

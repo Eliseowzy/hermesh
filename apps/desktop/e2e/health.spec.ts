@@ -32,21 +32,21 @@ test("out of processes: needs-you, the map, this Mac's page and its agents say w
     await expect(map.getByRole("button", { name: thisComputer, exact: true })).toContainText("开不了新程序");
     await snap(page, "health-overview");
 
-    // Its page in settings: the problem on top, and each agent provider's why.
-    const [settings] = await Promise.all([app.waitForEvent("window"), page.evaluate(() => window.hermesh?.openSettings("env"))]);
+    // In settings: the problem under this computer on General, and each agent provider's why.
+    const [settings] = await Promise.all([app.waitForEvent("window"), page.evaluate(() => window.hermesh?.openSettings("general"))]);
     await settings.waitForLoadState();
-    const panel = settings.getByRole("main", { name: thisComputer });
+    const panel = settings.getByRole("main", { name: "通用" });
+    const toProviders = () => settings.getByRole("navigation", { name: "设置" }).getByRole("button", { name: "Agent 提供方" }).click();
     await expect(panel.getByRole("list", { name: "问题" })).toContainText(`${thisComputer} 开不了新程序了`);
     await snap(settings, "health-settings");
-    await panel.getByRole("list", { name: "owner-mac" }).getByRole("listitem", { name: "Agent 提供方" }).click();
+    await toProviders();
     const codex = settings.getByRole("main", { name: "Agent 提供方" }).getByRole("list", { name: "Agent 提供方" }).getByRole("listitem", { name: "Codex" });
     await expect(codex).toContainText("运行不了", { timeout: 60_000 });
     await expect(codex).toContainText("找到了，但启动不了：这个环境开不了新程序了（进程数已满）。");
     await snap(settings, "health-settings-providers");
-    // What to send us, at hand.
-    await settings.getByRole("button", { name: `返回${thisComputer}` }).click();
-    await panel.getByRole("button", { name: "复制诊断信息" }).click();
-    await expect(settings.getByRole("status")).toContainText("诊断信息已拷贝");
+    // What to send us, at hand: Help › Copy Diagnostics.
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.getMenuItemById("copyDiagnostics")!.click());
+    await expect(page.getByRole("status").filter({ hasText: "诊断信息已拷贝" })).toBeVisible();
     const text = await app.evaluate(({ clipboard }) => clipboard.readText());
     expect(text).toMatch(/processes {2}\d+ \/ \d+ · \d+ ended, not reaped, under /);
     expect(text).toMatch(/codex {6}cannot run \(out of processes\)/);
@@ -57,7 +57,7 @@ test("out of processes: needs-you, the map, this Mac's page and its agents say w
     // On Linux the limit counts threads, so at it hermeshd itself can't get one and stops: systemd starts it
     // again, which this test's hermeshd has no one to do.
     if (onMac) {
-      await panel.getByRole("list", { name: "owner-mac" }).getByRole("listitem", { name: "Agent 提供方" }).click();
+      await toProviders();
       await expect(codex).not.toContainText("运行不了", { timeout: 60_000 });
       await expect(codex).toContainText("还没登录");
     }

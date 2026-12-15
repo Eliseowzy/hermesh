@@ -12,19 +12,20 @@ import (
 	"time"
 )
 
-// timeout bounds the login shell; retryAfter is how long a failed read is
-// kept before the next call reads again.
-const (
-	timeout    = 10 * time.Second
-	retryAfter = time.Minute
-)
+// retryAfter is how long a failed read is kept before the next call reads
+// again; timeout bounds the login shell.
+const retryAfter = time.Minute
+
+var timeout = 10 * time.Second // shorter in tests
 
 var (
-	mu      sync.Mutex
+	reading sync.Mutex // held while the login shell runs: one at a time
+	mu      sync.Mutex // guards what follows; never held while the shell runs
 	path    string
 	login   []string // the login shell's variables but PATH
 	problem string   // why the login shell's PATH could not be read; "" once it was
 	readAt  time.Time
+	stale   bool // Reset: read again, though Cached still has what was read
 )
 
 // Path returns the login-shell PATH merged with the current one. A read
@@ -33,27 +34,39 @@ var (
 // A shell that could not start for want of processes is no fault of the
 // shell's: it is tried again on the next call.
 func Path() string {
+	reading.Lock()
+	defer reading.Unlock()
 	mu.Lock()
-	defer mu.Unlock()
-	if path != "" && (problem == "" || time.Since(readAt) < retryAfter) {
-		return path
+	p, stands := path, stands()
+	mu.Unlock()
+	if stands {
+		return p
 	}
 	p, env, why, short := resolve()
 	if short {
 		return p
 	}
-	path, problem, readAt = p, why, time.Now()
+	mu.Lock()
+	defer mu.Unlock()
+	path, login, problem, readAt, stale = p, nil, why, time.Now(), false
 	if why == "" {
 		login = env
 	}
 	return path
 }
 
-// Reset clears the cached shell PATH and environment so the next Path or
-// Environ call reads them again.
+// stands says whether the last read is still used. Callers hold mu.
+func stands() bool {
+	return path != "" && !stale && (problem == "" || time.Since(readAt) < retryAfter)
+}
+
+// Reset has the next Path or Environ call read the shell's PATH and
+// environment again.
 func Reset() {
+	reading.Lock() // a read under way would put back what it read before
+	defer reading.Unlock()
 	mu.Lock()
-	path, login, problem, readAt = "", nil, "", time.Time{}
+	problem, stale = "", true
 	mu.Unlock()
 }
 
@@ -90,6 +103,25 @@ func Environ() []string {
 	mu.Lock()
 	extra := login
 	mu.Unlock()
+	return environ(p, extra)
+}
+
+// Cached is Environ from the last read of the login shell, for callers that
+// can't wait for one: it never starts the shell. ready is false when Environ
+// would read it now: what the shell would add may be missing, or out of date.
+func Cached() (env []string, ready bool) {
+	mu.Lock()
+	p, extra, ready := path, login, stands()
+	mu.Unlock()
+	if p == "" {
+		p = os.Getenv("PATH")
+	}
+	return environ(p, extra), ready
+}
+
+// environ is this process's environment with the login shell's variables
+// extra, the system's proxy, and p as PATH.
+func environ(p string, extra []string) []string {
 	env := Without(os.Environ(), "PATH")
 	have := map[string]bool{}
 	haveUpper := map[string]bool{}

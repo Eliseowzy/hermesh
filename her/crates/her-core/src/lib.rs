@@ -35,6 +35,7 @@ pub mod hooks;
 pub mod instructions;
 pub mod kernel;
 pub mod lang;
+mod office;
 mod lookup;
 pub mod mcp;
 pub mod mesh;

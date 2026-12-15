@@ -86,6 +86,10 @@ public enum NoticeText {
                 c.title = String(localized: "Plan ready for review", bundle: .module)
             case "secret":
                 c.title = String(localized: "Needs a secret", bundle: .module)
+            case "proposal":
+                // A collaborator's first message waiting for the owner (docs/collaboration-collaborator.md §3.5).
+                let person = n.person.isEmpty ? String(localized: "Someone", bundle: .module) : n.person
+                c.title = String(localized: "\(person)’s message waits for you", bundle: .module)
             default:
                 c.title = String(localized: "Needs your review", bundle: .module)
             }
@@ -176,11 +180,11 @@ public enum NoticeText {
                 c.body = String(localized: "They see the session only after you confirm.", bundle: .module)
                 c.interruptionLevel = .timeSensitive
             case "share_invite":
-                c.title = String(localized: "\(person) invited you to observe a session", bundle: .module)
-                c.body = String(localized: "You can observe it once you accept and they confirm.", bundle: .module)
+                c.title = String(localized: "\(person) invited you to collaborate on a session", bundle: .module)
+                c.body = String(localized: "You’ll see it once you accept and they confirm.", bundle: .module)
             default:
                 c.title = String(localized: "\(person) confirmed the share", bundle: .module)
-                c.body = String(localized: "You can now observe the session.", bundle: .module)
+                c.body = String(localized: "You can now open the session.", bundle: .module)
             }
             c.subtitle = ""
             c.threadIdentifier = "share"

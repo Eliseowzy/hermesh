@@ -259,8 +259,9 @@ async fn token_plans_save_independently_and_do_not_change_session_defaults() {
     let demux = Demux::spawn(incoming);
     let before = client.request("models/list", json!({})).await.unwrap();
     let defaults = before["defaults"].clone();
-    assert_eq!(before["providers"].as_array().unwrap().iter().filter(|p| p.get("plan").is_some()).count(), 6);
+    assert_eq!(before["providers"].as_array().unwrap().iter().filter(|p| p.get("plan").is_some()).count(), 7);
     assert_eq!(provider(&before, "bailian-token-plan")["plan"]["dynamic_models"], true);
+    assert_eq!(provider(&before, "opencode-go")["plan"]["dynamic_models"], true);
     assert_eq!(provider(&before, "zhipu-coding-plan")["plan"]["dynamic_models"], false);
 
     let rejected = client.request("auth/set", json!({"provider": "bailian-token-plan", "api_key": her_mock::REJECTED_KEY})).await.unwrap_err();

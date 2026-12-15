@@ -79,6 +79,9 @@ import UserNotifications
 
     let fallbackReq = filled { $0.kind = "session_request"; $0.sessionID = "s1" }
     #expect(fallbackReq.title == "Needs your review" && fallbackReq.body == "Open the session to review the request.")
+    let prop = filled { $0.kind = "session_request"; $0.sessionID = "s1"; $0.requestKind = "proposal"; $0.person = "Bo"; $0.text = "Rename the flag" }
+    #expect(prop.title == "Bo’s message waits for you" && prop.subtitle == "deploy" && prop.body == "Rename the flag" && prop.interruptionLevel == .timeSensitive)
+    #expect(filled { $0.kind = "session_request"; $0.requestKind = "proposal" }.title == "Someone’s message waits for you")
 
     let s = filled { $0.kind = "session_started"; $0.sessionID = "s2"; $0.grant = "Her"; $0.machine = "MacBook Pro"; $0.project = "app"; $0.agent = "claude" }
     #expect(s.title == "New task · started by Her" && s.subtitle == "deploy" && s.body == "")
@@ -91,7 +94,7 @@ import UserNotifications
     #expect(r.title == "Bo accepted your invite" && r.body == "They see the session only after you confirm.")
     #expect(r.interruptionLevel == .timeSensitive && r.threadIdentifier == "share" && r.userInfo["shareOffer"] as? String == "o1")
     let i = filled { $0.kind = "share_invite"; $0.person = "An"; $0.offerID = "o2" }
-    #expect(i.title == "An invited you to observe a session" && i.interruptionLevel != .timeSensitive && i.userInfo["shareOffer"] as? String == "o2")
+    #expect(i.title == "An invited you to collaborate on a session" && i.interruptionLevel != .timeSensitive && i.userInfo["shareOffer"] as? String == "o2")
     let ready = filled { $0.kind = "share_ready"; $0.person = "An"; $0.sessionID = "s3" }
     #expect(ready.title == "An confirmed the share" && ready.userInfo["session"] as? String == "s3" && ready.userInfo["shareOffer"] == nil)
     #expect(filled { $0.kind = "share_request" }.title == "Someone accepted your invite")

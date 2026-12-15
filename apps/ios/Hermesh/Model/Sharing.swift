@@ -24,6 +24,30 @@ struct ShareFace: Identifiable, Equatable {
     var id: String { person.ownerID }
 }
 
+/// The roles a share gives, in the order menus list them (docs/collaboration-collaborator.md §3.1).
+let shareRoles: [Hermesh_Identity_V1_ShareRole] = [.observer, .collaborator, .collaboratorDirect]
+
+/// Whether a role writes in the session: each message waiting for the owner, or sent at once.
+func collaborates(_ r: Hermesh_Identity_V1_ShareRole?) -> Bool { r == .collaborator || r == .collaboratorDirect }
+
+/// A role's name; one this version doesn't know is read as observing.
+func roleName(_ r: Hermesh_Identity_V1_ShareRole) -> String {
+    switch r {
+    case .collaborator: String(localized: "Collaborator · Reviewed")
+    case .collaboratorDirect: String(localized: "Collaborator · Sends Directly")
+    default: String(localized: "Observer")
+    }
+}
+
+/// What a role lets the person do, under its name in menus.
+func roleNote(_ r: Hermesh_Identity_V1_ShareRole) -> String {
+    switch r {
+    case .collaborator: String(localized: "Their messages are sent after you confirm them")
+    case .collaboratorDirect: String(localized: "Their messages run at once")
+    default: String(localized: "Can only view")
+    }
+}
+
 /// A person's name as shown: their nickname, else the start of their owner id.
 func personName(_ p: SharePerson?) -> String {
     guard let p else { return "" }
@@ -89,6 +113,9 @@ extension AppModel {
     /// Who this owner shares a session with.
     func shares(of sessionID: String) -> [SessionShare] { sharing.shares.filter { $0.sessionID == sessionID } }
 
+    /// How many people this owner shares a session with.
+    func sharedWithCount(_ sessionID: String) -> Int { Set(shares(of: sessionID).map(\.person.ownerID)).count }
+
     /// Requests to observe that this device can answer: only the device that made the link knows its session.
     var shareRequestsHere: [ShareRequest] { sharing.requests.filter(\.here) }
 
@@ -102,6 +129,12 @@ extension AppModel {
         id.isEmpty ? nil : sharing.sharedWithMe.first { $0.sessionID == id }
     }
 
+    /// A person by their owner id, as this owner's sharing knows them (for their picture); else by the name a session recorded.
+    func person(_ id: String, label: String) -> SharePerson {
+        let known = sharing.shares.map(\.person) + sharing.sharedWithMe.map(\.sharer) + sharing.presence.flatMap { $0.viewers.map(\.person) }
+        return known.first { $0.ownerID == id } ?? .with { $0.ownerID = id; $0.name = label }
+    }
+
     func presence(of sessionID: String) -> SessionPresence? { sharing.presence.first { $0.sessionID == sessionID } }
 
     /// This account as the people it shares with see it.
@@ -113,8 +146,8 @@ extension AppModel {
         return p
     }
 
-    /// The people a session's top bar shows, others than this owner: for its owner, who it is shared with; for an
-    /// observer, its owner and the other observers.
+    /// The people a session's top bar shows, others than this owner: for its owner, who it is shared with; for
+    /// someone it is shared with, its owner and the others.
     func faces(of sessionID: String) -> [ShareFace] {
         let p = presence(of: sessionID)
         if let shared = sharedSession(sessionID) {
@@ -175,11 +208,12 @@ extension AppModel {
 
     // MARK: Changing it
 
-    func createShareInvite(machineID: String, sessionID: String) async throws -> Hermesh_Local_V1_CreateShareInviteResponse {
+    func createShareInvite(machineID: String, sessionID: String, role: Hermesh_Identity_V1_ShareRole = .observer) async throws -> Hermesh_Local_V1_CreateShareInviteResponse {
         guard let api else { throw CancellationError() }
         var r = Hermesh_Local_V1_CreateShareInviteRequest()
         r.machineID = machineID
         r.sessionID = sessionID
+        r.role = role
         return try await api.call("CreateShareInvite", r)
     }
 
@@ -199,6 +233,36 @@ extension AppModel {
         let _: Hermesh_Local_V1_DeclineShareRequestResponse = try await api.call("DeclineShareRequest", r)
     }
 
+    /// Signs the share again with another role (the signing sheet shows the change, then Face ID); applied: the machine
+    /// took it at once, else it takes it when it is next online (docs/collaboration-collaborator.md §5).
+    func changeShare(_ shareID: String, role: Hermesh_Identity_V1_ShareRole) async throws -> Bool {
+        guard let api else { throw CancellationError() }
+        var r = Hermesh_Local_V1_ChangeShareRequest()
+        r.shareID = shareID
+        r.role = role
+        let res: Hermesh_Local_V1_ChangeShareResponse = try await api.call("ChangeShare", r, timeout: signingTimeout)
+        return res.applied
+    }
+
+    /// The agents and models a session shared with this owner as a collaborator may use, as a model menu lists them.
+    func sessionModels(_ sessionID: String) async throws -> [Hermesh_Session_V1_ProviderInstance] {
+        guard let api else { throw CancellationError() }
+        var r = Hermesh_Machine_V1_ListSessionModelsRequest()
+        r.sessionID = sessionID
+        let res: Hermesh_Machine_V1_ListSessionModelsResponse = try await api.call("ListSessionModels", r)
+        return res.agents.map { a in
+            .with {
+                $0.instanceID = a.instanceID
+                $0.driver = a.driver
+                $0.acpFlavor = a.acpFlavor
+                $0.displayName = a.displayName
+                $0.models = a.models
+                $0.enabled = true
+                $0.installed = true
+            }
+        }
+    }
+
     func revokeShare(_ shareID: String) async throws {
         guard let api else { throw CancellationError() }
         var r = Hermesh_Local_V1_RevokeShareRequest()
@@ -207,11 +271,12 @@ extension AppModel {
     }
 
     /// Has the center email an invite; already: that address was invited and has not accepted yet.
-    func inviteByEmail(machineID: String, sessionID: String, email: String) async throws -> Bool {
+    func inviteByEmail(machineID: String, sessionID: String, email: String, role: Hermesh_Identity_V1_ShareRole = .observer) async throws -> Bool {
         guard let api else { throw CancellationError() }
         var r = Hermesh_Local_V1_InviteShareByEmailRequest()
         r.machineID = machineID
         r.sessionID = sessionID
+        r.role = role
         r.email = email
         r.locale = ShareLinks.mailLocale
         let res: Hermesh_Local_V1_InviteShareByEmailResponse = try await api.call("InviteShareByEmail", r)

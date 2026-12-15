@@ -117,7 +117,7 @@ func main() {
 				gw.Mount(mux)
 				// An address without the key, or with a wrong one.
 				noKey := func(w http.ResponseWriter, _ *http.Request) {
-					http.Error(w, "This server's MCP address has a key in it. Copy it in Hermesh: on the Mac in Settings › Account & Devices › Advanced, on the iPhone in Account and Devices. Or run hermesh-relay mcp-url on the server.", http.StatusNotFound)
+					http.Error(w, "This server's MCP address has a key in it. Copy it in Hermesh: on the Mac in Settings › Account › Advanced, on the iPhone in Settings › Account. Or run hermesh-relay mcp-url on the server.", http.StatusNotFound)
 				}
 				mux.HandleFunc("/mcp", noKey)
 				mux.HandleFunc("/mcp/", noKey)

@@ -50,8 +50,10 @@ import io.hermesh.android.AppPrefs
 import io.hermesh.android.BuildConfig
 import io.hermesh.android.LocalModel
 import io.hermesh.android.Notifications
+import io.hermesh.android.Root
 import io.hermesh.android.Route
 import io.hermesh.android.SheetKind
+import io.hermesh.android.canShare
 import io.hermesh.android.links.EnvironmentRows
 import io.hermesh.android.main.RoutePage
 import io.hermesh.android.main.herPathLabel
@@ -88,6 +90,8 @@ import io.hermesh.android.ui.section
 import io.hermesh.android.ui.semibold
 import io.hermesh.android.ui.separatorInset
 import io.hermesh.android.ui.tap
+import io.hermesh.her.herEnvironments
+import io.hermesh.her.herPick
 import io.hermesh.kit.HostedAccountDeletion
 import io.hermesh.kit.L
 import io.hermesh.sessions.listText
@@ -158,9 +162,10 @@ private fun SettingsPage() {
         section("account") {
             NavRow("", id = "account-card", titleContent = { AccountCard() }) { model.push(Route.Account) }
         }
-        section("settings", header = L("Settings")) {
+        // What is this phone's own: as Settings › General on the Mac.
+        section("settings", header = L("This iPhone")) {
             if (!model.isDemo) {
-                NavRow(L("Notifications"), Modifier.separatorInset(61.dp), value = if (notificationsOn) L("On") else L("Off"), id = "notifications", leading = { SettingsIcon("bell.badge.fill", colors.red) }) {
+                NavRow(L("Notifications"), Modifier.separatorInset(61.dp), value = if (notificationsOn) L("On") else L("Off"), id = "notifications", leading = { SettingsIcon("bell") }) {
                     model.push(Route.Notifications)
                 }
             }
@@ -171,16 +176,34 @@ private fun SettingsPage() {
                     "dark" -> L("Dark")
                     else -> L("System")
                 },
-                leading = { SettingsIcon("sun.max.fill", Color(0xFF8E8E93)) },
+                leading = { SettingsIcon("circle.lefthalf.filled") },
             ) { model.push(Route.Appearance) }
+        }
+        // What holds for the whole account, in the Mac's sidebar order.
+        section("account-wide") {
+            // Her's settings where she runs; while she runs nowhere, her page, which turns her on.
+            val her = herPick(herEnvironments(model.machines), model.her.machine)
+            NavRow(L("Her"), Modifier.separatorInset(61.dp), value = her?.machineName ?: L("Not on"), id = "account-her", leading = { SettingsIcon("hermesh.cat") }) {
+                if (her != null) {
+                    model.push(Route.HerSettings)
+                } else {
+                    model.accountPresented = false
+                    model.open(Root.Her)
+                }
+            }
+            NavRow(L("Devices"), Modifier.separatorInset(61.dp), value = "${model.devices.size}", id = "account-devices", leading = { SettingsIcon("laptopcomputer.and.iphone") }) {
+                model.push(Route.Devices)
+            }
             NavRow(
                 L("Access"), Modifier.separatorInset(61.dp), value = "${model.clients.count { !it.revoked }}", id = "account-grants",
-                leading = { SettingsIcon("key.fill", Color(0xFFAC7F5E)) },
+                leading = { SettingsIcon("key") },
             ) { model.push(Route.Grants) }
-            NavRow(
-                L("Network Diagnostics"), Modifier.separatorInset(61.dp), value = networkSummary(), id = "account-network-diagnostics",
-                leading = { SettingsIcon("antenna.radiowaves.left.and.right", colors.green) },
-            ) { model.push(Route.NetworkDiagnostics) }
+            if (model.canShare) {
+                NavRow(
+                    L("Sharing"), Modifier.separatorInset(61.dp), value = "${model.sharing.sharesCount + model.sharing.sharedWithMeCount}", id = "account-sharing",
+                    leading = { SettingsIcon("square.and.arrow.up") },
+                ) { model.push(Route.Sharing) }
+            }
         }
         section("environments", header = L("Environments")) {
             EnvironmentRows(trusted = model.devices.map { it.machineId }.filter { it.isNotEmpty() }.toSet())
@@ -188,6 +211,7 @@ private fun SettingsPage() {
         }
         section("about", header = L("About")) {
             LabeledRow(L("Version"), model.status.version)
+            NavRow(L("Network Diagnostics"), value = networkSummary(), id = "account-network-diagnostics") { model.push(Route.NetworkDiagnostics) }
             val context = LocalContext.current
             ButtonRow(L("Privacy Policy"), id = "account-privacy-policy") { openURL(context, privacyPolicyURL()) }
         }
@@ -309,8 +333,8 @@ private fun PhoneScreen(dark: Boolean, rightHalf: Boolean = false) {
 }
 
 /**
- * The account and its devices: who and where; every trusted device, this phone first, the others removed with a
- * swipe; the web console and addresses; signing out, erasing everything, deleting the account.
+ * The account: who and where; the web console and addresses; signing out, erasing everything, deleting the account.
+ * Its trusted devices are a page of their own (DevicesView).
  */
 @Composable
 fun AccountView() {
@@ -318,7 +342,6 @@ fun AccountView() {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var signingOut by remember { mutableStateOf(false) }
-    var removing by remember { mutableStateOf<Local.Device?>(null) }
     var console by remember { mutableStateOf<String?>(null) }
     val s = model.status
     val deletion = if (!model.isDemo && s.initialized && s.hosted && !s.signedOut && !s.removed) {
@@ -326,31 +349,8 @@ fun AccountView() {
     } else {
         null
     }
-    Page(L("Account and Devices")) {
+    Page(L("Account")) {
         item(key = "service") { Service() }
-        section(
-            "devices", header = L("Trusted Devices"),
-            footer = L("Every trusted device can approve requests to connect. If one gets lost, remove it from another (swipe left on it)."),
-        ) {
-            for (d in model.devices.sortedBy { if (it.thisDevice) 0 else 1 }) {
-                val actions = if (d.thisDevice) emptyList() else listOf(SwipeAction(L("Remove"), destructive = true) { removing = d })
-                SwipeRow(actions, Modifier.separatorInset(60.dp)) {
-                    ListRow(Modifier.semantics(mergeDescendants = true) {}, id = "device-${if (d.thisDevice) "this" else d.label}") {
-                        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-                            Sym(if (d.platform == "ios" || d.platform == "android") "iphone" else "laptopcomputer", 22.dp, color = colors.secondaryLabel)
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            T(if (d.thisDevice) L("This iPhone") else d.label)
-                            val online = model.machines.firstOrNull { it.machineId == d.machineId }?.online == true
-                            T(
-                                if (d.machineId.isEmpty()) L("Approves; doesn’t run tasks") else L("Also runs tasks · %@", if (online) L("Online") else L("Offline")),
-                                style = Type.subheadline, color = colors.secondaryLabel,
-                            )
-                        }
-                    }
-                }
-            }
-        }
         section("links", footer = if (s.consoleUrl.isNotEmpty()) L("View environments and access in any browser, or revoke access in an emergency.") else null) {
             if (s.consoleUrl.isNotEmpty()) {
                 ButtonRow(L("Web Console"), id = "web-console") {
@@ -392,17 +392,6 @@ fun AccountView() {
             ),
         )
     }
-    removing?.let { d ->
-        Alert(
-            L("Remove the trusted device “%@”?", d.label),
-            L("This device will immediately lose approval rights and its own machine will be removed. Machines and agents it previously approved will be re-signed by this iPhone so they keep working (requires Face ID)."),
-            dismiss = { removing = null },
-            buttons = listOf(
-                AlertButton(L("Cancel"), AlertButton.Role.CANCEL),
-                AlertButton(L("Remove"), AlertButton.Role.DESTRUCTIVE) { scope.launch { model.removeDevice(d) } },
-            ),
-        )
-    }
     if (signingOut) {
         Alert(
             L("Sign this iPhone out?"),
@@ -412,6 +401,51 @@ fun AccountView() {
             buttons = listOf(
                 AlertButton(L("Cancel"), AlertButton.Role.CANCEL),
                 AlertButton(L("Sign Out"), AlertButton.Role.DESTRUCTIVE) { scope.launch { if (s.removed) model.leave() else model.signOut() } },
+            ),
+        )
+    }
+}
+
+/** The trusted devices: this phone first, the others removed with a swipe. */
+@Composable
+fun DevicesView() {
+    val model = LocalModel.current
+    val scope = rememberCoroutineScope()
+    var removing by remember { mutableStateOf<Local.Device?>(null) }
+    Page(L("Devices")) {
+        section(
+            "devices", header = L("Trusted Devices"),
+            footer = L("Every trusted device can approve requests to connect. If one gets lost, remove it from another (swipe left on it)."),
+        ) {
+            for (d in model.devices.sortedBy { if (it.thisDevice) 0 else 1 }) {
+                val actions = if (d.thisDevice) emptyList() else listOf(SwipeAction(L("Remove"), destructive = true) { removing = d })
+                SwipeRow(actions, Modifier.separatorInset(60.dp)) {
+                    ListRow(Modifier.semantics(mergeDescendants = true) {}, id = "device-${if (d.thisDevice) "this" else d.label}") {
+                        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                            Sym(if (d.platform == "ios" || d.platform == "android") "iphone" else "laptopcomputer", 22.dp, color = colors.secondaryLabel)
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            T(if (d.thisDevice) L("This iPhone") else d.label)
+                            val online = model.machines.firstOrNull { it.machineId == d.machineId }?.online == true
+                            T(
+                                if (d.machineId.isEmpty()) L("Approves; doesn’t run tasks") else L("Also runs tasks · %@", if (online) L("Online") else L("Offline")),
+                                style = Type.subheadline, color = colors.secondaryLabel,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        listEnd()
+    }
+    removing?.let { d ->
+        Alert(
+            L("Remove the trusted device “%@”?", d.label),
+            L("This device will immediately lose approval rights and its own machine will be removed. Machines and agents it previously approved will be re-signed by this iPhone so they keep working (requires Face ID)."),
+            dismiss = { removing = null },
+            buttons = listOf(
+                AlertButton(L("Cancel"), AlertButton.Role.CANCEL),
+                AlertButton(L("Remove"), AlertButton.Role.DESTRUCTIVE) { scope.launch { model.removeDevice(d) } },
             ),
         )
     }

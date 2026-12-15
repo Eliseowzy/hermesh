@@ -206,3 +206,29 @@ fn comments_move_with_their_cells() {
     assert!(!part(&gone, "xl/drawings/vmlDrawing1.vml").contains("<v:shape "));
     Workbook::open(&gone).unwrap();
 }
+
+#[test]
+fn tables_remain_attached_to_their_sheet_across_a_room_reset() {
+    use her_sheet::betteroffice_xlsx::{CoordinatedChange, StructureBarrier};
+    use std::time::Duration;
+
+    let bytes = include_bytes!("fixtures/inventory-table.xlsx");
+    let (mut book, mut barrier) = StructureBarrier::open_room(bytes, 1, None).unwrap();
+    let original = barrier.object_keys(&book).unwrap();
+    assert!(!original.tables.is_empty());
+    let change = CoordinatedChange::Structure(vec![Op::AddSheet {
+        index: 0,
+        name: "Notes".into(),
+    }]);
+    barrier
+        .prepare(&book, "add", &book.version(), [], change, Duration::ZERO)
+        .unwrap();
+    barrier
+        .commit(&mut book, "add", Duration::ZERO, CalculationOptions::default(), |commit| {
+            let (peer, room) = StructureBarrier::open_room(&commit.baseline, 2, Some(&commit.identity))?;
+            assert_eq!(room.object_keys(&peer)?.tables, original.tables);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(barrier.object_keys(&book).unwrap().tables, original.tables);
+}

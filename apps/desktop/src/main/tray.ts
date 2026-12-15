@@ -5,7 +5,7 @@ import glyph1x from "../../resources/menuBarIconTemplate.png?inline";
 import glyph2x from "../../resources/menuBarIconTemplate@2x.png?inline";
 import type { LidSleep, TrayAction, TrayView } from "../shared/bridge";
 import { i18n } from "../shared/i18n";
-import { daemonControlAvailable, daemonListeners, daemonState, quitKeepingDaemon, quitStoppingDaemon, startBackgroundService, stopBackgroundService } from "./daemon";
+import { daemonControlAvailable, daemonListeners, daemonState, quitStoppingDaemon, startBackgroundService, stopBackgroundService } from "./daemon";
 import { stopScreen } from "./her";
 import { command } from "./ipc";
 import { lidSleepListeners, preferences, setPreferences, world, worldListeners } from "./notify";
@@ -139,7 +139,7 @@ function update() {
       app.dock?.setBadge(dockBadge);
       shownDockBadge = dockBadge;
     }
-    const dockKey = `${i18n.language}:${daemonControlAvailable() ? daemonState() : "off"}:${preferences().stayOnline ? 1 : 0}:${lidInfo.supported ? 1 : 0}:${preferences().keepAwakeLidClosed ? 1 : 0}`;
+    const dockKey = `${i18n.language}:${daemonControlAvailable() ? daemonState() : "off"}`;
     if (dockKey !== shownDock) {
       const t0 = performance.now();
       app.dock?.setMenu(dockMenu());
@@ -269,24 +269,17 @@ function daemonMenuItems(): MenuItemConstructorOptions[] {
 function dockMenu(): Menu {
   const t = i18n.getFixedT(null, "main");
   const manageable = daemonControlAvailable();
-  const runningDaemon = daemonState() === "running";
+  const st = daemonState();
+  const extra: MenuItemConstructorOptions[] = [];
+  if (manageable && st === "stopped") {
+    extra.push({ id: "startDaemon", label: t("daemon.startMenu"), click: () => void startBackgroundService() });
+  } else if (manageable && st === "running") {
+    extra.push({ id: "quitStop", label: t("dock.quitAll"), click: () => quitStoppingDaemon() });
+  }
   return Menu.buildFromTemplate([
-    { id: "open", label: t("tray.open"), click: () => showMain() },
+    { id: "newSession", label: t("dock.newTask"), click: () => command("newSession") },
     { id: "settings", label: t("menu.settings"), click: () => showSettings() },
-    ...(manageable
-      ? [
-          { type: "separator" as const },
-          ...daemonMenuItems(),
-          ...(runningDaemon
-            ? [
-                { type: "separator" as const },
-                preferences().stayOnline
-                  ? { id: "quitStop", label: t("daemon.quitAndStopMenu"), click: () => quitStoppingDaemon() }
-                  : { id: "quitKeep", label: t("daemon.quitKeepMenu"), click: () => quitKeepingDaemon() },
-              ]
-            : []),
-        ]
-      : []),
+    ...extra,
   ]);
 }
 
@@ -297,15 +290,10 @@ function contextMenu(): Menu {
   const runningDaemon = daemonState() === "running";
   const quitItems: MenuItemConstructorOptions[] =
     manageable && runningDaemon
-      ? preferences().stayOnline
-        ? [
-            { id: "quit", label: t("daemon.quitKeepMenu"), click: () => app.quit() },
-            { id: "quitStop", label: t("daemon.quitAndStopMenu"), click: () => quitStoppingDaemon() },
-          ]
-        : [
-            { id: "quitKeep", label: t("daemon.quitKeepMenu"), click: () => quitKeepingDaemon() },
-            { id: "quit", label: t("menu.app.quit"), click: () => app.quit() },
-          ]
+      ? [
+          { id: "quit", label: t("daemon.quitKeepMenu"), click: () => app.quit() },
+          { id: "quitStop", label: t("daemon.quitAndStopMenu"), click: () => quitStoppingDaemon() },
+        ]
       : [{ id: "quit", label: t("menu.app.quit"), click: () => app.quit() }];
   return Menu.buildFromTemplate([
     { id: "open", label: t("tray.open"), click: () => showMain() },

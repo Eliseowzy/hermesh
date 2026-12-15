@@ -27,6 +27,7 @@ export type Hook = {
     hasLid: boolean;
     powerStatus: "not-registered" | "enabled" | "requires-approval";
     powerOnApproval: "enabled" | "requires-approval";
+    daemonStatus: "enabled" | "requires-approval";
   };
 };
 const instances: { app: ElectronApplication; home: string; closed: boolean }[] = [];
@@ -69,37 +70,41 @@ test.afterEach(async () => {
 export async function installer(
   inApplications = false,
   move: "success" | "cancel" | "error" = "success",
-  // prefs: preferences.json as an older app left it (no stayOnline: migrated when the app starts); stayOnline off otherwise.
+  // prefs: preferences.json as an older app left it (no launchAtLogin: migrated when the app starts); launchAtLogin off otherwise.
   options: {
     autoDownload?: boolean;
     checkedAt?: number;
     failures?: number;
     attemptedAt?: number;
     wasOpenedAtLogin?: boolean;
-    stayOnline?: boolean;
+    launchAtLogin?: boolean;
     hasLid?: boolean;
     powerOnApproval?: "enabled" | "requires-approval";
     prefs?: Record<string, unknown>;
+    /** hermeshd's socket, the fixture's otherwise (daemonSocket points the app at another later). */
+    socket?: string;
+    /** Whether Login Items lets hermeshd run; launchd starts it only then. */
+    daemonStatus?: "enabled" | "requires-approval";
   } = {},
 ) {
   // Keep the daemon socket below macOS's Unix-domain socket path limit.
   const home = fs.mkdtempSync("/tmp/hminst-");
   const data = path.join(home, "Library", "Application Support", "Hermesh");
   fs.mkdirSync(path.join(data, "run"), { recursive: true });
-  fs.symlinkSync(fixture.socket, path.join(data, "run", "hermeshd.sock"));
+  fs.symlinkSync(options.socket ?? fixture.socket, path.join(data, "run", "hermeshd.sock"));
   fs.mkdirSync(path.join(data, "desktop"));
-  fs.writeFileSync(path.join(data, "desktop", "preferences.json"), JSON.stringify(options.prefs ?? { language: "zh-CN", stayOnline: options.stayOnline ?? false }));
+  fs.writeFileSync(path.join(data, "desktop", "preferences.json"), JSON.stringify(options.prefs ?? { language: "zh-CN", launchAtLogin: options.launchAtLogin ?? false }));
   fs.writeFileSync(path.join(data, "desktop", "updates.json"), JSON.stringify(options));
   const entry = path.join(process.env.HERMESH_DESKTOP_OUT || path.join(import.meta.dirname, "..", "out"), "main", "index.js");
   const bootstrap = path.join(home, "start.cjs");
   fs.writeFileSync(bootstrap, `
     const { app, autoUpdater, dialog, net, shell } = require("electron");
-    const config = ${JSON.stringify({ home, entry, inApplications, move, wasOpenedAtLogin: options.wasOpenedAtLogin === true, hasLid: options.hasLid ?? true, powerOnApproval: options.powerOnApproval ?? "enabled" })};
+    const config = ${JSON.stringify({ home, entry, inApplications, move, wasOpenedAtLogin: options.wasOpenedAtLogin === true, hasLid: options.hasLid ?? true, powerOnApproval: options.powerOnApproval ?? "enabled", daemonStatus: options.daemonStatus ?? "enabled" })};
     require("node:os").homedir = () => config.home;
     delete process.env.HERMESH_DATA_DIR;
     delete process.env.HERMESH_SOCKET;
     Object.defineProperty(app, "isPackaged", { get: () => true });
-    const state = globalThis.installTest = { dialogs: [], loginItems: [], launchctl: [], protocols: [], moved: 0, feedFails: false, latest: "0.0.0", feedRequests: 0, holdFeed: false, downloads: 0, installs: 0, signerSignals: [], online: true, badNotes: false, longNotes: false, links: [], hasLid: config.hasLid, powerStatus: "not-registered", powerOnApproval: config.powerOnApproval };
+    const state = globalThis.installTest = { dialogs: [], loginItems: [], launchctl: [], protocols: [], moved: 0, feedFails: false, latest: "0.0.0", feedRequests: 0, holdFeed: false, downloads: 0, installs: 0, signerSignals: [], online: true, badNotes: false, longNotes: false, links: [], hasLid: config.hasLid, powerStatus: "not-registered", powerOnApproval: config.powerOnApproval, daemonStatus: config.daemonStatus };
     net.isOnline = () => state.online;
     shell.openExternal = async (url) => { state.links.push(url); };
     // Advance only long scheduling timers; daemon polling and renderer clocks remain real.
@@ -150,8 +155,9 @@ export async function installer(
       state.launchctl.push(argv);
       if (argv[0] === "bootout") { looksUntilGone = 1; daemonPid = 0; }
       if (argv[0] === "kill") daemonPid = 0;
-      if (argv[0] === "kickstart") { looksUntilGone = Infinity; daemonPid = 4242; }
-      const gone = argv[0] === "print" && looksUntilGone-- <= 0;
+      const refused = argv[0] === "kickstart" && state.daemonStatus !== "enabled";
+      if (argv[0] === "kickstart" && !refused) { looksUntilGone = Infinity; daemonPid = 4242; }
+      const gone = refused || (argv[0] === "print" && looksUntilGone-- <= 0);
       const stdout = argv[0] === "print" ? (daemonPid ? "\\tpid = " + daemonPid + "\\n\\tstate = running\\n" : "\\tstate = not running\\n") : "";
       const callback = args.at(-1);
       if (typeof callback === "function") setImmediate(() => callback(gone ? new Error("not loaded") : null, stdout, ""));
@@ -190,6 +196,9 @@ export async function installer(
       if (options && options.serviceName === "com.hermesh.app.power.plist") {
         return { status: state.powerStatus, wasOpenedAtLogin: false };
       }
+      if (options && options.serviceName === "com.hermesh.app.daemon.plist") {
+        return { status: state.daemonStatus, wasOpenedAtLogin: false };
+      }
       return { status: "not-registered", wasOpenedAtLogin: config.wasOpenedAtLogin };
     };
     app.setAsDefaultProtocolClient = (scheme) => { state.protocols.push(scheme); return true; };
@@ -221,6 +230,12 @@ export async function installer(
   return app;
 }
 
+/** Points an installed app at another hermeshd, as one that started there. */
+export function daemonSocket(app: ElectronApplication, socket: string) {
+  const at = path.join(instances.find((i) => i.app === app)!.home, "Library", "Application Support", "Hermesh", "run", "hermeshd.sock");
+  fs.rmSync(at, { force: true });
+  fs.symlinkSync(socket, at);
+}
 
 export async function restartInstaller(app: ElectronApplication) {
   const instance = instances.find((i) => i.app === app)!;

@@ -87,6 +87,7 @@ fn stream(req: WireRequest, strict: bool, decoder: Option<ChatEventDecoder>) -> 
             for (name, value) in &model.headers {
                 builder = builder.header(name.as_str(), value.as_str());
             }
+            builder = http::apply_session_header(builder, &model, &req.options);
             let response = match http::send(builder, &req.timeouts, &overflow).await {
                 Ok(response) => response,
                 Err(err) => {

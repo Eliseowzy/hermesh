@@ -66,7 +66,7 @@ struct RailView: View {
                id: "rail-overview", current: model.root == .overview && model.path.isEmpty) {
             model.open(.overview)
         } icon: {
-            Image(systemName: overviewSymbol).shimmer(waits == 0 && !work.running.isEmpty)
+            Image(systemName: overviewSymbol)
         } mark: {
             if waits > 0 { Circle().fill(.orange).frame(width: 9, height: 9) }
         }

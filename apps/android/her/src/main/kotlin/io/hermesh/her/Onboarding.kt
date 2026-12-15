@@ -165,7 +165,7 @@ fun herKeyChoices(providers: List<HerProvider>): List<HerProvider> =
     providers.filter { it.auth == "api_key" && !it.plan && it.id != "deepseek-anthropic" }.sortedWith(ranked(known)).take(5)
 
 /** The Token Plans in the console's order (her/apps/console providers.tsx), then by name. */
-private val plans = listOf("bailian-token-plan", "tencent-token-plan", "volcengine-agent-plan", "volcengine-coding-plan", "zai-coding-plan", "zhipu-coding-plan")
+private val plans = listOf("bailian-token-plan", "tencent-token-plan", "volcengine-agent-plan", "volcengine-coding-plan", "zai-coding-plan", "zhipu-coding-plan", "opencode-go")
 
 /** The Token Plans offered: all that her knows. */
 fun herPlanChoices(providers: List<HerProvider>): List<HerProvider> = providers.filter { it.plan }.sortedWith(ranked(plans))

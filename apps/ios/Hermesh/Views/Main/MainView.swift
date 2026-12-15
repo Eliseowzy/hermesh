@@ -112,6 +112,7 @@ struct SessionOrHerPage: View {
     case .storage(let id): StorageView(id: id)
     case .storageProject(let machine, let project): StorageProjectView(machineID: machine, projectID: project)
     case .account: AccountView()
+    case .devices: DevicesView()
     case .sharing: SharingSettingsView()
     case .appearance: AppearanceView()
     case .herSettings: HerSettings()

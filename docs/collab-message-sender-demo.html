@@ -1,0 +1,1564 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark" data-layout="a" data-color="neutral" data-viewer="owner">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hermesh · 协作会话消息气泡与发送者署名高保真 Demo</title>
+<style>
+@font-face {
+  font-family: "Google Sans Flex";
+  src: url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-flex.ttf") format("truetype");
+  font-style: oblique 0deg 10deg;
+  font-weight: 100 1000;
+  font-stretch: 25% 151%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Google Sans Code";
+  src: url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-code.ttf") format("truetype");
+  font-weight: 300 700;
+  font-display: swap;
+}
+
+:root {
+  --font: "Google Sans Flex", "Google Sans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  --mono: "Google Sans Code", ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --r-xl: 14px;
+  --r-bub: 16px;
+  --chat-size: 14.5px;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+[data-theme="dark"] {
+  --page: #0c0d10;
+  --page-fg: #ececf1;
+  --page-fg2: #8e92a0;
+  --win: #1e1e21;
+  --win2: #252529;
+  --win3: #2d2d32;
+  --side: #232428;
+  --l1: rgba(255, 255, 255, 0.90);
+  --l2: rgba(255, 255, 255, 0.54);
+  --l3: rgba(255, 255, 255, 0.34);
+  --msg: rgba(255, 255, 255, 0.94);
+  --sep: rgba(255, 255, 255, 0.085);
+  --fill: rgba(255, 255, 255, 0.05);
+  --fill2: rgba(255, 255, 255, 0.085);
+  --fill3: rgba(255, 255, 255, 0.13);
+  --accent: #3d6bff;
+  --accent-soft: rgba(61, 107, 255, 0.16);
+  --accent-bd: rgba(96, 138, 255, 0.32);
+  --accent-fg: #8eb0ff;
+  --bub: #2f6ee8;
+  --bub-fg: #ffffff;
+  --bub-other: #2b2c31;
+  --bub-other-bd: rgba(255, 255, 255, 0.06);
+  --bub-agent: rgba(255, 255, 255, 0.045);
+  --bub-agent-bd: rgba(255, 255, 255, 0.10);
+  --bub-warm: #2d2b30;
+  --bub-warm-bd: rgba(255, 210, 180, 0.09);
+  --code: #17171a;
+  --green: #3fcf86;
+  --green-bg: rgba(63, 207, 134, 0.13);
+  --orange: #ffab3d;
+  --orange-bg: rgba(255, 171, 61, 0.13);
+  --red: #ff6670;
+  --red-bg: rgba(255, 102, 112, 0.13);
+  --purple: #a88fd6;
+  --purple-bg: rgba(168, 143, 214, 0.14);
+  --shadow-win: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 28px 80px rgba(0, 0, 0, 0.62), 0 8px 24px rgba(0, 0, 0, 0.36);
+  --dock-bg: rgba(28, 29, 34, 0.86);
+  --dock-bd: rgba(255, 255, 255, 0.10);
+  --seg-on: rgba(255, 255, 255, 0.16);
+  --card-bg: #16171c;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --page: #e7e9f0;
+  --page-fg: #1b1c22;
+  --page-fg2: #60636e;
+  --win: #ffffff;
+  --win2: #f5f5f8;
+  --win3: #ececf1;
+  --side: #f4f4f7;
+  --l1: rgba(0, 0, 0, 0.86);
+  --l2: rgba(0, 0, 0, 0.54);
+  --l3: rgba(0, 0, 0, 0.34);
+  --msg: rgba(0, 0, 0, 0.88);
+  --sep: rgba(0, 0, 0, 0.08);
+  --fill: rgba(0, 0, 0, 0.04);
+  --fill2: rgba(0, 0, 0, 0.068);
+  --fill3: rgba(0, 0, 0, 0.11);
+  --accent: #2f6fd6;
+  --accent-soft: rgba(47, 111, 214, 0.095);
+  --accent-bd: rgba(47, 111, 214, 0.24);
+  --accent-fg: #2459b3;
+  --bub: #2f6fd6;
+  --bub-fg: #ffffff;
+  --bub-other: #f1f2f6;
+  --bub-other-bd: rgba(15, 23, 42, 0.06);
+  --bub-agent: #f7f7fa;
+  --bub-agent-bd: rgba(15, 23, 42, 0.10);
+  --bub-warm: #f5f2ee;
+  --bub-warm-bd: rgba(120, 80, 40, 0.09);
+  --code: #f6f7fa;
+  --green: #17924f;
+  --green-bg: rgba(23, 146, 79, 0.11);
+  --orange: #d97706;
+  --orange-bg: rgba(217, 119, 6, 0.12);
+  --red: #d7333f;
+  --red-bg: rgba(215, 51, 63, 0.10);
+  --purple: #6e59a5;
+  --purple-bg: rgba(110, 89, 165, 0.11);
+  --shadow-win: 0 0 0 0.5px rgba(0, 0, 0, 0.14), 0 24px 64px rgba(15, 23, 42, 0.18), 0 8px 20px rgba(15, 23, 42, 0.08);
+  --dock-bg: rgba(255, 255, 255, 0.86);
+  --dock-bd: rgba(0, 0, 0, 0.10);
+  --seg-on: #ffffff;
+  --card-bg: #f9fafc;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font);
+  font-variation-settings: "ROND" 0, "slnt" 0, "wdth" 95;
+  background: var(--page);
+  color: var(--page-fg);
+  -webkit-font-smoothing: antialiased;
+}
+
+.page-wrap {
+  max-width: 1220px;
+  margin: 0 auto;
+  padding: 20px 24px 56px;
+}
+
+/* ── Top Control Dock ────────────────────────────────────────────────────── */
+.hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.hero h1 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.hero h1 .pill-ver {
+  font-size: 11px;
+  font-weight: 550;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+  letter-spacing: 0;
+}
+.hero p {
+  margin: 5px 0 0;
+  font-size: 13px;
+  color: var(--page-fg2);
+  line-height: 1.5;
+}
+
+.dock {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--dock-bg);
+  border: 0.5px solid var(--dock-bd);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+  margin-bottom: 18px;
+}
+.ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.ctl-label {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--l2);
+  white-space: nowrap;
+}
+.seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--fill2);
+  gap: 2px;
+}
+.seg button {
+  border: 0;
+  background: transparent;
+  color: var(--l2);
+  font: 500 12px/1 var(--font);
+  padding: 6px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s var(--ease), color 0.14s var(--ease), box-shadow 0.14s var(--ease);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.seg button:hover { color: var(--l1); }
+.seg button.on {
+  background: var(--seg-on);
+  color: var(--l1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), inset 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+}
+.seg button .dot-rec {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.seg button .dot-bug {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--red);
+}
+.dock-spacer { flex: 1; }
+
+/* ── Live Rationale Strip ────────────────────────────────────────────────── */
+.callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 11px 15px;
+  border-radius: 12px;
+  background: var(--win2);
+  border: 0.5px solid var(--sep);
+  margin-bottom: 18px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--l2);
+}
+.callout .badge {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  margin-top: 1px;
+}
+.callout .badge.good { background: var(--green-bg); color: var(--green); }
+.callout .badge.info { background: var(--accent-soft); color: var(--accent-fg); }
+.callout .badge.warn { background: var(--orange-bg); color: var(--orange); }
+.callout .badge.bug  { background: var(--red-bg); color: var(--red); }
+.callout strong { color: var(--l1); font-weight: 600; }
+
+/* ── macOS Hermesh Window Mock ───────────────────────────────────────────── */
+.app-win {
+  background: var(--win);
+  border-radius: 16px;
+  box-shadow: var(--shadow-win);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 760px;
+}
+
+.topbar {
+  height: 52px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 0.5px solid var(--sep);
+  background: var(--win);
+  flex: none;
+}
+.traffic {
+  display: flex;
+  gap: 8px;
+  margin-right: 4px;
+}
+.traffic i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: block;
+}
+.traffic i:nth-child(1) { background: #ff5f57; }
+.traffic i:nth-child(2) { background: #febc2e; }
+.traffic i:nth-child(3) { background: #28c840; }
+
+.th-title-wrap {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.th-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--l1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.th-where {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--l2);
+  white-space: nowrap;
+}
+.th-where svg { width: 13px; height: 13px; opacity: 0.75; }
+
+.faces {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: transparent;
+}
+.face {
+  position: relative;
+  margin-left: -6px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--win);
+  display: inline-flex;
+}
+.face:first-child { margin-left: 0; }
+.face.on::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 1.5px var(--win);
+}
+.role-chip {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--fill2);
+  color: var(--l2);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+}
+.tb-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 0;
+  background: var(--fill);
+  color: var(--l1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.tb-btn svg { width: 15px; height: 15px; }
+
+/* ── Main Split Body (Conversation + Inspector) ──────────────────────────── */
+.app-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.conv-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.stream {
+  flex: 1;
+  padding: 20px 36px 28px;
+  display: flex;
+  flex-direction: column;
+  max-width: 796px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* ── Avatars ─────────────────────────────────────────────────────────────── */
+.av {
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  color: #fff;
+  overflow: hidden;
+  flex: none;
+  user-select: none;
+}
+.av-16 { width: 16px; height: 16px; font-size: 9px; }
+.av-18 { width: 18px; height: 18px; font-size: 10px; }
+.av-20 { width: 20px; height: 20px; font-size: 10.5px; }
+.av-22 { width: 22px; height: 22px; font-size: 11px; }
+.av-28 { width: 28px; height: 28px; font-size: 12px; }
+.av svg { width: 100%; height: 100%; display: block; }
+
+.av-photo-wang {
+  background: radial-gradient(circle at 50% 42%, #9dc3f5 0%, #4b78b8 48%, #1d2b45 100%);
+  position: relative;
+}
+.av-photo-yi {
+  background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%);
+}
+.av-photo-chen {
+  background: linear-gradient(135deg, #10b981 0%, #0d9488 100%);
+}
+.av-claude {
+  background: linear-gradient(135deg, #d97757 0%, #c15f3c 100%);
+}
+.av-bug-yi {
+  background: linear-gradient(145deg, #df4e6f 0%, #cc7a38 100%);
+}
+.av-neutral-agent {
+  background: var(--fill3);
+  color: var(--l2);
+}
+.av-her {
+  background: transparent;
+}
+.av-teal-you {
+  background: linear-gradient(135deg, #2bb8a8 0%, #1c8f92 100%);
+}
+
+/* ── Timeline & Agent Prose ──────────────────────────────────────────────── */
+.time-line {
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--l3);
+  margin: 6px 0 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.am {
+  position: relative;
+  font-size: var(--chat-size);
+  line-height: 1.65;
+  color: var(--msg);
+  margin: 4px 0 22px;
+}
+.am p { margin: 0 0 10px; }
+.am p:last-child { margin-bottom: 0; }
+.am code {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  padding: 1.5px 5px;
+  border-radius: 5px;
+  background: var(--fill2);
+  color: var(--l1);
+}
+.am-head {
+  display: none;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--l2);
+}
+.am-head b { color: var(--l1); font-weight: 580; }
+.am-head .tag {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--fill2);
+  color: var(--l2);
+}
+
+.tool-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px 4px 8px;
+  border-radius: 8px;
+  background: var(--fill);
+  border: 0.5px solid var(--sep);
+  font-size: 12px;
+  color: var(--l2);
+  margin-bottom: 10px;
+}
+.tool-row .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.tool-row code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  background: none;
+  padding: 0;
+  color: var(--l1);
+}
+
+/* ── Prompt Message Structure (Adapts by Layout A / B / C / Bug) ─────────── */
+.msg-row {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 16px;
+  position: relative;
+}
+
+.sender-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--l2);
+  margin-bottom: 5px;
+}
+.sender-line .sname {
+  font-weight: 540;
+  color: var(--l1);
+}
+.sender-line .smeta {
+  font-size: 11px;
+  color: var(--l3);
+}
+.sender-line .sbadge {
+  font-size: 10px;
+  font-weight: 560;
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  background: var(--fill2);
+  color: var(--l2);
+  letter-spacing: 0.01em;
+}
+.sender-line .sbadge.agent {
+  background: var(--purple-bg);
+  color: var(--purple);
+}
+.sender-line .sbadge.disc {
+  background: var(--fill2);
+  color: var(--l3);
+}
+.sender-line .sbadge.confirm {
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+.bub-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  max-width: 100%;
+}
+
+.bub {
+  border-radius: var(--r-bub);
+  padding: 9px 14px;
+  font-size: var(--chat-size);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease), color 0.18s var(--ease);
+}
+
+/* Quote snippet inside bubble */
+.mq {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 9px;
+  margin-bottom: 7px;
+  border-radius: 8px;
+  border-left: 2.5px solid currentColor;
+  background: rgba(127, 127, 127, 0.16);
+  font-size: 12px;
+  line-height: 1.45;
+  opacity: 0.92;
+}
+.mq b { font-size: 11px; font-weight: 600; opacity: 0.82; }
+
+/* Old bug corner badge (only visible in Bug mode) */
+.um-badge-bug {
+  display: none;
+  position: absolute;
+  left: -11px;
+  top: -11px;
+  z-index: 2;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--win);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+/* Hover meta footer */
+.msg-foot {
+  font-size: 11px;
+  color: var(--l3);
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.msg-row:hover .msg-foot { opacity: 1; }
+
+/* ── Color Strategies (Neutral / Warm-Tier / All-Blue) ───────────────────── */
+/* Default: Neutral */
+.msg-row[data-tone="self"] .bub {
+  background: var(--bub);
+  color: var(--bub-fg);
+}
+.msg-row[data-tone="human"] .bub {
+  background: var(--bub-other);
+  color: var(--msg);
+  box-shadow: inset 0 0 0 0.5px var(--bub-other-bd);
+}
+.msg-row[data-tone="agent"] .bub {
+  background: var(--bub-agent);
+  color: var(--msg);
+  box-shadow: inset 0 0 0 0.75px var(--bub-agent-bd);
+}
+
+/* Strategy: Warm-Tier (subtle surface distinction for human vs agent) */
+[data-color="tiered"] .msg-row[data-tone="human"] .bub {
+  background: var(--bub-warm);
+  box-shadow: inset 0 0 0 0.5px var(--bub-warm-bd);
+}
+[data-color="tiered"] .msg-row[data-tone="agent"] .bub {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--bub-agent-bd);
+}
+
+/* Strategy: All-Blue (contrast demo showing why all-blue fails in collab) */
+[data-color="allblue"] .msg-row[data-tone="human"] .bub {
+  background: var(--bub);
+  color: var(--bub-fg);
+  box-shadow: none;
+}
+
+/* ── LAYOUT A: Right-Aligned Prompts, Unified Above-Bubble Header ────────── */
+[data-layout="a"] .msg-row {
+  align-items: flex-end;
+  max-width: 82%;
+  align-self: flex-end;
+}
+[data-layout="a"] .sender-line {
+  justify-content: flex-end;
+  padding-right: 2px;
+}
+
+/* ── LAYOUT B: 3-Party IM (Me Right, Others & Agents Left Bubble, AI Prose) */
+[data-layout="b"] .msg-row[data-tone="self"] {
+  align-items: flex-end;
+  max-width: 80%;
+  align-self: flex-end;
+}
+[data-layout="b"] .msg-row[data-tone="human"],
+[data-layout="b"] .msg-row[data-tone="agent"] {
+  align-items: flex-start;
+  max-width: 82%;
+  align-self: flex-start;
+  flex-direction: row;
+  gap: 10px;
+}
+[data-layout="b"] .msg-row .side-av { display: none; }
+[data-layout="b"] .msg-row[data-tone="human"] .side-av,
+[data-layout="b"] .msg-row[data-tone="agent"] .side-av {
+  display: inline-flex;
+  margin-top: 2px;
+}
+[data-layout="b"] .msg-row[data-tone="human"] .sender-line .av,
+[data-layout="b"] .msg-row[data-tone="agent"] .sender-line .av {
+  display: none;
+}
+/* Layout B & C share column stacking inside .msg-body */
+[data-layout="b"] .msg-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+[data-layout="b"] .msg-row[data-tone="self"] .msg-body {
+  align-items: flex-end;
+}
+[data-layout="b"] .msg-row[data-tone="human"] .bub,
+[data-layout="b"] .msg-row[data-tone="agent"] .bub {
+  border-top-left-radius: 5px;
+}
+[data-layout="b"] .msg-row[data-tone="self"] .bub {
+  border-top-right-radius: 5px;
+}
+[data-layout="b"] .am {
+  padding-left: 38px;
+}
+[data-layout="b"] .am-head {
+  display: flex;
+}
+
+/* ── LAYOUT C: Enterprise IM Unified Left Stream (Slack / Feishu / Linear) ─ */
+[data-layout="c"] .msg-row {
+  align-items: flex-start;
+  align-self: stretch;
+  max-width: 100%;
+  flex-direction: row;
+  gap: 11px;
+  margin-bottom: 14px;
+}
+[data-layout="c"] .msg-row .side-av {
+  display: inline-flex;
+  margin-top: 2px;
+}
+[data-layout="c"] .msg-row .sender-line .av {
+  display: none;
+}
+[data-layout="c"] .msg-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  flex: 1;
+}
+[data-layout="c"] .msg-row[data-tone="self"] .bub {
+  background: var(--accent-soft);
+  color: var(--msg);
+  box-shadow: inset 0 0 0 0.75px var(--accent-bd);
+  border-radius: 12px;
+  border-top-left-radius: 4px;
+}
+[data-layout="c"][data-color="allblue"] .msg-row[data-tone="self"] .bub,
+[data-layout="c"][data-color="allblue"] .msg-row[data-tone="human"] .bub {
+  background: var(--accent-soft);
+  color: var(--msg);
+  box-shadow: inset 0 0 0 0.75px var(--accent-bd);
+}
+[data-layout="c"] .msg-row[data-tone="human"] .bub,
+[data-layout="c"] .msg-row[data-tone="agent"] .bub {
+  border-radius: 12px;
+  border-top-left-radius: 4px;
+}
+[data-layout="c"] .am {
+  padding-left: 39px;
+}
+[data-layout="c"] .am-head {
+  display: flex;
+}
+[data-layout="c"] .msg-row[data-tone="self"] .sender-line.self-hide {
+  display: inline-flex !important;
+}
+
+/* Hide side-av in Layout A & Bug */
+[data-layout="a"] .side-av,
+[data-layout="bug"] .side-av { display: none; }
+[data-layout="a"] .msg-body,
+[data-layout="bug"] .msg-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+/* ── LAYOUT BUG: Faithfully Reproduce Current Bug State ──────────────────── */
+[data-layout="bug"] .msg-row {
+  align-items: flex-end;
+  max-width: 82%;
+  align-self: flex-end;
+}
+[data-layout="bug"] .msg-row[data-has-bug="1"] .um-badge-bug {
+  display: inline-flex;
+}
+[data-layout="bug"] .msg-row[data-has-bug="1"] .bub {
+  background: var(--fill2) !important;
+  color: var(--msg) !important;
+  box-shadow: none !important;
+}
+[data-layout="bug"] .msg-row[data-tone="agent"] .sender-line {
+  display: none !important;
+}
+[data-layout="bug"] .msg-row[data-tone="agent"] .um-badge-bug {
+  display: inline-flex;
+}
+
+.sender-line.self-hide { display: none; }
+
+/* ── Composer Footer ─────────────────────────────────────────────────────── */
+.composer-wrap {
+  padding: 0 36px 20px;
+  max-width: 796px;
+  width: 100%;
+  margin: 0 auto;
+}
+.composer {
+  background: var(--win2);
+  border: 0.5px solid var(--sep);
+  border-radius: 15px;
+  padding: 11px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--l3);
+}
+.composer .send-btn {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 0;
+  background: var(--accent);
+  color: #fff;
+  font: 550 12px/1 var(--font);
+}
+
+/* ── Right Inspector Panel ───────────────────────────────────────────────── */
+.insp-col {
+  width: 248px;
+  flex: none;
+  border-left: 0.5px solid var(--sep);
+  padding: 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--win);
+}
+.insp-card {
+  border-radius: 12px;
+  border: 0.5px solid var(--sep);
+  background: var(--win2);
+  padding: 12px 13px;
+}
+.insp-h {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--l1);
+}
+.insp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.insp-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--l2);
+}
+.insp-list li b {
+  color: var(--l1);
+  font-weight: 540;
+}
+.insp-list li .dim { color: var(--l2); }
+.insp-list li svg.ic { width: 15px; height: 15px; color: var(--l3); flex: none; }
+.insp-bug-ring {
+  outline: 1.5px solid var(--red);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.insp-fix-pill {
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.45;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--green-bg);
+  color: var(--green);
+}
+.insp-fix-pill.is-bug {
+  background: var(--red-bg);
+  color: var(--red);
+}
+
+/* ── Design Comparison Matrix ────────────────────────────────────────────── */
+.matrix-section {
+  margin-top: 24px;
+  background: var(--win);
+  border-radius: 16px;
+  border: 0.5px solid var(--sep);
+  padding: 20px 22px;
+}
+.matrix-section h2 {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--l1);
+}
+.matrix-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+@media (max-width: 900px) {
+  .matrix-grid { grid-template-columns: 1fr; }
+  .insp-col { display: none; }
+}
+.m-card {
+  border-radius: 12px;
+  border: 0.5px solid var(--sep);
+  background: var(--win2);
+  padding: 14px 15px;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.m-card:hover { border-color: var(--accent-bd); }
+.m-card.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.m-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.m-card-head h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--l1);
+}
+.m-card-head .tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--fill2);
+  color: var(--l2);
+}
+.m-card-head .tag.rec { background: var(--green-bg); color: var(--green); }
+.m-card p {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--l2);
+}
+.m-card ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--l2);
+}
+.m-card li strong { color: var(--l1); font-weight: 560; }
+
+.color-note {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 0.5px solid var(--sep);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--l2);
+}
+@media (max-width: 900px) { .color-note { grid-template-columns: 1fr; } }
+.color-note .swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+  color: var(--l1);
+  font-weight: 600;
+}
+.sw {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  display: inline-block;
+  flex: none;
+}
+</style>
+</head>
+<body>
+<div class="page-wrap">
+
+  <div class="hero">
+    <div>
+      <h1>协作会话消息署名与气泡样式 · 高保真 Demo <span class="pill-ver">Design Exploration</span></h1>
+      <p>覆盖全部发送者类型（所有者 / 协作者 / 经确认消息 / Her / 外部 MCP Agent / 历史已断开 Agent）与三种视角、三种布局方案对比。</p>
+    </div>
+  </div>
+
+  <!-- Interactive Control Dock -->
+  <div class="dock" role="toolbar" aria-label="Demo 控制栏">
+    <div class="ctl">
+      <span class="ctl-label">布局</span>
+      <div class="seg" id="seg-layout">
+        <button data-val="a" class="on"><span class="dot-rec"></span>A · 右侧统一署名</button>
+        <button data-val="b">B · 三方分栏 IM</button>
+        <button data-val="c"><span class="dot-rec"></span>C · 企业左对齐流</button>
+        <button data-val="bug"><span class="dot-bug"></span>现状（Bug 复现）</button>
+      </div>
+    </div>
+
+    <div class="ctl">
+      <span class="ctl-label">底色</span>
+      <div class="seg" id="seg-color">
+        <button data-val="neutral" class="on">克制中性灰</button>
+        <button data-val="tiered">人类/Agent 分层</button>
+        <button data-val="allblue">全员蓝（对比）</button>
+      </div>
+    </div>
+
+    <div class="ctl">
+      <span class="ctl-label">视角</span>
+      <div class="seg" id="seg-viewer">
+        <button data-val="owner" class="on">yipengfei（所有者）</button>
+        <button data-val="collab">WangZY（协作者）</button>
+        <button data-val="observer">陈默（观察者）</button>
+      </div>
+    </div>
+
+    <div class="dock-spacer"></div>
+
+    <div class="ctl">
+      <div class="seg" id="seg-theme">
+        <button data-val="dark" class="on">深色</button>
+        <button data-val="light">浅色</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dynamic Rationale Callout -->
+  <div class="callout" id="callout"></div>
+
+  <!-- High-Fidelity Hermesh Window -->
+  <div class="app-win">
+    <header class="topbar">
+      <div class="traffic" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="th-title-wrap">
+        <h2 class="th-title">排查协作气泡样式与共享权限</h2>
+        <span class="th-where" id="th-where"></span>
+      </div>
+      <div class="faces" id="top-faces" title="当前在线成员"></div>
+      <span class="role-chip" id="role-chip" style="display:none"></span>
+      <button class="tb-btn" title="会话环境信息" aria-label="会话环境信息">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v3.6M8 4.9v.2" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+
+    <div class="app-body">
+      <main class="conv-col">
+        <div class="stream" id="stream"></div>
+        <div class="composer-wrap">
+          <div class="composer" id="composer"></div>
+        </div>
+      </main>
+
+      <aside class="insp-col" aria-label="会话环境信息">
+        <div class="insp-card">
+          <h3 class="insp-h">环境</h3>
+          <ul class="insp-list" id="insp-env"></ul>
+          <div class="insp-fix-pill" id="insp-note"></div>
+        </div>
+        <div class="insp-card">
+          <h3 class="insp-h">上下文</h3>
+          <ul class="insp-list">
+            <li>
+              <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="4" y="4" width="8" height="8" rx="1.6"/><path d="M6 1.8v2.2M10 1.8v2.2M6 12v2.2M10 12v2.2M1.8 6H4M1.8 10H4M12 6h2.2M12 10h2.2" stroke-linecap="round"/></svg>
+              <b>Gemini 4 Neon</b>
+            </li>
+            <li>
+              <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 11a5.5 5.5 0 1 1 11 0"/><path d="M8 10.5l2.6-3.2" stroke-linecap="round"/></svg>
+              <span>推理强度 <b>高</b></span>
+            </li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Design Comparison Matrix -->
+  <section class="matrix-section">
+    <h2>三种方案与企业级 IM 对比决策（点击卡片可直接切换上方预览）</h2>
+    <div class="matrix-grid" id="matrix-grid">
+      <div class="m-card active" data-pick="a">
+        <div class="m-card-head">
+          <h3>方案 A · 右侧统一署名</h3>
+          <span class="tag rec">推荐 · 演进平滑</span>
+        </div>
+        <p>保持「右侧 = 输入指令、左侧 = AI 执行」的经典编程会话分区，取消挂角圆标，人类与 Agent 统一在气泡上方署名。</p>
+        <ul>
+          <li><strong>优点：</strong>单人→协作零认知切换；长会话里一眼扫右侧就能定位所有指令；移动端最省横向空间。</li>
+          <li><strong>取舍：</strong>多人连续发言时都在右侧，依赖「主蓝 vs 中性灰 + 头像署名」区分我与他人。</li>
+        </ul>
+      </div>
+
+      <div class="m-card" data-pick="b">
+        <div class="m-card-head">
+          <h3>方案 B · 三方分栏 IM</h3>
+          <span class="tag">微信 / ChatGPT 群聊感</span>
+        </div>
+        <p>我发的消息在右（蓝气泡），他人与 Agent 发的消息在左（带左侧头像的灰气泡），AI 回复保持左侧无气泡纯文本。</p>
+        <ul>
+          <li><strong>优点：</strong>极度符合日常 IM「右是我、左是别人」直觉，多人来回沟通最直观。</li>
+          <li><strong>风险：</strong>左栏同时存在「他人气泡 + AI 文本 + 工具卡片」，快速滚屏时输入与输出边界容易混淆，需显式给 AI 加小标头。</li>
+        </ul>
+      </div>
+
+      <div class="m-card" data-pick="c">
+        <div class="m-card-head">
+          <h3>方案 C · 企业左对齐时间线</h3>
+          <span class="tag rec">推荐 · 桌面端专业感最强</span>
+        </div>
+        <p>对齐 Slack / 飞书话题 / Linear 评论流：全员左对齐，固定左侧 28px 头像列，Prompt 用轻气泡卡片，AI 在下方展开。</p>
+        <ul>
+          <li><strong>优点：</strong>眼球始终沿左侧一条基线（F-pattern）扫读，宽屏下彻底消除左右乒乓跳动；多角色徽章扩展性最好。</li>
+          <li><strong>取舍：</strong>会改变 Hermesh 原有单人“右气泡”习惯（可全桌面统一，或作为桌面大屏的新默认）。</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="color-note">
+      <div>
+        <div class="swatch-row"><span class="sw" style="background:var(--bub)"></span>主色（品牌蓝）只属于「自己」</div>
+        在 iMessage / 飞书 / 微信 / ChatGPT 群聊里，高饱和主色只给当前视角下的“我”，余光 0.1 秒就能分辨哪句是自己发的。切到「全员蓝」即可看出反例。
+      </div>
+      <div>
+        <div class="swatch-row"><span class="sw" style="background:var(--bub-other);border:1px solid var(--sep)"></span>其他人类：克制中性灰 + 头像配色</div>
+        不要给每人分配不同高饱和彩虹气泡（暗黑模式难控对比度、易和状态色冲突），色彩识别交给头像本身，气泡保持统一中性底色。
+      </div>
+      <div>
+        <div class="swatch-row"><span class="sw" style="background:var(--bub-agent);border:1px solid var(--bub-agent-bd)"></span>Her / 外部 Agent：轻描边 + Agent 标</div>
+        透传 proto 的 <code>Actor.kind</code> 与 <code>Actor.label</code>：Her 永远显示猫头像，外部/已断开 Agent 显示原名 + 柔和图标，彻底消灭「已」字兜底圆标。
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+let svgUid = 0;
+function herCatSvg() {
+  const g = `hcG_${++svgUid}`;
+  return `
+<svg viewBox="8 16 104 104" aria-hidden="true">
+  <defs>
+    <linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e3e7ff"/>
+      <stop offset="100%" stop-color="#bcc6fb"/>
+    </linearGradient>
+  </defs>
+  <path d="M30 53L26 25L50 37Z" fill="#cbd3fb" stroke="#cbd3fb" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M90 53L94 25L70 37Z" fill="#cbd3fb" stroke="#cbd3fb" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M60 30C84 30 100 48 103 72C106 96 92 110 60 110C28 110 14 96 17 72C20 48 36 30 60 30Z" fill="url(#${g})"/>
+  <path d="M46 47H74C86 47 92 55 92 65.5C92 80 82 88 60 88C38 88 28 80 28 65.5C28 55 34 47 46 47Z" fill="#f7f8ff" opacity="0.92"/>
+  <ellipse cx="47.5" cy="64" rx="4.8" ry="5.5" fill="#3c2f3a"/>
+  <ellipse cx="72.5" cy="64" rx="4.8" ry="5.5" fill="#3c2f3a"/>
+  <circle cx="48.8" cy="62.2" r="1.3" fill="#fff"/>
+  <circle cx="73.8" cy="62.2" r="1.3" fill="#fff"/>
+  <ellipse cx="37" cy="72" rx="4.5" ry="2.4" fill="#ffa3be" opacity="0.65"/>
+  <ellipse cx="83" cy="72" rx="4.5" ry="2.4" fill="#ffa3be" opacity="0.65"/>
+  <path d="M56.5 72.5Q60 75.5 63.5 72.5" fill="none" stroke="#3c2f3a" stroke-width="2.4" stroke-linecap="round"/>
+</svg>`;
+}
+
+function antigravitySvg() {
+  const g = `agG_${++svgUid}`;
+  return `
+<svg viewBox="0 0 24 24" aria-hidden="true">
+  <defs>
+    <linearGradient id="${g}" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="50%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <rect width="24" height="24" rx="6" fill="#ffffff"/>
+  <path d="M6.2 18.2C8.4 13.5 10.2 5.8 12 5.8C13.8 5.8 15.6 13.5 17.8 18.2C16.2 17.4 14.3 14.6 12 14.6C9.7 14.6 7.8 17.4 6.2 18.2Z" fill="url(#${g})"/>
+</svg>`;
+}
+
+const CLAUDE_SVG = `
+<svg viewBox="0 0 24 24" aria-hidden="true">
+  <rect width="24" height="24" rx="12" fill="#d97757"/>
+  <path d="M12 5.5v13M5.5 12h13M7.4 7.4l9.2 9.2M16.6 7.4l-9.2 9.2" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/>
+</svg>`;
+
+const AGENT_FALLBACK_SVG = `
+<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" style="padding:3.5px">
+  <rect x="3.5" y="5.5" width="13" height="9.5" rx="3"/>
+  <path d="M10 2.5v3M7.5 10.2h.01M12.5 10.2h.01" stroke-linecap="round" stroke-width="1.8"/>
+</svg>`;
+
+function wangSvg() {
+  const g = `sky_${++svgUid}`;
+  return `
+<svg viewBox="0 0 32 32" aria-hidden="true">
+  <defs>
+    <radialGradient id="${g}" cx="50%" cy="46%" r="60%">
+      <stop offset="0%" stop-color="#b9d8fb"/>
+      <stop offset="58%" stop-color="#6e9ad4"/>
+      <stop offset="100%" stop-color="#20314b"/>
+    </radialGradient>
+  </defs>
+  <rect width="32" height="32" fill="url(#${g})"/>
+  <g stroke="#182334" stroke-width="1.15" stroke-linecap="round" opacity="0.82">
+    <path d="M16 32L16 19M16 24L10 19M16 22L22 18M4 30L11 17M28 30L21 17M2 15L12 15M30 14L20 15M6 4L13 13M26 4L19 13"/>
+  </g>
+</svg>`;
+}
+
+const state = {
+  layout: "a",
+  color: "neutral",
+  viewer: "owner",
+  theme: "dark",
+};
+
+const CALLOUTS = {
+  a: {
+    badge: ["good", "推荐方案 A · 右侧统一署名"],
+    text: "<strong>保留「右输入 / 左输出」心智</strong>，彻底移除冒泡挂角圆标（<code>.um-badge</code>），所有非本人发送者（协作者、Her、外部 Agent）统一在气泡上方展示 <strong>头像 + 名称 + 轻量徽章</strong>。改动最收敛，单人到协作零割裂。",
+  },
+  b: {
+    badge: ["info", "方案 B · 三方分栏 IM"],
+    text: "<strong>我靠右、他人与 Agent 靠左气泡、AI 保持左侧无气泡长文</strong>。很像微信 / ChatGPT 群聊，但需注意左侧同时承载「他人气泡 + AI 文本 + 工具卡」，因此这里给 AI 回复补上了淡淡的 <strong>Antigravity</strong> 标头来锚定视觉边界。",
+  },
+  c: {
+    badge: ["good", "推荐方案 C · 企业级左对齐时间线"],
+    text: "<strong>对标 Slack / 飞书话题 / Linear</strong>：所有角色固定左侧 28px 头像列，消除宽屏下“左读 AI → 右找气泡 → 左读 AI”的视线乒乓；自己的 Prompt 用淡品牌蓝轻卡片，他人用中性灰卡片，扩展性与信息密度最佳。",
+  },
+  bug: {
+    badge: ["bug", "现状复现（Bug 对比）"],
+    text: "<strong>复现你截到的两个 Bug</strong>：① <code>Chat.tsx</code> 把协作者的 <code>ownerId</code> 当成 Agent <code>clientId</code> 查不到，兜底成「已断开的 Agent」并截首字画成 <strong>红色「已」角标</strong>；② 共享视角下 <code>Inspector.tsx</code> 没判断 <code>shared</code>，把所有者显示成 <strong>「你 发起」</strong>。（切到 WangZY 视角可看全貌）",
+  },
+};
+
+const MESSAGES = [
+  {
+    id: "m1",
+    actorKind: "owner",
+    actorId: "owner",
+    name: "yipengfei",
+    time: "14:43",
+    text: "帮我检查一下 collab/p3-desktop 分支里协作消息的渲染逻辑，顺便看下 Inspector 的发起人字段。",
+    reply: {
+      tool: "Read · apps/desktop/src/renderer/src/session/Chat.tsx",
+      html: `<p>已定位到两处问题：<code>Chat.tsx</code> 第 525 行仅用 <code>by === "owner"</code> 判断是否展示 Agent 角标，未排除 <code>ActorKind.PERSON</code>；同时 <code>Inspector.tsx</code> 在共享会话里直接调用了 <code>grantLabel</code>。</p>`,
+    },
+  },
+  {
+    id: "m2",
+    actorKind: "person",
+    actorId: "wangzy",
+    name: "WangZY",
+    time: "14:44",
+    text: "你是谁？你这头像左边那个「已」是什么玩意 😅",
+    reply: {
+      html: `<p>那个「已」来自 <code>已断开的 Agent</code> 的首字——因为桌面端把你的 <code>ownerId</code> 当成外部 Agent <code>clientId</code> 去查本地授权列表，查不到后兜底画成了挂角圆标。</p>`,
+    },
+  },
+  {
+    id: "m3",
+    actorKind: "person",
+    actorId: "wangzy",
+    name: "WangZY",
+    approved: true,
+    time: "14:49",
+    quote: {
+      who: "Antigravity",
+      text: "需要确认一下协作气泡底色，以及 Agent 署名是否统一移到气泡上方。",
+    },
+    text: "我觉得把 Her 和外部 Agent 也统一到气泡上方更好看，麻烦一起把 TurnRail 和 Inspector 也检查下。",
+    reply: {
+      tool: "Grep · TurnRail.tsx, Inspector.tsx, transcript.ts",
+      html: `<p>核对完成：<code>TurnRail.tsx</code> 同样有 <code>by !== "owner"</code> 误判，且 <code>packages/core/src/transcript.ts</code> 丢弃了 <code>Actor.kind</code> 与 <code>Actor.label</code>，导致共享视角看所有者的 Her / 外部 Agent 时也会退化为「已断开的 Agent」。</p>`,
+    },
+  },
+  {
+    id: "m4",
+    actorKind: "her",
+    actorId: "c_her_homebook",
+    name: "Her",
+    time: "14:51",
+    text: "我刚跑完桌面端 E2E 测试，share-collaborator.spec.ts 里 12 条用例全部通过，另外发现暗色模式下气泡边框对比度可以再柔和一点。",
+    reply: null,
+  },
+  {
+    id: "m5",
+    actorKind: "external_agent",
+    actorId: "c_claude_desktop",
+    name: "Claude Desktop",
+    connected: true,
+    time: "14:52",
+    text: "已同步导出 Figma 设计 Token，圆角和暗色 surface 值和当前 app.css 一致。",
+    reply: null,
+  },
+  {
+    id: "m6",
+    actorKind: "external_agent",
+    actorId: "c_old_bot",
+    name: "Linear Triage Bot",
+    connected: false,
+    time: "14:53",
+    text: "已关联 Issue HER-418，修复合并后自动关闭该缺陷单。",
+    reply: {
+      html: `<p>收到，已把 <strong>Her</strong>、<strong>已连接外部 Agent</strong> 以及 <strong>已断开的历史 Agent</strong> 全部纳入统一署名方案：优先展示 <code>Actor.kind</code> 与 <code>Actor.label</code>，不再拿「已断开的 Agent」首字画圆标。</p>`,
+    },
+  },
+];
+
+function avatarHtml(kind, id, sizeClass, bugDisconnected = false) {
+  if (bugDisconnected) {
+    return `<span class="av ${sizeClass} av-bug-yi" title="已断开的 Agent">已</span>`;
+  }
+  if (id === "owner") return `<span class="av ${sizeClass} av-photo-yi">Y</span>`;
+  if (id === "wangzy") return `<span class="av ${sizeClass} av-photo-wang">${wangSvg()}</span>`;
+  if (id === "chenmo") return `<span class="av ${sizeClass} av-photo-chen">陈</span>`;
+  if (kind === "her") return `<span class="av ${sizeClass} av-her">${herCatSvg()}</span>`;
+  if (kind === "external_agent" && id === "c_claude_desktop") {
+    return `<span class="av ${sizeClass} av-claude">${CLAUDE_SVG}</span>`;
+  }
+  return `<span class="av ${sizeClass} av-neutral-agent">${AGENT_FALLBACK_SVG}</span>`;
+}
+
+function render() {
+  const root = document.documentElement;
+  root.dataset.layout = state.layout;
+  root.dataset.color = state.color;
+  root.dataset.viewer = state.viewer;
+  root.dataset.theme = state.theme;
+
+  // Callout
+  const c = CALLOUTS[state.layout];
+  document.getElementById("callout").innerHTML = `
+    <span class="badge ${c.badge[0]}">${c.badge[1]}</span>
+    <div>${c.text}</div>
+  `;
+
+  // Topbar where & faces & role chip
+  const shared = state.viewer !== "owner";
+  document.getElementById("th-where").innerHTML = shared
+    ? `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><circle cx="6" cy="5.5" r="2.2"/><path d="M2.2 12.8a3.8 3.8 0 0 1 7.6 0"/><circle cx="11.2" cy="6.2" r="1.8"/><path d="M10.4 12.8h3.4a2.8 2.8 0 0 0-2.6-2.9"/></svg>yipengfei · HomeBook · hermesh`
+    : `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><rect x="2.2" y="3" width="11.6" height="8" rx="1.4"/><path d="M1.2 12.6h13.6" stroke-linecap="round"/></svg>HomeBook · hermesh`;
+
+  const topFaces = state.viewer === "owner"
+    ? [{ id: "wangzy", on: true }, { id: "chenmo", on: false }]
+    : state.viewer === "collab"
+      ? [{ id: "owner", on: true }, { id: "chenmo", on: false }]
+      : [{ id: "owner", on: true }, { id: "wangzy", on: true }];
+
+  document.getElementById("top-faces").innerHTML = topFaces
+    .map(f => `<span class="face ${f.on ? "on" : ""}">${avatarHtml("person", f.id, "av-20")}</span>`)
+    .join("");
+
+  const chip = document.getElementById("role-chip");
+  if (state.viewer === "collab") {
+    chip.style.display = "inline-flex";
+    chip.textContent = "协作者";
+  } else if (state.viewer === "observer") {
+    chip.style.display = "inline-flex";
+    chip.textContent = "只读观察";
+  } else {
+    chip.style.display = "none";
+  }
+
+  // Composer
+  const comp = document.getElementById("composer");
+  if (state.viewer === "observer") {
+    comp.innerHTML = `<span>你正在观察 <b>yipengfei</b> 的会话（只读）</span>`;
+  } else if (state.viewer === "collab") {
+    comp.innerHTML = `<span>给 Antigravity 发消息 · 需 yipengfei 确认或直接发送</span><button class="send-btn">发送</button>`;
+  } else {
+    comp.innerHTML = `<span>给 Antigravity 发消息…</span><button class="send-btn">发送</button>`;
+  }
+
+  // Inspector
+  const inspIsBug = state.layout === "bug" && shared;
+  const starterRow = (!shared || inspIsBug)
+    ? `<li class="${inspIsBug ? "insp-bug-ring" : ""}">
+         <span class="av av-16 av-teal-you">你</span>
+         <span class="dim"><b>你</b> 发起</span>
+       </li>`
+    : `<li>
+         ${avatarHtml("person", "owner", "av-16")}
+         <span class="dim"><b>yipengfei</b> 发起</span>
+       </li>`;
+
+  document.getElementById("insp-env").innerHTML = `
+    ${starterRow}
+    <li>
+      <span class="av av-16" style="border-radius:4px">${antigravitySvg()}</span>
+      <span class="dim"><b>Antigravity</b> 执行</span>
+    </li>
+    <li>
+      <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><rect x="2.2" y="3" width="11.6" height="8" rx="1.4"/><path d="M1.2 12.6h13.6" stroke-linecap="round"/></svg>
+      <span>HomeBook</span>
+    </li>
+    <li>
+      <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><path d="M2.2 4.5a1.3 1.3 0 0 1 1.3-1.3h2.8l1.4 1.5h4.8a1.3 1.3 0 0 1 1.3 1.3v5.7a1.3 1.3 0 0 1-1.3 1.3h-9a1.3 1.3 0 0 1-1.3-1.3Z"/></svg>
+      <span>hermesh</span>
+    </li>
+    <li>
+      <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><circle cx="5" cy="4" r="1.5"/><circle cx="11" cy="6" r="1.5"/><circle cx="5" cy="12" r="1.5"/><path d="M5 5.5v5M11 7.5c0 2-6 1.5-6 3"/></svg>
+      <span>collab/p3-desktop</span>
+    </li>
+  `;
+
+  const inspNote = document.getElementById("insp-note");
+  if (!shared) {
+    inspNote.className = "insp-fix-pill";
+    inspNote.textContent = "所有者视角：此处显示「你 发起」正常，表示由你本人而非 Her 发起。";
+  } else if (inspIsBug) {
+    inspNote.className = "insp-fix-pill is-bug";
+    inspNote.textContent = "Bug 复现：对方视角下把 s.createdBy === \"owner\" 误显示成了「你 发起」！";
+  } else {
+    inspNote.className = "insp-fix-pill";
+    inspNote.textContent = "已修复：共享视角下自动读取 shared.sharer，正确显示「yipengfei 发起」。";
+  }
+
+  // Conversation Stream
+  let html = `<div class="time-line">今天 14:43</div>`;
+
+  for (const m of MESSAGES) {
+    const isMe =
+      (state.viewer === "owner" && m.actorId === "owner") ||
+      (state.viewer === "collab" && m.actorId === "wangzy");
+    const isAgent = m.actorKind === "her" || m.actorKind === "external_agent";
+    const tone = isMe ? "self" : isAgent ? "agent" : "human";
+
+    // In Bug mode:
+    // - Any non-owner human (m.actorKind === "person") gets the red "已" corner badge!
+    // - In shared view, Her and external agents ALSO degrade to "已" because viewer's st.clients doesn't have owner's clients!
+    // - In owner view, disconnected external agent (m6) ALSO degrades to "已"!
+    const bugHasBadge =
+      m.actorKind === "person" ||
+      (isAgent && (shared || m.connected === false));
+    const bugAgentAvatar =
+      m.actorKind === "her" && !shared
+        ? avatarHtml("her", m.actorId, "av-20")
+        : m.actorKind === "external_agent" && m.connected && !shared
+          ? avatarHtml("external_agent", m.actorId, "av-20")
+          : avatarHtml(m.actorKind, m.actorId, "av-20", true);
+
+    let badges = "";
+    if (m.actorKind === "her") {
+      badges += `<span class="sbadge agent">Agent</span>`;
+    } else if (m.actorKind === "external_agent") {
+      badges += `<span class="sbadge agent">Agent</span>`;
+      if (m.connected === false) badges += `<span class="sbadge disc">已断开</span>`;
+    }
+    if (state.layout === "c" && isMe) {
+      badges += `<span class="sbadge">你</span>`;
+    }
+
+    const hideHeader = isMe && state.layout !== "c";
+    const senderNameText = isMe && state.layout === "c"
+      ? `${m.name}`
+      : isMe
+        ? ""
+        : m.name;
+
+    const quoteHtml = m.quote
+      ? `<div class="mq"><b>${m.quote.who}</b><span>${m.quote.text}</span></div>`
+      : "";
+
+    const sideAvHtml = `<span class="side-av">${avatarHtml(m.actorKind, m.actorId, "av-28")}</span>`;
+    const inlineAvHtml = senderNameText ? avatarHtml(m.actorKind, m.actorId, "av-16") : "";
+
+    html += `
+      <div class="msg-row" data-tone="${tone}" data-has-bug="${bugHasBadge ? "1" : "0"}">
+        ${sideAvHtml}
+        <div class="msg-body">
+          <div class="sender-line ${hideHeader ? "self-hide" : ""}">
+            ${inlineAvHtml}
+            ${senderNameText ? `<span class="sname">${senderNameText}</span>` : ""}
+            ${badges}
+            ${state.layout === "c" ? `<span class="smeta">${m.time}</span>` : ""}
+          </div>
+          <div class="bub-wrap">
+            <span class="um-badge-bug">${bugAgentAvatar}</span>
+            <div class="bub">${quoteHtml}${m.text}</div>
+          </div>
+          <div class="msg-foot">
+            <span>${m.time}</span>
+            <span>拷贝</span>
+            ${m.actorKind === "owner" || m.actorKind === "person" ? "<span>分叉</span>" : ""}
+          </div>
+        </div>
+      </div>
+    `;
+
+    if (m.reply) {
+      html += `
+        <div class="am">
+          <div class="am-head">
+            <span class="av av-18" style="border-radius:5px">${antigravitySvg()}</span>
+            <b>Antigravity</b>
+            <span class="tag">执行 Agent</span>
+          </div>
+          ${m.reply.tool ? `<div class="tool-row"><span class="dot"></span><code>${m.reply.tool}</code></div>` : ""}
+          ${m.reply.html}
+        </div>
+      `;
+    }
+  }
+
+  document.getElementById("stream").innerHTML = html;
+
+  // Update active matrix card
+  document.querySelectorAll(".m-card").forEach(el => {
+    el.classList.toggle("active", el.dataset.pick === state.layout);
+  });
+}
+
+function bindSeg(id, key) {
+  const wrap = document.getElementById(id);
+  wrap.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-val]");
+    if (!btn) return;
+    state[key] = btn.dataset.val;
+    wrap.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === btn));
+    render();
+  });
+}
+
+bindSeg("seg-layout", "layout");
+bindSeg("seg-color", "color");
+bindSeg("seg-viewer", "viewer");
+bindSeg("seg-theme", "theme");
+
+document.getElementById("matrix-grid").addEventListener("click", (e) => {
+  const card = e.target.closest(".m-card[data-pick]");
+  if (!card) return;
+  state.layout = card.dataset.pick;
+  document.querySelectorAll("#seg-layout button").forEach(b => b.classList.toggle("on", b.dataset.val === state.layout));
+  render();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+
+render();
+</script>
+</body>
+</html>

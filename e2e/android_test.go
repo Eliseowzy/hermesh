@@ -292,6 +292,15 @@ func TestAndroid(t *testing.T) {
 		d.tap(t, byID("account"))
 		d.tap(t, byExactText("Settings"))
 		d.tap(t, byExactText("owner-mac"))
+		// The proxy is the providers page's last row (as on the Mac, where it sits under the providers): scrolled to.
+		d.tap(t, byID("env-providers"))
+		d.wait(t, 30*time.Second, "the providers", byID("agent-claude"))
+		for i := 0; i < 6; i++ {
+			if _, ok := d.find(byID("env-network")); ok {
+				break
+			}
+			d.adb("shell", "input", "swipe", "540", "1700", "540", "1000", "300")
+		}
 		d.tap(t, byID("env-network"))
 		proxy := d.wait(t, 30*time.Second, "the mode picker", byExactText("Proxy"))
 		test := d.wait(t, 10*time.Second, "Test", func(n uiNode) bool { return n.Desc == "Test" })
@@ -310,8 +319,9 @@ func TestAndroid(t *testing.T) {
 		d.wait(t, 60*time.Second, "the mode picker greyed while offline", greyed)
 		controlCall(t, control, "POST", "machine?up=1", nil)
 		d.gone(t, 60*time.Second, "the greyed mode picker once back", greyed)
-		d.tap(t, byID("back"))
-		d.tap(t, byID("back"))
+		d.tap(t, byID("back")) // the providers
+		d.tap(t, byID("back")) // the environment
+		d.tap(t, byID("back")) // Settings
 		d.tap(t, byID("close"))
 		d.tap(t, byID("drawer-dim"))
 	})
@@ -741,7 +751,7 @@ func (d androidEmulator) typeInto(t *testing.T, field func(uiNode) bool, s strin
 		typed := ""
 		for typed != s {
 			next := s[len(typed):min(len(typed)+piece, len(s))]
-			d.adb("shell", "input", "text", next)
+			d.adb("shell", "input", "text", strings.ReplaceAll(next, " ", "%s")) // a space would end the argument in the device's shell
 			typed += next
 			ok := false
 			for until := time.Now().Add(5 * time.Second); !ok && time.Now().Before(until); time.Sleep(150 * time.Millisecond) {

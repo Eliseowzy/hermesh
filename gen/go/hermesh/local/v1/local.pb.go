@@ -2643,7 +2643,11 @@ type GetStatusResponse struct {
 	McpAllowed bool `protobuf:"varint,23,opt,name=mcp_allowed,json=mcpAllowed,proto3" json:"mcp_allowed,omitempty"`
 	// mcp_allowed with no choice made yet: the connections from before there
 	// was one keep it on.
-	McpInherited  bool `protobuf:"varint,24,opt,name=mcp_inherited,json=mcpInherited,proto3" json:"mcp_inherited,omitempty"`
+	McpInherited bool `protobuf:"varint,24,opt,name=mcp_inherited,json=mcpInherited,proto3" json:"mcp_inherited,omitempty"`
+	// Remote control is on (SetLocalMachine): the owner's other devices and
+	// agents may use this device's machine. Always on for machine_only.
+	// While signed out they cannot, all the same.
+	RemoteControl bool `protobuf:"varint,25,opt,name=remote_control,json=remoteControl,proto3" json:"remote_control,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2842,6 +2846,13 @@ func (x *GetStatusResponse) GetMcpAllowed() bool {
 func (x *GetStatusResponse) GetMcpInherited() bool {
 	if x != nil {
 		return x.McpInherited
+	}
+	return false
+}
+
+func (x *GetStatusResponse) GetRemoteControl() bool {
+	if x != nil {
+		return x.RemoteControl
 	}
 	return false
 }
@@ -13589,7 +13600,7 @@ const file_hermesh_local_v1_local_proto_rawDesc = "" +
 	"\x11notice_public_key\x18\x03 \x01(\fR\x0fnoticePublicKey\x12\x14\n" +
 	"\x05kinds\x18\x04 \x03(\tR\x05kinds\"\x16\n" +
 	"\x14RegisterPushResponse\"\x12\n" +
-	"\x10GetStatusRequest\"\x8e\a\n" +
+	"\x10GetStatusRequest\"\xb5\a\n" +
 	"\x11GetStatusResponse\x12 \n" +
 	"\vinitialized\x18\x01 \x01(\bR\vinitialized\x12\x19\n" +
 	"\bowner_id\x18\x02 \x01(\tR\aownerId\x12\x1b\n" +
@@ -13618,7 +13629,8 @@ const file_hermesh_local_v1_local_proto_rawDesc = "" +
 	"\frelay_health\x18\x16 \x01(\v2\x1d.hermesh.local.v1.RelayHealthR\vrelayHealth\x12\x1f\n" +
 	"\vmcp_allowed\x18\x17 \x01(\bR\n" +
 	"mcpAllowed\x12#\n" +
-	"\rmcp_inherited\x18\x18 \x01(\bR\fmcpInherited\"z\n" +
+	"\rmcp_inherited\x18\x18 \x01(\bR\fmcpInherited\x12%\n" +
+	"\x0eremote_control\x18\x19 \x01(\bR\rremoteControl\"z\n" +
 	"\vRelayHealth\x12\x14\n" +
 	"\x05phase\x18\x01 \x01(\tR\x05phase\x12\x15\n" +
 	"\x06rtt_ms\x18\x02 \x01(\rR\x05rttMs\x12\x1f\n" +

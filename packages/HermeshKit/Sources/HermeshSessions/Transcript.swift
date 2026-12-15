@@ -380,6 +380,29 @@ private func isRedundantQuestionToolCall(_ it: Hermesh_Session_V1_TurnItem) -> B
 }
 
 /// A session's items reduced into conversation rows.
+/// A message a person the session is shared with wrote: their owner id and name, and whether the session's owner sent
+/// it for them (docs/collaboration-collaborator.md §3.4).
+public struct Byline: Equatable, Sendable {
+    public let personID: String
+    public let name: String
+    public let approved: Bool
+}
+
+/// The bylines of a conversation's messages, by the seq of each message's row (its `.user` step).
+public func sessionBylines(_ proj: Hermesh_Session_V1_SessionProjection?) -> [UInt64: Byline] {
+    guard let proj else { return [:] }
+    let runs = Dictionary(proj.runs.map { ($0.runID, $0) }, uniquingKeysWith: { _, b in b })
+    var out: [UInt64: Byline] = [:]
+    for it in proj.items where it.kind == .userMessage {
+        let run = runs[it.runID]
+        let actor = it.hasActor ? it.actor : run?.author
+        guard let actor, actor.kind == .person else { continue }
+        let approved = it.hasActor ? it.hasApprovedBy : run?.hasApprovedBy == true
+        out[itemSeq(it)] = Byline(personID: actor.id, name: actor.label, approved: approved)
+    }
+    return out
+}
+
 public func sessionTranscript(_ proj: Hermesh_Session_V1_SessionProjection?) -> [TranscriptItem] {
     guard let proj else { return [] }
     let runs = Dictionary(proj.runs.map { ($0.runID, $0) }, uniquingKeysWith: { _, b in b })

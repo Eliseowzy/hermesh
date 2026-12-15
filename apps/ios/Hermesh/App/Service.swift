@@ -285,6 +285,16 @@ extension AppAPI {
         try await call("\(sessionSvc)/ManageQueue", r, timeout: 15)
     }
 
+    /// The owner sends or declines a message a person the session is shared with wrote (docs/collaboration-collaborator.md §3.2).
+    func resolveProposal(_ r: Hermesh_Session_V1_ResolveProposalRequest) async throws -> Hermesh_Session_V1_ResolveProposalResponse {
+        try await call("\(sessionSvc)/ResolveProposal", r, timeout: 20)
+    }
+
+    /// Its author edits or withdraws a waiting message, or acknowledges that it was declined.
+    func updateProposal(_ r: Hermesh_Session_V1_UpdateProposalRequest) async throws -> Hermesh_Session_V1_UpdateProposalResponse {
+        try await call("\(sessionSvc)/UpdateProposal", r, timeout: 15)
+    }
+
     func updateSession(_ r: Hermesh_Session_V1_UpdateSessionRequest) async throws -> Hermesh_Session_V1_UpdateSessionResponse {
         try await call("\(sessionSvc)/UpdateSession", r, timeout: 15)
     }

@@ -13,7 +13,11 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 )
+
+// drainGrace is how long the shell's output may take to end after the shell did.
+const drainGrace = 500 * time.Millisecond
 
 // tempVars name the temp folder in a child's environment.
 var tempVars = []string{"TMPDIR"}
@@ -42,9 +46,19 @@ func resolve() (string, []string, string, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, sh, "-lic", `printf '__HERMESH_PATH__%s__HERMESH_ENV__' "$PATH"; env -0; printf '__HERMESH_END__'`)
+	// What a profile starts can keep the shell's output open after it ended,
+	// or keep the shell from ending: the first is not waited for, and the
+	// second is stopped with the shell. A session of its own makes them one
+	// group to stop, and leaves a terminal hermeshd runs in alone.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = drainGrace
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
+	if errors.Is(err, exec.ErrWaitDelay) { // the shell itself ended well
+		err = nil
+	}
 	var parts, env []string
 	problem, short := "", false
 	if _, p, ok := strings.Cut(string(out), "__HERMESH_PATH__"); err == nil && ok {

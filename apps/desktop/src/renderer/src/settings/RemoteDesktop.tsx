@@ -12,8 +12,10 @@ import "../her-computer/computer.css";
  * Environment › Remote Desktop (#settings/env/<id>/screen): environment-level switch,
  * active controller notice, macOS Screen Recording & Accessibility permissions (queried
  * directly from hermeshd without Her), and opening a session on a remote environment.
+ * This computer's is part of Remote Control (RemoteControl.tsx): there its switch waits for
+ * remote control (off).
  */
-export function RemoteDesktop({ m, onOpenScreen }: { m: Machine; onOpenScreen?: (machineId: string) => void }) {
+export function RemoteDesktop({ m, onOpenScreen, off }: { m: Machine; onOpenScreen?: (machineId: string) => void; off?: boolean }) {
   const { t } = useTranslation("settings");
   const tc = useTranslation("computer").t;
   const st = useStore();
@@ -60,7 +62,7 @@ export function RemoteDesktop({ m, onOpenScreen }: { m: Machine; onOpenScreen?: 
   const rows = isLocalMac ? macosScreenPermissions(m.status?.screen, window.hermesh?.macos ?? 0) : [];
 
   return (
-    <div className="form">
+    <>
       {viewer && (
         <div className="set-banner" role="status">
           <Icon name="display" />
@@ -79,7 +81,7 @@ export function RemoteDesktop({ m, onOpenScreen }: { m: Machine; onOpenScreen?: 
               on={enabled}
               label={t("screen.allow")}
               set={toggle}
-              disabled={pending !== null || !live}
+              disabled={pending !== null || !live || off}
             />
           </SRow>
         </div>
@@ -128,6 +130,6 @@ export function RemoteDesktop({ m, onOpenScreen }: { m: Machine; onOpenScreen?: 
           </button>
         </div>
       )}
-    </div>
+    </>
   );
 }

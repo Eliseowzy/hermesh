@@ -65,6 +65,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -74,7 +76,10 @@ import hermesh.local.v1.Local
 import hermesh.session.v1.SessionOuterClass.DispatchIntent
 import hermesh.session.v1.SessionOuterClass.FailureKind
 import hermesh.session.v1.SessionOuterClass.ForkSessionRequest
+import hermesh.session.v1.SessionOuterClass.MessageProposal
+import hermesh.session.v1.SessionOuterClass.ResolveProposalRequest
 import hermesh.session.v1.SessionOuterClass.SessionStatus
+import hermesh.session.v1.SessionOuterClass.UpdateProposalRequest
 import hermesh.session.v1.SessionOuterClass.UpdateSessionRequest
 import io.hermesh.android.AppModel
 import io.hermesh.android.GroupAbility
@@ -83,16 +88,23 @@ import io.hermesh.android.LocalModel
 import io.hermesh.android.Route
 import io.hermesh.android.SheetKind
 import io.hermesh.android.can
+import io.hermesh.android.canShare
 import io.hermesh.android.defaultMembers
+import io.hermesh.android.dropShare
+import io.hermesh.android.faces
 import io.hermesh.android.forkSession
 import io.hermesh.android.hideKeyboard
+import io.hermesh.android.leaveSession
 import io.hermesh.android.links.hasRemoteDesktop
 import io.hermesh.android.main.MenuButton
 import io.hermesh.android.main.SessionDialogs
 import io.hermesh.android.main.continueOnItems
 import io.hermesh.android.main.sessionActions
+import io.hermesh.android.person
 import io.hermesh.android.quotesSendAlone
+import io.hermesh.android.resolveProposal
 import io.hermesh.android.runCommand
+import io.hermesh.android.sharedSession
 import io.hermesh.android.ui.ActivityIndicator
 import io.hermesh.android.ui.AgentLogo
 import io.hermesh.android.ui.Alert
@@ -125,6 +137,7 @@ import io.hermesh.android.ui.monospaced
 import io.hermesh.android.ui.reduceMotion
 import io.hermesh.android.ui.semibold
 import io.hermesh.android.ui.tap
+import io.hermesh.android.updateProposal
 import io.hermesh.android.updateSession
 import io.hermesh.kit.L
 import io.hermesh.sessions.EnvironmentConnectionState
@@ -228,9 +241,23 @@ private fun SessionPageHost(sessionID: String, isRoot: Boolean, askedTarget: Sec
         }
     }
 
+    // Whose session this is, while another owner shares it with this one.
+    val sharerNow = if (st.isNew) null else model.sharedSession(sessionID)?.let { io.hermesh.android.personName(it.sharer) }
+    LaunchedEffect(sharerNow) {
+        val was = st.sharer
+        if (sharerNow != null) {
+            st.sharer = sharerNow
+        } else if (was != null && model.droppingShare != sessionID) {
+            // Its owner stopped sharing it while it was open; leaving it here is no news (SharedGoneView).
+            st.sharerGone = was
+        }
+    }
+
     val starting = st.starting
     val shown = st.displaySession
+    val gone = st.sharerGone
     when {
+        gone != null -> SessionScaffold(st, null) { pad -> Box(Modifier.padding(pad)) { SharedGoneView(gone) { model.leaveSession(sessionID) } } }
         st.isNew && starting != null -> StartingPage(st, starting)
         st.isNew -> NewSessionPage(st)
         shown != null && shown.isHerConversation -> io.hermesh.android.her.HerConversationPage(shown.sessionId, isRoot)
@@ -335,19 +362,34 @@ private fun SessionBar(st: SessionPageState, session: Session?, starting: Pair<S
         Row(Modifier.align(Alignment.CenterStart)) {
             if (!st.isRoot && nav.canPop) BarButton("chevron.left", L("Back"), "BackButton", onClick = nav.pop) else MenuButton()
         }
-        Box(Modifier.align(Alignment.Center).padding(horizontal = 52.dp)) {
+        // Two trailing controls (an observer's changes and ⋯, or the faces and ⋯): the title keeps clear of both, centred.
+        val twoTrailing = session != null && (model.sharedSession(session.sessionId) != null || model.faces(session.sessionId).isNotEmpty())
+        Box(Modifier.align(Alignment.Center).padding(horizontal = if (twoTrailing) 100.dp else 52.dp)) {
             when {
                 session != null -> {
                     val m = model.machines.firstOrNull { it.machineId == session.machineId }
-                    TitleCapsule(session.displayTitle, "${model.machineName(session.machineId)}/${session.projectId}", m, Modifier.tap(id = "session-info", label = L("Session Info")) {
+                    val place = "${model.machineName(session.machineId)}/${session.projectId}"
+                    val sharer = model.sharedSession(session.sessionId)?.let { io.hermesh.android.personName(it.sharer) }
+                    TitleCapsule(session.displayTitle, sharer?.let { "$it · $place" } ?: place, m, Modifier.tap(id = "session-info", label = L("Session Info")) {
                         model.sheet = SheetKind.SessionInfo(session.sessionId)
                     })
                 }
                 starting != null -> TitleCapsule(starting.first, starting.second, null)
             }
         }
-        if (session != null) {
-            Row(Modifier.align(Alignment.CenterEnd)) {
+        // A session another owner shares with this one: watched only (docs/collaboration.md §3.2).
+        val shared = session?.let { model.sharedSession(it.sessionId) }
+        if (session != null && shared != null) {
+            Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(8.dp)) { ObserverButtons(session, shared) }
+        } else if (session != null) {
+            // Who else can see the owner's session, lit while they have it open (§3.4).
+            val faces = model.faces(session.sessionId)
+            Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (faces.isNotEmpty()) {
+                    Box(Modifier.tap(id = "share-faces", label = shareFacesLabel(faces)) { model.sheet = SheetKind.Share(session.sessionId) }) {
+                        ShareFaces(faces.take(2), 24.dp)
+                    }
+                }
                 PullDownMenu({ sessionMore(st, session, rename = { renaming = true }, archive = { archiving = true }, delete = { deleting = true }) }, Modifier.confirmAnchor(anchor)) { open ->
                     BarButton("ellipsis", L("More"), "session-more", onClick = open)
                 }
@@ -378,6 +420,43 @@ private fun TitleCapsule(title: String, place: String, machine: Local.Machine?, 
     }
 }
 
+/** An observer's buttons in a shared session's bar (docs/collaboration.md §3.2): its code changes, and ⋯ with only Remove This Share. */
+@Composable
+private fun ObserverButtons(session: Session, shared: Local.SharedSession) {
+    val model = LocalModel.current
+    var removing by remember { mutableStateOf(false) }
+    BarButton("plusminus", L("Changes"), "observer-changes") { model.sheet = SheetKind.SessionChanges(session.sessionId, 0) }
+    PullDownMenu({
+        listOf(MenuItem.Action(L("Remove This Share…"), "person.crop.circle.badge.minus", destructive = true, id = "share-remove") { removing = true })
+    }) { open -> BarButton("ellipsis", L("More"), "session-more", onClick = open) }
+    if (removing) {
+        Alert(
+            L("Remove this share?"),
+            L("You can no longer see this session, and what this device saved of it is cleared. To see it again, %@ needs to invite you again.", io.hermesh.android.personName(shared.sharer)),
+            dismiss = { removing = false },
+            buttons = listOf(
+                AlertButton(L("Cancel"), AlertButton.Role.CANCEL),
+                AlertButton(L("Remove"), AlertButton.Role.DESTRUCTIVE, id = "share-remove-go") {
+                    // Leaving it is no news to show on its page (SharedGoneView).
+                    model.droppingShare = session.sessionId
+                    model.scope.launch {
+                        try {
+                            model.dropShare(shared.shareId)
+                            model.leaveSession(session.sessionId)
+                            model.show(L("Removed the share"))
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            model.droppingShare = ""
+                            model.report(e)
+                        }
+                    }
+                },
+            ),
+        )
+    }
+}
+
 /** The sync line stands in a page's title only where no composer can say it (iOS: `sync`); a session's never does. */
 @Suppress("UNUSED_PARAMETER", "FunctionName")
 private fun st_sync(model: io.hermesh.android.AppModel) = false
@@ -402,6 +481,10 @@ private fun sessionMore(st: SessionPageState, session: Session, rename: () -> Un
         }
     }
     val moves = mutableListOf<MenuItem>()
+    // Her's conversations are the owner's alone (docs/collaboration.md §3.1).
+    if (!session.isHerConversation && model.canShare) {
+        moves += MenuItem.Action(L("Invite to Collaborate…"), "person.badge.plus", id = "session-share") { model.sheet = SheetKind.Share(session.sessionId) }
+    }
     if (!session.isHerConversation && session.progress.turnCount > 0) {
         moves += MenuItem.Action(L("Fork Session"), "arrow.triangle.branch", enabled = machine?.let { it.online || it.local } ?: true, id = "session-fork") {
             model.scope.launch {
@@ -480,6 +563,19 @@ private fun SessionConversation(st: SessionPageState, s: Session) {
     val files = model.sessionFiles.model(s.sessionId, model.api)
     val archived = s.status == SessionStatus.SESSION_STATUS_ARCHIVED
     val pendingReq = if (archived) null else pendingRequest(activeProj)
+    // Another owner's session shared with this one: watched only, its files not readable (docs/collaboration.md §3.2).
+    val shared = model.sharedSession(s.sessionId)
+    val observing = shared != null
+    val owner = io.hermesh.android.personName(shared?.sharer)
+    // A collaborator also writes: their messages, and their answers to the agent's questions and plans (§3.3).
+    val collab = io.hermesh.android.collaborates(shared?.role)
+    val me = model.status.ownerId
+    val proposals = activeProj?.proposalsList.orEmpty()
+    val myAnswerWaits = pendingReq?.let { r ->
+        proposals.any { it.status == hermesh.session.v1.SessionOuterClass.ProposalStatus.PROPOSAL_STATUS_PENDING && it.requestId == r.requestId && it.author.id == me }
+    } ?: false
+    val answersReadOnly = observing && (!collab || myAnswerWaits)
+    val bylines = if (s.isHerConversation) emptyMap() else remember(activeProj) { io.hermesh.sessions.sessionBylines(activeProj) }
     val hasInlinePlan = pendingReq?.kind == hermesh.session.v1.SessionOuterClass.RuntimeRequestKind.RUNTIME_REQUEST_KIND_PLAN_REVIEW
     val fallbackQuestion = s.pendingQuestion?.takeIf { q ->
         pendingReq == null && !archived &&
@@ -519,13 +615,15 @@ private fun SessionConversation(st: SessionPageState, s: Session) {
         val busy = setOf(SessionStatus.SESSION_STATUS_QUEUED, SessionStatus.SESSION_STATUS_PREPARING, SessionStatus.SESSION_STATUS_RUNNING, SessionStatus.SESSION_STATUS_WAITING_INPUT)
         if (was in busy && (s.status == SessionStatus.SESSION_STATUS_IDLE || s.status == SessionStatus.SESSION_STATUS_CRASHED)) {
             val cur = st.currentSession ?: return@LaunchedEffect
-            files.refreshLive()
-            model.inspectSessionsGit(listOf(s.sessionId), force = true)
+            if (model.sharedSession(s.sessionId) == null) {
+                files.refreshLive()
+                model.inspectSessionsGit(listOf(s.sessionId), force = true)
+            }
             if (cur.isFailed) Haptic.ERROR.play() else if (!cur.progress.hasLastFailure()) Haptic.SUCCESS.play()
         }
     }
 
-    val turnActions = if (!s.isHerConversation && !archived && !s.offlineQueued && st.online) remember(st) {
+    val turnActions = if (!s.isHerConversation && !archived && !s.offlineQueued && st.online && !observing) remember(st) {
         PromptTurnActions(
             rewind = { turn, text, atts -> st.openRewindSheet(turn, text, atts) },
             fork = { turn, text, atts -> st.forkFromTurn(turn, text, atts) },
@@ -534,8 +632,16 @@ private fun SessionConversation(st: SessionPageState, s: Session) {
 
     val mig = model.migrations[s.sessionId]?.takeIf { it.phase.isActive || it.phase == io.hermesh.android.SessionMigrationJob.Phase.FAILED }
     val rows = buildList {
+        if (shared != null && !shared.online) {
+            add(Row("observer-offline", "note") {
+                Row(Modifier.testTag("observer-offline"), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Sym("wifi.slash", 13.dp, color = colors.secondaryLabel)
+                    T(L("%@’s %@ is offline. This is what was last read.", owner, model.machineName(shared.machineId)), style = Type.footnote, color = colors.secondaryLabel)
+                }
+            })
+        }
         if (mig != null) add(Row("migration", "banner") { SessionMigrationBanner(mig) })
-        if (archived) add(Row("archived", "note") { ArchivedNote(s) })
+        if (archived) add(Row("archived", "note") { ArchivedNote(s, if (observing) owner else null) })
         if (activeProj?.hasEarlierItems == true && st.loadingEarlierItems) {
             add(Row("earlier", "spinner") { Box(Modifier.fillMaxWidth().padding(bottom = 4.dp), contentAlignment = Alignment.Center) { ActivityIndicator(size = 16.dp) } })
         }
@@ -543,10 +649,19 @@ private fun SessionConversation(st: SessionPageState, s: Session) {
             val isEnd = step.id in memo.replyEnds
             val cp = if (isEnd && step is Step.Item) (step.item as? TranscriptItem.Agent)?.runId?.takeIf { it.isNotEmpty() }?.let { memo.checkpointsByRun[it] } else null
             add(Row(step.id, if (step is Step.Tools) "tools" else "item") {
-                StepView(step, s, memo.previousTurns.getOrNull(i), step.id in memo.writing, memo.replies[step.id], isEnd, cp)
+                StepView(step, s, memo.previousTurns.getOrNull(i), step.id in memo.writing, memo.replies[step.id], isEnd, cp, messageByline(model, step, bylines, me, shared))
             })
         }
         when {
+            answersReadOnly && pendingReq != null && (pendingReq.kind == hermesh.session.v1.SessionOuterClass.RuntimeRequestKind.RUNTIME_REQUEST_KIND_USER_INPUT || hasInlinePlan) ->
+                add(Row("observed-${pendingReq.requestId}", "question") {
+                    ObserverRequest(owner, if (myAnswerWaits) L("Your answer waits for %@ to confirm it.", owner) else null) {
+                        if (hasInlinePlan) PlanReviewPanel(s, pendingReq) {} else QuestionPanel(s, sessionQuestion(pendingReq))
+                    }
+                })
+            observing && fallbackQuestion != null -> add(Row("observed-${fallbackQuestion.questionId}", "question") {
+                ObserverRequest(owner) { QuestionPanel(s, fallbackQuestion) }
+            })
             pendingReq != null && pendingReq.kind == hermesh.session.v1.SessionOuterClass.RuntimeRequestKind.RUNTIME_REQUEST_KIND_USER_INPUT ->
                 add(Row("question-${pendingReq.requestId}", "question") {
                     QuestionPanel(s, sessionQuestion(pendingReq), { st.questionTyping = it }) { answers, decline ->
@@ -583,16 +698,16 @@ private fun SessionConversation(st: SessionPageState, s: Session) {
                     s, f, grant,
                     agentID = st.quotaRun?.modelSelection?.instanceId ?: fSel.instanceId.ifEmpty { null },
                     quotaRun = st.quotaRun,
-                    retry = if (st.canRetryFailure) ({ st.continueFailedTurn() }) else null,
+                    retry = if (st.canRetryFailure && !observing) ({ st.continueFailedTurn() }) else null,
                     retrying = st.retryingTurn,
                     chooseProviderLabel = if (f.kind == FailureKind.FAILURE_KIND_QUOTA) L("Try another Agent") else L("Try another model"),
-                    chooseProvider = if (st.recoveryProviders.isEmpty()) null else ({
+                    chooseProvider = if (st.recoveryProviders.isEmpty() || observing) null else ({
                         st.focused = false
                         st.pickingContinuation = true
                         st.pickingModel = true
                     }),
                     switchFail = swFail,
-                    stayOnBranch = if (swFail != null && !swFail.busy && st.canRecoverHere) ({ st.continueFailedTurn(stayOnBranch = swFail.currentBranch) }) else null,
+                    stayOnBranch = if (swFail != null && !swFail.busy && st.canRecoverHere && !observing) ({ st.continueFailedTurn(stayOnBranch = swFail.currentBranch) }) else null,
                 )
             })
         }
@@ -609,22 +724,63 @@ private fun SessionConversation(st: SessionPageState, s: Session) {
                 onMergeAll = { st.mergeQueuedRuns(queued) },
                 onSteerAll = { st.steerAllQueuedRuns(queued) },
                 onResume = { st.resumeHeldQueue() },
+                // Not the owner's: only their own messages to change; an observer, who has none, changes nothing.
+                collaborator = if (observing) me else null,
             )
         })
     }
 
+    // Sent, declined or withdrawn meanwhile: nothing left to save it into.
+    val editingWaits = st.editingProposal?.let { e -> proposals.any { it.proposalId == e.proposalId && it.status == hermesh.session.v1.SessionOuterClass.ProposalStatus.PROPOSAL_STATUS_PENDING } }
+    LaunchedEffect(editingWaits) { if (editingWaits == false) st.editingProposal = null }
+    // Told once, when the owner changes this person's role while they look (§3.1).
+    var lastRole by remember { mutableStateOf(shared?.role) }
+    LaunchedEffect(shared?.role) {
+        val was = lastRole
+        val now = shared?.role
+        lastRole = now
+        if (was == null || now == null || was == now) return@LaunchedEffect
+        when (now) {
+            hermesh.identity.v1.Identity.ShareRole.SHARE_ROLE_OBSERVER -> model.show(L("%@ made you an observer", owner))
+            hermesh.identity.v1.Identity.ShareRole.SHARE_ROLE_COLLABORATOR -> model.show(L("%@ now confirms each of your messages", owner))
+            hermesh.identity.v1.Identity.ShareRole.SHARE_ROLE_COLLABORATOR_DIRECT -> model.show(L("%@ now lets your messages run at once", owner))
+            else -> {}
+        }
+    }
+
     val listState = rememberLazyListState()
-    SessionScaffold(st, s, bottom = if (archived) null else ({
-        val showGitCapsule = !s.isHerConversation && !turnRunning && !st.sending && pendingReq == null && fallbackQuestion == null && !inlineTyping
+    SessionScaffold(st, s, bottom = if (archived && !(observing && !collab)) null else ({
+        val showGitCapsule = !observing && !s.isHerConversation && !turnRunning && !st.sending && pendingReq == null && fallbackQuestion == null && !inlineTyping
         val projectPath = model.projects.firstOrNull { it.machineId == s.machineId && it.projectId == s.projectId }?.path.orEmpty()
         ToEndArea(st, listState, rows.size, waitingAgent = if (hasInlinePrompt && !st.questionTyping) s.agent else null, waitingPlan = hasInlinePlan, todoSummary = todoEnd, queuedCount = queued.size)
+        if (observing && !collab) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (pendingReq != null && !hasInlinePrompt) {
+                    ObserverRequest(owner) { SessionRequestPanel(s, pendingReq, st.mode, st.ceiling, { false }) {} }
+                }
+                ObserverBar(s.sessionId, owner)
+            }
+            return@SessionScaffold
+        }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (proposals.isNotEmpty()) SessionProposalCards(st, s, proposals, me, shared)
             if (pendingReq != null && !hasInlinePrompt) {
-                androidx.compose.runtime.key(pendingReq.requestId) {
-                    SessionRequestPanel(s, pendingReq, st.mode, st.ceiling, { m -> st.setModeNow(m) }) { build -> st.respondNow(pendingReq, build) }
+                if (observing) {
+                    ObserverRequest(owner) { SessionRequestPanel(s, pendingReq, st.mode, st.ceiling, { false }) {} }
+                } else {
+                    androidx.compose.runtime.key(pendingReq.requestId) {
+                        SessionRequestPanel(s, pendingReq, st.mode, st.ceiling, { m -> st.setModeNow(m) }) { build -> st.respondNow(pendingReq, build) }
+                    }
                 }
             }
-            if (!inlineTyping) {
+            if (shared != null && collab && !shared.online) {
+                // Nothing a collaborator writes waits on this device for the machine (§3.3).
+                T(
+                    L("%@’s %@ is offline. You can send messages once it’s back.", owner, model.machineName(shared.machineId)),
+                    Modifier.padding(horizontal = 12.dp).fillMaxWidth().glass(Rounded(24.dp)).padding(horizontal = 16.dp, vertical = 12.dp).testTag("collab-offline"),
+                    style = Type.subheadline, color = colors.secondaryLabel,
+                )
+            } else if (!inlineTyping) {
                 AnimatedVisibility(
                     showGitCapsule,
                     enter = fadeIn(tween(160)) + slideInVertically(tween(160)) { it / 4 },
@@ -633,6 +789,13 @@ private fun SessionConversation(st: SessionPageState, s: Session) {
                     SessionGitCapsule(s, projectPath, files)
                 }
                 SessionComposer(st)
+                val note = when {
+                    !collab -> null
+                    st.editingProposal != null -> L("Editing a message that waits")
+                    shared?.role == hermesh.identity.v1.Identity.ShareRole.SHARE_ROLE_COLLABORATOR -> L("Sent once %@ confirms", owner)
+                    else -> null
+                }
+                if (note != null) T(note, Modifier.fillMaxWidth().testTag("collab-note"), style = Type.caption, color = colors.secondaryLabel, align = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     })) { pad ->
@@ -671,6 +834,57 @@ private fun SessionConversation(st: SessionPageState, s: Session) {
     LaunchedEffect(nearTop, activeProj?.hasEarlierItems, ready) {
         if (nearTop && ready && activeProj?.hasEarlierItems == true && !st.earlierBlockedOffline) st.loadEarlierItems()
     }
+}
+
+/**
+ * Who wrote a message over its bubble (docs/collaboration-collaborator.md §3.4): a person the
+ * session is shared with, or its owner when it is shared with this one.
+ */
+private fun messageByline(model: AppModel, step: Step, bylines: Map<Long, io.hermesh.sessions.Byline>, me: String, shared: Local.SharedSession?): MessageByline? {
+    val item = (step as? Step.Item)?.item as? TranscriptItem.User ?: return null
+    val owner = io.hermesh.android.personName(shared?.sharer)
+    val b = bylines[item.seq]
+    if (b != null) {
+        if (b.personID == me) return MessageByline(null, "")
+        return MessageByline(model.person(b.personID, b.name), b.name)
+    }
+    if (shared != null && (item.asker.isEmpty() || item.asker == "owner")) return MessageByline(shared.sharer, owner)
+    return null
+}
+
+/** Messages that wait for the owner (§3.2): everyone in the session sees them. */
+@Composable
+private fun SessionProposalCards(st: SessionPageState, s: Session, proposals: List<MessageProposal>, me: String, shared: Local.SharedSession?) {
+    val model = st.model
+    fun resolve(p: MessageProposal, send: Boolean) = st.proposalCall(p) { api ->
+        api.resolveProposal(
+            ResolveProposalRequest.newBuilder().setCommandId(java.util.UUID.randomUUID().toString()).setSessionId(s.sessionId)
+                .setProposalId(p.proposalId).setRevision(p.revision).setSend(send).build(),
+        )
+    }
+    fun change(p: MessageProposal, c: (UpdateProposalRequest.Builder) -> Unit) = st.proposalCall(p) { api ->
+        val r = UpdateProposalRequest.newBuilder().setCommandId(java.util.UUID.randomUUID().toString()).setSessionId(s.sessionId)
+            .setProposalId(p.proposalId).setRevision(p.revision)
+        c(r)
+        api.updateProposal(r.build())
+    }
+    ProposalCards(
+        proposals, me, isOwner = shared == null, ownerName = io.hermesh.android.personName(shared?.sharer),
+        mode = if (s.effectiveRuntimeMode == hermesh.identity.v1.Identity.RuntimeMode.RUNTIME_MODE_UNSPECIFIED) "" else modeTitle(s.effectiveRuntimeMode),
+        person = { id, label -> model.person(id, label) }, busy = st.proposalBusy,
+        act = ProposalActions(
+            send = { resolve(it, true) },
+            decline = { resolve(it, false) },
+            edit = { p ->
+                st.draft = p.text
+                st.attached = p.attachmentsList.map { Attached(it, SessionAttachmentStore.pictures[it.blobSha256]) }
+                st.editingProposal = p
+                st.focusAsked += 1
+            },
+            withdraw = { p -> change(p) { it.setWithdraw(true) } },
+            acknowledge = { p -> change(p) { it.setAcknowledge(true) } },
+        ),
+    )
 }
 
 /** The conversation, drawn from its end up: it opens at the end, and stays there as it grows while the owner is there. */
@@ -911,14 +1125,23 @@ internal fun SessionComposer(st: SessionPageState, halo: Color? = null) {
                 }
             }
         }
+        // A collaborator whose messages wait for the owner submits them; a waiting one being changed is saved (§3.3).
+        val submitText = if (st.editingProposal != null) L("Save")
+        else if (model.sharedSession(st.sessionID)?.role == hermesh.identity.v1.Identity.ShareRole.SHARE_ROLE_COLLABORATOR) L("Submit") else null
         Box(Modifier.fillMaxWidth()) {
             Column {
                 val style = (if (shellDraft) Type.body.monospaced else Type.body).copy(color = p.label)
+                // A draft put here from outside (a waiting message being changed, one restored) has the cursor at its end.
+                var field by remember { mutableStateOf(TextFieldValue(st.draft, TextRange(st.draft.length))) }
+                if (field.text != st.draft) field = TextFieldValue(st.draft, TextRange(st.draft.length))
                 BasicTextField(
-                    st.draft,
-                    { st.editDraft(it) },
+                    field,
+                    {
+                        field = it
+                        if (it.text != st.draft) st.editDraft(it.text)
+                    },
                     Modifier.fillMaxWidth()
-                        .padding(start = if (open) 10.dp else 44.dp, end = if (open) 0.dp else if (running) 88.dp else 44.dp)
+                        .padding(start = if (open) 10.dp else 44.dp, end = if (open) 0.dp else (if (running) 88.dp else 44.dp) + (if (submitText != null) 44.dp else 0.dp))
                         .heightIn(min = if (open) 60.dp else 36.dp)
                         .focusRequester(focus)
                         .onFocusChanged { hasFocus = it.isFocused; st.focused = it.isFocused }
@@ -971,8 +1194,14 @@ internal fun SessionComposer(st: SessionPageState, halo: Color? = null) {
                     else if (liveSteer) listOf(MenuItem.Action(L("Queue for Next Turn"), "text.append") { st.send(DispatchIntent.DISPATCH_INTENT_QUEUE) })
                     else listOf(MenuItem.Action(L("Interrupt & Send Now"), "bolt.fill") { st.send(DispatchIntent.DISPATCH_INTENT_STEER) })
                 }, enabled = canAltSend, onTap = { if (ready) st.send() }) {
-                    Box(Modifier.size(36.dp).background(p.accent.copy(alpha = if (ready) 1f else 0.4f), CircleShape).testTag("thread-send"), contentAlignment = Alignment.Center) {
-                        Sym("arrow.up", 17.dp, color = Color.White, label = sendLabel)
+                    if (submitText != null) {
+                        Box(Modifier.height(36.dp).background(p.accent.copy(alpha = if (ready) 1f else 0.4f), Capsule).padding(horizontal = 14.dp).testTag("thread-send"), contentAlignment = Alignment.Center) {
+                            T(submitText, style = Type.subheadline.semibold, color = Color.White, maxLines = 1)
+                        }
+                    } else {
+                        Box(Modifier.size(36.dp).background(p.accent.copy(alpha = if (ready) 1f else 0.4f), CircleShape).testTag("thread-send"), contentAlignment = Alignment.Center) {
+                            Sym("arrow.up", 17.dp, color = Color.White, label = sendLabel)
+                        }
                     }
                 }
             }

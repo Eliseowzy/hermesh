@@ -63,17 +63,18 @@ const changed = () => {
 
 // --- Preferences (the settings window sets them) ---
 
-const defaults: Preferences = { appearance: "system", preferredLight: "light", preferredDark: "dark", notifyHerReply: true, notifyHerRequest: true, notifyStarted: true, notifyQuestion: true, notifyResult: true, menuBadge: true, language: "system", stayOnline: true, keepAwakeLidClosed: false };
+const defaults: Preferences = { appearance: "system", preferredLight: "light", preferredDark: "dark", notifyHerReply: true, notifyHerRequest: true, notifyStarted: true, notifyQuestion: true, notifyResult: true, menuBadge: true, language: "system", launchAtLogin: true, keepAwakeLidClosed: false };
 let prefs: Preferences | undefined;
-let legacy: { keepDaemonOnQuit?: boolean; stayOnline?: boolean } = {};
+let legacy: { keepDaemonOnQuit?: boolean; stayOnline?: boolean; launchAtLogin?: boolean } = {};
 const prefsFile = () => path.join(app.getPath("userData"), "preferences.json");
 
 export function preferences(): Preferences {
   if (!prefs) {
     try {
       const raw = JSON.parse(fs.readFileSync(prefsFile(), "utf8"));
-      legacy = { keepDaemonOnQuit: raw.keepDaemonOnQuit, stayOnline: raw.stayOnline };
+      legacy = { keepDaemonOnQuit: raw.keepDaemonOnQuit, stayOnline: raw.stayOnline, launchAtLogin: raw.launchAtLogin };
       delete raw.keepDaemonOnQuit;
+      delete raw.stayOnline;
       if (typeof raw.notifyResult !== "boolean") {
         const old = [raw.notifyFailed, raw.notifyTurnDone].filter((value) => typeof value === "boolean");
         raw.notifyResult = old.length === 0 || old.includes(true);
@@ -95,16 +96,21 @@ export function activePalette(): Palette {
   return resolvePalette(preferences(), nativeTheme.shouldUseDarkColors);
 }
 
-export async function migrateStayOnline(loginItem: () => Promise<{ on: boolean }> | { on: boolean }, setLoginItem: (on: boolean) => unknown) {
+/**
+ * Opening at login, as an older app chose it: its Run in Background (which also kept the service
+ * on quit, as it now always does), or before that keeping the service on quit.
+ */
+export async function migrateLaunchAtLogin(loginItem: () => Promise<{ on: boolean }> | { on: boolean }, setLoginItem: (on: boolean) => unknown) {
   preferences();
-  if (typeof legacy.stayOnline === "boolean") return;
-  if (typeof legacy.keepDaemonOnQuit === "boolean") {
-    const on = legacy.keepDaemonOnQuit || (await loginItem()).on;
-    setPreferences({ stayOnline: on });
+  if (typeof legacy.launchAtLogin === "boolean") return;
+  if (typeof legacy.stayOnline === "boolean") {
+    setPreferences({ launchAtLogin: legacy.stayOnline });
+  } else if (typeof legacy.keepDaemonOnQuit === "boolean") {
+    setPreferences({ launchAtLogin: legacy.keepDaemonOnQuit || (await loginItem()).on });
   } else {
-    setPreferences({ stayOnline: preferences().stayOnline });
+    setPreferences({ launchAtLogin: preferences().launchAtLogin });
   }
-  await setLoginItem(preferences().stayOnline);
+  await setLoginItem(preferences().launchAtLogin);
 }
 
 export function applyAppearance() {
@@ -116,7 +122,7 @@ export function applyAppearance() {
 export function setPreferences(p: Partial<Preferences>): Preferences {
   const before = preferences();
   const next = { ...before };
-  for (const k of ["notifyHerReply", "notifyHerRequest", "notifyStarted", "notifyQuestion", "notifyResult", "menuBadge", "stayOnline", "keepAwakeLidClosed"] as const) if (typeof p[k] === "boolean") next[k] = p[k];
+  for (const k of ["notifyHerReply", "notifyHerRequest", "notifyStarted", "notifyQuestion", "notifyResult", "menuBadge", "launchAtLogin", "keepAwakeLidClosed"] as const) if (typeof p[k] === "boolean") next[k] = p[k];
   if (p.language === "system" || languages.includes(p.language as Language)) next[kLanguage] = p.language!;
   if (isLightPalette(p.preferredLight)) next.preferredLight = p.preferredLight;
   if (isDarkPalette(p.preferredDark)) next.preferredDark = p.preferredDark;
@@ -126,19 +132,19 @@ export function setPreferences(p: Partial<Preferences>): Preferences {
     if (isDarkPalette(p.appearance)) next.preferredDark = p.appearance;
   }
   prefs = next;
-  legacy.stayOnline = next.stayOnline;
+  legacy.launchAtLogin = next.launchAtLogin;
   applyAppearance();
   fs.mkdirSync(path.dirname(prefsFile()), { recursive: true });
   fs.writeFileSync(prefsFile(), JSON.stringify(next));
   for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send("preferences", next);
-  if (next.stayOnline !== before.stayOnline) stayOnlineListeners.forEach((f) => f(next.stayOnline));
+  if (next.launchAtLogin !== before.launchAtLogin) launchAtLoginListeners.forEach((f) => f(next.launchAtLogin));
   if (next.keepAwakeLidClosed !== before.keepAwakeLidClosed) lidSleepListeners.forEach((f) => f(next.keepAwakeLidClosed));
   changed();
   return next;
 }
 const kLanguage = "language" as const;
 
-export const stayOnlineListeners = new Set<(on: boolean) => void>();
+export const launchAtLoginListeners = new Set<(on: boolean) => void>();
 export const lidSleepListeners = new Set<(on: boolean) => void>();
 
 // --- Notifications ---

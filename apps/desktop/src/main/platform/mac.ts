@@ -43,20 +43,38 @@ function detectLid(): Promise<boolean> {
   });
 }
 
-function launchctl(args: string[]): Promise<{ ok: boolean; stdout: string }> {
+function launchctl(args: string[]): Promise<{ ok: boolean; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
-    execFile("launchctl", args, (err, stdout) => resolve({ ok: !err, stdout: String(stdout ?? "") }));
+    execFile("launchctl", args, (err, stdout, stderr) => resolve({ ok: !err, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") }));
   });
 }
 
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+// Which start of hermeshd is the latest: a newer one, or a stop, ends an older one's tries.
+let starts = 0;
+
+/**
+ * Starts hermeshd's job, which launchd may still be loading, or not run until the owner allows it
+ * in Login Items. Back once it started or after 3 s; until it does start, it is tried behind
+ * (RunAtLoad is false: nothing else starts it, not even allowing it).
+ */
 async function kickstartDaemon() {
-  const job = daemonJob();
-  const deadline = Date.now() + 3_000;
-  for (;;) {
-    const r = await launchctl(["kickstart", job]);
-    if (r.ok || mac.daemonNeedsApproval() || Date.now() >= deadline) return;
-    await new Promise((res) => setTimeout(res, 200));
+  const turn = ++starts;
+  const kick = () => launchctl(["kickstart", daemonJob()]);
+  let r = await kick();
+  for (let i = 0; i < 15 && !r.ok && turn === starts && !mac.daemonNeedsApproval(); i++) {
+    await pause(200);
+    r = await kick();
   }
+  if (r.ok || turn !== starts) return;
+  console.warn("hermeshd not started, trying on:", mac.daemonNeedsApproval() ? "not allowed in Login Items" : r.stderr.trim());
+  void (async () => {
+    for (;;) {
+      await pause(2_000);
+      if (turn !== starts) return;
+      if (!mac.daemonNeedsApproval() && (await kick()).ok) return;
+    }
+  })();
 }
 
 // The CLIs that come with the Claude and ChatGPT (Codex) desktop apps, after
@@ -97,6 +115,7 @@ export const mac: Platform = {
 
   async stopDaemon() {
     if (!installed) return;
+    starts++;
     const job = daemonJob();
     await launchctl(["kill", "SIGTERM", job]);
     const deadline = Date.now() + 5_000;
@@ -118,6 +137,7 @@ export const mac: Platform = {
   restartDaemon(why) {
     if (!installed) return;
     console.warn(`restarting hermeshd: ${why}`);
+    starts++;
     const job = daemonJob();
     const deadline = Date.now() + 15_000; // launchd kills it 5 s after the SIGTERM
     // SMAppService-submitted jobs reject `launchctl bootout`; unregistering

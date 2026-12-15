@@ -362,7 +362,10 @@ type LocalServiceClient interface {
 	// Brings the signer's open approval forward, for a signer that is not the
 	// app's child (Windows: docs/windows.md §7.3).
 	ShowSigner(context.Context, *v1.ShowSignerRequest) (*v1.ShowSignerResponse, error)
-	// This Mac as an execution machine.
+	// Remote control ("远程控制"): whether the owner's other devices and
+	// agents may use this device's own machine. Its own use goes on either
+	// way: off pauses the machine's relay link and listeners, it does not
+	// stop it. The first time on signs the machine's cert (Touch ID).
 	SetLocalMachine(context.Context, *v1.SetLocalMachineRequest) (*v1.SetLocalMachineResponse, error)
 	// Pairing.
 	LookupPairing(context.Context, *v1.LookupPairingRequest) (*v1.LookupPairingResponse, error)
@@ -2130,7 +2133,10 @@ type LocalServiceHandler interface {
 	// Brings the signer's open approval forward, for a signer that is not the
 	// app's child (Windows: docs/windows.md §7.3).
 	ShowSigner(context.Context, *v1.ShowSignerRequest) (*v1.ShowSignerResponse, error)
-	// This Mac as an execution machine.
+	// Remote control ("远程控制"): whether the owner's other devices and
+	// agents may use this device's own machine. Its own use goes on either
+	// way: off pauses the machine's relay link and listeners, it does not
+	// stop it. The first time on signs the machine's cert (Touch ID).
 	SetLocalMachine(context.Context, *v1.SetLocalMachineRequest) (*v1.SetLocalMachineResponse, error)
 	// Pairing.
 	LookupPairing(context.Context, *v1.LookupPairingRequest) (*v1.LookupPairingResponse, error)

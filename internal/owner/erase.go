@@ -117,7 +117,7 @@ func (o *Owner) eraseItems(ctx context.Context) (*eraseRun, error) {
 		return nil, err
 	}
 	for _, m := range machines {
-		if m.DeviceKeyId == "" {
+		if m.DeviceKeyId == "" && !m.Local { // unpaired (remote control off), this device's own has no key to tell by
 			add("machine", m.MachineName, m.MachineId, false, m.Online)
 		}
 	}

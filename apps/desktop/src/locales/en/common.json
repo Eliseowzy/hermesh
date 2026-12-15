@@ -3,7 +3,8 @@
     "connecting": "Connecting to the background service…",
     "needsApproval": "Allow Hermesh’s background service in System Settings › Login Items so it can run.",
     "openLoginItems": "Open Login Items Settings",
-    "noResponse": "Hermesh’s background service isn’t responding. It usually starts automatically; if this continues, reopen Hermesh.",
+    "noResponse": "Hermesh’s background service isn’t responding. Restart it; if this continues, reopen Hermesh.",
+    "restart": "Restart Background Service",
     "stopped": "Background service is stopped",
     "stoppedDesc": "Start it to view tasks, use Her, and let your other devices connect to this Mac.",
     "stoppedDesc_win": "Start it to view tasks, use Her, and let your other devices connect to this PC.",
@@ -99,8 +100,7 @@
     "herSection": "Her"
   },
   "accountMenu": {
-    "settings": "Settings…",
-    "newGrant": "Connect Agent…"
+    "settings": "Settings…"
   },
   "sessionMenu": {
     "open": "Open",
@@ -130,6 +130,8 @@
     "deleteButton": "Delete",
     "deleted": "Deleted “{{title}}”",
     "stillRunning": "Tasks are still running",
+    "deleteEndsSharing_one": "{{count}} person it’s shared with will lose access.",
+    "deleteEndsSharing_other": "{{count}} people it’s shared with will lose access.",
     "deleteKeepsChildren": "The tasks it sent are kept.",
     "addRepo": "Add Repository",
     "addRepoIdle": "Repositories are added while the session is idle",

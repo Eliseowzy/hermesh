@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
-import { launch, thisComputer } from "./app";
+import { launch } from "./app";
 
 test("fresh CLI install, Terminal login, and returning focus immediately surface auth state and models", async () => {
   const authFile = process.env.HERMESH_E2E_QODER_AUTH;
@@ -36,11 +36,9 @@ test("fresh CLI install, Terminal login, and returning focus immediately surface
     // 2. Open Settings -> Agent 提供方 and install Qoder via Hermesh's managed installer.
     const [settings] = await Promise.all([
       app.waitForEvent("window"),
-      page.evaluate(() => window.hermesh?.openSettings("env")),
+      page.evaluate(() => window.hermesh?.openSettings("providers")),
     ]);
     await settings.waitForLoadState();
-    const envPanel = settings.getByRole("main", { name: thisComputer });
-    await envPanel.getByRole("list", { name: "owner-mac" }).getByRole("listitem", { name: "Agent 提供方" }).click();
 
     const providers = settings.getByRole("main", { name: "Agent 提供方" });
     const installedOrTroubled = providers.getByRole("list", { name: "Agent 提供方" });
@@ -49,6 +47,9 @@ test("fresh CLI install, Terminal login, and returning focus immediately surface
 
     // Depending on whether /Applications/Qoder.app exists on the host Mac, Qoder starts
     // either in "未安装" ("安装…") or as APP_WITHOUT_CLI ("安装命令行工具…").
+    const fold = providers.getByRole("button", { name: /^未安装（\d+）$/ });
+    await expect(fold).toBeVisible({ timeout: 30_000 });
+    if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
     await expect(missingQoder.or(troubledQoder)).toBeVisible({ timeout: 30_000 });
     if (await missingQoder.isVisible()) {
       await missingQoder.getByRole("button", { name: "安装…" }).click();

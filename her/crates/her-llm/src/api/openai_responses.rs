@@ -225,6 +225,7 @@ impl WireApi for OpenAiResponsesApi {
             let mut request = req.http.post(format!("{}/responses",req.model.base_url.trim_end_matches('/'))).json(&body).header("Accept","text/event-stream");
             if let Some(key) = &req.credentials.api_key { request = req.model.compat.auth_header.unwrap_or(crate::model::AuthHeader::Bearer).apply(request, key); }
             for (k,v) in req.model.headers.iter().chain(req.credentials.headers.iter()) { request = request.header(k,v); }
+            request = http::apply_session_header(request, &req.model, &req.options);
             let response = match http::send(request,&req.timeouts,&req.model.compat.overflow_patterns()).await {
                 Ok(r) => r,
                 Err(e) => { yield StreamEvent::Failed(acc.fail(classify(e))); return; }

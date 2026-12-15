@@ -198,34 +198,51 @@ impl ModelRegistry {
     }
 
     /// An owned snapshot: callers never retain a lock across I/O. Built-in and the person's own
-    /// providers by id, then the external sources.
+    /// providers by id, then the external sources; an external source with the same id as a
+    /// built-in provider shadows it while active (e.g. an OAuth connection for a Token Plan).
     pub fn providers(&self) -> impl Iterator<Item = ProviderConfig> {
-        let mut result: Vec<_> = self.providers.values().cloned().chain(self.custom.read().values().cloned()).collect();
+        let sources: Vec<ProviderConfig> = self.sources.read().values().flatten().cloned().collect();
+        let shadowed: std::collections::HashSet<&str> = sources.iter().map(|p| p.id.as_str()).collect();
+        let mut result: Vec<_> = self
+            .providers
+            .values()
+            .filter(|p| !shadowed.contains(p.id.as_str()))
+            .cloned()
+            .chain(self.custom.read().values().cloned())
+            .collect();
         result.sort_by(|a, b| a.id.cmp(&b.id));
-        result.extend(self.sources.read().values().flatten().cloned());
+        result.extend(sources);
         result.into_iter()
     }
 
     /// How a provider's credentials stand, without copying its configuration.
     pub fn auth_status(&self, id: &str) -> Option<crate::AuthStatus> {
+        if let Some(status) = self.sources.read().values().flatten().find(|p| p.id == id).map(|p| p.auth.status(id)) {
+            return Some(status);
+        }
         if let Some(provider) = self.providers.get(id) {
             return Some(provider.auth.status(id));
         }
         if let Some(provider) = self.custom.read().get(id) {
             return Some(provider.auth.status(id));
         }
-        self.sources.read().values().flatten().find(|p| p.id == id).map(|p| p.auth.status(id))
+        None
     }
 
     pub fn provider(&self, id: &str) -> Option<ProviderConfig> {
-        self.providers.get(id).cloned().or_else(|| self.custom.read().get(id).cloned()).or_else(|| {
-            self.sources
-                .read()
-                .values()
-                .flatten()
-                .find(|p| p.id == id)
-                .cloned()
-        })
+        self.sources
+            .read()
+            .values()
+            .flatten()
+            .find(|p| p.id == id)
+            .cloned()
+            .or_else(|| self.providers.get(id).cloned())
+            .or_else(|| self.custom.read().get(id).cloned())
+    }
+
+    /// The built-in provider with `id`, ignoring any active connection overlay.
+    pub fn builtin_provider(&self, id: &str) -> Option<ProviderConfig> {
+        self.providers.get(id).cloned()
     }
 
     /// Replaces the person's own services with `providers`, as models.toml now says
@@ -279,6 +296,48 @@ impl ModelRegistry {
         for p in self.sources.write().remove(source).iter().flatten() {
             self.directory.forget(&p.id);
         }
+    }
+
+    /// Installs or clears a managed connection overlay for a built-in provider of the same id.
+    /// While installed, the managed provider shadows the built-in one without changing model ids.
+    pub fn replace_builtin_source(&self, id: &str, provider: Option<ProviderConfig>) -> Result<(), String> {
+        if !self.providers.contains_key(id) {
+            return Err(format!("unknown built-in provider '{id}'"));
+        }
+        let mut sources = self.sources.write();
+        match provider {
+            Some(p) => {
+                if p.id != id {
+                    return Err(format!("overlay provider id '{}' must match '{id}'", p.id));
+                }
+                sources.insert(id.to_string(), vec![p]);
+            }
+            None => {
+                sources.remove(id);
+            }
+        }
+        self.directory.forget(id);
+        Ok(())
+    }
+
+    /// Checks a Bearer key against an authentication/entitlement endpoint (e.g. a plan's
+    /// `verify_url` when its `/models` endpoint is public).
+    pub async fn verify_bearer(&self, url: &str, key: &str) -> Result<(), LlmError> {
+        let http = self.http_client()?;
+        let response = http
+            .get(url)
+            .timeout(Duration::from_secs(10))
+            .header(reqwest::header::ACCEPT, "application/json")
+            .bearer_auth(key)
+            .send()
+            .await
+            .map_err(|e| LlmError::from_reqwest(&e))?;
+        let status = response.status().as_u16();
+        if response.status().is_success() {
+            return Ok(());
+        }
+        let body = response.text().await.unwrap_or_default();
+        Err(LlmError::from_http(status, &body, None, &[]))
     }
 
     pub fn install_authorizer(&self, resolver: Arc<dyn crate::connection::ConnectionAuthorizer>) {
@@ -415,7 +474,10 @@ impl ModelRegistry {
                     .collect::<Vec<_>>()
                     .join(", "),
             })?;
-        if matches!(provider.auth, crate::AuthConfig::Managed) && provider.entry(model_id).is_none() {
+        if matches!(provider.auth, crate::AuthConfig::Managed)
+            && provider.listing.path.is_none()
+            && provider.entry(model_id).is_none()
+        {
             return Err(ResolveError::BadReference(reference.to_string()));
         }
         Ok(match self.lookup(&provider, model_id) {
@@ -538,7 +600,7 @@ impl ModelRegistry {
                         };
                         refresh_auth = false;
                         match authorization {
-                            Ok(a) => { let mut current = (*model).clone(); current.base_url = a.base_url; (Arc::new(current), a.credentials, a.transport.unwrap_or_else(|| api.clone())) }
+                            Ok(a) => { let mut current = (*model).clone(); if !a.base_url.is_empty() { current.base_url = a.base_url; } (Arc::new(current), a.credentials, a.transport.unwrap_or_else(|| api.clone())) }
                             Err(error) => {
                                 if error.kind.is_retryable() && retry.allows(attempt, *first_failure.get_or_insert_with(Instant::now)) {
                                     break 'attempt error;
@@ -848,5 +910,71 @@ mod tests {
                 .key_env_vars()
                 .contains(&"DEEPSEEK_API_KEY".to_string())
         );
+    }
+
+    #[test]
+    fn builtin_source_overlay_shadows_without_duplicating() {
+        let registry = ModelRegistry::new(Catalog::builtin().unwrap(), RegistryOptions::default());
+        assert!(matches!(registry.auth_status("opencode-go"), Some(crate::AuthStatus::Missing(_))));
+        let mut managed = registry.builtin_provider("opencode-go").unwrap();
+        managed.auth = crate::AuthConfig::Managed;
+        managed.plan = None;
+        registry.replace_builtin_source("opencode-go", Some(managed)).unwrap();
+        assert_eq!(registry.providers().filter(|p| p.id == "opencode-go").count(), 1);
+        assert_eq!(registry.auth_status("opencode-go"), Some(crate::AuthStatus::Managed));
+        assert!(registry.provider("opencode-go").unwrap().plan.is_none());
+        // Reverting restores the built-in API-key provider.
+        registry.replace_builtin_source("opencode-go", None).unwrap();
+        assert_eq!(registry.providers().filter(|p| p.id == "opencode-go").count(), 1);
+        assert!(registry.provider("opencode-go").unwrap().plan.is_some());
+    }
+
+    #[tokio::test]
+    async fn session_header_sends_cache_key_and_falls_back_when_stateless() {
+        use wiremock::matchers::{header, header_exists, method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        let sse = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+        Mock::given(method("POST"))
+            .and(path("/v1/chat/completions"))
+            .and(header("x-opencode-session", "conv-42"))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(sse, "text/event-stream"))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/v1/chat/completions"))
+            .and(header_exists("x-opencode-session"))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(sse, "text/event-stream"))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let mut catalog = Catalog::default();
+        let mut p = Catalog::builtin().unwrap().providers["opencode-go"].clone();
+        p.base_url = format!("{}/v1", server.uri());
+        p.auth = crate::AuthConfig::ApiKey { env: vec![], value: Some("test-key".into()) };
+        catalog.providers.insert("opencode-go".into(), p);
+        let registry = ModelRegistry::new(catalog, RegistryOptions::default());
+        let model = registry.resolve("opencode-go/kimi-k3.1-pro").unwrap().model;
+
+        let ctx = Context {
+            system: String::new(),
+            messages: vec![Message::User(UserMessage::text("hi").into())],
+            tools: vec![],
+        };
+        // 1. With conversation cache_key
+        let events: Vec<_> = registry
+            .stream(model.clone(), ctx.clone(), RequestOptions { cache_key: Some("conv-42".into()), ..Default::default() })
+            .collect()
+            .await;
+        assert!(matches!(events.last(), Some(StreamEvent::Done(_))));
+        // 2. Without cache_key (stateless auxiliary request such as title generation)
+        let events: Vec<_> = registry
+            .stream(model, ctx, RequestOptions { cache_key: None, ..Default::default() })
+            .collect()
+            .await;
+        assert!(matches!(events.last(), Some(StreamEvent::Done(_))));
     }
 }

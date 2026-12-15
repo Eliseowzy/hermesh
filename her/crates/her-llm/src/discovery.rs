@@ -271,7 +271,7 @@ pub(crate) fn parse_page(page: &Value, models: &mut Vec<ListedModel>) -> Result<
 /// Kinds a list may give that are not chat models.
 const NOT_CHAT_KINDS: &[&str] = &[
     "embedding", "embeddings", "embed", "image", "video", "speech", "audio", "transcription", "reranking", "rerank",
-    "realtime", "moderation",
+    "realtime", "moderation", "decision",
 ];
 
 /// A count from a number or a numeric string; zero means unknown.
@@ -310,8 +310,18 @@ fn reasoning_options_of(item: &Value) -> Vec<ReasoningOption> {
             out.push(ReasoningOption::BudgetTokens { min: None, max: None });
         }
     }
+    if item.pointer("/capabilities/reasoning/toggle").and_then(Value::as_bool) == Some(true) {
+        out.push(ReasoningOption::Toggle);
+    }
+    if let Some(budget) = item.pointer("/capabilities/reasoning/budget").and_then(Value::as_object) {
+        out.push(ReasoningOption::BudgetTokens {
+            min: budget.get("min").and_then(count),
+            max: budget.get("max").and_then(count),
+        });
+    }
     let mut efforts: Vec<String> = named(item.pointer("/capabilities/effort"))
         .into_iter()
+        .chain(named(item.pointer("/capabilities/reasoning/effort")))
         .chain(named(item.pointer("/reasoning/supported_efforts")))
         .filter(|e| e != "supported")
         .collect();
@@ -347,11 +357,11 @@ fn listed(id: &str, item: &Value) -> ListedModel {
     });
     let context = first_count(&[
         "/context_length", "/context_window", "/max_context_length", "/max_model_len", "/max_input_tokens", "/inputTokenLimit",
-        "/metadata/context_length", "/top_provider/context_length", "/meta/n_ctx_train",
+        "/metadata/context_length", "/top_provider/context_length", "/meta/n_ctx_train", "/limit/context",
     ]);
     // `max_tokens` means the output limit on some lists and the window on others: only smaller
     // than the window does it say the former.
-    let output = first_count(&["/max_output_tokens", "/max_completion_tokens", "/outputTokenLimit", "/top_provider/max_completion_tokens"])
+    let output = first_count(&["/max_output_tokens", "/max_completion_tokens", "/outputTokenLimit", "/top_provider/max_completion_tokens", "/limit/output"])
         .or_else(|| first_count(&["/max_tokens", "/metadata/max_tokens"]).filter(|m| context.is_some_and(|c| *m < c)));
     let mut tags = strings("/tags");
     tags.extend(strings("/metadata/tags"));
@@ -363,7 +373,7 @@ fn listed(id: &str, item: &Value) -> ListedModel {
     let mut modalities = strings("/architecture/input_modalities");
     modalities.extend(strings("/modalities/input"));
     let images = (!modalities.is_empty())
-        .then(|| modalities.iter().any(|m| m == "image"))
+        .then(|| modalities.iter().any(|m| m == "image" || m.starts_with("image/")))
         .or_else(|| cap("/capabilities/image_input"))
         .or_else(|| cap("/capabilities/vision"))
         .or_else(|| in_caps("vision"))
@@ -371,6 +381,7 @@ fn listed(id: &str, item: &Value) -> ListedModel {
         .or_else(|| tagged("vision"));
     let tool_call = (!parameters.is_empty())
         .then(|| parameters.iter().any(|p| p == "tools"))
+        .or_else(|| cap("/capabilities/tools"))
         .or_else(|| cap("/capabilities/function_calling"))
         .or_else(|| cap("/capabilities/trained_for_tool_use"))
         .or_else(|| in_caps("tools"))
@@ -382,20 +393,28 @@ fn listed(id: &str, item: &Value) -> ListedModel {
         .or_else(|| (!parameters.is_empty()).then(|| parameters.iter().any(|p| p == "reasoning")))
         .or_else(|| tagged("reasoning"))
         .or_else(|| cap("/capabilities/thinking"))
-        .or_else(|| at("/capabilities/reasoning").filter(|v| v.is_object()).map(|_| true))
         .or_else(|| cap("/capabilities/reasoning"))
+        .or_else(|| at("/capabilities/reasoning").filter(|v| v.is_object()).map(|_| true))
         .or_else(|| in_caps("thinking"))
         .or_else(|| cap("/supports_reasoning"))
         .or_else(|| at("/thinking").and_then(Value::as_bool));
     let kind = item.get("type").and_then(Value::as_str).map(str::to_ascii_lowercase);
-    let chat = match kind.as_deref() {
-        Some(k) if NOT_CHAT_KINDS.contains(&k) => Some(false),
-        _ => match item.get("mode").and_then(Value::as_str) {
-            Some(mode) => Some(mode == "chat" || mode == "responses"),
-            None => in_caps("completion"),
-        },
+    let owner = item.get("owned_by").and_then(Value::as_str).map(str::to_string);
+    // OpenCode's free-tier chat models are restricted to the OpenCode client and return HTTP 403
+    // from third-party clients.
+    let opencode_free = owner.as_deref() == Some("opencode") && id.ends_with("-free");
+    let chat = if opencode_free {
+        Some(false)
+    } else {
+        match kind.as_deref() {
+            Some(k) if NOT_CHAT_KINDS.contains(&k) => Some(false),
+            _ => match item.get("mode").and_then(Value::as_str) {
+                Some(mode) => Some(mode == "chat" || mode == "responses"),
+                None => in_caps("completion"),
+            },
+        }
     };
-    let protocols = strings("/supported_endpoint_types")
+    let mut protocols: Vec<String> = strings("/supported_endpoint_types")
         .iter()
         .filter_map(|t| match t.as_str() {
             "openai" => Some("openai-chat"),
@@ -405,8 +424,25 @@ fn listed(id: &str, item: &Value) -> ListedModel {
         })
         .map(str::to_string)
         .collect();
+    if protocols.is_empty()
+        && let Some(apis) = item.get("api").and_then(Value::as_object)
+    {
+        for key in apis.keys() {
+            let mapped = match key.as_str() {
+                "chat-completions" => Some("openai-chat"),
+                "messages" => Some("anthropic-messages"),
+                "responses" => Some("openai-responses"),
+                _ => None,
+            };
+            if let Some(proto) = mapped
+                && !protocols.iter().any(|p| p == proto)
+            {
+                protocols.push(proto.to_string());
+            }
+        }
+    }
     let mut alt_names: Vec<String> = Vec::new();
-    for key in ["alias_target", "hugging_face_id", "root", "baseModelId"] {
+    for key in ["alias_target", "hugging_face_id", "root", "baseModelId", "canonical_id"] {
         if let Some(name) = item.get(key).and_then(Value::as_str).map(|n| n.strip_prefix("models/").unwrap_or(n))
             && valid_id(name)
             && name != id
@@ -434,7 +470,7 @@ fn listed(id: &str, item: &Value) -> ListedModel {
         protocols,
         reasoning_options,
         chat,
-        owner: item.get("owned_by").and_then(Value::as_str).map(str::to_string),
+        owner,
     }
 }
 
@@ -599,6 +635,39 @@ mod tests {
         assert_eq!(listed("m", &json!({"id": "m", "mode": "embedding"})).chat, Some(false));
         assert_eq!(listed("l", &json!({"id": "l", "type": "llm"})).chat, None);
         assert_eq!(listed("x", &json!({"id": "x", "owned_by": "llamacpp", "meta": {"n_ctx_train": 131072}})).context_window, Some(131_072));
+        // OpenCode Go list items: limit, MIME modalities, nested reasoning options, api map, non-chat & free exclusions.
+        let go_chat = listed("deepseek-v4.1-flash", &json!({
+            "id": "deepseek-v4.1-flash", "owned_by": "opencode", "type": "chat",
+            "name": "DeepSeek V4.1 Flash", "canonical_id": "deepseek/deepseek-v4.1-flash-1214",
+            "modalities": {"input": ["text", "image/jpeg", "image/png"], "output": ["text"]},
+            "capabilities": {"tools": {"supported": true}, "reasoning": {"supported": true, "effort": ["low", "high", "max"]}},
+            "limit": {"context": 1000000, "output": 384000},
+            "api": {"chat-completions": {"base_url": "https://opencode.ai/inference/go/openai/v1"}}
+        }));
+        assert_eq!((go_chat.context_window, go_chat.max_output_tokens), (Some(1_000_000), Some(384_000)));
+        assert_eq!((go_chat.images, go_chat.tool_call, go_chat.reasoning, go_chat.chat), (Some(true), Some(true), Some(true), None));
+        assert_eq!(go_chat.protocols, ["openai-chat"]);
+        assert_eq!(go_chat.alt_names, ["deepseek/deepseek-v4.1-flash-1214"]);
+        assert_eq!(go_chat.reasoning_options, [ReasoningOption::Effort { values: vec!["low".into(), "high".into(), "max".into()] }]);
+
+        let go_claude = listed("claude-haiku-5-5", &json!({
+            "id": "claude-haiku-5-5", "owned_by": "opencode", "type": "chat",
+            "capabilities": {"tools": {"supported": true}, "reasoning": {"supported": true, "toggle": true, "effort": ["low", "high"]}},
+            "api": {"messages": {"base_url": "https://opencode.ai/inference/go/anthropic/v1"}}
+        }));
+        assert_eq!(go_claude.protocols, ["anthropic-messages"]);
+        assert_eq!(go_claude.reasoning_options, [ReasoningOption::Toggle, ReasoningOption::Effort { values: vec!["low".into(), "high".into()] }]);
+
+        let go_decision = listed("jev-1.14", &json!({
+            "id": "jev-1.14", "owned_by": "opencode", "type": "decision",
+            "capabilities": {"reasoning": {"supported": false}}
+        }));
+        assert_eq!((go_decision.chat, go_decision.reasoning), (Some(false), Some(false)));
+
+        let go_free = listed("subq-savant-1.4-free", &json!({
+            "id": "subq-savant-1.4-free", "owned_by": "opencode", "type": "chat"
+        }));
+        assert_eq!(go_free.chat, Some(false));
     }
 
     #[test]

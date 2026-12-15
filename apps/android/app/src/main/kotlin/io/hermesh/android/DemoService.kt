@@ -5,6 +5,7 @@ package io.hermesh.android
 import com.google.protobuf.ByteString
 import com.google.protobuf.Timestamp
 import hermesh.identity.v1.Identity
+import hermesh.identity.v1.Identity.ShareRole
 import hermesh.local.v1.Local
 import hermesh.machine.v1.Machine
 import hermesh.session.v1.SessionOuterClass.*
@@ -53,6 +54,8 @@ class DemoService {
     private val projects = ArrayList<Local.Project>()
     private val pairings = ArrayList<Local.PairingDetails>()
     private val sessions = ArrayList<Session>()
+    /** Who the demo owner shares with and who shares with it: only in the debug scenario (-DemoSharing). */
+    private var sharing = Local.Sharing.getDefaultInstance()
     private var workVersion = 0L
     private var deleted = emptyList<String>()
 
@@ -153,6 +156,7 @@ class DemoService {
         }
         finish("demo-finished-session", "Hello, world!")
         pairing(Identity.PairingKind.PAIRING_KIND_CLIENT)
+        if (sharingDemo) seedSharing(question)
     }
 
     private fun demoLimits(agent: String): Machine.AgentLimits {
@@ -300,6 +304,7 @@ class DemoService {
         Local.WatchResponse.newBuilder().setReset(true).setStatus(status)
             .addAllMachines(machines).addAllClients(clients).addAllDevices(devices).addAllProjects(projects)
             .addAllPairings(pairings).addAllSessions(sessions).addAllDeletedSessionIds(deleted).setWorkVersion(workVersion)
+            .setSharing(sharing)
             .build()
 
     private fun publish() {
@@ -456,12 +461,282 @@ class DemoService {
         changeMachine(machine) { it.status = it.status.toBuilder().setStorageCleanup(st).build() }
     }
 
+    // Sharing (debug only): a port of DemoSharing.swift
+
+    /** A session another owner shares with this one, as GetSession reads it (Sharing.kt). */
+    private fun sharedDemoSession(id: String): Session? = sharing.sharedWithMeList.firstOrNull { it.sessionId == id && it.hasSession() }?.session
+
+    private fun sharePerson(id: String, name: String, hint: String = ""): Local.SharePerson =
+        Local.SharePerson.newBuilder().setOwnerId(id).setName(name).setProvider(if (hint.isEmpty()) "" else "GitHub").setAccountHint(hint).build()
+
+    /**
+     * The debug-only sharing scenario (-DemoSharing): a session of the demo owner's shared with one person, someone
+     * asking to observe it and an invite by email nobody took yet; and a session someone else shares with the demo
+     * owner, an invite accepted that waits for its owner, and an invite by email to the demo owner (docs/collaboration.md §3).
+     */
+    private fun seedSharing(question: Question) {
+        val lin = sharePerson("owner-lin", "Lin Chen", hint = "l***@example.com")
+        val alex = sharePerson("owner-alex", "Alex Kim")
+        val soon = ts(Instant.now().plusSeconds(6L * 86400))
+
+        // The session another owner shares: what it last said, and its question waiting for its owner.
+        val sharedID = "demo-shared-session"
+        sessions += session(sharedID, "Fix the login redirect", "demo-alex-mac", SessionStatus.SESSION_STATUS_WAITING_INPUT).toBuilder()
+            .setAgent("claude").setActiveRunId("r1").setPendingRequestId(question.questionId)
+            .apply { progress = progress.toBuilder().setPendingQuestion(question).build() }
+            .build()
+        beginRun(sharedID, "r1", 1, "owner", RunStatus.RUN_STATUS_WAITING_REQUEST)
+        appendItem(sharedID, "r1", TurnItemKind.TURN_ITEM_KIND_USER_MESSAGE) {
+            it.setActor(owner).setText("After signing in, people land on the home page instead of the page they came from. Fix it.")
+        }
+        appendItem(sharedID, "r1", TurnItemKind.TURN_ITEM_KIND_ASSISTANT_MESSAGE) {
+            it.setText("The sign-in page drops the return address. Before I change it, one question.")
+        }
+        openQuestionRequest(sharedID, "r1", question)
+        if (collabDemo) seedCollab(lin)
+        val shared = sessions.first { it.sessionId == sharedID }
+        sessions.removeAll { it.sessionId == sharedID }
+
+        val b = Local.Sharing.newBuilder().setAvailable(true).setByEmail(true).setAccountName("Demo").setAccountEmail("demo@example.com")
+        // -DemoSharingOutdated: the shared session's machine runs a Hermesh too old to be observed.
+        if (LaunchArgs.has("-DemoSharingOutdated")) b.addOutdatedMachineIds("demo-linux")
+        b.addShares(
+            Local.Share.newBuilder().setShareId("share-lin").setMachineId("demo-linux").setSessionId("demo-finished-session")
+                .setPerson(lin).setCreatedAt(ts(Instant.now().minusSeconds(86400)))
+                .apply { if (collabDemo) role = ShareRole.SHARE_ROLE_COLLABORATOR },
+        )
+        b.addRequests(
+            Local.ShareRequest.newBuilder().setOfferId("offer-sam").setRequester(sharePerson("owner-sam", "Sam Lee", hint = "s***@example.com"))
+                .setHere(true).setMachineId("demo-linux").setSessionId("demo-finished-session").setExpiresAt(soon),
+        )
+        b.addEmailInvites(
+            Local.EmailInvite.newBuilder().setOfferId("offer-jo").setEmail("jo@example.com").setExpiresAt(soon)
+                .setHere(true).setMachineId("demo-linux").setSessionId("demo-finished-session"),
+        )
+        b.addSharedWithMe(
+            Local.SharedSession.newBuilder().setShareId("share-alex").setSharer(alex).setMachineId("demo-alex-mac").setMachineName("MacBook Pro")
+                .setOnline(true).setSessionId(sharedID).setSession(shared)
+                .setRole(if (collabDemo) ShareRole.SHARE_ROLE_COLLABORATOR else ShareRole.SHARE_ROLE_OBSERVER),
+        )
+        b.addPending(Local.PendingShare.newBuilder().setOfferId("offer-rin").setSharer(sharePerson("owner-rin", "Rin Sato")).setExpiresAt(soon))
+        b.addInvitesForMe(
+            Local.InviteForMe.newBuilder().setOfferId("offer-mo").setSharer(sharePerson("owner-mo", "Mo Park")).setExpiresAt(soon)
+                .setLink("https://hermesh.io/s#relay=wss%3A%2F%2Frelay.hermesh.io&owner=owner-mo&offer=offer-mo&key=AAAAAAAAAAAAAAAAAAAAAA"),
+        )
+        b.addPresence(
+            Local.SessionPresence.newBuilder().setSessionId("demo-finished-session")
+                .addViewers(Local.SessionViewer.newBuilder().setPerson(lin).setOnline(true).setShareId("share-lin")),
+        )
+        b.addPresence(
+            Local.SessionPresence.newBuilder().setSessionId(sharedID).setOwnerOnline(true)
+                .addViewers(Local.SessionViewer.newBuilder().setPerson(sharePerson("demo-owner", "Demo")).setOnline(true).setShareId("share-alex"))
+                .addViewers(
+                    Local.SessionViewer.newBuilder().setPerson(sharePerson("owner-kai", "Kai Wu")).setOnline(false)
+                        .setLastSeen(ts(Instant.now().minusSeconds(3600))),
+                ),
+        )
+        sharing = b.build()
+    }
+
+    /** The sharing calls, against the scenario's state; null: not one of them. */
+    private fun sharingCall(rpc: String, data: ByteArray): ByteArray? {
+        fun done(m: com.google.protobuf.MessageLite): ByteArray {
+            publish()
+            return m.toByteArray()
+        }
+        fun edit(change: (Local.Sharing.Builder) -> Unit) {
+            val b = sharing.toBuilder()
+            change(b)
+            sharing = b.build()
+        }
+        when (rpc) {
+            "GetSession" -> {
+                if (GetSessionRequest.parseFrom(data).sessionId != "demo-shared-session" || !revokeOnOpen) return null
+                revokeOnOpen = false
+                scope.launch {
+                    delay(3000)
+                    synchronized(lock) { stopSharingWithDemoOwner() }
+                }
+                return null
+            }
+            "CreateShareInvite" -> return done(
+                Local.CreateShareInviteResponse.newBuilder()
+                    .setLink("https://hermesh.io/s#relay=wss%3A%2F%2Frelay.hermesh.io&owner=demo-owner&offer=offer-new&key=AAAAAAAAAAAAAAAAAAAAAA")
+                    .setExpiresAt(ts(Instant.now().plusSeconds(7L * 86400))).build(),
+            )
+            "ApproveShareRequest" -> {
+                val id = Local.ApproveShareRequestRequest.parseFrom(data).offerId
+                sharing.requestsList.firstOrNull { it.offerId == id }?.let { q ->
+                    edit { b ->
+                        b.clearRequests().addAllRequests(sharing.requestsList.filter { it.offerId != id })
+                        b.addShares(
+                            Local.Share.newBuilder().setShareId("share-$id").setMachineId(q.machineId).setSessionId(q.sessionId)
+                                .setPerson(q.requester).setCreatedAt(ts(Instant.now())),
+                        )
+                    }
+                }
+                return done(Local.ApproveShareRequestResponse.getDefaultInstance())
+            }
+            "DeclineShareRequest" -> {
+                val id = Local.DeclineShareRequestRequest.parseFrom(data).offerId
+                edit { b ->
+                    b.clearRequests().addAllRequests(sharing.requestsList.filter { it.offerId != id })
+                    b.clearEmailInvites().addAllEmailInvites(sharing.emailInvitesList.filter { it.offerId != id })
+                }
+                return done(Local.DeclineShareRequestResponse.getDefaultInstance())
+            }
+            "RevokeShare" -> {
+                val id = Local.RevokeShareRequest.parseFrom(data).shareId
+                edit { it.clearShares().addAllShares(sharing.sharesList.filter { s -> s.shareId != id }) }
+                return done(Local.RevokeShareResponse.getDefaultInstance())
+            }
+            "InviteShareByEmail" -> {
+                val req = Local.InviteShareByEmailRequest.parseFrom(data)
+                val already = sharing.emailInvitesList.any { it.email == req.email }
+                if (!already) {
+                    edit {
+                        it.addEmailInvites(
+                            Local.EmailInvite.newBuilder().setOfferId("offer-${req.email}").setEmail(req.email).setHere(true)
+                                .setMachineId(req.machineId).setSessionId(req.sessionId).setExpiresAt(ts(Instant.now().plusSeconds(7L * 86400))),
+                        )
+                    }
+                }
+                return done(Local.InviteShareByEmailResponse.newBuilder().setAlready(already).build())
+            }
+            "PreviewShareInvite" -> {
+                if (!Local.PreviewShareInviteRequest.parseFrom(data).link.contains("offer=offer-mo")) throw APIError("not_found", "this invite is gone")
+                return done(Local.PreviewShareInviteResponse.newBuilder().setSharer(sharePerson("owner-mo", "Mo Park")).build())
+            }
+            "AcceptShareInvite" -> {
+                val link = Local.AcceptShareInviteRequest.parseFrom(data).link
+                sharing.invitesForMeList.firstOrNull { it.link == link }?.let { i ->
+                    edit { b ->
+                        b.clearInvitesForMe().addAllInvitesForMe(sharing.invitesForMeList.filter { it.offerId != i.offerId })
+                        b.addPending(Local.PendingShare.newBuilder().setOfferId(i.offerId).setSharer(i.sharer).setExpiresAt(i.expiresAt))
+                    }
+                }
+                return done(Local.AcceptShareInviteResponse.getDefaultInstance())
+            }
+            "DropShare" -> {
+                val id = Local.DropShareRequest.parseFrom(data).shareId
+                edit { it.clearSharedWithMe().addAllSharedWithMe(sharing.sharedWithMeList.filter { s -> s.shareId != id }) }
+                return done(Local.DropShareResponse.getDefaultInstance())
+            }
+            "ChangeShare" -> {
+                val req = Local.ChangeShareRequest.parseFrom(data)
+                val i = sharing.sharesList.indexOfFirst { it.shareId == req.shareId }
+                if (i >= 0) edit { it.setShares(i, sharing.sharesList[i].toBuilder().setRole(req.role)) }
+                return done(Local.ChangeShareResponse.newBuilder().setApplied(true).build())
+            }
+            "ListSessionModels" -> {
+                if (Machine.ListSessionModelsRequest.parseFrom(data).sessionId != "demo-shared-session") return null
+                return done(
+                    Machine.ListSessionModelsResponse.newBuilder().addAgents(
+                        Machine.SessionAgentModels.newBuilder().setInstanceId("claude").setDriver("claude").setDisplayName("Claude Code")
+                            .addModels(ModelCatalogEntry.newBuilder().setSlug("demo-model").setName("Demo Model")),
+                    ).build(),
+                )
+            }
+            "DispatchMessage" -> {
+                // A collaborator's message waits for the session's owner.
+                val req = DispatchMessageRequest.parseFrom(data)
+                if (req.sessionId != "demo-shared-session") return null
+                val p = proposal(req.sessionId, sharePerson("demo-owner", "Demo"), req.text)
+                return done(DispatchMessageResponse.newBuilder().setProposal(p).build())
+            }
+            "UpdateProposal" -> {
+                val req = UpdateProposalRequest.parseFrom(data)
+                val found = projection(req.sessionId).proposalsList.firstOrNull { it.proposalId == req.proposalId } ?: throw APIError("not_found", "no such message")
+                val p = found.toBuilder()
+                when {
+                    req.hasEdit() -> p.setText(req.edit.text).clearAttachments().addAllAttachments(req.edit.attachmentsList).setRevision(p.revision + 1)
+                    req.hasWithdraw() -> p.setStatus(ProposalStatus.PROPOSAL_STATUS_WITHDRAWN)
+                    req.hasAcknowledge() -> p.setAcknowledged(true)
+                }
+                putProposal(p.setUpdatedAt(ts(Instant.now())).build())
+                return done(UpdateProposalResponse.getDefaultInstance())
+            }
+            "ResolveProposal" -> {
+                val req = ResolveProposalRequest.parseFrom(data)
+                val found = projection(req.sessionId).proposalsList.firstOrNull { it.proposalId == req.proposalId } ?: throw APIError("not_found", "no such message")
+                val p = found.toBuilder().setStatus(if (req.send) ProposalStatus.PROPOSAL_STATUS_SENT else ProposalStatus.PROPOSAL_STATUS_DECLINED)
+                    .setResolvedBy(owner).setUpdatedAt(ts(Instant.now())).build()
+                putProposal(p)
+                if (req.send) {
+                    val runID = "r-${p.proposalId}"
+                    beginRun(req.sessionId, runID, 2, "owner", RunStatus.RUN_STATUS_COMPLETED)
+                    appendItem(req.sessionId, runID, TurnItemKind.TURN_ITEM_KIND_USER_MESSAGE) {
+                        it.setActor(p.author).setApprovedBy(p.resolvedBy).setText(p.text)
+                    }
+                }
+                return done(ResolveProposalResponse.getDefaultInstance())
+            }
+            "SetAccountName" -> {
+                val name = Local.SetAccountNameRequest.parseFrom(data).name
+                edit { it.setAccountName(name) }
+                return done(Local.SetAccountNameResponse.getDefaultInstance())
+            }
+        }
+        return null
+    }
+
+    /** What -DemoCollab adds: earlier messages each person wrote and their owner confirmed, and Lin's waiting one. */
+    private fun seedCollab(lin: Local.SharePerson) {
+        val me = sharePerson("demo-owner", "Demo")
+        appendItem("demo-shared-session", "r1", TurnItemKind.TURN_ITEM_KIND_USER_MESSAGE) {
+            it.setActor(Actor.newBuilder().setKind(ActorKind.ACTOR_KIND_PERSON).setId(me.ownerId).setLabel(me.name))
+                .setApprovedBy(owner).setText("Keep the return address when the session expires too.")
+        }
+        val mine = "demo-finished-session"
+        beginRun(mine, "r-lin", 2, "owner", RunStatus.RUN_STATUS_COMPLETED)
+        appendItem(mine, "r-lin", TurnItemKind.TURN_ITEM_KIND_USER_MESSAGE) {
+            it.setActor(Actor.newBuilder().setKind(ActorKind.ACTOR_KIND_PERSON).setId(lin.ownerId).setLabel(lin.name))
+                .setApprovedBy(owner).setText("Add a test for the empty project too.")
+        }
+        appendItem(mine, "r-lin", TurnItemKind.TURN_ITEM_KIND_ASSISTANT_MESSAGE) { it.setText("Added it; all tests pass.") }
+        proposal(mine, lin, "Also print the version in the greeting.")
+    }
+
+    /** A message a person wrote that waits for the owner, as its session says it. */
+    private fun proposal(sessionID: String, author: Local.SharePerson, text: String): MessageProposal {
+        val now = ts(Instant.now())
+        val p = MessageProposal.newBuilder().setProposalId("p-" + UUID.randomUUID().toString().take(6)).setSessionId(sessionID).setRevision(1)
+            .setAuthor(Actor.newBuilder().setKind(ActorKind.ACTOR_KIND_PERSON).setId(author.ownerId).setLabel(author.name))
+            .setText(text).setStatus(ProposalStatus.PROPOSAL_STATUS_PENDING).setCreatedAt(now).setUpdatedAt(now).build()
+        putProposal(p)
+        return p
+    }
+
+    /** A proposal changed: the session's list and counts, and the event that says so. */
+    private fun putProposal(p: MessageProposal) {
+        val list = projection(p.sessionId).proposalsList.filter { it.proposalId != p.proposalId } + p
+        projections[p.sessionId] = projection(p.sessionId).toBuilder().clearProposals().addAllProposals(list).build()
+        val waiting = list.filter { it.status == ProposalStatus.PROPOSAL_STATUS_PENDING }
+        val i = index(p.sessionId)
+        if (i >= 0) {
+            update(i) { it.setPendingProposals(waiting.size).clearPendingProposalAuthors().addAllPendingProposalAuthors(waiting.map { w -> w.author.label }.toSortedSet()) }
+            syncSession(p.sessionId)
+        }
+        emitEvent(p.sessionId) { it.setType("proposal.updated").setProposal(p) }
+    }
+
+    /** The owner of the shared session stops sharing it. */
+    private fun stopSharingWithDemoOwner() {
+        sharing = sharing.toBuilder().clearSharedWithMe().clearPresence()
+            .addAllPresence(sharing.presenceList.filter { it.sessionId != "demo-shared-session" }).build()
+        publish()
+    }
+
+    /** -DemoSharingRevoke: the owner of the shared session stops sharing it three seconds after it is first opened. */
+    private var revokeOnOpen = sharingDemo && LaunchArgs.has("-DemoSharingRevoke")
+
     // The core's calls
 
     fun call(method: String, request: ByteArray): ByteArray = synchronized(lock) { answer(method.substringAfterLast('/'), request) }
 
     private fun answer(rpc: String, data: ByteArray): ByteArray {
         val empty = ByteArray(0)
+        if (sharingDemo) sharingCall(rpc, data)?.let { return it }
         when (rpc) {
             "GetStatus" -> return status.toByteArray()
             "ListMachines" -> return Local.ListMachinesResponse.newBuilder().addAllMachines(machines).build().toByteArray()
@@ -497,7 +772,8 @@ class DemoService {
             "GetSession" -> {
                 val req = GetSessionRequest.parseFrom(data)
                 if (req.cachedOnly) return GetSessionResponse.getDefaultInstance().toByteArray()
-                val s = sessions.firstOrNull { it.sessionId == req.sessionId } ?: throw APIError("not_found", "session not found")
+                val s = sessions.firstOrNull { it.sessionId == req.sessionId } ?: sharedDemoSession(req.sessionId)
+                    ?: throw APIError("not_found", "session not found")
                 var p = projection(req.sessionId).toBuilder().setSession(s).build()
                 var hasEarlier = p.hasEarlierItems
                 if (req.itemLimit > 0) {
@@ -1317,6 +1593,14 @@ class DemoService {
         private const val DEMO_RECLAIMABLE = 4_200_000_000L
 
         private fun ts(at: Instant): Timestamp = Timestamp.newBuilder().setSeconds(at.epochSecond).setNanos(at.nano).build()
+
+        /** The debug-only sharing scenario (DemoSharing.swift): -DemoSharing, and with -DemoCollab both people are collaborators. */
+        val sharingDemo: Boolean get() = BuildConfig.DEBUG && (LaunchArgs.has("-DemoSharing") || LaunchArgs.has("-DemoCollab"))
+        val collabDemo: Boolean get() = BuildConfig.DEBUG && LaunchArgs.has("-DemoCollab")
+
+        /** -DemoShareNotice <offer id>: as if a share notice about it was tapped. */
+        val shareNoticeOffer: String?
+            get() = if (!BuildConfig.DEBUG) null else LaunchArgs.args.indexOf("-DemoShareNotice").takeIf { it >= 0 }?.let { LaunchArgs.args.getOrNull(it + 1) }
 
         /** "turnitem:<session>:<item>:<in|out|diff>", the blob a compacted item points at. */
         fun parseTurnItemBlobKey(key: String): Triple<String, String, String>? {

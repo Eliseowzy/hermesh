@@ -1,0 +1,117 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+import { launch, thisComputer, snap } from "./app";
+import { pdf } from "./pdf";
+
+test("PDF quotes, current page, screenshots, translation and source navigation", async () => {
+  test.setTimeout(180_000);
+  const { app, page } = await launch();
+  try {
+    const log = page.getByRole("log", { name: "对话" });
+    const composer = page.getByRole("textbox", { name: "消息" });
+    const send = async (text: string) => {
+      await composer.fill(text);
+      await composer.press("Enter");
+    };
+    await page.locator(".side-nav").getByRole("button", { name: /^Her/ }).click();
+    const choices = page.getByRole("list", { name: "选择 Her 在哪里运行" });
+    await choices.getByRole("listitem").filter({ hasText: thisComputer }).getByRole("button", { name: "开启 Her" }).click();
+    await expect(composer).toBeVisible({ timeout: 60_000 });
+    const picker = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "添加文件" }).click();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pdf-e2e-"));
+    await (await picker).setFiles(["report.pdf", "other.pdf"].map(name => {
+      const file = path.join(dir, name);
+      fs.writeFileSync(file, pdf([name, "The second page says hello"]));
+      return file;
+    }));
+    await send("[[mock:attach:uploads/report.pdf,uploads/other.pdf]] 发回来");
+    const files = log.locator(".batt");
+    await files.getByRole("button", { name: "查看 report.pdf" }).click({ timeout: 60_000 });
+    const preview = page.getByRole("complementary", { name: "report.pdf" });
+    await expect(preview.locator(".dcp-page")).toContainText("/ 2");
+    const pageNo = preview.getByRole("textbox", { name: "页码" });
+    await pageNo.fill("2");
+    await pageNo.press("Enter");
+    await expect(pageNo).toHaveValue("2");
+    await expect(preview.locator(".textLayer").nth(1)).toContainText("hello");
+    const textLayer = preview.locator(".textLayer").nth(1);
+    await expect(textLayer).toContainText("The second page says hello");
+    await textLayer.evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el.querySelector("span")!);
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    });
+    const note = preview.locator(".pdf-note textarea");
+    await expect(note).toBeFocused();
+    await note.fill("解释这个数字");
+    await note.press("Enter");
+    const cards = page.locator(".cmp .pdf-card");
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first()).toContainText("解释这个数字");
+    await preview.getByRole("button", { name: "框选区域" }).click();
+    const paper = preview.locator(".page canvas").nth(1);
+    await paper.scrollIntoViewIfNeeded();
+    const bounds = (await paper.boundingBox())!;
+    const y = Math.max(bounds.y, (await preview.locator(".dcp-scroll").boundingBox())!.y) + 45;
+    await page.mouse.move(bounds.x + 64, y);
+    await page.mouse.down();
+    await page.mouse.move(bounds.x + 225, y + 65, { steps: 6 });
+    await page.mouse.up();
+    await preview.locator(".pdf-note button[type=submit]").click();
+    await expect(cards).toHaveCount(2);
+    await cards.last().locator("button").first().click();
+    await expect(page.locator(".pdf-detail img")).toBeVisible();
+    await page.locator(".pdf-detail .link").click();
+    await expect(preview.locator(".pdf-flash i").first()).toBeVisible();
+    await preview.locator(".dcp-scroll").press("Escape");
+    await snap(page, "pdf-two-quotes");
+    await send("[[mock:pdf]] 这两处有什么关系？");
+    await expect(log).toContainText("PDF_CHECKED", { timeout: 60_000 });
+    await expect(log.locator(".pdf-card")).toHaveCount(2);
+    await expect(log.locator(".pdf-card img")).toHaveCount(1);
+    await expect(log).not.toContainText("[PDF context v1]");
+    await files.getByRole("button", { name: "查看 other.pdf" }).click();
+    await expect(page.locator(".pdf-tabs [role=tab]")).toHaveCount(2);
+    const cite = log.locator(".pdf-cite");
+    await cite.hover();
+    await expect(cite).toHaveAttribute("title", /report.pdf.*第 2 页/);
+    await cite.click();
+    await expect(pageNo).toHaveValue("2");
+    await preview.getByRole("button", { name: "使用 Her 翻译 PDF" }).click();
+    const translated = preview.locator(".pdf-paragraphs button").first();
+    await expect(translated).toContainText("Translated The second page says hello", { timeout: 30_000 });
+    if (await preview.locator(".dcp-scroll").isHidden()) {
+      await preview.getByRole("button", { name: "双语对照" }).click();
+    }
+    await expect(preview.locator(".dcp-scroll")).toBeVisible();
+    await preview.getByRole("button", { name: "仅译文" }).click();
+    await expect(preview.locator(".dcp-scroll")).toBeHidden();
+    const translation = preview.locator(".pdf-translation");
+    await translation.getByRole("button", { name: "上一页" }).click();
+    await expect(translated).toContainText("Translated report.pdf");
+    await translation.getByRole("button", { name: "下一页" }).click();
+    await expect(translated).toContainText("Translated The second page says hello");
+    await translated.click();
+    await expect(preview.locator(".dcp-scroll")).toBeVisible();
+    await expect(preview.locator(".pdf-flash i").first()).toBeVisible();
+    await snap(page, "pdf-translation");
+    await preview.locator(".dcp-scroll").press("Escape");
+    await pageNo.fill("1");
+    await pageNo.press("Enter");
+    await expect(pageNo).toHaveValue("1");
+    const toggle = page.getByRole("button", { name: "PDF", exact: true });
+    await toggle.click();
+    await expect(preview).toBeHidden();
+    await toggle.click();
+    await expect(preview.locator(".textLayer").first()).toContainText("report.pdf");
+    await expect(pageNo).toHaveValue("1");
+    await expect(preview.locator(".pdf-flash")).toHaveCount(0);
+  } finally {
+    await app.close();
+  }
+});

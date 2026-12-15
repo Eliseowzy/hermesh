@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { launch, pickAnswers, pickFrom, snap, thisComputer } from "./app";
+import { launch, pickAnswers, pickFrom, snap } from "./app";
 
 // Project groups on the desktop (docs/project-groups.md §3): a folder of three repositories made a group from Add
 // a Project, one of them left out of new sessions in its settings, a session on the other two (both changed, the
@@ -64,8 +64,7 @@ test("a project group: made from a folder of repositories, one left out by defau
     await expect(page.getByTestId("group-place")).toContainText("仓库 3/3");
 
     // Its settings: infra left out of new sessions; the change is saved as it is made.
-    const settings = await openSettings(app, page, "env");
-    await settings.getByRole("main", { name: thisComputer }).getByRole("list", { name: "owner-mac" }).getByRole("listitem", { name: "项目" }).click();
+    const settings = await openSettings(app, page, "projects");
     const list = settings.getByRole("main", { name: "项目" }).getByRole("listbox", { name: "项目" });
     await expect(list.getByRole("option", { name: "shop", exact: true })).toContainText("3 个仓库");
     await list.getByTestId("project-group-shop").click();
@@ -198,8 +197,7 @@ test("a new project group from Add a Project, its root picked; a folder of repos
     await page.keyboard.press("Escape");
 
     // From its settings, made a project group: under its own name, the folder its root, its repositories ticked.
-    const settings = await openSettings(app, page, "env");
-    await settings.getByRole("main", { name: thisComputer }).getByRole("list", { name: "owner-mac" }).getByRole("listitem", { name: "项目" }).click();
+    const settings = await openSettings(app, page, "projects");
     const list = settings.getByRole("main", { name: "项目" }).getByRole("listbox", { name: "项目" });
     await settings.getByLabel("「lab」的工作方式").selectOption("group");
     const upgrade = settings.getByRole("dialog", { name: "改成项目组" });

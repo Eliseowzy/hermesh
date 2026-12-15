@@ -263,6 +263,10 @@ class AppModel(demo: DemoService? = null) {
     var clients by observed(emptyList<Local.Client>()) { _, _ -> searchTextCache.clear() }
     var devices by observed(emptyList<Local.Device>())
     var projects by observed(emptyList<Local.Project>())
+    /** Who this owner shares sessions with, and who shares with it (docs/collaboration.md; Sharing.kt). */
+    var sharing by observed(Local.Sharing.getDefaultInstance())
+    /** The shared session this owner is leaving (DropShare): its page goes without saying it was stopped. */
+    var droppingShare by observed("")
     var pairings by observed(emptyList<Local.PairingDetails>())
 
     /** Today's work counted, for the team panel's head. */
@@ -1102,6 +1106,7 @@ class AppModel(demo: DemoService? = null) {
             r.removedProjectsList.map { "${it.machineId}/${it.projectId}" },
         ) { "${it.machineId}/${it.projectId}" }
         if (nextProjects != projects) projects = nextProjects
+        if (r.hasSharing() && r.sharing != sharing) sharing = r.sharing
         for (p in r.pairingsList) lookedUpPairings.remove(p.code)
         for (code in r.removedPairingCodesList) lookedUpPairings.remove(code)
         val nowAt = Instant.now()
@@ -1197,13 +1202,20 @@ class AppModel(demo: DemoService? = null) {
 
     fun session(id: String): Session? {
         sessions
-        return cachedSessionByID[id]
+        // A session another owner shares with this one is not among this owner's: as the machine last told of it.
+        return cachedSessionByID[id] ?: sharedSession(id)?.takeIf { it.hasSession() }?.session
     }
 
     fun grant(id: String): Local.Client? = clients.firstOrNull { it.grantId == id }
 
     /** Who started a session, as the person knows them. */
-    fun grantLabel(s: Session): String = if (s.createdBy == "owner") L("You") else clientLabel(s.createdBy)
+    fun grantLabel(s: Session): String {
+        if (s.createdBy == "owner" || s.createdBy.isEmpty()) {
+            sharedSession(s.sessionId)?.let { return personName(it.sharer) }
+            return L("You")
+        }
+        return clientLabel(s.createdBy)
+    }
 
     /** A client by its id (a session's created_by), as the person knows it. */
     fun clientLabel(clientID: String): String = clients.firstOrNull { it.clientId == clientID }?.label ?: L("Disconnected agent")
@@ -1235,7 +1247,9 @@ class AppModel(demo: DemoService? = null) {
     /** Immediately merges a newly started session into the list before Watch arrives. */
     fun noteStarted(s: Session) = replace(s)
 
-    fun machineName(id: String): String = machines.firstOrNull { it.machineId == id }?.machineName ?: id.take(12)
+    fun machineName(id: String): String = machines.firstOrNull { it.machineId == id }?.machineName
+        ?: sharing.sharedWithMeList.firstOrNull { it.machineId == id && it.machineName.isNotEmpty() }?.machineName
+        ?: id.take(12)
 
     val attentionCount: Int get() = sessions.count { it.status == SessionStatus.SESSION_STATUS_WAITING_INPUT } + pairings.size
 
@@ -1609,6 +1623,8 @@ class AppModel(demo: DemoService? = null) {
         val code = if (phase == Phase.Ready) PairingLink.code(url) else null
         when {
             code != null -> scope.launch { openPairingCode(code) }
+            // Someone's invite to a session (docs/collaboration.md §3.2).
+            phase == Phase.Ready && ShareLinks.isInvite(url) -> sheet = SheetKind.AcceptShare(url.toString())
             // A computer's QR, scanned with the Camera once this phone joined: nothing to do.
             phase == Phase.Ready && InviteLink.of(url) != null -> show(L("This iPhone has already joined"))
             else -> onboardingLink = url

@@ -7,12 +7,14 @@ import {
   ModelSelectionSchema,
   OptionDescriptorType,
   OptionValueSchema,
+  ProposalStatus,
   RunStatus,
   RuntimeRequestStatus,
   SessionProjectionSchema,
   SessionStatus,
   TurnItemKind,
   type BackgroundTask,
+  type MessageProposal,
   type ModelCatalogEntry,
   type ModelSelection,
   type OptionDescriptor,
@@ -335,6 +337,10 @@ export function applySessionEvent(
   if (ev.request) {
     requests = upsertBy(requests, ev.request, (r) => r.requestId);
   }
+  let proposals = base.proposals;
+  if (ev.proposal) {
+    proposals = upsertBy(proposals, ev.proposal, (p) => p.proposalId).filter(shownProposal);
+  }
   let checkpoints = base.checkpoints;
   if (ev.type === "session.rolled_back" && ev.checkpoint) {
     const maxOrd = ev.checkpoint.runOrdinal;
@@ -353,7 +359,13 @@ export function applySessionEvent(
     providerSessions: base.providerSessions,
     backgroundTasks,
     hasEarlierItems,
+    proposals,
   });
+}
+
+/** Whether the waiting area shows a proposal: waiting, or declined and not yet seen by its author (docs/collaboration-collaborator.md §3.2). */
+export function shownProposal(p: MessageProposal): boolean {
+  return p.status === ProposalStatus.PENDING || (p.status === ProposalStatus.DECLINED && !p.acknowledged);
 }
 
 /**

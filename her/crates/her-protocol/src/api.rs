@@ -49,6 +49,10 @@ pub mod method {
     pub const CHATGPT_STATUS: &str = "chatgpt/status";
     pub const CHATGPT_CANCEL: &str = "chatgpt/cancel";
     pub const CHATGPT_LOGOUT: &str = "chatgpt/logout";
+    pub const OPENCODE_LOGIN: &str = "opencode/login";
+    pub const OPENCODE_STATUS: &str = "opencode/status";
+    pub const OPENCODE_CANCEL: &str = "opencode/cancel";
+    pub const OPENCODE_LOGOUT: &str = "opencode/logout";
     pub const CONNECTIONS_LIST: &str = "connections/list";
     pub const CONNECTIONS_DISCOVER: &str = "connections/discover";
     pub const CONNECTIONS_CONNECT: &str = "connections/connect";
@@ -72,8 +76,29 @@ pub mod method {
     pub const SESSIONS_UNSUBSCRIBE: &str = "sessions/unsubscribe";
     pub const SESSION_RENAME: &str = "session/rename";
     /// Documents beside a conversation (document-editor-design §6).
+    pub const XLSX_CELLS: &str = "xlsx/cells";
+    pub const XLSX_WATCH: &str = "xlsx/watch";
+    pub const OFFICE_HISTORY: &str = "office/history";
+    pub const OFFICE_PAGE: &str = "office/page";
+    pub const OFFICE_OPEN: &str = "office/open";
+    pub const OFFICE_SYNC: &str = "office/sync";
+    pub const OFFICE_SAVE: &str = "office/save";
+    pub const OFFICE_UNDO: &str = "office/undo";
+    pub const OFFICE_REVIEW: &str = "office/review";
+    pub const XLSX_OPEN: &str = "xlsx/open";
+    pub const XLSX_CAPABILITIES: &str = "xlsx/capabilities";
+    pub const XLSX_RECOVER: &str = "xlsx/recover";
+    pub const XLSX_RESET: &str = "xlsx/reset";
+    pub const XLSX_MERGE: &str = "xlsx/merge";
+    pub const XLSX_SYNC: &str = "xlsx/sync";
+    pub const XLSX_STRUCTURE: &str = "xlsx/structure";
+    pub const XLSX_UNDO: &str = "xlsx/undo";
+    pub const XLSX_REDO: &str = "xlsx/redo";
+    pub const XLSX_SAVE: &str = "xlsx/save";
     pub const DOC_OPEN: &str = "doc/open";
     pub const DOC_CLOSE: &str = "doc/close";
+    pub const PDF_READ: &str = "pdf/read";
+    pub const PDF_TRANSLATE: &str = "pdf/translate";
     pub const DOC_VIEW: &str = "doc/view";
     pub const DOC_RESOLVE: &str = "doc/resolve";
     pub const DOC_LOCATE: &str = "doc/locate";
@@ -2392,6 +2417,26 @@ pub struct ChatGptCompleteParams {
     /// The redirect's `client_id`, when it has one: ChatGPT names there the client it registered.
     #[serde(default, skip_serializing_if = "Option::is_none")] pub client_id: Option<String>,
 }
+
+/// Only public login progress crosses RPC. OAuth tokens stay in the kernel credential store.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OpenCodeLoginState { Idle, Pending, Connected, Failed, Cancelled }
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct OpenCodeStatus {
+    pub state: OpenCodeLoginState,
+    pub login_id: Option<String>,
+    pub authorize_url: Option<String>,
+    pub user_code: Option<String>,
+    pub expires_in: Option<u64>,
+    pub message: Option<String>,
+    pub connection: Option<ConnectionView>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OpenCodeCancelParams { pub login_id: String }
 
 /// An inline base64 image passed to `models/title`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

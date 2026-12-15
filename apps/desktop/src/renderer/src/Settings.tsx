@@ -8,32 +8,33 @@ import { EnvironmentBadge, Icon } from "./icons";
 import { ToastView } from "./MainWindow";
 import { openPairing } from "./sheets/Pairing";
 import { SheetHost } from "./Sheets";
-import { settingsRoute, settingsUp, type SettingsPage } from "./settingsRoute";
+import { localEnvItem, localPages, settingsRoute, settingsUp, type SettingsPage } from "./settingsRoute";
 import { useNow, useStore, type Store } from "./store";
 import { Account } from "./settings/Account";
-import { Environment, addEnvironmentMenu, envItemTitle, envTitle, useDaemon } from "./settings/Environment";
+import { Devices } from "./settings/Devices";
+import { Environment, NoLocalMachine, envItemTitle, useDaemon } from "./settings/Environment";
 import { General } from "./settings/General";
 import { Grants, GrantsConnect, GrantsHelp } from "./settings/Grants";
 import { Notifications } from "./settings/Notifications";
 import { NetworkHelp } from "./settings/Network";
 import { ProjectsHelp } from "./settings/Projects";
+import { RemoteControl } from "./settings/RemoteControl";
 import { StorageRefresh } from "./settings/Storage";
 import { canShare } from "./share/model";
 import { SharingSettings } from "./share/SettingsShare";
 import "./settings/settings.css";
 
-/** The environments in the sidebar: this Mac first (whether or not it is one), then by name. */
-export function sidebarEnvs(st: Store): { id: string; m?: Machine }[] {
-  const local = st.machines.find((m) => m.local);
-  const others = st.machines.filter((m) => !m.local && !st.status?.machineOnly).sort((a, b) => a.machineName.localeCompare(b.machineName));
-  return [{ id: local?.machineId ?? "this", m: local }, ...others.map((m) => ({ id: m.machineId, m }))];
+/** The other environments in the sidebar, by name: this computer's own settings are pages of their own. */
+export function sidebarEnvs(st: Store): Machine[] {
+  if (st.status?.machineOnly) return [];
+  return st.machines.filter((m) => !m.local).sort((a, b) => a.machineName.localeCompare(b.machineName));
 }
 
 /**
  * The settings window (#settings or #settings/<page>[/<item>], settingsRoute.ts), laid out as
  * System Settings (docs/settings-environments.md §4.1): the account at the top of the sidebar,
- * the app's own pages, then every environment, this Mac first; the page on the right with back
- * and forward in its title bar.
+ * the app's own pages and this computer's (its agent providers, projects, Her, Remote Control),
+ * then the other environments; the page on the right with back and forward in its title bar.
  */
 export function SettingsWindow() {
   const { t } = useTranslation("settings");
@@ -44,16 +45,35 @@ export function SettingsWindow() {
   const [page, setPage] = useState<SettingsPage>(start.page);
   const [item, setItem] = useState(start.item);
   const [forward, setForward] = useState<string[]>([]);
-  // A machine only sets what is this Mac's: no grants, and no other machine.
+  // A machine only sets what is this Mac's: no devices, no grants, no sharing, no Her, and no other machine.
   const only = st.status?.machineOnly === true;
-  const shown: SettingsPage = only && page === "grants" ? "general" : page;
+  const shown: SettingsPage = only && (page === "grants" || page === "devices" || page === "share" || page === "her") ? "general" : page;
   const local = st.machines.find((m) => m.local);
+  const localId = local?.machineId;
   useWatchPendingAgents(local);
-  // "this" is this Mac's machine while it is one.
-  const resolved = shown === "env" ? item.replace(/^this(?=\/|$)/, local?.machineId ?? "this") : item;
+  // A link to this Mac as an environment ("env/<its id>/projects") opens its own page, once its id is known.
+  useEffect(() => {
+    if (page !== "env" || !localId || item.split("/")[0] !== localId) return;
+    const r = settingsRoute(`env/${item}`, localId);
+    setPage(r.page);
+    setItem(r.item);
+  }, [page, item, localId]);
+  const resolved = item;
   const envId = shown === "env" ? resolved.split("/")[0] : "";
-  const open = (p: SettingsPage, it = "") => (setPage(p), setItem(it), setForward([]));
-  const go = (it: string) => (setItem(it), setForward([]));
+  const isLocalPage = (localPages as readonly string[]).includes(shown) || (shown === "general" && resolved === "storage");
+  const envItem = shown === "env" ? resolved : localId ? localEnvItem(shown, resolved, localId) : undefined;
+  const sub = envItem?.split("/")[1];
+  const nav = (hash: string) => {
+    const r = settingsRoute(hash, localId);
+    setPage(r.page);
+    setItem(r.item);
+    setForward([]);
+  };
+  const navTo = useRef(nav);
+  navTo.current = nav;
+  const open = (p: SettingsPage, it = "") => nav([p, it].filter(Boolean).join("/"));
+  // An item of the page open; this Mac's pages give theirs as its environment's ("<id>/network"), which leads to its own page.
+  const go = (it: string) => (isLocalPage ? nav(`env/${it}`) : (setItem(it), setForward([])));
   const up = settingsUp(shown, resolved);
   const back = () => (setForward([resolved, ...forward]), setItem(up));
   const fwd = () => (setItem(forward[0]), setForward(forward.slice(1)));
@@ -63,7 +83,12 @@ export function SettingsWindow() {
     return !c.revoked && d && d.getTime() - now.getTime() <= 7 * 86_400_000;
   }).length;
   const envs = sidebarEnvs(st);
-  const title = (it: string) => (shown === "env" ? envItemTitle(t, it, envs.find((e) => e.id === it.split("/")[0])?.m) : shown === "account" ? t(only ? "pages.accountOnly" : "pages.account") : t(`pages.${shown}`));
+  const title = (it: string) => {
+    if (shown === "env") return envItemTitle(t, it, envs.find((m) => m.machineId === it.split("/")[0]));
+    if (shown === "account") return t("pages.account");
+    const e = localId ? localEnvItem(shown, it, localId) : undefined;
+    return e ? envItemTitle(t, e, local) : t(`pages.${shown}`);
+  };
   const label = title(resolved);
 
   // A request's notification, while a sheet here waits for requests (main/ipc.ts).
@@ -82,10 +107,8 @@ export function SettingsWindow() {
       }
     });
   }, [!!st.status]);
-  useEffect(() => window.hermesh?.onSettingsTab((s) => {
-    const r = settingsRoute(s);
-    open(r.page, r.item);
-  }), []);
+  // A link while open: one to this Mac's environment is put right by the effect above.
+  useEffect(() => window.hermesh?.onSettingsTab((hash) => navTo.current(hash)), []);
   useEffect(() => {
     document.title = label;
   }, [label]);
@@ -100,7 +123,7 @@ export function SettingsWindow() {
     return () => document.removeEventListener("keydown", onKey);
   }, [st.sheet]);
 
-  const nav = (p: "general" | "notifications" | "grants" | "share", icon: string, extra?: React.ReactNode) => (
+  const navItem = (p: Exclude<SettingsPage, "account" | "env">, icon: string, extra?: React.ReactNode) => (
     <button className={`nav-i ${p === shown ? "sel" : ""}`} aria-current={p === shown ? "page" : undefined} onClick={() => open(p)}>
       <Icon name={icon} />
       <span className="nav-n">{t(`pages.${p}`)}</span>
@@ -108,13 +131,15 @@ export function SettingsWindow() {
     </button>
   );
   const user = window.hermesh?.userName || "—";
+  // This Mac's background service stopped: said beside General, where this Mac's state is.
+  const localStopped = Boolean(daemon?.manageable && daemon.state === "stopped");
   const out = !only && (!st.status?.initialized || st.status.signedOut);
   return (
     <div className="settings">
       <aside className="side set-side">
         <div className="set-side-top drag" />
         <nav className="side-nav" aria-label={t("title")}>
-          <button className={`set-me ${shown === "account" ? "sel" : ""}`} aria-label={t(only ? "pages.accountOnly" : "pages.account")} aria-current={shown === "account" ? "page" : undefined} onClick={() => open("account")}>
+          <button className={`set-me ${shown === "account" ? "sel" : ""}`} aria-label={t("pages.account")} aria-current={shown === "account" ? "page" : undefined} onClick={() => open("account")}>
             {/* Without an account: a figure and "Not signed in" (docs/cold-start-prd.md §7.1). */}
             {out ? (
               <span className="av me out" aria-hidden="true"><Icon name="user" /></span>
@@ -123,32 +148,35 @@ export function SettingsWindow() {
             )}
             <span>
               <b>{out ? t("account.notSignedIn") : user}</b>
-              <small>{t(only ? "pages.accountOnly" : "pages.account")}</small>
+              <small>{t("pages.account")}</small>
             </span>
           </button>
           <div className="set-gap" />
-          {nav("general", "gear")}
-          {nav("notifications", "bell")}
-          {!only && nav("grants", "key", soon > 0 && <span className="set-soon">{t("expiringSoon", { count: soon })}</span>)}
-          {!only && canShare(st.sharing) && nav("share", "persons")}
-          <div className="set-head">
-            {t("pages.envs")}
-            {!only && (
-              <button className="set-add" aria-label={t("env.add")} title={t("env.add")} onClick={() => void addEnvironmentMenu(st, t)}>
+          {navItem("general", "gear", localStopped && <span className="set-st">{t("env.stoppedShort")}</span>)}
+          {navItem("notifications", "bell")}
+          <div className="set-gap" />
+          {navItem("providers", "terminal")}
+          {navItem("projects", "folder")}
+          {!only && navItem("her", "her")}
+          <div className="set-gap" />
+          {navItem("remote", "remote")}
+          {!only && navItem("devices", "devices")}
+          {!only && navItem("grants", "key", soon > 0 && <span className="set-soon">{t("expiringSoon", { count: soon })}</span>)}
+          {!only && canShare(st.sharing) && navItem("share", "share")}
+          {!only && (
+            <div className="set-head">
+              {t("pages.envs")}
+              <button className="set-add" aria-label={t("env.add")} title={t("env.add")} onClick={() => st.set({ sheet: { kind: "addMachine" } })}>
                 <Icon name="plus" />
               </button>
-            )}
-          </div>
-          {envs.map((e) => {
-            const localStopped = Boolean(e.m?.local && daemon?.manageable && daemon.state === "stopped");
-            return (
-              <button key={e.id} className={`nav-i ${shown === "env" && envId === e.id ? "sel" : ""}`} aria-current={shown === "env" && envId === e.id ? "page" : undefined} onClick={() => open("env", e.id)}>
-                <EnvironmentBadge machine={e.m} state={localStopped ? "offline" : undefined} size="sm" />
-                <span className="nav-n">{envTitle(t, e.m)}</span>
-                <EnvState m={e.m} />
-              </button>
-            );
-          })}
+            </div>
+          )}
+          {envs.map((m) => (
+            <button key={m.machineId} className={`nav-i ${shown === "env" && envId === m.machineId ? "sel" : ""}`} aria-current={shown === "env" && envId === m.machineId ? "page" : undefined} onClick={() => open("env", m.machineId)}>
+              <EnvironmentBadge machine={m} size="sm" />
+              <span className="nav-n">{m.machineName}</span>
+            </button>
+          ))}
         </nav>
       </aside>
       <main className="set-main" aria-label={label}>
@@ -160,17 +188,20 @@ export function SettingsWindow() {
             <Icon name="chevR" />
           </button>
           <h1>{label}</h1>
-          {shown === "env" && resolved.split("/")[1] === "network" && <NetworkHelp />}
-          {shown === "env" && resolved.split("/")[1] === "projects" && <ProjectsHelp />}
-          {shown === "env" && resolved.split("/")[1] === "storage" && <StorageRefresh machineId={envId} />}
+          {sub === "network" && <NetworkHelp />}
+          {sub === "projects" && <ProjectsHelp />}
+          {sub === "storage" && envItem && <StorageRefresh machineId={envItem.split("/")[0]} />}
           {shown === "grants" && !item && <GrantsHelp />}
           {shown === "grants" && !item && <GrantsConnect />}
         </div>
         <div className="set-body">
-          {shown === "general" && <General />}
+          {shown === "general" && !isLocalPage && <General go={(s) => nav(`env/this/${s}`)} />}
+          {shown === "remote" && <RemoteControl />}
+          {isLocalPage && (envItem ? <Environment key={`local/${shown}`} item={envItem} go={go} openGrants={only ? undefined : () => open("grants")} /> : <NoLocalMachine />)}
           {shown === "notifications" && <Notifications />}
           {shown === "grants" && <Grants open={item} select={go} />}
           {shown === "account" && <Account />}
+          {shown === "devices" && <Devices />}
           {shown === "share" && <SharingSettings />}
           {shown === "env" && <Environment key={envId} item={resolved} go={go} openGrants={only ? undefined : () => open("grants")} />}
         </div>
@@ -181,11 +212,3 @@ export function SettingsWindow() {
   );
 }
 
-/** An environment's state in the sidebar: online/paused/offline are expressed via EnvironmentBadge; only local stopped service needs words. */
-function EnvState({ m }: { m?: Machine }) {
-  const { t } = useTranslation("settings");
-  const daemon = useDaemon();
-  if (!m) return null;
-  if (m.local && daemon?.manageable && daemon.state === "stopped") return <span className="set-st">{t("env.stoppedShort")}</span>;
-  return null;
-}

@@ -202,7 +202,8 @@
 "Someone" = "有人";
 "%@ accepted your invite" = "%@ 接受了你的邀请";
 "They see the session only after you confirm." = "确认后对方才能看到这个会话。";
-"%@ invited you to observe a session" = "%@ 邀请你观察一个会话";
-"You can observe it once you accept and they confirm." = "你接受、对方确认后即可观察。";
+"%@ invited you to collaborate on a session" = "%@ 邀请你协作一个会话";
+"You’ll see it once you accept and they confirm." = "你接受、对方确认后即可查看。";
 "%@ confirmed the share" = "%@ 确认了共享";
-"You can now observe the session." = "现在可以观察这个会话了。";
+"%@’s message waits for you" = "%@ 的消息等你确认";
+"You can now open the session." = "现在可以打开这个会话了。";

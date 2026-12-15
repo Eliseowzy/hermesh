@@ -1,3 +1,4 @@
+import { pdf } from "./pdf";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import fs from "node:fs";
 import os from "node:os";
@@ -22,33 +23,6 @@ const mockSend = (reply: string) => `[[mock:send:${reply}]] hi`;
 
 /** her-mock answers a message that starts so by asking to connect `url` as `name` on a secure card, and says how it went once it ended. */
 const mockConnect = (name: string, url: string) => `[[mock:connect:${name}|${url}]] hi`;
-
-/** A PDF of one line of Helvetica (a standard font it does not embed) on each of its pages. */
-function pdf(lines: string[]): Buffer {
-  const pages = lines.map((_, i) => 4 + i * 2);
-  const objects = [
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    `<< /Type /Pages /Kids [${pages.map((n) => `${n} 0 R`).join(" ")}] /Count ${lines.length} >>`,
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    ...lines.flatMap((line, i) => {
-      const text = `BT /F1 24 Tf 72 700 Td (${line}) Tj ET`;
-      return [
-        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${pages[i] + 1} 0 R >>`,
-        `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
-      ];
-    }),
-  ];
-  let out = "%PDF-1.4\n";
-  const offsets = objects.map((body, i) => {
-    const at = out.length;
-    out += `${i + 1} 0 obj\n${body}\nendobj\n`;
-    return at;
-  });
-  const xref = out.length;
-  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`;
-  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return Buffer.from(out, "latin1");
-}
 
 test("Her: the first run, a chat, a secure card, the console, a second environment, and one gone offline", async () => {
   test.setTimeout(300_000);
@@ -363,7 +337,7 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await expect(routines).toBeHidden();
 
   // A PDF and a Markdown file, sent to Her with the composer's button and sent back (her-mock's attach): a tile
-  // of either, the owner's or Her's, opens it over the window instead of saving it to Downloads. The PDF shows
+  // opens the PDF beside the conversation and Markdown over the window. The PDF shows
   // its pages, which can be searched, gone through by their pictures and zoomed; the Markdown reads as written
   // (its single line breaks are not a chat's), or as its source.
   const files = fs.mkdtempSync(path.join(os.tmpdir(), "hmfiles-"));
@@ -378,11 +352,8 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   const sentBack = log.locator(".batt");
   await expect(sentBack.getByRole("button", { name: "查看 report.pdf" })).toBeVisible({ timeout: 60_000 });
   await sentBack.getByRole("button", { name: "查看 report.pdf" }).click();
-  const preview = page.getByRole("dialog", { name: "report.pdf" });
-  // Behind it the window goes dim and soft, as behind every dialog.
-  expect(await preview.evaluate((el) => getComputedStyle(el, "::backdrop").backdropFilter)).toBe("blur(12px) saturate(1.2)");
-  // The see-through sidebar turns opaque under it, so the blur covers its text too.
-  await expect(page.locator(".side")).toHaveCSS("background-color", "rgb(244, 244, 247)");
+  const preview = page.getByRole("complementary", { name: "report.pdf" });
+  await expect(composer).toBeVisible();
   await expect(preview.locator(".dcp-page")).toContainText("/ 2", { timeout: 30_000 });
   await expect(preview.locator(".pdfViewer .page")).toHaveCount(2);
   await expect(preview.locator(".textLayer").first()).toContainText("Hermesh preview page one", { timeout: 30_000 });

@@ -375,13 +375,38 @@ func (o *Owner) wantsLocalMachine() bool {
 	if o.cfg.NoLocalMachine {
 		return false
 	}
-	if o.machineOnly() {
+	// A trusted device uses its own machine whether or not its owner's
+	// other devices may (remoteControl).
+	if o.machineOnly() || o.Initialized() {
 		return true
 	}
 	if v, _ := o.st.get(kLocalMachine); len(v) > 0 {
 		return string(v) == "1"
 	}
-	return !o.Initialized()
+	return true
+}
+
+// remoteControl: the owner's other devices and agents may use this
+// device's machine ("远程控制", SetLocalMachine). kLocalMachine keeps the
+// choice; a profile from before it was one has it off unless its machine
+// was an environment.
+func (o *Owner) remoteControl() bool {
+	if o.machineOnly() {
+		return true
+	}
+	v, _ := o.st.get(kLocalMachine)
+	return string(v) == "1"
+}
+
+// useLocalMachine starts this device's machine when it should run, and
+// pauses or resumes its mesh as others may use it (syncLocalMesh).
+func (o *Owner) useLocalMachine() {
+	if o.wantsLocalMachine() {
+		if err := o.startLocalMachine(); err != nil {
+			o.log.Warn("local machine did not start", "err", err)
+		}
+	}
+	o.syncLocalMesh()
 }
 
 // localOnly: this device answers for its own machine alone, as before it
@@ -409,9 +434,7 @@ func (o *Owner) Run(ctx context.Context) {
 			o.log.Warn("local machine did not start", "err", err)
 		}
 	}
-	if o.isSignedOut() { // signed out before the mesh could be paused (a profile from before)
-		o.pauseLocalMesh(true)
-	}
+	o.syncLocalMesh() // signed out, or remote control off, before the mesh could be paused (a profile from before)
 	go o.namePending(ctx)
 	go o.deliverWaiting(ctx)
 	go o.flushSessionOutboxLoop(ctx)
@@ -1314,6 +1337,7 @@ func (o *Owner) Status() *localv1.GetStatusResponse {
 	if !st.Initialized && o.machineOnly() {
 		o.machineOnlyStatus(st)
 	}
+	st.RemoteControl = o.remoteControl()
 	st.Signer = o.hub.state()
 	return st
 }
@@ -1476,7 +1500,7 @@ func (o *Owner) Setup(ctx context.Context, req *localv1.SetupRequest) (*localv1.
 		}
 	} else {
 		_ = o.st.set(kLocalMachine, []byte("0"))
-		o.stopLocalMachine()
+		o.useLocalMachine()
 	}
 	o.wakeRelay()
 	return &localv1.SetupResponse{OwnerId: ownerID, ConnectAddress: connaddr.Format(relayURL, ownerID)}, nil
@@ -2259,8 +2283,11 @@ func (o *Owner) SetLocalMachine(ctx context.Context, enabled bool, name string) 
 		return "", errNoLocalMachine
 	}
 	if !enabled {
-		o.stopLocalMachine()
-		return "", o.st.set(kLocalMachine, []byte("0"))
+		if err := o.st.set(kLocalMachine, []byte("0")); err != nil {
+			return "", err
+		}
+		o.useLocalMachine()
+		return o.Status().LocalMachineId, nil
 	}
 	o.localStartMu.Lock()
 	o.mu.Lock()
@@ -2270,7 +2297,11 @@ func (o *Owner) SetLocalMachine(ctx context.Context, enabled bool, name string) 
 	o.mu.Unlock()
 	if running != nil && running.Paired() && running.OwnerID() == ownerID {
 		o.localStartMu.Unlock()
-		return running.MachineID(), o.st.set(kLocalMachine, []byte("1"))
+		if err := o.st.set(kLocalMachine, []byte("1")); err != nil {
+			return "", err
+		}
+		o.syncLocalMesh()
+		return running.MachineID(), nil
 	}
 	if running == nil {
 		n, err := o.openLocalMachine()
@@ -2290,6 +2321,7 @@ func (o *Owner) SetLocalMachine(ctx context.Context, enabled bool, name string) 
 			if err != nil {
 				return "", err
 			}
+			o.syncLocalMesh()
 			return o.Status().LocalMachineId, nil
 		}
 	}
@@ -2416,6 +2448,7 @@ func (o *Owner) installLocalMachine(ctx context.Context, cert *identityv1.Signed
 	}(); err != nil {
 		return err
 	}
+	o.syncLocalMesh()
 	if herGrant != nil {
 		if l := o.local(); l != nil {
 			if gErr := l.SetHerGrant(herGrant, o.trust.RootChain()); gErr != nil {
@@ -2575,13 +2608,18 @@ func (o *Owner) startLocalMachineLocked() error {
 	return nil
 }
 
-// pauseLocalMesh pauses (or resumes) the local machine's relay link and
-// listeners, if it runs.
-func (o *Owner) pauseLocalMesh(paused bool) {
+// syncLocalMesh pauses the local machine's relay link and listeners while
+// the owner's other devices and agents may not use it: signed out, or
+// remote control off. Its own use goes on. One not paired has none.
+func (o *Owner) syncLocalMesh() {
 	o.mu.Lock()
 	n := o.localMachine
 	o.mu.Unlock()
 	if n == nil {
+		return
+	}
+	paused := n.Paired() && (o.isSignedOut() || !o.remoteControl())
+	if n.MeshPaused() == paused {
 		return
 	}
 	if err := n.SetMeshPaused(paused); err != nil {

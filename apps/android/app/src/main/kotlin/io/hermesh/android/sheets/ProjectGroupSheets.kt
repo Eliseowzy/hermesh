@@ -34,6 +34,7 @@ import io.hermesh.android.LocalModel
 import io.hermesh.android.can
 import io.hermesh.android.isGroup
 import io.hermesh.android.memberProjectID
+import io.hermesh.android.namesInAnyScript
 import io.hermesh.android.projectIDFromFolder
 import io.hermesh.android.repos
 import io.hermesh.android.ui.ActivityIndicator
@@ -63,6 +64,7 @@ import io.hermesh.android.ui.section
 import io.hermesh.kit.L
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.text.Normalizer
 
 // A port of ProjectGroupSheets.swift.
 
@@ -90,12 +92,13 @@ fun AddGroupSheet(machineID: String, root: String, forSession: Boolean, keeping:
 
     LaunchedEffect(Unit) {
         val taken = mine.map { it.projectId }.toSet()
+        val anyScript = machine?.namesInAnyScript == true
         if (root.isEmpty()) {
             candidates = mine.filter { it.repo && !it.isGroup }.sortedBy { it.projectId }
                 .map { Candidate(it.path, it.projectId, true, if (it.defaultBaseRef == "HEAD") "" else it.defaultBaseRef, false) }
             return@LaunchedEffect
         }
-        if (name.isEmpty()) name = keeping.ifEmpty { projectIDFromFolder(folderName(root), taken) }
+        if (name.isEmpty()) name = keeping.ifEmpty { projectIDFromFolder(folderName(root), taken, anyScript) }
         runCatching { model.api?.repos(machineID, root) ?: emptyList() }.onSuccess { repos ->
             val names = (taken + name).toMutableSet()
             candidates = repos.sortedBy { it.path }.map { r ->
@@ -103,7 +106,7 @@ fun AddGroupSheet(machineID: String, root: String, forSession: Boolean, keeping:
                 if (p != null) {
                     Candidate(r.path, p.projectId, true, r.branch, true)
                 } else {
-                    val id = memberProjectID(root, r.path, names)
+                    val id = memberProjectID(root, r.path, names, anyScript)
                     names += id
                     Candidate(r.path, id, false, r.branch, true)
                 }
@@ -116,7 +119,7 @@ fun AddGroupSheet(machineID: String, root: String, forSession: Boolean, keeping:
 
     fun add() {
         val members = picked
-        val groupName = name
+        val groupName = Normalizer.normalize(name, Normalizer.Form.NFC)
         busy = true
         scope.launch {
             runCatching {

@@ -4,8 +4,10 @@ import { displayTitle } from "@hermesh/core";
 import type { Share } from "@hermesh/proto/local";
 import { local } from "../api";
 import { errorText, useStore } from "../store";
+import { Icon } from "../icons";
 import { personName, sharesByPerson } from "./model";
-import { PersonAvatar } from "./Share";
+import { roleKey } from "./roles";
+import { PersonAvatar, pickRole } from "./Share";
 
 /** Account › Nickname: the name the people this owner shares with see (docs/collaboration.md §3.1). */
 export function NicknameRow() {
@@ -92,6 +94,17 @@ export function SharingSettings() {
         },
       },
     });
+  // A share's one control: its role, or Remove, as in the session's share panel (docs/collaboration-collaborator.md §3.1).
+  const changeRole = async (s: Share, name: string, el: HTMLElement) => {
+    const picked = await pickRole(s.role, el);
+    if (picked === "remove") return revoke([s], name);
+    if (picked === null || picked === s.role) return;
+    const role = t(`role.${roleKey(picked)}`);
+    await st.run(async () => {
+      const r = await local.changeShare({ shareId: s.shareId, role: picked });
+      st.show(t(r.applied ? "change.done" : "change.later", { name, role }));
+    });
+  };
   return (
     <div className="form" data-testid="sharing-settings">
       <div>
@@ -116,7 +129,14 @@ export function SharingSettings() {
                     <div className="ft">
                       <div className="fn">{titleOf(s.sessionId)}</div>
                     </div>
-                    <button className="btn sm" onClick={() => revoke([s], name)}>{t("revoke.button")}</button>
+                    <button
+                      className="rolebtn"
+                      data-testid="sharing-role"
+                      onClick={(e) => void changeRole(s, name, e.currentTarget)}
+                    >
+                      {t(`role.${roleKey(s.role)}`)}
+                      <Icon name="chevD" className="sm" />
+                    </button>
                   </div>
                 ))}
               </div>
@@ -137,7 +157,7 @@ export function SharingSettings() {
                   <PersonAvatar person={x.sharer} size="md" />
                   <div className="ft">
                     <div className="fn">{x.session ? displayTitle(x.session) : x.sessionId}</div>
-                    <div className="fdesc">{name}</div>
+                    <div className="fdesc">{name} · {t(`role.${roleKey(x.role)}`)}</div>
                   </div>
                   <button
                     className="btn sm"

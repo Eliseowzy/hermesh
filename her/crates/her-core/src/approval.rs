@@ -180,6 +180,7 @@ pub fn evaluate(call: &ToolCall, kind: ToolKind, view: &SessionView) -> Gate {
         // Tracked changes are the user's review in the document itself (word-design §11-2).
         "docx_edit" if args.get("mode").and_then(|v| v.as_str()).unwrap_or("suggest") == "suggest" => Gate::Allow,
         "docx_edit" | "docx_review" => evaluate_edit_in_kernel(docx_edit_summary(&args, arg("docx")), view),
+        "docx_create" | "docx_insert_content" | "deck_compose" => evaluate_doc_save("", arg("path"), view),
         "docx_save" => evaluate_doc_save(arg("docx"), arg("path"), view),
         _ => match (kind, view.permission_mode) {
             (ToolKind::ReadOnly, _) | (ToolKind::Mutating, PermissionMode::BypassPermissions) => Gate::Allow,
@@ -193,11 +194,12 @@ pub fn evaluate(call: &ToolCall, kind: ToolKind, view: &SessionView) -> Gate {
 /// document-editor-design §5.3): it runs without asking when file edits do.
 fn evaluate_doc_edit(args: &serde_json::Value, doc: &str, view: &SessionView) -> Gate {
     let n = args.get("ops").and_then(|v| v.as_array()).map_or(0, Vec::len);
+    let label = crate::docs::structure_label(args).unwrap_or_else(|| format!("{n} change(s)"));
     let note = args.get("note").and_then(|v| v.as_str()).map(|n| format!(": {n}")).unwrap_or_default();
     match view.permission_mode {
         PermissionMode::AcceptEdits | PermissionMode::Auto | PermissionMode::BypassPermissions => Gate::Allow,
         PermissionMode::Manual => Gate::Ask {
-            summary: format!("edit {doc} ({n} change(s)){note}"),
+            summary: format!("edit {doc} ({label}){note}"),
             reason: None,
             proposed_rule: None,
             proposed_mode: Some(PermissionMode::AcceptEdits),
@@ -1590,6 +1592,10 @@ mod tests {
             other => panic!("{other:?}"),
         }
         assert!(matches!(evaluate(&edit, ToolKind::Mutating, &view(dir.path(), PermissionMode::AcceptEdits)), Gate::Allow));
+
+        let rows = doc_call("doc_edit", json!({"doc": "model.xlsx", "structure": {"kind": "delete_rows", "sheet": "Model", "at": 2, "count": 3}, "base_revision": 1}));
+        assert!(matches!(evaluate(&rows, ToolKind::Mutating, &view(dir.path(), PermissionMode::Manual)),
+            Gate::Ask { summary, .. } if summary == "edit model.xlsx (delete_rows on Model at 2, count 3)"));
 
         // Saving is writing the file: inside the workspace like `write`, outside always asked.
         let save = doc_call("doc_save", json!({"doc": "model.xlsx"}));

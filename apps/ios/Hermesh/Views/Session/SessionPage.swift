@@ -196,6 +196,10 @@ struct SessionPage: View {
     @State private var lastSend: Task<Void, Never>?
     /// Queued run IDs with an in-flight ManageQueue action.
     @State private var managingRuns: Set<String> = []
+    /// A collaborator's waiting message, back in the composer to be changed (docs/collaboration-collaborator.md §3.3),
+    /// and the one being sent, declined or changed now.
+    @State private var editingProposal: MessageProposal?
+    @State private var proposalBusy = ""
     @State private var batchManagingQueue = false
     /// A new session's first message, from Send until its machine answers.
     @State private var starting: Starting?
@@ -561,7 +565,8 @@ struct SessionPage: View {
                             SessionChoices.rememberSelection(machine: effectiveMachineID, project: effectiveProjectID, selection: next)
                         }
                     }
-                    if !isNew { update { $0.modelSelection = next } }
+                    // In another owner's session the model goes with each message, not into the session (§3.3).
+                    if !isNew && model.sharedSession(sessionID) == nil { update { $0.modelSelection = next } }
                 }
             ), projection: isNew ? nil : activeProjection,
             hasActiveBackgroundTasks: !activeBgTasks.isEmpty, continuing: pickingContinuation,
@@ -578,7 +583,8 @@ struct SessionPage: View {
             }
         }
         .sheet(isPresented: $attaching) {
-            AttachSheet(mode: clamped, ceiling: ceiling, modeTitle: modeTitle, modeHint: modeHint, onMode: setMode) { photos in add(photos: photos) }
+            AttachSheet(mode: clamped, ceiling: ceiling, modeTitle: modeTitle, modeHint: modeHint, onMode: setMode,
+                        modeNote: model.sharedSession(sessionID).map { String(localized: "\(personName($0.sharer)) chooses the permission mode. Your messages run in this session’s mode.") }) { photos in add(photos: photos) }
         }
         .sheet(isPresented: $pickingBranch) {
             if let branches {
@@ -1160,7 +1166,14 @@ struct SessionPage: View {
         let shared = model.sharedSession(s.sessionID)
         let observing = shared != nil
         let owner = personName(shared?.sharer)
+        // A collaborator also writes: their messages, and their answers to the agent's questions and plans (§3.3).
+        let collab = collaborates(shared?.role)
+        let me = model.status.ownerID
+        let proposals = activeProj?.proposals ?? []
         let pendingReq = s.status == .archived ? nil : pendingRequest(of: activeProj)
+        let myAnswerWaits = pendingReq.map { r in proposals.contains { $0.status == .pending && $0.requestID == r.requestID && $0.author.id == me } } ?? false
+        let answersReadOnly = observing && (!collab || myAnswerWaits)
+        let bylines = s.isHerConversation ? [:] : sessionBylines(activeProj)
         let fallbackQuestion: Question? = if pendingReq == nil, s.status != .archived, let q = s.pendingQuestion,
             activeProj?.requests.contains(where: { $0.requestID == q.questionID && $0.status != .pending }) != true {
             q
@@ -1246,7 +1259,7 @@ struct SessionPage: View {
                 if let mig = model.migrations[s.sessionID], mig.phase.isActive || mig.phase == .failed {
                     SessionMigrationBanner(job: mig)
                 }
-                if s.status == .archived { ArchivedNote(session: s) }
+                if s.status == .archived { ArchivedNote(session: s, sharer: observing ? owner : nil) }
                 if visibleStart == 0 && activeProj?.hasEarlierItems == true && loadingEarlierItems {
                     ProgressView()
                         .controlSize(.small)
@@ -1260,7 +1273,8 @@ struct SessionPage: View {
                     } else {
                         nil
                     }
-                    StepView(step: step, session: s, previousTurn: previousTurns[i], live: writing.contains(step.id), copyText: replies[step.id], replyEnd: isEnd, checkpoint: cp).equatable()
+                    StepView(step: step, session: s, previousTurn: previousTurns[i], live: writing.contains(step.id), copyText: replies[step.id], replyEnd: isEnd, checkpoint: cp,
+                             byline: messageByline(step, bylines, me: me, shared: shared)).equatable()
                 }
                 .environment(\.sessionFiles, files)
                 .environment(\.sessionCodeActions, rowActions.codeActions)
@@ -1270,8 +1284,8 @@ struct SessionPage: View {
                     ? rowActions.turnActions
                     : nil)
                 .environment(\.openURL, rowActions.url)
-                if observing, let req = pendingReq, req.kind == .userInput || req.kind == .planReview {
-                    ObserverRequest(name: owner) {
+                if answersReadOnly, let req = pendingReq, req.kind == .userInput || req.kind == .planReview {
+                    ObserverRequest(name: owner, note: myAnswerWaits ? String(localized: "Your answer waits for \(owner) to confirm it.") : nil) {
                         if req.kind == .userInput {
                             inlineQuestionPanel(req, s)
                         } else {
@@ -1348,9 +1362,10 @@ struct SessionPage: View {
                         onWithdraw: { run in withdrawQueuedRun(run) },
                         onMergeAll: { mergeQueuedRuns(queued) },
                         onSteerAll: { steerAllQueuedRuns(queued) },
-                        onResume: { resumeHeldQueue() }
+                        onResume: { resumeHeldQueue() },
+                        collaborator: collab ? me : nil
                     )
-                    .disabled(observing)
+                    .disabled(observing && !collab)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1438,7 +1453,7 @@ struct SessionPage: View {
                     waitingAgent: hasInlinePrompt && !questionTyping ? s.agent : nil,
                     waitingPlan: hasInlinePlan,
                     todoSummary: todoEndSummary, queuedCount: queued.count, atEnd: $atEnd, position: $position, scrollBox: scrollBox) {
-            if observing {
+            if observing && !collab {
                 VStack(spacing: 6) {
                     if let req = pendingReq, req.kind != .userInput, req.kind != .planReview {
                         ObserverRequest(name: owner) {
@@ -1451,7 +1466,15 @@ struct SessionPage: View {
                 .padding(.bottom, 4)
             } else if s.status != .archived {
                 VStack(spacing: 6) {
-                    if let req = pendingReq, req.kind != .userInput, req.kind != .planReview {
+                    if !proposals.isEmpty {
+                        proposalCards(proposals, s: s, me: me, shared: shared)
+                    }
+                    if observing, let req = pendingReq, req.kind != .userInput, req.kind != .planReview {
+                        ObserverRequest(name: owner) {
+                            SessionRequestPanel(session: s, request: req, mode: clamped, ceiling: ceiling, modeTitle: modeTitle,
+                                                modeHint: modeHint, setMode: { _ in false }) { _ in }
+                        }
+                    } else if let req = pendingReq, req.kind != .userInput, req.kind != .planReview {
                         SessionRequestPanel(
                             session: s,
                             request: req,
@@ -1465,14 +1488,41 @@ struct SessionPage: View {
                         }
                         .id(req.requestID)
                     }
-                    if !inlineTyping {
+                    if let shared, collab, !shared.online {
+                        // Nothing a collaborator writes waits on this device for the machine (§3.3).
+                        Text("\(owner)’s \(model.machineName(shared.machineID)) is offline. You can send messages once it’s back.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16).padding(.vertical, 12)
+                            .glassEffect(.regular, in: .rect(cornerRadius: 24))
+                            .padding(.horizontal, 12)
+                            .accessibilityIdentifier("collab-offline")
+                    } else if !inlineTyping {
                         box
+                        if collab, let note = editingProposal != nil ? String(localized: "Editing a message that waits")
+                            : shared?.role == .collaborator ? String(localized: "Sent once \(owner) confirms") : nil {
+                            Text(note).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("collab-note")
+                        }
                     }
                 }
                 .padding(.bottom, 4)
             }
         }
         .scrollDismissesKeyboard(.interactively)
+        .onChange(of: editingProposal.map { e in proposals.contains { $0.proposalID == e.proposalID && $0.status == .pending } }) { _, waits in
+            // Sent, declined or withdrawn meanwhile: nothing left to save it into.
+            if waits == false { editingProposal = nil }
+        }
+        .onChange(of: shared?.role) { was, now in
+            // Told once, when the owner changes this person's role while they look (§3.1).
+            guard let was, let now, was != now else { return }
+            switch now {
+            case .observer: model.show(String(localized: "\(owner) made you an observer"))
+            case .collaborator: model.show(String(localized: "\(owner) now confirms each of your messages"))
+            case .collaboratorDirect: model.show(String(localized: "\(owner) now lets your messages run at once"))
+            default: break
+            }
+        }
         .sessionBar(s, isRoot: isRoot, renaming: $renaming, deleting: $deleting,
                     backgroundTasks: allBgTasks.isEmpty ? nil : .init(runningCount: activeBgTasks.count) {
                         presentBackgroundTasks()
@@ -1831,6 +1881,9 @@ struct SessionPage: View {
         let waitingInput = currentSession?.status == .waitingInput
         let liveSteer = canLiveSteer
         let canAltSend = ready && online && !shellDraft && running && !waitingInput
+        // A collaborator whose messages wait for the owner submits them; a waiting one being changed is saved (§3.3).
+        let submitText: String? = editingProposal != nil ? String(localized: "Save")
+            : model.sharedSession(sessionID)?.role == .collaborator ? String(localized: "Submit") : nil
         let ends = HStack(spacing: 8) {
             if running {
                 Button { stop() } label: {
@@ -1841,11 +1894,17 @@ struct SessionPage: View {
                 .accessibilityIdentifier("thread-stop")
             }
             Button { send() } label: {
-                Image(systemName: "arrow.up").font(.body.weight(.semibold)).frame(width: 36, height: 36)
-                    .foregroundStyle(.white)
-                    .background(Color("AccentColor").opacity(ready ? 1 : 0.4), in: .circle)
+                if let submitText {
+                    Text(submitText).font(.subheadline.weight(.semibold)).lineLimit(1).padding(.horizontal, 14).frame(height: 36)
+                        .foregroundStyle(.white)
+                        .background(Color("AccentColor").opacity(ready ? 1 : 0.4), in: .capsule)
+                } else {
+                    Image(systemName: "arrow.up").font(.body.weight(.semibold)).frame(width: 36, height: 36)
+                        .foregroundStyle(.white)
+                        .background(Color("AccentColor").opacity(ready ? 1 : 0.4), in: .circle)
+                }
             }
-            .contentShape(.circle)
+            .contentShape(.capsule)
             .disabled(!ready)
             .contextMenu {
                 if canAltSend {
@@ -1932,7 +1991,7 @@ struct SessionPage: View {
                     .clipped()
                     .accessibilityIdentifier("thread-composer")
                     .padding(.leading, open ? 10 : 44)
-                    .padding(.trailing, open ? 0 : (running ? 88 : 44))
+                    .padding(.trailing, open ? 0 : (running ? 44 : 0) + (submitText != nil ? 80 : 44))
 
                 Color.clear
                     .frame(height: open ? composerBarHeight + 6 : 0)
@@ -2105,14 +2164,7 @@ struct SessionPage: View {
         }
     }
 
-    private func modeTitle(_ m: Hermesh_Identity_V1_RuntimeMode) -> String {
-        switch m {
-        case .supervised: String(localized: "Supervised")
-        case .autoEdits: String(localized: "Auto-Accept Edits")
-        case .fullAccess: String(localized: "Full Access")
-        default: String(localized: "Smart Auto")
-        }
-    }
+    private func modeTitle(_ m: Hermesh_Identity_V1_RuntimeMode) -> String { runtimeModeName(m) }
 
     private func modeHint(_ m: Hermesh_Identity_V1_RuntimeMode) -> String {
         switch m {
@@ -2889,6 +2941,13 @@ struct SessionPage: View {
         let mid = effectiveMachineID
         let pid = effectiveProjectID
         guard !mid.isEmpty, let api = model.api else { return }
+        // Another owner's session: the models its project allows, which a collaborator picks from (docs/collaboration-collaborator.md §3.3).
+        if let shared = model.sharedSession(sessionID) {
+            guard collaborates(shared.role), let list = try? await model.sessionModels(sessionID), mid == effectiveMachineID else { return }
+            providersMachineID = mid
+            providers = list
+            return
+        }
         var res: Hermesh_Session_V1_ListProvidersResponse?
         do {
             res = try await api.listProviders(machineID: mid, projectID: pid == scratchProject ? "" : pid)
@@ -3048,6 +3107,10 @@ struct SessionPage: View {
                 return
             }
         }
+        if let p = editingProposal {
+            saveProposal(p, text: text, files: files)
+            return
+        }
         let targetKey = draftKey
         let modelDrafts = model.drafts
         modelDrafts.clear(targetKey)
@@ -3068,7 +3131,8 @@ struct SessionPage: View {
         r.quotes = sentQuotes.map(\.messageQuote)
         r.intent = explicitIntent ?? defaultIntent
         if !selection.instanceID.isEmpty { r.modelSelection = selection }
-        r.runtimeMode = clamped
+        // The permission mode is the owner's: a collaborator's message runs with the session's (§3.3).
+        r.runtimeMode = model.sharedSession(sessionID) != nil ? .unspecified : clamped
         r.interactionMode = plan ? .plan : .code
         let before = lastSend
         lastSend = Task {
@@ -3096,6 +3160,96 @@ struct SessionPage: View {
                         Attached(ref: ref, picture: bySha[ref.blobSha256] ?? (store.pictures[ref.blobSha256] ?? nil))
                     }
                 }
+            }
+        }
+    }
+
+    /// Who wrote a message over its bubble (docs/collaboration-collaborator.md §3.4): a person
+    /// the session is shared with, or its owner when it is shared with this one.
+    private func messageByline(_ step: Step, _ bylines: [UInt64: Byline], me: String, shared: SharedSession?) -> MessageByline? {
+        guard case .item(let item) = step, case .user(_, _, _, let asker, _, _, _, _, _) = item else { return nil }
+        let owner = personName(shared?.sharer)
+        if let b = bylines[item.seq] {
+            if b.personID == me { return MessageByline(person: nil, text: "") }
+            return MessageByline(person: model.person(b.personID, label: b.name), text: b.name)
+        }
+        if let shared, asker.isEmpty || asker == "owner" { return MessageByline(person: shared.sharer, text: owner) }
+        return nil
+    }
+
+    /// Messages that wait for the owner (§3.2): everyone in the session sees them.
+    private func proposalCards(_ proposals: [MessageProposal], s: Session, me: String, shared: SharedSession?) -> some View {
+        let act = { (p: MessageProposal, call: @escaping (AppAPI) async throws -> Void) in
+            guard let api = model.api else { return }
+            proposalBusy = p.proposalID
+            Task {
+                defer { proposalBusy = "" }
+                do { try await call(api) } catch { model.report(error) }
+            }
+        }
+        let resolve = { (p: MessageProposal, send: Bool) in
+            act(p) { api in
+                _ = try await api.resolveProposal(.with {
+                    $0.commandID = UUID().uuidString
+                    $0.sessionID = s.sessionID
+                    $0.proposalID = p.proposalID
+                    $0.revision = p.revision
+                    $0.send = send
+                })
+            }
+        }
+        let change = { (p: MessageProposal, c: Hermesh_Session_V1_UpdateProposalRequest.OneOf_Change) in
+            act(p) { api in
+                _ = try await api.updateProposal(.with {
+                    $0.commandID = UUID().uuidString
+                    $0.sessionID = s.sessionID
+                    $0.proposalID = p.proposalID
+                    $0.revision = p.revision
+                    $0.change = c
+                })
+            }
+        }
+        return ProposalCards(
+            proposals: proposals, me: me, isOwner: shared == nil, ownerName: personName(shared?.sharer),
+            mode: s.effectiveRuntimeMode == .unspecified ? "" : runtimeModeName(s.effectiveRuntimeMode),
+            person: { model.person($0, label: $1) }, busy: proposalBusy,
+            act: ProposalActions(
+                send: { resolve($0, true) },
+                decline: { resolve($0, false) },
+                edit: { p in
+                    draft = p.text
+                    let store = SessionAttachmentStore.shared
+                    attached = p.attachments.map { Attached(ref: $0, picture: store.pictures[$0.blobSha256] ?? nil) }
+                    editingProposal = p
+                    focused = true
+                },
+                withdraw: { change($0, .withdraw(true)) },
+                acknowledge: { change($0, .acknowledge(true)) }
+            )
+        )
+    }
+
+    /// Saved as the next version of the same waiting message, where it was (§3.3).
+    private func saveProposal(_ p: MessageProposal, text: String, files: [Attached]) {
+        guard let api = model.api else { return }
+        let key = draftKey
+        proposalBusy = p.proposalID
+        Task {
+            defer { proposalBusy = "" }
+            do {
+                _ = try await api.updateProposal(.with {
+                    $0.commandID = UUID().uuidString
+                    $0.sessionID = sessionID
+                    $0.proposalID = p.proposalID
+                    $0.revision = p.revision
+                    $0.edit = .with { $0.text = text; $0.attachments = files.map(\.ref); $0.quotes = p.quotes }
+                })
+                model.drafts.clear(key)
+                draft = ""
+                attached = []
+                editingProposal = nil
+            } catch {
+                model.report(error)
             }
         }
     }
@@ -3864,6 +4018,8 @@ private struct AttachSheet: View {
     let modeTitle: (Hermesh_Identity_V1_RuntimeMode) -> String
     let modeHint: (Hermesh_Identity_V1_RuntimeMode) -> String
     let onMode: (Hermesh_Identity_V1_RuntimeMode) -> Void
+    /// In another owner's session: why the mode is not this person's to choose, in its place.
+    var modeNote: String?
     let add: (_ photos: Bool) -> Void
 
     var body: some View {
@@ -3876,6 +4032,11 @@ private struct AttachSheet: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             }
+            if let modeNote {
+                Section("Permission mode") {
+                    Text(modeNote).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("thread-mode-note")
+                }
+            } else {
             Section("Permission mode") {
                 ForEach(orderedRuntimeModes, id: \.rawValue) { m in
                     let allowed = isRuntimeModeAllowed(m, ceiling: ceiling)
@@ -3892,6 +4053,7 @@ private struct AttachSheet: View {
                     .disabled(!allowed)
                     .accessibilityIdentifier("thread-mode-\(m.rawValue)")
                 }
+            }
             }
         }
         .contentMargins(.top, 18, for: .scrollContent)
@@ -5121,36 +5283,17 @@ private struct SessionTodoSpine: View {
     }
 }
 
-/// A step in progress: a dot, a ring going out from it and fading, every 1.6 s (still, with Reduce Motion on). The
-/// ring is the render server's (LayerLoop): the checklist stays on the page for as long as the agent works.
+/// A step in progress: a quiet accent dot with a soft static ring (no pulse; the working line below owns motion).
 private struct TodoRunningDot: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
         Circle()
             .fill(Color.accentColor)
             .frame(width: 6, height: 6)
             .overlay {
-                if reduceMotion {
-                    Circle()
-                        .strokeBorder(Color.accentColor, lineWidth: 1)
-                        .frame(width: 14, height: 14)
-                        .opacity(0.4)
-                } else {
-                    LayerLoop { c in
-                        let ring = CAShapeLayer()
-                        ring.frame = CGRect(origin: .zero, size: c.size)
-                        ring.path = UIBezierPath(ovalIn: ring.bounds.insetBy(dx: 0.5, dy: 0.5)).cgPath
-                        ring.fillColor = nil
-                        ring.strokeColor = c.color(c.accent)
-                        ring.lineWidth = 1
-                        ring.opacity = c.moving ? 0 : 0.4
-                        c.host.addSublayer(ring)
-                        c.loop(c.basic("transform.scale", from: 0.55, to: 1.1, duration: 1.6, timing: .easeOut), on: ring, key: "grow", period: 1.6)
-                        c.loop(c.basic("opacity", from: 0.9, to: 0, duration: 1.6, timing: .easeOut), on: ring, key: "fade", period: 1.6)
-                    }
+                Circle()
+                    .strokeBorder(Color.accentColor, lineWidth: 1)
                     .frame(width: 14, height: 14)
-                }
+                    .opacity(0.4)
             }
     }
 }
@@ -5631,5 +5774,15 @@ private struct RewindSessionSheet: View {
                 model.report(error)
             }
         }
+    }
+}
+
+/// A permission mode's name, as the composer's menu lists it.
+func runtimeModeName(_ m: Hermesh_Identity_V1_RuntimeMode) -> String {
+    switch m {
+    case .supervised: String(localized: "Supervised")
+    case .autoEdits: String(localized: "Auto-Accept Edits")
+    case .fullAccess: String(localized: "Full Access")
+    default: String(localized: "Smart Auto")
     }
 }

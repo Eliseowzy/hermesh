@@ -100,6 +100,7 @@
     "requestToolTitle": "申请操作权限",
     "requestPlanTitle": "请求确认计划",
     "requestSecretTitle": "需要填写密钥",
+    "proposalTitle": "{{name}} 的消息等你确认",
     "requestBody": "打开会话，查看并处理请求。",
     "failedTitle": "失败 · {{reason}}",
     "failedFallback": "打开会话查看错误详情。",

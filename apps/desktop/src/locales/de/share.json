@@ -5,9 +5,12 @@
   },
   "role": {
     "owner": "Besitzer",
-    "observer": "Beobachter"
+    "observer": "Beobachter",
+    "collabReview": "Mitarbeiter · Mit Bestätigung",
+    "collabDirect": "Mitarbeiter · Sendet direkt"
   },
   "you": "{{name}} (du)",
+  "me": "du",
   "online": "Online",
   "lastSeen": "Zuletzt angesehen: {{when}}",
   "notOpened": "Noch nicht geöffnet",
@@ -16,17 +19,17 @@
     "none": "Niemand online"
   },
   "panel": {
-    "title": "Zur Zusammenarbeit an „{{title}}“ einladen",
-    "sub": "Die Person kann nur zusehen, keine Nachrichten senden und nichts ausführen.",
+    "title": "Zur Zusammenarbeit einladen",
     "remove": "Entfernen",
-    "requests": "Zu bestätigen",
-    "asks": "{{name}} hat deine Einladung angenommen und wartet auf deine Bestätigung",
+    "took": "Einladung angenommen,",
+    "tookEmail": "Eingeladen über {{email}},",
+    "becomes": "wird {{role}}",
     "confirm": "Bestätigen …",
     "decline": "Ablehnen",
     "invite": "Einladungslink kopieren",
-    "link": "Einladungslink",
+    "again": "Weiteren erstellen",
+    "linkCopied": "Einladungslink kopiert",
     "copy": "Link kopieren",
-    "copied": "Kopiert",
     "qr": "QR-Code",
     "hideQr": "QR-Code ausblenden",
     "waiting_one": "Nur für eine Person · {{count}} Tag gültig",
@@ -37,7 +40,8 @@
     "outdated": "Hermesh auf „{{machine}}“ ist zu alt, um beobachtet zu werden. Aktualisiere es, um diese Sitzung zu teilen."
   },
   "nick": {
-    "title": "Andere sehen deinen Spitznamen",
+    "title": "Andere sehen deinen Spitznamen.",
+    "withEmail": "Andere sehen deinen Spitznamen, die E-Mail zeigt auch deine Adresse.",
     "placeholder": "Spitzname",
     "continue": "Weiter"
   },
@@ -48,7 +52,7 @@
     "done": "Freigabe für {{name}} beendet"
   },
   "accept": {
-    "title": "{{name}} lädt dich ein, eine Sitzung zu beobachten",
+    "title": "{{name}} lädt dich zur Zusammenarbeit an einer Sitzung ein",
     "fromCenter": "Name und Bild stammen aus dem Hermesh-Konto der Person.",
     "body": "Wenn du annimmst, bestätigt {{name}} auf dem eigenen Gerät. Bis dahin siehst du nichts. Beim Zusehen sehen alle, die diese Sitzung sehen können, deinen Spitznamen, dein Bild und ob du online bist.",
     "seen": "Andere sehen",
@@ -73,14 +77,15 @@
   },
   "who": {
     "title": "Wer ist da",
-    "sub": "Die Personen, die diese Sitzung sehen können, und wer sie gerade geöffnet hat.",
-    "foot": "Alle in dieser Liste sehen dieselbe Sitzung."
+    "manage": "Personen verwalten",
+    "waiting": "{{count}} zu bestätigen"
   },
   "observer": {
     "chip": "Nur beobachten",
     "bar": "Nur beobachten",
     "barText": "Das ist die Sitzung von {{name}}. Du kannst keine Nachrichten senden.",
     "offline": "{{machine}} von {{name}} ist offline. Das ist der zuletzt gelesene Stand.",
+    "archived": "{{name}} hat diese Sitzung archiviert. Sie ist schreibgeschützt.",
     "goneTitle": "{{name}} hat die Freigabe dieser Sitzung beendet",
     "goneBody": "Was dieses Gerät davon gespeichert hat, wurde gelöscht. Um sie wieder zu sehen, muss {{name}} dich erneut einladen.",
     "goneOk": "OK",
@@ -109,32 +114,90 @@
   "notice": {
     "title": "{{name}} hat deine Einladung angenommen",
     "body": "Erst nach deiner Bestätigung sieht die Person die Sitzung.",
-    "invited": "{{name}} hat dich eingeladen, eine Sitzung zu beobachten",
-    "invitedBody": "Sobald du annimmst und die Person bestätigt, kannst du zusehen.",
+    "invited": "{{name}} hat dich zur Zusammenarbeit an einer Sitzung eingeladen",
+    "invitedBody": "Sobald du annimmst und die Person bestätigt, siehst du sie.",
     "ready": "{{name}} hat die Freigabe bestätigt",
-    "readyBody": "Du kannst die Sitzung jetzt beobachten."
+    "readyBody": "Du kannst die Sitzung jetzt öffnen.",
+    "proposal": "Nachricht von {{name}} wartet auf dich"
   },
   "attention": {
     "asks": "{{name}} hat deine Einladung zu „{{title}}“ angenommen und wartet auf deine Bestätigung",
     "open": "Ansehen",
-    "invited": "{{name}} hat dich eingeladen, eine Sitzung zu beobachten",
-    "invitedDetail": "An deine E-Mail-Adresse gesendet. Nach deiner Annahme bestätigt die Person."
+    "invited": "{{name}} hat dich zur Zusammenarbeit an einer Sitzung eingeladen",
+    "invitedDetail": "An deine E-Mail-Adresse gesendet. Nach deiner Annahme bestätigt die Person.",
+    "proposals_one": "Nachricht von {{name}} wartet auf dich · {{count}}",
+    "proposals_other": "Nachrichten von {{name}} warten auf dich · {{count}}",
+    "and": ", ",
+    "proposalsShort_one": "{{count}} Nachricht wartet auf dich",
+    "proposalsShort_other": "{{count}} Nachrichten warten auf dich"
   },
   "email": {
     "placeholder": "E-Mail-Adresse der Person",
-    "send": "Einladung senden",
-    "note": "Die E-Mail zeigt deine Adresse und deinen Namen.",
+    "send": "Einladen",
     "sent": "Einladung an {{email}} gesendet",
     "already": "{{email}} ist bereits eingeladen und hat noch nicht angenommen",
-    "took": "Per E-Mail eingeladen · {{email}}",
-    "waitingHead": "Ausstehend",
-    "waiting_one": "noch {{count}} Tag",
-    "waiting_other": "noch {{count}} Tage",
+    "waiting_one": "{{role}}, noch nicht angenommen, noch {{count}} Tag",
+    "waiting_other": "{{role}}, noch nicht angenommen, noch {{count}} Tage",
     "withdraw": "Zurückziehen",
     "withdrawn": "Einladung an {{email}} zurückgezogen",
     "tooMany": "Du hast gerade zu viele E-Mail-Einladungen gesendet. Warte, bis sie angenommen werden oder ablaufen, oder versuche es morgen noch einmal.",
     "bad": "Gib eine E-Mail-Adresse ein.",
     "paused": "Einladungen per E-Mail sind gerade nicht verfügbar. Lade stattdessen mit einem Link ein.",
     "stopped": "Einladungen per E-Mail sind für dein Konto abgeschaltet. Lade stattdessen mit einem Link ein."
+  },
+  "roleNote": {
+    "observer": "Kann nur zusehen",
+    "collabReview": "Nachrichten werden gesendet, nachdem du sie bestätigt hast",
+    "collabDirect": "Nachrichten laufen sofort"
+  },
+  "invite": {
+    "role": "Rolle: {{role}}"
+  },
+  "hint": {
+    "observer": "Sieht die Unterhaltung und Codeänderungen, kann aber nichts senden.",
+    "collabReview": "Nachrichten laufen nach deiner Bestätigung, mit deinem Modellkonto und den Zugangsdaten dieser Umgebung.",
+    "directNow": "Nachrichten laufen sofort",
+    "directRest": ", mit deinem Modellkonto und deinen Zugangsdaten.",
+    "directMode": " Berechtigungsmodus: {{mode}}."
+  },
+  "change": {
+    "done": "{{name}} ist jetzt {{role}}",
+    "later": "{{name}} wird {{role}}, sobald die Umgebung online ist"
+  },
+  "collab": {
+    "chip": "Mitarbeiter",
+    "modeNote": "{{name}} wählt den Berechtigungsmodus. Deine Nachrichten laufen im aktuellen Modus dieser Sitzung.",
+    "offline": "{{machine}} von {{name}} ist offline. Du kannst Nachrichten senden, sobald sie wieder da ist.",
+    "changed": {
+      "observer": "{{name}} hat dich zum Beobachter gemacht",
+      "collabReview": "{{name}} bestätigt jetzt jede deiner Nachrichten",
+      "collabDirect": "Deine Nachrichten laufen jetzt sofort, sagt {{name}}"
+    }
+  },
+  "proposal": {
+    "forYou": "Wartet auf dich",
+    "forOwner": "Wartet auf die Bestätigung von {{name}}",
+    "answerPrefix": "Antwort: ",
+    "collapse": "Einklappen",
+    "answers": "Beantwortet eine Frage",
+    "edited": "Bearbeitet",
+    "model": "Modell {{model}}",
+    "runsAs": "Läuft nach dem Senden im Modus „{{mode}}“",
+    "decline": "Ablehnen",
+    "send": "Senden",
+    "edit": "Bearbeiten",
+    "withdraw": "Zurückziehen",
+    "declined": "{{name}} hat diese Nachricht nicht gesendet",
+    "ok": "OK",
+    "approvesPlan": "Plan genehmigen",
+    "answerWaits": "Deine Antwort wartet auf die Bestätigung von {{name}}.",
+    "save": "Sichern",
+    "submit": "Einreichen",
+    "editing": "Wartende Nachricht wird bearbeitet",
+    "waitsFor": "Wird gesendet, sobald {{name}} bestätigt"
+  },
+  "chat": {
+    "approvedBy": "Von {{name}} bestätigt",
+    "approvedByYou": "Von dir bestätigt"
   }
 }

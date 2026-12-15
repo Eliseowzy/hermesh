@@ -1,4 +1,10 @@
 {
+  "officeCheck": {
+    "passed": "已检查文件结构，未核对视觉排版",
+    "failed": "文件检查未通过，请打开确认",
+    "warning": "发现需复核的项目，请检查公式或页面布局",
+    "not_checked": "未能完成文件检查"
+  },
   "paths": {
     "title": "网站路径学习",
     "desc": "按网站开启后，Hermesh 可保存任务步骤和参数名，在你提出相同任务时使用本次输入自动执行。页面变化或需要授权时会暂停。不会保存输入值或授予网站权限。",
@@ -163,6 +169,10 @@
     "zhipu-coding-plan": {
       "name": "智谱 GLM Coding Plan",
       "note": "中国站账户"
+    },
+    "opencode-go": {
+      "name": "OpenCode Go",
+      "note": "OpenCode 订阅 · 多模型套餐"
     }
   },
   "card": {
@@ -298,6 +308,30 @@
       "count": "{{count}} 个文件",
       "clear": "看全部来源"
     }
+  },
+  "pdf": {
+    "at": "第 {{page}} 页",
+    "closeTab": "关闭 {{name}}",
+    "region": "框选区域",
+    "text": "选中文字",
+    "add": "添加到对话",
+    "note": "添加问题或备注（可选）",
+    "cancel": "取消",
+    "remove": "移除引用",
+    "source": "查看原文",
+    "beside": "在对话旁打开",
+    "hint": "拖动框选区域，按 Esc 退出",
+    "unavailable": "找不到这条引用的原文",
+    "stale": "PDF 已更改，无法定位到原版本",
+    "translate": "使用 Her 翻译 PDF",
+    "prev": "上一页",
+    "next": "下一页",
+    "translated": "仅译文",
+    "split": "双语对照",
+    "translating": "正在翻译…",
+    "scanned": "本页没有可提取的文字，可框选区域提问。",
+    "retry": "重试",
+    "badTranslation": "译文不完整，请重试。"
   },
   "preview": {
     "source": "源码",
@@ -818,6 +852,11 @@
     "chatgptReady": "已连接 · 显示 {{shown}} / 共 {{count}} 个模型",
     "chatgptExpired": "登录已失效，请重新登录",
     "chatgptNote": "使用 ChatGPT 账户登录",
+    "opencodeNote": "使用 OpenCode 账户登录（Go 订阅）",
+    "opencodeWaitingCode": "请在浏览器确认验证码 {{code}}…",
+    "opencodeForgetTitle": "断开 OpenCode Go？",
+    "opencodeForgetMessage": "Her 将停止在 {{machine}} 上使用 OpenCode Go 订阅，并移除那里的登录状态。",
+    "opencodeDisconnect": "断开连接",
     "signIn": "登录",
     "subscriptionNote": "使用对应账户的订阅额度，API Key 单独计费。",
     "planConnect": "接入 Token Plan…",

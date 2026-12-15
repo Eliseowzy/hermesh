@@ -29,6 +29,7 @@ import io.hermesh.android.DemoService
 import io.hermesh.android.Haptic
 import io.hermesh.android.LocalModel
 import io.hermesh.android.main.MainView
+import io.hermesh.android.openShareNotice
 import io.hermesh.android.pairings
 import io.hermesh.android.sheets.PairingSheet
 import io.hermesh.android.ui.ActivityIndicator
@@ -42,6 +43,7 @@ import io.hermesh.android.ui.colors
 import io.hermesh.android.ui.semibold
 import io.hermesh.android.ui.tap
 import io.hermesh.kit.L
+import kotlinx.coroutines.launch
 
 /**
  * The sample workspace (DemoView.swift): the app as it is, over an in-memory world. connect: from the first run, leave
@@ -55,7 +57,17 @@ fun DemoView(exit: () -> Unit, connect: (() -> Unit)?) {
         "dark" -> true
         else -> isSystemInDarkTheme()
     }
-    LaunchedEffect(Unit) { model.start() }
+    LaunchedEffect(Unit) {
+        // -DemoShareNotice <offer id>: as if a share notice about it was tapped (debug builds only).
+        val offer = io.hermesh.android.DemoService.shareNoticeOffer
+        if (offer != null) {
+            model.scope.launch {
+                kotlinx.coroutines.delay(2000)
+                model.openShareNotice(offer)
+            }
+        }
+        model.start()
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { model.foreground() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { model.background() }
     DisposableEffect(Unit) {

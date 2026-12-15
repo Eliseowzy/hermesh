@@ -51,7 +51,8 @@ enum Route: Hashable {
     case remoteDesktop(String) // machine id
     case storage(String) // machine id
     case storageProject(String, String) // machine id, project id
-    case account // the account and its devices, from Settings
+    case account // the account, from Settings
+    case devices // the trusted devices, from Settings
     case sharing // what this owner shares and what is shared with it (docs/collaboration.md §3.1)
     case appearance
     case herSettings // the environment's Her shown
@@ -122,7 +123,6 @@ enum SheetKind: Identifiable, Hashable {
     /// Sharing a session with another person (docs/collaboration.md §3): its share panel, by session id; who can
     /// see a session shared with this owner; an invite link opened here.
     case share(String)
-    case shareWho(String)
     case acceptShare(String)
 
     var id: Self { self }
@@ -1340,7 +1340,13 @@ final class AppModel {
     func grant(id: String) -> Client? { clients.first { $0.grantID == id } }
 
     /// Who started a session, as the person knows them.
-    func grantLabel(_ s: Session) -> String { s.createdBy == "owner" ? String(localized: "You") : clientLabel(s.createdBy) }
+    func grantLabel(_ s: Session) -> String {
+        if s.createdBy == "owner" || s.createdBy.isEmpty {
+            if let shared = sharedSession(s.sessionID) { return personName(shared.sharer) }
+            return String(localized: "You")
+        }
+        return clientLabel(s.createdBy)
+    }
 
     /// A client by its id (a session's created_by), as the person knows it.
     func clientLabel(_ clientID: String) -> String {

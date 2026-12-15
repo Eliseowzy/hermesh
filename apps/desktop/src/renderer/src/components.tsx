@@ -53,13 +53,27 @@ export function grantFace(c: GrantLook & { herMachineId?: string }, size: number
   return logo ? <AgentTile agent={logo} size={size} /> : null;
 }
 
-export function GrantAvatar({ c, size = "" }: { c: GrantLook; size?: "" | "md" | "lg" | "xl" | "sm" }) {
+export function GrantAvatar({ c, size = "" }: { c: GrantLook & { herMachineId?: string }; size?: "" | "md" | "lg" | "xl" | "sm" }) {
   const style = size === "sm" ? { width: 16, height: 16, fontSize: 9 } : undefined;
   const face = grantFace(c, { sm: 16, md: 28, lg: 40, xl: 52, "": 22 }[size]);
   if (face) return face;
   return (
     <span className={`av ${size === "sm" ? "" : size}`} style={{ background: grantColor(c.label), ...style }} aria-hidden="true">
       {c.label.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+/**
+ * Small 16px face for an agent sender (Her, a connected grant, or a shared/disconnected external agent):
+ * uses the grant's icon when present, Her's cat for Her, else a neutral robot icon rather than a localized initial.
+ */
+export function AgentSenderAvatar({ client, isHer }: { client?: GrantLook & { herMachineId?: string }; isHer?: boolean }) {
+  if (client) return <GrantAvatar c={client} size="sm" />;
+  if (isHer) return <GrantAvatar c={{ label: "Her", herMachineId: "her" }} size="sm" />;
+  return (
+    <span className="u-agent-ic" aria-hidden="true">
+      <Icon name="robot" />
     </span>
   );
 }

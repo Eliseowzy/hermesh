@@ -100,6 +100,14 @@ suspend fun AppAPI.dispatchMessage(r: DispatchMessageRequest): DispatchMessageRe
     return call("$sessionSvc/DispatchMessage", req, DispatchMessageResponse.parser(), 20)
 }
 
+/** The owner sends or declines a message a collaborator wrote (docs/collaboration-collaborator.md §3.2). */
+suspend fun AppAPI.resolveProposal(r: ResolveProposalRequest): ResolveProposalResponse =
+    call("$sessionSvc/ResolveProposal", r, ResolveProposalResponse.parser(), 20)
+
+/** Its author edits or withdraws a waiting message, or acknowledges that it was declined. */
+suspend fun AppAPI.updateProposal(r: UpdateProposalRequest): UpdateProposalResponse =
+    call("$sessionSvc/UpdateProposal", r, UpdateProposalResponse.parser(), 15)
+
 suspend fun AppAPI.uploadBlob(machineID: String = "", name: String, mimeType: String, data: ByteArray): UploadBlobResponse =
     call(
         "$sessionSvc/UploadBlob",

@@ -62,6 +62,7 @@
       "title": "ヘルプ",
       "help": "Hermesh ヘルプ",
       "shortcuts": "キーボードショートカット",
+      "copyDiagnostics": "診断情報をコピー",
       "report": "問題を報告…",
       "whatsNew": "新機能"
     }
@@ -81,6 +82,10 @@
   },
   "tray": {
     "open": "Hermesh を開く"
+  },
+  "dock": {
+    "newTask": "新規タスク",
+    "quitAll": "完全に終了…"
   },
   "signer": {
     "declined": "Hermesh 署名ツールのセットアップ許可が Windows で承認されませんでした。署名ツールがないと、この PC にオーナーキーを保存できません。",

@@ -62,6 +62,7 @@
       "title": "帮助",
       "help": "Hermesh 帮助",
       "shortcuts": "快捷键",
+      "copyDiagnostics": "复制诊断信息",
       "report": "报告问题…",
       "whatsNew": "更新内容"
     }
@@ -81,6 +82,10 @@
   },
   "tray": {
     "open": "打开 Hermesh"
+  },
+  "dock": {
+    "newTask": "新建任务",
+    "quitAll": "完全退出…"
   },
   "signer": {
     "declined": "Windows 请求允许安装 Hermesh 签名器，但没有获得允许。没有它，这台电脑无法保管你的管理密钥。",

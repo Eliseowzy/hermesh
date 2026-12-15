@@ -353,3 +353,96 @@ async fn the_grid_traces_finds_and_fills() {
     // Not along one side: refused.
     assert!(client.request("doc/autofill", json!({"session_id": session, "doc_id": doc, "sheet": "假设", "source": "M1:M4", "target": "M1:N8"})).await.is_err());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_agent_inserts_rows_in_the_shared_draft_and_rejects_a_stale_repeat() {
+    let env = TestEnv::new("manual", "").await;
+    let (_child, client, incoming) = env.spawn_rpc(&["serve", "--stdio"]);
+    native_init(&client).await;
+    let demux = Demux::spawn(incoming);
+    let cwd = env.workspace("structure");
+    let file = cwd.join("model.xlsx");
+    let original = include_bytes!("../../her-sheet/tests/fixtures/structure_model.xlsx");
+    std::fs::write(&file, original).unwrap();
+    let session = client.request("session/new", json!({"cwd": cwd})).await.unwrap()["session_id"].as_str().unwrap().to_string();
+    let mut events = demux.subscribe(&session);
+    let turn = native_prompt(&client, &mut events, &session, "[[mock:sheet_structure:model.xlsx]] 插入两行", true).await;
+    assert_eq!(turn.end["type"], "task_completed", "{:#?}", turn.events);
+    assert_eq!(turn.approvals, 1);
+    let log = serde_json::to_string(&turn.events).unwrap();
+    for expected in ["revision 0", "Revision 1", "read the cells again", "Model!B8+SUM(Model!B3:B12)"] {
+        assert!(log.contains(expected), "missing {expected}: {log}");
+    }
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    let opened = client.request("doc/open", json!({"session_id": session, "path": file})).await.unwrap();
+    let info = &opened["info"];
+    assert_eq!(info["revision"], 1);
+    assert_eq!(info["dirty"], true);
+    client.request("doc/save", json!({"session_id": session, "doc_id": info["doc_id"]})).await.unwrap();
+    assert_ne!(std::fs::read(&file).unwrap(), original);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn xlsx_command_clients_share_a_revision_and_reject_mixed_snapshots() {
+    let env = TestEnv::new("manual", "").await;
+    let (_child, client, incoming) = env.spawn_rpc(&["serve", "--stdio"]);
+    native_init(&client).await;
+    let _events = Demux::spawn(incoming);
+    let cwd = env.workspace("two");
+    let file = cwd.join("book.xlsx");
+    let source = include_bytes!("../../her-sheet/tests/fixtures/structure_model.xlsx");
+    std::fs::write(&file, source).unwrap();
+    let a = client.request("session/new", json!({"cwd": cwd})).await.unwrap()["session_id"].clone();
+    let b = client.request("session/new", json!({"cwd": cwd})).await.unwrap()["session_id"].clone();
+    let outside = env.workspace("elsewhere").join("book.xlsx");
+    std::fs::write(&outside, source).unwrap();
+    assert!(client.request("xlsx/open", json!({"session_id":a, "path":outside})).await.is_err());
+    let first = client.request("xlsx/open", json!({"session_id":a, "path":"book.xlsx"})).await.unwrap();
+    let second = client.request("xlsx/capabilities", json!({"session_id":b, "path":"book.xlsx"})).await.unwrap();
+    assert_eq!(first["epoch"], second["epoch"]);
+    assert_eq!(second["can_edit"], true);
+    let version = |session: &Json, rev: u64| json!({"session_id":session, "path":"book.xlsx","base_revision":rev,"epoch":first["epoch"]});
+    let ops = json!([{"op":"set_value","sheet":"Model","cell":"B3","value":239}]);
+    let change = json!({"sheet":"Model","kind":"insert_rows","at":2,"count":1});
+    let permissions = std::fs::metadata(&file).unwrap().permissions();
+    let mut locked = permissions.clone();
+    locked.set_readonly(true);
+    std::fs::set_permissions(&file, locked).unwrap();
+    let readonly = client.request("xlsx/capabilities", json!({"session_id":b, "path":"book.xlsx"})).await.unwrap();
+    assert_eq!(readonly["can_edit"], false);
+    assert!(client.request("xlsx/sync", json!({"version":version(&a,0),"ops":ops})).await.is_err());
+    std::fs::set_permissions(&file, permissions).unwrap();
+    let watch = client.request("xlsx/watch", json!({"version":version(&b,0),"dirty":false}));
+    let write = client.request("xlsx/sync", json!({"version":version(&a,0),"ops":ops}));
+    let (watched, result) = tokio::join!(watch, write);
+    result.unwrap();
+    assert_eq!(watched.unwrap()["changed"], true);
+    assert!(client.request("xlsx/structure", json!({"version":version(&b,0),"change":change})).await.is_err());
+    client.request("xlsx/structure", json!({"version":version(&b,1),"change":change})).await.unwrap();
+    let tile = |rev| json!({"version":version(&a,rev),"sheet":"Model","range":"A1:AF100"});
+    assert!(client.request("xlsx/cells", tile(1)).await.is_err());
+    let current = client.request("xlsx/cells", tile(2)).await.unwrap();
+    assert_eq!(cell(&current,"B4")["value"]["value"], 239.0);
+    assert!(client.request("xlsx/cells", json!({"version":version(&a,2),"sheet":"Model","range":"A1:AF1000"})).await.is_err());
+    assert!(client.request("xlsx/reset", json!({"version":version(&a,1),"offset":0})).await.is_err());
+    assert!(client.request("xlsx/save", version(&a,1)).await.is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), source);
+    let now = client.request("xlsx/recover", json!({"session_id":a, "path":"book.xlsx"})).await.unwrap();
+    assert_eq!(now["info"]["revision"], 2);
+    let snapshot = client.request("xlsx/reset", json!({"version":version(&a,2),"offset":0})).await.unwrap();
+    assert!(snapshot["data_base64"].as_str().unwrap().starts_with("UEs"));
+    assert_eq!(now["can_undo"], false);
+    assert!(client.request("xlsx/undo", version(&a,2)).await.is_err());
+    assert!(client.request("xlsx/undo", version(&b,1)).await.is_err());
+    client.request("xlsx/undo", version(&b,2)).await.unwrap();
+    let restored = client.request("xlsx/cells", tile(3)).await.unwrap();
+    assert_eq!(cell(&restored,"B3")["value"]["value"], 239.0);
+    let state = client.request("xlsx/capabilities", json!({"session_id":b, "path":"book.xlsx"})).await.unwrap();
+    assert_eq!(state["can_redo"], true);
+    assert!(client.request("xlsx/redo", version(&a,3)).await.is_err());
+    client.request("xlsx/redo", version(&b,3)).await.unwrap();
+    client.request("xlsx/save", version(&a,4)).await.unwrap();
+    let saved = client.request("xlsx/watch", json!({"version":version(&b,4),"dirty":true})).await.unwrap();
+    assert_eq!(saved["changed"], true);
+    assert_eq!(on_disk(&file,"Model","B4"), Value::Number(239.0));
+}

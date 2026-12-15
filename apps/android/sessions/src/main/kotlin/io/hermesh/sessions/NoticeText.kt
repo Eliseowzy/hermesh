@@ -114,6 +114,8 @@ object NoticeText {
                     "tool" -> L("Needs tool permission")
                     "plan" -> L("Plan ready for review")
                     "secret" -> L("Needs a secret")
+                    // A collaborator's first message waiting for the owner (docs/collaboration-collaborator.md §3.5).
+                    "proposal" -> L("%@’s message waits for you", n.person.ifEmpty { L("Someone") })
                     else -> L("Needs your review")
                 }
                 val summary = noticeExcerpt(n.text, 240)

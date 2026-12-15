@@ -1,7 +1,5 @@
 package io.hermesh.android.session
 
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -24,7 +21,6 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
@@ -38,7 +34,6 @@ import io.hermesh.android.ui.colors
 import io.hermesh.android.ui.medium
 import io.hermesh.android.ui.monospaced
 import io.hermesh.android.ui.monospacedDigits
-import io.hermesh.android.ui.reduceMotion
 import io.hermesh.kit.L
 import io.hermesh.sessions.IndexedTodoStep
 import io.hermesh.sessions.TodoRailPosition
@@ -159,22 +154,12 @@ private fun StepGlyph(status: TodoStepStatus) {
     }
 }
 
-/** A step in progress: a dot, a ring going out from it and fading every 1.6 s (still, with animations off). */
+/** A step in progress: a quiet accent dot with a soft static ring (no pulse; the working line below owns motion). */
 @Composable
 private fun TodoRunningDot() {
     val p = colors
-    val still = reduceMotion
     Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) {
-        if (still) {
-            Box(Modifier.size(14.dp).alpha(0.4f).border(1.dp, p.accent, CircleShape))
-        } else {
-            val t by io.hermesh.android.ui.clockSeconds()
-            Canvas(Modifier.size(14.dp)) {
-                val k = LinearOutSlowInEasing.transform(((t % 1.6) / 1.6).toFloat())
-                val scale = 0.55f + (1.1f - 0.55f) * k
-                drawCircle(p.accent.copy(alpha = 0.9f * (1 - k)), radius = (size.minDimension / 2 - 0.5.dp.toPx()) * scale, style = Stroke(1.dp.toPx()))
-            }
-        }
+        Box(Modifier.size(14.dp).alpha(0.4f).border(1.dp, p.accent, CircleShape))
         Box(Modifier.size(6.dp).background(p.accent, CircleShape))
     }
 }

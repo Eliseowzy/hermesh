@@ -1,3 +1,6 @@
+import { PdfContext, usePdfWorkspace } from "../PdfChat";
+import { PdfPanel } from "./preview/PdfPanel";
+import { OfficeChatProvider } from "../OfficeChat";
 import { useNoticeTarget } from "../useNoticeTarget";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RpcError, runningAgents } from "@hermesh/her-client";
@@ -11,6 +14,7 @@ import { errorText, useNow, useStore, type ProgressTaskRef } from "../store";
 import type { SendOp } from "./Approval";
 import { AssistantPanel } from "./AssistantPanel";
 import { useConversation, useEnvironment, useKept, useWaiting } from "./connection";
+import { carry, takeCarried } from "./carried";
 import { HerContext, useHer, type Her, type HerSheet, type Panel } from "./context";
 import { Conversation, putInComposer, showRun } from "./Conversation";
 import { DeliveriesPanel } from "./Deliveries";
@@ -78,8 +82,6 @@ export function HerConversationPage({ session }: { session: Session }) {
   return <Environment key={`${machine.machineId}/${session.sessionId}`} machine={machine} envs={envs} choose={choose} task={session} />;
 }
 
-/** Her's page, open while she went to another environment: open there too (docs/her-team.md §17). */
-let carried: Panel = null;
 
 function Environment({ machine, envs, choose: go, task }: { machine: Machine; envs: Machine[]; choose: (machineId: string) => void; task?: Session }) {
   const { t } = useTranslation("her");
@@ -92,15 +94,11 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
   const conversation = task ? task.providerSessionRef || "" : undefined;
   const mine = conversation ?? "";
   const waiting = useMemo(() => ({ ...allWaiting, list: allWaiting.list.filter((w) => w.conversation === mine) }), [allWaiting, mine]);
-  const [panel, setPanel] = useState<Panel>(() => {
-    const was = carried;
-    carried = null;
-    return was;
-  });
+  const [panel, setPanel] = useState<Panel>(takeCarried);
   // To another environment: her page, open on its first view, stays open there, showing that one's.
   const choose = useCallback(
     (machineId: string) => {
-      carried = machineId !== machine.machineId && panel?.kind === "settings" && !panel.page ? panel : null;
+      carry(machineId !== machine.machineId && panel?.kind === "settings" && !panel.page ? panel : null);
       go(machineId);
     },
     [go, machine.machineId, panel],
@@ -193,6 +191,7 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
   const progress = !!bot && (task ? !!convProgress : sel.kind === "progress");
   const progressTask = task ? convProgress?.task : sel.kind === "progress" ? sel.task : undefined;
   const shown = bot && !progress ? panel : null;
+  const pdf = usePdfWorkspace(key, id, { session: conv.session ?? "", rpc: conv.rpc, visible: shown?.kind === "pdf", show: () => setPanel({ kind: "pdf" }) });
   const chatVisible = !progress && !sheet && !st.sheet && !st.searching && !st.peek && !!conv.view;
   useNoticeTarget(chatVisible && bot ? (task ? `session:${task.sessionId}` : `her:${id}:${bot.id}`) : undefined);
   useEnvSwitching(envs, id, choose, !task && !progress && envs.length > 1);
@@ -200,6 +199,8 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
   const home = () => setPanel({ kind: "settings" });
   return (
     <HerContext.Provider value={her}>
+      <PdfContext.Provider value={pdf}>
+      <OfficeChatProvider conv={conv} op={op} quote={text => putInComposer(key, text)}>
       <div className={`her ${shown ? "bgopen" : ""} ${entering ? `enter-${entering}` : ""}`}>
         <div className="scol">
           {progress ? (
@@ -228,6 +229,7 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
             onClose={() => setPanel(null)}
           />
         )}
+        {bot && shown?.kind === "pdf" && <PdfPanel bot={bot.id} close={() => setPanel(null)} />}
         {bot && shown?.kind === "files" && <DeliveriesPanel bot={bot} kept={kept?.deliveries ?? null} onBack={home} onClose={() => setPanel(null)} />}
         {bot && shown?.kind === "skills" && <SkillsPage onBack={home} onClose={() => setPanel(null)} />}
         {bot && shown?.kind === "skill" && <SkillPage key={shown.dir} dir={shown.dir} onBack={() => setPanel({ kind: "skills" })} onClose={() => setPanel(null)} />}
@@ -247,6 +249,8 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
         {sheet?.kind === "computer" && <ComputerSheet />}
         {sheet?.kind === "add" && <AddEnvironmentSheet />}
       </div>
+      </OfficeChatProvider>
+      </PdfContext.Provider>
     </HerContext.Provider>
   );
 }

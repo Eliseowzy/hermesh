@@ -588,6 +588,18 @@ test("Add a Project on another machine from its own folders: a recent repository
     await browser.getByRole("button", { name: "选择「vol-app」" }).click();
     await expect(sheet.getByTestId("add-project-place")).toContainText(path.join(volDir, "vol-app"));
     await page.keyboard.press("Escape");
+
+    // A folder named in Chinese, no git repository: the project has its name, and a session runs in it.
+    fs.mkdirSync(path.join(volDir, "个人简历"));
+    await addProject(page, path.join(volDir, "个人简历"), "个人简历");
+    await snap(page, "add-chinese-name");
+    await page.getByRole("button", { name: "模型" }).click();
+    await page.getByTestId("picker-model-scripted-fast").click();
+    await page.getByTestId("thread-composer-input").fill("say in_the_chinese_folder");
+    await page.getByTestId("thread-composer-input").press("Enter");
+    await expect(page.getByRole("log").locator(".am").first()).toContainText("in_the_chinese_folder", { timeout: 30_000 });
+    await expect(page.getByTestId("session-where")).toHaveText("work-mac · 个人简历");
+    await snap(page, "chinese-name-session");
   } finally {
     await app.close();
   }

@@ -188,6 +188,55 @@ describe("unified session transcript", () => {
     expect(agent.map((r) => live.has(r.seq))).toEqual([false, true]);
   });
 
+  it("names the person who wrote a message, and whether its owner sent it", () => {
+    const zhou = create(ActorSchema, { kind: ActorKind.PERSON, id: "o_zhou", label: "Zhou" });
+    const owner = create(ActorSchema, { kind: ActorKind.OWNER, id: "owner" });
+    const rows = sessionTranscript(
+      create(SessionProjectionSchema, {
+        runs: [
+          create(RunSchema, { runId: "r1", ordinal: 1, status: RunStatus.COMPLETED, author: zhou, approvedBy: owner }),
+        ],
+        items: [
+          item(1, "r1", TurnItemKind.USER_MESSAGE, { text: "check the tests" }),
+          item(2, "r1", TurnItemKind.USER_MESSAGE, { text: "and the docs", actor: owner }),
+          item(3, "r1", TurnItemKind.ASSISTANT_MESSAGE, { text: "On it" }),
+        ],
+      }),
+    );
+    const users = rows.filter((r) => r.kind === "user");
+    expect(users.map((u) => [u.person, u.approved, u.actorKind, u.actorLabel])).toEqual([
+      ["Zhou", true, "person", "Zhou"],
+      [undefined, undefined, "owner", undefined],
+    ]);
+  });
+
+  it("preserves actor kind and label for Her and external agents on turns and user messages", () => {
+    const her = create(ActorSchema, { kind: ActorKind.HER, id: "c_her", label: "Her" });
+    const bot = create(ActorSchema, { kind: ActorKind.EXTERNAL_AGENT, id: "c_bot", label: "Linear Bot" });
+    const rows = sessionTranscript(
+      create(SessionProjectionSchema, {
+        runs: [
+          create(RunSchema, { runId: "r1", ordinal: 1, status: RunStatus.COMPLETED, author: her }),
+          create(RunSchema, { runId: "r2", ordinal: 2, status: RunStatus.COMPLETED, author: bot }),
+        ],
+        items: [
+          item(1, "r1", TurnItemKind.USER_MESSAGE, { text: "run tests" }),
+          item(2, "r2", TurnItemKind.USER_MESSAGE, { text: "close issue" }),
+        ],
+      }),
+    );
+    const turns = rows.filter((r) => r.kind === "turn");
+    expect(turns.map((t) => [t.asker, t.actorKind, t.actorLabel])).toEqual([
+      ["c_her", "her", "Her"],
+      ["c_bot", "external_agent", "Linear Bot"],
+    ]);
+    const users = rows.filter((r) => r.kind === "user");
+    expect(users.map((u) => [u.asker, u.actorKind, u.actorLabel, u.person])).toEqual([
+      ["c_her", "her", "Her", undefined],
+      ["c_bot", "external_agent", "Linear Bot", undefined],
+    ]);
+  });
+
   it("reports session failure, questions, proposed plans, and running tools", () => {
     expect(sessionFailure(create(SessionSchema, { status: SessionStatus.CRASHED, error: "boom" }))?.message).toBe("boom");
     expect(sessionFailure(create(SessionSchema, { status: SessionStatus.RUNNING }))).toBeUndefined();

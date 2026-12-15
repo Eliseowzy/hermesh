@@ -20,7 +20,8 @@ final class SessionDetailUITests: XCTestCase {
             || name.contains("testLightboxSaveToPhotosDoesNotCrash")
             || name.contains("testNestedListAndMarkdownSelectionPixelAlignmentDragAndCopy")
             || name.contains("testCrossParagraphHandleDragQuoteMarkDetailsAndHerBubbleSelection")
-            || name.contains("testScrollingOverFilesAndChangesDoesNotMisfire") {
+            || name.contains("testScrollingOverFilesAndChangesDoesNotMisfire")
+            || name.contains("testGitBranchPopoverPositioning") {
             return
         }
         app.launchArguments = [
@@ -1483,6 +1484,58 @@ final class SessionDetailUITests: XCTestCase {
         XCTAssertTrue(changesNav.waitForExistence(timeout: 10), "tap on workspace capsule changes segment opens Changes sheet")
         app.buttons["close"].tap()
         XCTAssertTrue(changesNav.waitForNonExistence(timeout: 10), "closed Changes sheet")
+    }
+
+    /// Branch popover anchored to `SessionGitCapsule` must open strictly above or below the tail pill within the
+    /// capped card width and never clip its leading/trailing content across narrow portrait and compact landscape.
+    func testGitBranchPopoverPositioning() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .portrait
+        app.launchArguments = [
+            "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN",
+            "-DemoPerfSuite",
+            "-HermeshTestTurns", "YES",
+        ]
+        app.launch()
+        let tryDemo = app.buttons["try-demo"]
+        if tryDemo.waitForExistence(timeout: 8) { tryDemo.tap() }
+
+        openSessionFromDrawer("Mega 80-Turn Architecture")
+
+        for (label, landscape) in [("portrait", false), ("landscape", true)] {
+            XCUIDevice.shared.orientation = landscape ? .landscapeLeft : .portrait
+            usleep(600_000)
+
+            let capsuleBranch = app.buttons["session-git-capsule-branch"].firstMatch
+            XCTAssertTrue(capsuleBranch.waitForExistence(timeout: 10), "branch capsule (\(label))")
+            capsuleBranch.tap()
+
+            let gitCard = app.descendants(matching: .any)["session-git-popover"].firstMatch
+            XCTAssertTrue(gitCard.waitForExistence(timeout: 10), "branch popover opened (\(label))")
+            let capsuleFrame = capsuleBranch.frame
+            let windowFrame = app.windows.firstMatch.frame
+            let cardFrame = gitCard.frame
+            let stateLabel = app.staticTexts["session-git-preview-state"].firstMatch
+            XCTAssertTrue(stateLabel.waitForExistence(timeout: 5), "state headline (\(label))")
+            let stateFrame = stateLabel.frame
+            let copyBranch = app.buttons["session-git-copy-branch"].firstMatch
+            let copyFrame = copyBranch.exists ? copyBranch.frame : .zero
+
+            let dismiss = app.otherElements["PopoverDismissRegion"].firstMatch
+            if dismiss.exists { dismiss.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.1)).tap() }
+            XCTAssertTrue(gitCard.waitForNonExistence(timeout: 5), "dismiss popover (\(label))")
+
+            let diag = "mode=\(label) window=\(windowFrame) capsule=\(capsuleFrame) card=\(cardFrame) state=\(stateFrame) copy=\(copyFrame)"
+            let strictlyVertical = cardFrame.maxY <= capsuleFrame.minY + 4 || cardFrame.minY >= capsuleFrame.maxY - 4
+            XCTAssertTrue(strictlyVertical, "popover must appear strictly above or below capsule, never beside/overlapping it: \(diag)")
+            XCTAssertLessThanOrEqual(cardFrame.width, 316, "popover width stays capped: \(diag)")
+            XCTAssertGreaterThanOrEqual(cardFrame.minX, windowFrame.minX, "popover left edge within window: \(diag)")
+            XCTAssertLessThanOrEqual(cardFrame.maxX, windowFrame.maxX, "popover right edge within window: \(diag)")
+            XCTAssertGreaterThanOrEqual(stateFrame.minX, cardFrame.minX, "state label not clipped left: \(diag)")
+            if copyFrame != .zero {
+                XCTAssertLessThanOrEqual(copyFrame.maxX, cardFrame.maxX, "copy button not clipped right: \(diag)")
+            }
+        }
     }
 }
 

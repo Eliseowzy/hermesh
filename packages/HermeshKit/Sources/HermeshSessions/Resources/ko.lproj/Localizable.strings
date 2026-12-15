@@ -202,7 +202,8 @@
 "Someone" = "누군가";
 "%@ accepted your invite" = "%@ 님이 초대를 수락했습니다";
 "They see the session only after you confirm." = "확인해야 상대가 이 세션을 볼 수 있습니다.";
-"%@ invited you to observe a session" = "%@ 님이 세션 관찰에 초대했습니다";
-"You can observe it once you accept and they confirm." = "수락하고 상대가 확인하면 관찰할 수 있습니다.";
+"%@ invited you to collaborate on a session" = "%@ 님이 세션 공동 작업에 초대했습니다";
+"You’ll see it once you accept and they confirm." = "수락하고 상대가 확인하면 볼 수 있습니다.";
 "%@ confirmed the share" = "%@ 님이 공유를 확인했습니다";
-"You can now observe the session." = "이제 이 세션을 관찰할 수 있습니다.";
+"%@’s message waits for you" = "%@ 님의 메시지가 내 확인을 기다림";
+"You can now open the session." = "이제 이 세션을 열 수 있습니다.";

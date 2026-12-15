@@ -1109,6 +1109,7 @@ private struct HerFiles: View {
     let files: [HerFile]
     @Binding var preview: URL?
     @Binding var page: HerFileText?
+    @State private var workbook: HerFile?
     @State private var opening: String?
     @State private var lightbox: SessionLightboxPresentation?
 
@@ -1153,10 +1154,26 @@ private struct HerFiles: View {
                         }
                         .buttonStyle(HerChoiceStyle())
                         .accessibilityIdentifier("her-file-\(f.name)")
+                        if f.name.lowercased().hasSuffix(".xlsx"), chat.live != nil {
+                            Button("Open current workbook") { workbook = f }
+                                .font(.subheadline).padding(.bottom, 10)
+                        } else if chat.live != nil, ["docx", "pptx"].contains((f.name as NSString).pathExtension.lowercased()) {
+                            Button("View current document") { workbook = f }
+                                .font(.subheadline).padding(.bottom, 10)
+                        }
                     }
                 }
                 .herReply()
                 .herSide()
+            }
+        }
+        .sheet(isPresented: Binding(get: { workbook != nil }, set: { if !$0 { workbook = nil } })) {
+            if let workbook, let session = chat.live?.sessionID {
+                if workbook.name.lowercased().hasSuffix(".xlsx") {
+                    HerWorkbook(chat: chat, session: session, file: workbook).id(session)
+                } else {
+                    HerOfficePage(chat: chat, session: session, file: workbook).id(session)
+                }
             }
         }
         .fullScreenCover(item: $lightbox) { SessionImageLightbox(presentation: $0) }

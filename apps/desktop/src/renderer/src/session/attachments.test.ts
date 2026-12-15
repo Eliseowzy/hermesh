@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { attachmentSnapshot, attachmentUrl, isImageAttachment, keepAttachmentBlob, loadAttachmentBlob, mimeForAttachment } from "./attachments.ts";
+import { attachmentSnapshot, attachmentUrl, isImageAttachment, keepAttachmentBlob, loadAttachmentBlob, mimeForAttachment, opensInApp } from "./attachments.ts";
 
 test("image attachments are recognized by mime type or filename extension", () => {
   assert.equal(isImageAttachment({ name: "shot.png", mimeType: "image/png" }), true);
@@ -48,6 +48,12 @@ test("an attached page that refers to files beside it is told apart from one tha
   assert.equal(opensInApp("page.html"), true);
   assert.equal(opensInApp("notes.md"), true);
   assert.equal(opensInApp("main.go"), true);
-  assert.equal(opensInApp("report.pdf"), false);
+  assert.equal(opensInApp("report.pdf"), true);
   assert.equal(opensInApp("deck.key"), false);
+});
+
+
+test("modern Office attachments use the editor and legacy and macro formats retain system preview", () => {
+  for (const name of ["budget.XLSX", "notes.docx", "slides.pptx"]) assert.equal(opensInApp(name), true);
+  for (const name of ["budget.xls", "budget.xlsm", "notes.doc", "slides.ppt", "file.xlsx.exe"]) assert.equal(opensInApp(name), false);
 });

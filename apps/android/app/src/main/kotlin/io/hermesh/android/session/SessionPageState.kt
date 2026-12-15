@@ -16,6 +16,8 @@ import hermesh.session.v1.SessionOuterClass.FailureKind
 import hermesh.session.v1.SessionOuterClass.InteractionMode
 import hermesh.session.v1.SessionOuterClass.ManageQueueRequest
 import hermesh.session.v1.SessionOuterClass.ManageQueueResponse
+import hermesh.session.v1.SessionOuterClass.MessageEdit
+import hermesh.session.v1.SessionOuterClass.MessageProposal
 import hermesh.session.v1.SessionOuterClass.ModelSelection
 import hermesh.session.v1.SessionOuterClass.ProviderInstance
 import hermesh.session.v1.SessionOuterClass.QueueOperation
@@ -25,6 +27,7 @@ import hermesh.session.v1.SessionOuterClass.RunStatus
 import hermesh.session.v1.SessionOuterClass.RuntimeRequest
 import hermesh.session.v1.SessionOuterClass.SessionProjection
 import hermesh.session.v1.SessionOuterClass.SessionStatus
+import hermesh.session.v1.SessionOuterClass.UpdateProposalRequest
 import hermesh.session.v1.SessionOuterClass.UpdateSessionRequest
 import io.hermesh.android.AppModel
 import io.hermesh.android.QuoteDraft
@@ -38,8 +41,11 @@ import io.hermesh.android.interrupt
 import io.hermesh.android.listProviders
 import io.hermesh.android.manageQueue
 import io.hermesh.android.respondRuntimeRequest
+import io.hermesh.android.sessionModels
+import io.hermesh.android.sharedSession
 import io.hermesh.android.stopBackgroundTask
 import io.hermesh.android.subscribeSessionBatched
+import io.hermesh.android.updateProposal
 import io.hermesh.android.updateSession
 import io.hermesh.android.uploadBlob
 import io.hermesh.kit.APIError
@@ -149,6 +155,52 @@ class SessionPageState(val model: AppModel, val sessionID: String, val isRoot: B
     var managingRuns by mutableStateOf(emptySet<String>())
     var batchManagingQueue by mutableStateOf(false)
     var questionTyping by mutableStateOf(false)
+
+    /**
+     * Whose session this is while another owner shares it with this one, and the same once they stopped sharing it
+     * (docs/collaboration.md §3.2).
+     */
+    var sharer by mutableStateOf<String?>(null)
+    var sharerGone by mutableStateOf<String?>(null)
+
+    /** A collaborator's waiting message, back in the composer to be changed (docs/collaboration-collaborator.md §3.3). */
+    var editingProposal by mutableStateOf<MessageProposal?>(null)
+    /** The proposal being sent, declined or changed now. */
+    var proposalBusy by mutableStateOf("")
+
+    /** Sends, declines, withdraws or acknowledges a waiting message, or edits it: one call at a time for it. */
+    fun proposalCall(p: MessageProposal, call: suspend (io.hermesh.android.AppAPI) -> Unit) {
+        val api = model.api ?: return
+        proposalBusy = p.proposalId
+        scope.launch {
+            try {
+                call(api)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                model.report(e)
+            } finally {
+                proposalBusy = ""
+            }
+        }
+    }
+
+    /** Saved as the next version of the same waiting message, where it was (§3.3). */
+    fun saveProposal(p: MessageProposal, text: String, files: List<Attached>) {
+        val key = draftKey
+        proposalCall(p) { api ->
+            api.updateProposal(
+                UpdateProposalRequest.newBuilder().setCommandId(UUID.randomUUID().toString()).setSessionId(sessionID).setProposalId(p.proposalId)
+                    .setRevision(p.revision)
+                    .setEdit(MessageEdit.newBuilder().setText(text).addAllAttachments(files.map { it.ref }).addAllQuotes(p.quotesList))
+                    .build(),
+            )
+            model.drafts.clear(key)
+            draft = ""
+            attached = emptyList()
+            editingProposal = null
+        }
+    }
     var queueTyping by mutableStateOf(false)
     var retryingTurn by mutableStateOf(false)
     var focused by mutableStateOf(false)
@@ -425,6 +477,8 @@ class SessionPageState(val model: AppModel, val sessionID: String, val isRoot: B
                 throw e
             } catch (e: APIError) {
                 if (e.code == "not_found") {
+                    // A shared session that went: its page says so (sharerGone).
+                    if (sharer != null) return
                     model.path = model.path.filterNot { it == Route.Session(sessionID) }
                     if ((model.root as? Root.Session)?.id == sessionID) model.root = Root.Overview
                     return
@@ -483,6 +537,22 @@ class SessionPageState(val model: AppModel, val sessionID: String, val isRoot: B
         val pid = effectiveProjectID
         val api = model.api ?: return
         if (mid.isEmpty()) return
+        // Another owner's session: the models its project allows, which a collaborator picks from (docs/collaboration-collaborator.md §3.3).
+        val shared = model.sharedSession(sessionID)
+        if (shared != null) {
+            if (!io.hermesh.android.collaborates(shared.role)) return
+            val list = try {
+                model.sessionModels(sessionID)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return
+            }
+            if (mid != effectiveMachineID) return
+            providersMachineID = mid
+            providers = list
+            return
+        }
         val res = try {
             val r = api.listProviders(mid, if (pid == SCRATCH_PROJECT) "" else pid)
             if (mid != effectiveMachineID || pid != effectiveProjectID) return
@@ -637,6 +707,10 @@ class SessionPageState(val model: AppModel, val sessionID: String, val isRoot: B
                 return
             }
         }
+        editingProposal?.let {
+            saveProposal(it, text, files)
+            return
+        }
         val targetKey = draftKey
         val drafts = model.drafts
         drafts.clear(targetKey)
@@ -652,7 +726,8 @@ class SessionPageState(val model: AppModel, val sessionID: String, val isRoot: B
             .setCommandId(UUID.randomUUID().toString()).setSessionId(sessionID).setText(text).setLocale(io.hermesh.android.AppLocale.current)
             .addAllAttachments(files.map { it.ref }).addAllQuotes(sentQuotes.map { it.messageQuote })
             .setIntent(explicitIntent ?: if (queueByDefault) DispatchIntent.DISPATCH_INTENT_QUEUE else DispatchIntent.DISPATCH_INTENT_AUTO)
-            .setRuntimeMode(clamped)
+            // The permission mode is the owner's: a collaborator's message runs with the session's (§3.3).
+            .setRuntimeMode(if (model.sharedSession(sessionID) != null) RuntimeMode.RUNTIME_MODE_UNSPECIFIED else clamped)
             .setInteractionMode(if (plan) InteractionMode.INTERACTION_MODE_PLAN else InteractionMode.INTERACTION_MODE_CODE)
         if (selection.instanceId.isNotEmpty()) r.setModelSelection(selection)
         val before = lastSend

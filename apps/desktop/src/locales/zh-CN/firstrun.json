@@ -29,7 +29,7 @@
   "joinAddress": {
     "invalid": "连接地址不对：应该像 relay.example.com/o_xxxxxxxx",
     "title": "加入你已有的 Hermesh",
-    "body": "连接地址在你已有设备的「设置 › 账号与设备 › 高级…」里。",
+    "body": "连接地址在你已有设备的「设置 › 账号 › 高级…」里。",
     "address": "连接地址"
   },
   "authorize": {
@@ -404,7 +404,7 @@
     "ownJoin": "已在别的设备上用？加入它…",
     "joinTitle": "加入你已有的 Hermesh",
     "joinAddress": "连接地址",
-    "joinNote": "连接地址在已有设备的「设置 › 账号与设备 › 高级…」里。",
+    "joinNote": "连接地址在已有设备的「设置 › 账号 › 高级…」里。",
     "authTitle": "让这台 Mac 成为你的可信设备？",
     "authTitle_win": "让这台电脑成为你的可信设备？",
     "authTitle_linux": "让这台电脑成为你的可信设备？",

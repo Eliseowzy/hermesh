@@ -37,6 +37,7 @@ func herPlanTitle(_ id: String) -> (name: String, note: String)? {
     case "volcengine-coding-plan": (String(localized: "Volcengine Ark Coding Plan"), String(localized: "Coding Plan key only"))
     case "zai-coding-plan": (String(localized: "Z.ai GLM Coding Plan"), String(localized: "International account"))
     case "zhipu-coding-plan": (String(localized: "Zhipu GLM Coding Plan"), String(localized: "China account"))
+    case "opencode-go": (String(localized: "OpenCode Go"), String(localized: "OpenCode subscription · multi-model"))
     default: nil
     }
 }
@@ -70,7 +71,7 @@ struct HerProviderTile: View {
 
     private var logo: String? {
         let known = ["deepseek": "deepseek", "anthropic": "claude", "google": "gemini", "gemini": "gemini", "xai": "grok", "moonshot": "kimi",
-                     "moonshotai": "kimi", "kimi": "kimi", "qwen": "qwen", "alibaba": "qwen", "bailian-token-plan": "qwen"]
+                     "moonshotai": "kimi", "kimi": "kimi", "qwen": "qwen", "alibaba": "qwen", "bailian-token-plan": "qwen", "opencode-go": "opencode"]
         return known[id].map { "Logos/\($0)" }
     }
 }
@@ -102,14 +103,18 @@ struct HerModelPage: View {
 
 private struct HerModelList: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
     let chat: HerChat
     let machine: HerMachine
     @State private var gpt: HerChatGPT?
+    @State private var opencode: HerOpenCode?
     @State private var providers: HerProviders?
     @State private var models = HerModels.none
     @State private var failed: String?
     @State private var signingIn: Task<Void, Never>?
+    @State private var ocPolling: Task<Void, Never>?
     @State private var forgetting = false
+    @State private var forgettingOc = false
     @State private var enablingThinking: String?
     @State private var adding: HerKeySheet.Kind?
 
@@ -152,6 +157,9 @@ private struct HerModelList: View {
             } else if let providers {
                 Section {
                     chatGPTRow
+                    if herAnswers(machine.her, "opencode/status") != false {
+                        openCodeRow
+                    }
                 } header: {
                     Text("Use a Subscription")
                 } footer: {
@@ -206,7 +214,49 @@ private struct HerModelList: View {
             }
             .environment(model)
         }
-        .onDisappear { signingIn?.cancel() }
+        .onDisappear { signingIn?.cancel(); ocPolling?.cancel() }
+    }
+
+    @ViewBuilder private var openCodeRow: some View {
+        let count = opencode?.provider.map { p in (models.models.filter { $0.provider == p }.count, models.models.filter { $0.provider == p && $0.shown }.count) }
+        HStack(spacing: 12) {
+            HerProviderTile(id: "opencode-go", name: "OpenCode Go")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: "OpenCode Go")
+                Group {
+                    if opencode?.pending == true {
+                        if let code = opencode?.userCode {
+                            Text("Confirm code \(code) in the browser…")
+                        } else {
+                            Text("Waiting for the sign-in in the browser…")
+                        }
+                    } else if opencode?.ready == true, let count {
+                        Text("Connected · \(count.1) of \(count.0) models shown")
+                    } else if opencode?.expired == true {
+                        Text("The sign-in expired; sign in again").foregroundStyle(.orange)
+                    } else {
+                        Text("Sign in with an OpenCode account (Go)")
+                    }
+                }
+                .font(.footnote).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            if opencode?.pending == true {
+                Button("Cancel") { cancelOpenCode() }.buttonStyle(.bordered).controlSize(.small)
+            } else if opencode?.ready == true {
+                Button("Disconnect") { forgettingOc = true }.buttonStyle(.bordered).controlSize(.small)
+                    .accessibilityIdentifier("her-opencode-disconnect")
+                    .confirmationDialog("Disconnect OpenCode Go?", isPresented: $forgettingOc, titleVisibility: .visible) {
+                        Button("Disconnect", role: .destructive) { disconnectOpenCode() }
+                    } message: {
+                        Text("Her stops using the OpenCode Go subscription on \(machine.machineName), and its sign-in is deleted there.")
+                    }
+            } else {
+                Button("Sign In") { signInOpenCode() }.buttonStyle(.borderedProminent).controlSize(.small)
+                    .disabled(!herReachable(machine))
+                    .accessibilityIdentifier("her-opencode-sign-in")
+            }
+        }
     }
 
     @ViewBuilder private var chatGPTRow: some View {
@@ -268,6 +318,7 @@ private struct HerModelList: View {
             providers = p
             models = m
             gpt = herAnswers(machine.her, "chatgpt/status") == false ? nil : try? await chat.abilities.chatGPT()
+            opencode = herAnswers(machine.her, "opencode/status") == false ? nil : try? await chat.abilities.openCode()
             failed = nil
         } catch {
             failed = error.localizedDescription
@@ -283,6 +334,52 @@ private struct HerModelList: View {
             case .cancelled: break
             case .failed(let why): model.show(why.isEmpty ? String(localized: "Couldn’t sign in to ChatGPT") : why)
             }
+            await load()
+        }
+    }
+
+    private func signInOpenCode() {
+        ocPolling?.cancel()
+        ocPolling = Task {
+            do {
+                let started = try await chat.abilities.openCodeLogin()
+                opencode = started
+                if let url = started.authorizeUrl { openURL(url) }
+                while !Task.isCancelled {
+                    try await Task.sleep(for: .seconds(2))
+                    let next = try await chat.abilities.openCode()
+                    opencode = next
+                    if !next.pending {
+                        if next.ready {
+                            model.show(String(localized: "Signed in to OpenCode Go"))
+                        } else if next.state == "failed", let msg = next.message {
+                            model.show(msg)
+                        }
+                        break
+                    }
+                }
+            } catch is CancellationError {
+            } catch {
+                model.show(error.localizedDescription)
+            }
+            ocPolling = nil
+            await load()
+        }
+    }
+
+    private func cancelOpenCode() {
+        ocPolling?.cancel()
+        ocPolling = nil
+        guard let id = opencode?.loginId else { return }
+        Task {
+            opencode = try? await chat.abilities.openCodeCancel(id)
+            await load()
+        }
+    }
+
+    private func disconnectOpenCode() {
+        Task {
+            do { opencode = try await chat.abilities.openCodeLogout() } catch { model.show(error.localizedDescription) }
             await load()
         }
     }

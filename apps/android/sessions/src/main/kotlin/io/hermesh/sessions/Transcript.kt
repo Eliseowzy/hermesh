@@ -335,6 +335,28 @@ private fun isRedundantQuestionToolCall(it: TurnItem): Boolean {
 
 private fun runDate(ts: com.google.protobuf.Timestamp, set: Boolean) = dateOf(ts, set)
 
+/**
+ * A message a person the session is shared with wrote: their owner id and name, and whether the session's owner sent
+ * it for them (docs/collaboration-collaborator.md §3.4).
+ */
+data class Byline(val personID: String, val name: String, val approved: Boolean)
+
+/** The bylines of a conversation's messages, by the seq of each message's row (its user step). */
+fun sessionBylines(proj: SessionProjection?): Map<Long, Byline> {
+    if (proj == null) return emptyMap()
+    val runs = proj.runsList.associateBy { it.runId }
+    val out = HashMap<Long, Byline>()
+    for (it in proj.itemsList) {
+        if (it.kind != TurnItemKind.TURN_ITEM_KIND_USER_MESSAGE) continue
+        val run = runs[it.runId]
+        val actor = if (it.hasActor()) it.actor else run?.takeIf { r -> r.hasAuthor() }?.author
+        if (actor == null || actor.kind != ActorKind.ACTOR_KIND_PERSON) continue
+        val approved = if (it.hasActor()) it.hasApprovedBy() else run?.hasApprovedBy() == true
+        out[itemSeq(it)] = Byline(actor.id, actor.label, approved)
+    }
+    return out
+}
+
 /** A session's items reduced into conversation rows. */
 fun sessionTranscript(proj: SessionProjection?): List<TranscriptItem> {
     if (proj == null) return emptyList()

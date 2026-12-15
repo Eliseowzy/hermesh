@@ -1316,6 +1316,14 @@ public nonisolated struct Hermesh_Local_V1_GetStatusResponse: @unchecked Sendabl
     set {_uniqueStorage()._mcpInherited = newValue}
   }
 
+  /// Remote control is on (SetLocalMachine): the owner's other devices and
+  /// agents may use this device's machine. Always on for machine_only.
+  /// While signed out they cannot, all the same.
+  public var remoteControl: Bool {
+    get {_storage._remoteControl}
+    set {_uniqueStorage()._remoteControl = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -6478,7 +6486,7 @@ nonisolated extension Hermesh_Local_V1_GetStatusRequest: SwiftProtobuf.Message, 
 
 nonisolated extension Hermesh_Local_V1_GetStatusResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetStatusResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}initialized\0\u{3}owner_id\0\u{3}relay_url\0\u{3}relay_connected\0\u{3}local_machine_enabled\0\u{3}local_machine_id\0\u{3}local_machine_name\0\u{1}version\0\u{3}connect_address\0\u{1}hosted\0\u{3}console_url\0\u{3}device_key_id\0\u{1}removed\0\u{3}machine_only\0\u{3}signed_out\0\u{1}account\0\u{1}erased\0\u{3}mcp_url\0\u{1}signer\0\u{3}account_avatar_url\0\u{1}abilities\0\u{3}relay_health\0\u{3}mcp_allowed\0\u{3}mcp_inherited\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}initialized\0\u{3}owner_id\0\u{3}relay_url\0\u{3}relay_connected\0\u{3}local_machine_enabled\0\u{3}local_machine_id\0\u{3}local_machine_name\0\u{1}version\0\u{3}connect_address\0\u{1}hosted\0\u{3}console_url\0\u{3}device_key_id\0\u{1}removed\0\u{3}machine_only\0\u{3}signed_out\0\u{1}account\0\u{1}erased\0\u{3}mcp_url\0\u{1}signer\0\u{3}account_avatar_url\0\u{1}abilities\0\u{3}relay_health\0\u{3}mcp_allowed\0\u{3}mcp_inherited\0\u{3}remote_control\0")
 
   fileprivate class _StorageClass {
     var _initialized: Bool = false
@@ -6505,6 +6513,7 @@ nonisolated extension Hermesh_Local_V1_GetStatusResponse: SwiftProtobuf.Message,
     var _relayHealth: Hermesh_Local_V1_RelayHealth? = nil
     var _mcpAllowed: Bool = false
     var _mcpInherited: Bool = false
+    var _remoteControl: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -6539,6 +6548,7 @@ nonisolated extension Hermesh_Local_V1_GetStatusResponse: SwiftProtobuf.Message,
       _relayHealth = source._relayHealth
       _mcpAllowed = source._mcpAllowed
       _mcpInherited = source._mcpInherited
+      _remoteControl = source._remoteControl
     }
   }
 
@@ -6581,6 +6591,7 @@ nonisolated extension Hermesh_Local_V1_GetStatusResponse: SwiftProtobuf.Message,
         case 22: try { try decoder.decodeSingularMessageField(value: &_storage._relayHealth) }()
         case 23: try { try decoder.decodeSingularBoolField(value: &_storage._mcpAllowed) }()
         case 24: try { try decoder.decodeSingularBoolField(value: &_storage._mcpInherited) }()
+        case 25: try { try decoder.decodeSingularBoolField(value: &_storage._remoteControl) }()
         default: break
         }
       }
@@ -6665,6 +6676,9 @@ nonisolated extension Hermesh_Local_V1_GetStatusResponse: SwiftProtobuf.Message,
       if _storage._mcpInherited != false {
         try visitor.visitSingularBoolField(value: _storage._mcpInherited, fieldNumber: 24)
       }
+      if _storage._remoteControl != false {
+        try visitor.visitSingularBoolField(value: _storage._remoteControl, fieldNumber: 25)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -6698,6 +6712,7 @@ nonisolated extension Hermesh_Local_V1_GetStatusResponse: SwiftProtobuf.Message,
         if _storage._relayHealth != rhs_storage._relayHealth {return false}
         if _storage._mcpAllowed != rhs_storage._mcpAllowed {return false}
         if _storage._mcpInherited != rhs_storage._mcpInherited {return false}
+        if _storage._remoteControl != rhs_storage._remoteControl {return false}
         return true
       }
       if !storagesAreEqual {return false}

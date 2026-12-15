@@ -29,7 +29,7 @@
   "joinAddress": {
     "invalid": "Invalid connection address. Expected format: relay.example.com/o_xxxxxxxx",
     "title": "Join Your Existing Hermesh",
-    "body": "Find your connection address in Hermesh on an existing device under Settings › Account & Devices › Advanced….",
+    "body": "Find your connection address in Hermesh on an existing device under Settings › Account › Advanced….",
     "address": "Connection address"
   },
   "authorize": {
@@ -415,7 +415,7 @@
     "ownJoin": "Using it on another device? Join it…",
     "joinTitle": "Join your Hermesh",
     "joinAddress": "Connection address",
-    "joinNote": "The connection address is on your other device, in Settings › Account & Devices › Advanced…",
+    "joinNote": "The connection address is on your other device, in Settings › Account › Advanced…",
     "authTitle": "Make this Mac a trusted device?",
     "authTitle_win": "Make this PC a trusted device?",
     "authTitle_linux": "Make this computer a trusted device?",

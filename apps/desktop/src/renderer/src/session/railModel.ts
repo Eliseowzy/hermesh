@@ -1,7 +1,7 @@
 // The turn rail (TurnRail.tsx, docs/conversation-turn-rail-demo.html): in a long conversation, one tick per turn down its left
 // edge, each standing for the turn's rows; hovered, a card says what the turn was. Nothing here reads the page.
 
-import type { Step } from "@hermesh/core";
+import type { Step, TranscriptActorKind } from "@hermesh/core";
 import type { AttachmentRef, Failure, ToolCall } from "@hermesh/proto/session";
 
 /** One turn, as its tick and card show it. */
@@ -14,6 +14,9 @@ export type RailTurn = {
   at?: Date;
   /** Who asked for it: a client id, "owner", or "" when the machine didn't say. */
   asker: string;
+  person?: string;
+  actorKind?: TranscriptActorKind;
+  actorLabel?: string;
   prompt: string;
   attachments: AttachmentRef[];
   /** When a finished background task woke it: that task. */
@@ -69,6 +72,8 @@ export function railTurns(
       const t = turns.at(-1)!;
       t.at = it.at;
       t.asker = it.asker;
+      if (it.actorKind !== undefined) t.actorKind = it.actorKind;
+      if (it.actorLabel !== undefined) t.actorLabel = it.actorLabel;
       if (it.wakeReason) t.wake = it.wakeReason;
     } else if (it.kind === "user") {
       const own = it.turn !== undefined && it.turn > 0;
@@ -85,6 +90,9 @@ export function railTurns(
         t.attachments = it.attachments ?? [];
         t.at = it.at ?? t.at;
         if (it.asker) t.asker = it.asker;
+        if (it.person !== undefined) t.person = it.person;
+        if (it.actorKind !== undefined) t.actorKind = it.actorKind;
+        if (it.actorLabel !== undefined) t.actorLabel = it.actorLabel;
       }
     }
     const t = turns.at(-1);

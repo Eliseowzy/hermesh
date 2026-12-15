@@ -100,6 +100,7 @@
     "requestToolTitle": "도구 권한 요청",
     "requestPlanTitle": "계획 검토 요청",
     "requestSecretTitle": "시크릿 입력 필요",
+    "proposalTitle": "{{name}} 님의 메시지가 내 확인을 기다림",
     "requestBody": "세션을 열어 요청을 확인하세요.",
     "failedTitle": "실패 · {{reason}}",
     "failedFallback": "세션을 열어 자세한 내용을 확인하세요.",

@@ -47,8 +47,12 @@ sealed class Route {
     data class RemoteDesktop(val machine: String) : Route()
     data class Storage(val machine: String) : Route()
     data class StorageProject(val machine: String, val project: String) : Route()
-    /** The account and its devices, from Settings. */
+    /** The account, from Settings. */
     data object Account : Route()
+    /** What this owner shares and what is shared with it (docs/collaboration.md §3.1). */
+    data object Sharing : Route()
+    /** The trusted devices, from Settings. */
+    data object Devices : Route()
     data object Appearance : Route()
     data object Notifications : Route()
     data object NetworkDiagnostics : Route()
@@ -125,6 +129,12 @@ sealed class SheetKind {
     data class MigrateSession(val session: String, val target: String) : SheetKind()
     /** An agent's doorbell: see and change it (client id, the agent's name). */
     data class Wake(val client: String, val name: String, val wake: Local.Wake) : SheetKind()
+    /** A session's share panel (docs/collaboration.md §3.1), by session id. */
+    data class Share(val session: String) : SheetKind()
+    /** Who a shared session's top bar shows, in full, by session id. */
+    data class ShareWho(val session: String) : SheetKind()
+    /** An invite link opened in the app (§3.2). */
+    data class AcceptShare(val link: String) : SheetKind()
 }
 
 /** A short confirmation at the bottom, with Undo when the action can be undone. */

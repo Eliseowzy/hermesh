@@ -50,6 +50,7 @@ import io.hermesh.android.LocalModel
 import io.hermesh.android.Root
 import io.hermesh.android.SheetKind
 import io.hermesh.android.her.HerAvatar
+import io.hermesh.android.shareRequestsHere
 import io.hermesh.android.sheets.PairingText
 import io.hermesh.android.ui.AgentLogo
 import io.hermesh.android.ui.Capsule
@@ -146,6 +147,31 @@ fun NeedCard(need: Need, team: TeamState, step: GuideStep?) {
                 }
                 NeedParts(label = L("Pairing"), title = PairingText.title(p), detailRich = detail, icon = { AgentLogo(p.label, 30.dp) }) {
                     Act(L("Verify"), prominent = true, id = "verify-pairing") { model.sheet = SheetKind.Pairing(p.code) }
+                }
+            }
+            is Need.ShareRequest -> model.shareRequestsHere.firstOrNull { it.offerId == need.offerId }?.let { r ->
+                val title = model.session(r.sessionId)?.displayTitle ?: ""
+                Box(Modifier.testTag("need-share-request")) {
+                    NeedParts(
+                        label = L("Sharing"),
+                        title = L("%@ accepted your invite to “%@” and waits for you to confirm", io.hermesh.android.personName(r.requester), title),
+                        detail = if (r.email.isEmpty()) null else L("Invited by email · %@", r.email), lines = 2,
+                        icon = { io.hermesh.android.session.PersonAvatar(r.requester, 30.dp) },
+                    ) {
+                        Act(L("Review"), prominent = true, id = "share-request-review") { model.sheet = SheetKind.Share(r.sessionId) }
+                    }
+                }
+            }
+            is Need.ShareInvite -> model.sharing.invitesForMeList.firstOrNull { it.offerId == need.offerId }?.let { i ->
+                Box(Modifier.testTag("need-share-invite")) {
+                    NeedParts(
+                        label = L("Sharing"),
+                        title = L("%@ invited you to collaborate on a session", io.hermesh.android.personName(i.sharer)),
+                        detail = L("Sent to your email address. They confirm after you accept."), lines = 2,
+                        icon = { io.hermesh.android.session.PersonAvatar(i.sharer, 30.dp) },
+                    ) {
+                        Act(L("Review"), prominent = true, id = "share-invite-review") { model.sheet = SheetKind.AcceptShare(i.link) }
+                    }
                 }
             }
             is Need.Failed -> team.failed.firstOrNull { it.sessionId == need.sessionId }?.let { s ->

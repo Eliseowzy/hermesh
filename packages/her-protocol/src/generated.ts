@@ -1836,7 +1836,7 @@ export type DeckOpenResult = {
   /** From the file's canonical path: the same in every session. */
   deck_id: string;
   dirty: boolean;
-  /** The engine build (`betteroffice 301ce547`): a replica built from another is refused. */
+  /** The engine build: a replica built from another is refused. */
   engine: string;
   /** Explicit font families in the package, plus the host's Latin and CJK fallbacks. */
   font_families: string[];
@@ -2432,6 +2432,7 @@ export type DocResolveParams = {
 
 export type DocResolveResult = {
   anchor: Anchor;
+  block?: string | null;
   /** The boxes of the characters the kernel took: the interface draws the selection with them. */
   boxes: Rect[];
   /** The pages after the first, for a selection that goes on (`more`); `text` is all of it. */
@@ -3787,6 +3788,94 @@ export type MotionDirection = "left" | "right" | "up" | "down" | "in" | "out";
 /** `a:buAutoNum@type`, snake_cased: `arabic_period` is "1.", `alpha_lc_paren_r` is "a)", `ea1_chs_period` is "一、". Others the engine knows pass through as written. */
 export type NumberScheme = "arabic_period" | "arabic_paren_r" | "arabic_paren_both" | "arabic_plain" | "alpha_lc_period" | "alpha_uc_period" | "alpha_lc_paren_r" | "alpha_uc_paren_r" | "roman_lc_period" | "roman_uc_period" | "circle_num_db_plain" | "ea1_chs_period" | "ea1_chs_plain";
 
+export type OfficeActivity = {
+  action: string;
+  author: string;
+  note: string;
+  revision: number;
+  targets: string[];
+};
+
+export type OfficeChange = {
+  author: string;
+  date: string;
+  id: string;
+  kind: string;
+  paragraph: string;
+  text: string;
+};
+
+export type OfficeHistory = {
+  activity: OfficeActivity[];
+  changes: OfficeChange[];
+  /** Host undo stack, oldest first. Includes review actions. */
+  edits: number[];
+  revision: number;
+};
+
+/** Scoped DOCX and PPTX replicas. Only the Host resolves a path or chooses a save target. */
+export type OfficeOpenParams = {
+  path: string;
+  session_id: string;
+};
+
+export type OfficeOpened = {
+  engine: string;
+  epoch: string;
+  source: string;
+  state: string;
+  status: OfficeStatus;
+};
+
+export type OfficePage = {
+  page: number;
+  png: string;
+  revision: number;
+  total: number;
+};
+
+/** 1-based page of the current, possibly unsaved, Word or PowerPoint document. */
+export type OfficePageParams = {
+  page: number;
+  path: string;
+  session_id: string;
+};
+
+export type OfficeReviewParams = {
+  action: DocxReviewAction;
+  ids: number[];
+  target: OfficeTarget;
+};
+
+export type OfficeStatus = {
+  conflict: boolean;
+  dirty: boolean;
+  revision: number;
+};
+
+export type OfficeSyncParams = {
+  known_revision?: number | null;
+  state_vector: string;
+  target: OfficeTarget;
+  update?: string | null;
+};
+
+export type OfficeSynced = {
+  status: OfficeStatus;
+  update?: string | null;
+};
+
+export type OfficeTarget = {
+  epoch: string;
+  path: string;
+  session_id: string;
+};
+
+export type OfficeUndoParams = {
+  edit: number;
+  target: OfficeTarget;
+};
+
 export type Op = {
   /** Whether a leading `/name` is a command: a built-in one such as `/compact`, or a skill, whose instructions replace it. Front ends leave it out; messages between agents set false. */
   commands?: boolean;
@@ -3848,6 +3937,23 @@ export type Op = {
   type: "compact";
 } | {
   type: "shutdown";
+};
+
+export type OpenCodeCancelParams = {
+  login_id: string;
+};
+
+/** Only public login progress crosses RPC. OAuth tokens stay in the kernel credential store. */
+export type OpenCodeLoginState = "idle" | "pending" | "connected" | "failed" | "cancelled";
+
+export type OpenCodeStatus = {
+  authorize_url?: string | null;
+  connection?: ConnectionView | null;
+  expires_in?: number | null;
+  login_id?: string | null;
+  message?: string | null;
+  state: OpenCodeLoginState;
+  user_code?: string | null;
 };
 
 export type OutlineItem = {
@@ -3943,6 +4049,39 @@ export type PasteAt = {
 
 /** How `paste` brings content in (粘贴选项). */
 export type PasteMode = "keep_source" | "use_destination_theme" | "plain_text";
+
+/** Read-only PDF access for a device attached to a bot. Never returns tokens or passwords. */
+export type PdfReadParams = {
+  doc_id?: string | null;
+  page?: number | null;
+  password?: string | null;
+  path?: string | null;
+  selection?: PdfSelection | null;
+  session_id: string;
+  /** The exact bytes displayed on the device. */
+  sha256?: string | null;
+  target?: string | null;
+};
+
+export type PdfReadResult = {
+  anchor?: Anchor | null;
+  doc_id: string;
+  path: string;
+  resolved?: DocResolveResult | null;
+  sha256: string;
+};
+
+export type PdfSelection = {
+  more?: PageQuads[];
+  page: number;
+  quads?: Rect[];
+  rect?: Rect | null;
+};
+
+export type PdfTranslateParams = {
+  language: string;
+  paragraphs: string[];
+};
 
 export type PeerInfo = {
   name: string;
@@ -4629,6 +4768,14 @@ export type SheetOp = {
 } | {
   op: "clear";
   range: string;
+  sheet: string;
+};
+
+/** Rows (or columns) inserted before `at`, or deleted from `at` on; 1-based (column B is 2). */
+export type SheetStructure = {
+  at: number;
+  count: number;
+  kind: StructureKind;
   sheet: string;
 };
 
@@ -5338,6 +5485,120 @@ export type WebSearchTestResult = {
   ok: boolean;
 };
 
+export type XlsxBranch = {
+  base_revision: number;
+  batch_id: string;
+  edits: XlsxEdit[];
+  offline_base: string;
+};
+
+export type XlsxCellsParams = {
+  range: string;
+  sheet: string;
+  version: XlsxVersion;
+};
+
+export type XlsxChunk = {
+  data_base64: string;
+  size: number;
+};
+
+export type XlsxConflict = {
+  cell: string;
+  /** Lossless actor IDs, causal vector, stable target and competing operation. */
+  evidence_json: string;
+  input: string;
+  sheet: string;
+};
+
+/** Each operation uses the grid after the preceding edits in the same branch. */
+export type XlsxEdit = {
+  cell: string;
+  input: string;
+  op: "input";
+  sheet: string;
+} | {
+  change: SheetStructure;
+  op: "structure";
+} | {
+  at: number;
+  name: string;
+  op: "add_sheet";
+} | {
+  name: string;
+  op: "rename_sheet";
+  sheet: string;
+} | {
+  op: "move_sheet";
+  sheet: string;
+  to: number;
+} | {
+  op: "delete_sheet";
+  sheet: string;
+};
+
+export type XlsxMergeParams = {
+  branch: XlsxBranch;
+  /** Current authorized session. The branch carries the version it actually observed. */
+  version: XlsxVersion;
+};
+
+export type XlsxMerged = {
+  conflicts: XlsxConflict[];
+  revision: number;
+};
+
+/** A workbook inside this session's working directory. */
+export type XlsxOpenParams = {
+  path: string;
+  session_id: string;
+};
+
+export type XlsxResetParams = {
+  offset: number;
+  version: XlsxVersion;
+};
+
+/** Host-command mode. Stale versions must reload before editing. */
+export type XlsxState = {
+  can_edit: boolean;
+  can_redo: boolean;
+  can_undo: boolean;
+  chunk_bytes: number;
+  conflicts?: XlsxConflict[];
+  epoch: string;
+  info: DocInfo;
+  /** Stable through saves and restarts. Retired on a history fork. */
+  offline_base?: string | null;
+};
+
+export type XlsxStructureParams = {
+  change: SheetStructure;
+  version: XlsxVersion;
+};
+
+/** Atomic sheet operations for a command-mode client. No Yrs updates in this room. */
+export type XlsxSyncParams = {
+  ops: SheetOp[];
+  version: XlsxVersion;
+};
+
+export type XlsxVersion = {
+  base_revision: number;
+  epoch: string;
+  path: string;
+  session_id: string;
+};
+
+export type XlsxWatchParams = {
+  dirty: boolean;
+  version: XlsxVersion;
+};
+
+export type XlsxWatchResult = {
+  changed: boolean;
+};
+
 /** A session's tab in the user's own browser, as the extension reports it: the extension keeps which tab is whose, across reconnects and restarts of the service (browser-design §8.4.7). */
 export type YoursTab = {
   /** The agent is attached to it now, so a task is using it; Chrome shows its debugging bar. */
@@ -5480,6 +5741,19 @@ export interface Methods {
   "models/refresh": [ModelsRefreshParams, ModelsRefreshResult];
   "models/show": [ModelsShowParams, Empty];
   "models/title": [ModelsTitleParams, ModelsTitleResult];
+  "office/history": [OfficeTarget, OfficeHistory];
+  "office/open": [OfficeOpenParams, OfficeOpened];
+  "office/page": [OfficePageParams, OfficePage];
+  "office/review": [OfficeReviewParams, OfficeStatus];
+  "office/save": [OfficeTarget, OfficeStatus];
+  "office/sync": [OfficeSyncParams, OfficeSynced];
+  "office/undo": [OfficeUndoParams, OfficeStatus];
+  "opencode/cancel": [OpenCodeCancelParams, OpenCodeStatus];
+  "opencode/login": [Record<string, never>, OpenCodeStatus];
+  "opencode/logout": [Record<string, never>, OpenCodeStatus];
+  "opencode/status": [Record<string, never>, OpenCodeStatus];
+  "pdf/read": [PdfReadParams, PdfReadResult];
+  "pdf/translate": [PdfTranslateParams, ModelsTitleResult];
   "pptx/metafile": [PptxMetafileParams, PptxMetafileResult];
   "pptx/read": [PptxReadParams, PptxReadResult];
   "pptx/write": [PptxWriteParams, FilesWriteResult];
@@ -5514,6 +5788,18 @@ export interface Methods {
   "web_search/set_key": [WebSearchSetKeyParams, WebSearchSetKeyResult];
   "web_search/status": [Record<string, never>, WebSearchStatus];
   "web_search/test": [WebSearchTestParams, WebSearchTestResult];
+  "xlsx/capabilities": [XlsxOpenParams, XlsxState];
+  "xlsx/cells": [XlsxCellsParams, DocCellsResult];
+  "xlsx/merge": [XlsxMergeParams, XlsxMerged];
+  "xlsx/open": [XlsxOpenParams, XlsxState];
+  "xlsx/recover": [XlsxOpenParams, XlsxState];
+  "xlsx/redo": [XlsxVersion, DocApplyResult];
+  "xlsx/reset": [XlsxResetParams, XlsxChunk];
+  "xlsx/save": [XlsxVersion, DocInfo];
+  "xlsx/structure": [XlsxStructureParams, DocApplyResult];
+  "xlsx/sync": [XlsxSyncParams, DocApplyResult];
+  "xlsx/undo": [XlsxVersion, DocApplyResult];
+  "xlsx/watch": [XlsxWatchParams, XlsxWatchResult];
 }
 
 /** Requests the server sends, which the client answers: [params, result]. */

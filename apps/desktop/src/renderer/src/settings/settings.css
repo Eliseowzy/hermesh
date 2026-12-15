@@ -82,17 +82,12 @@ html[data-platform=win] .set-top{padding-right:calc(var(--caption) + 8px)}
 .sheet.gl-over{outline:2px dashed var(--accent);outline-offset:-6px}
 
 /* The settings rework (docs/settings-environments.md, settings-environments-v3-demo.html):
-   System Settings' sidebar of muted tiles, centered heroes, short groups with a line under them. */
-.settings{--t-blue:#6f7f9e;--t-teal:#3d8492;--t-slate:#7d8794;--t-sage:#7b9384;--t-sand:#a08e74;--t-plum:#8c7a96;--t-rose:#a07b7b;
-  --bar-1:#7f8fb8;--bar-2:#86a89a;--bar-3:#b8a37f;--bar-4:#a48fb0;--bar-5:var(--fill3)}
-@media (prefers-color-scheme:dark){.settings{--t-blue:#56627c;--t-teal:#3f7684;--t-slate:#5c6470;--t-sage:#5a6e62;--t-sand:#786b58;--t-plum:#6a5c72;--t-rose:#785c5c;
-  --bar-1:#6878a3;--bar-2:#6d8f81;--bar-3:#9c8866;--bar-4:#85718f}}
-.set-tile{width:22px;height:22px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;color:#fff;flex:none}
-.set-tile .ic{width:14px;height:14px}
-.set-tile.md{width:30px;height:30px;border-radius:8px}.set-tile.md .ic{width:17px;height:17px}
-.set-tile.xl{width:64px;height:64px;border-radius:16px}.set-tile.xl .ic{width:34px;height:34px;stroke-width:1.3}
-.set-tile.blue{background:var(--t-blue)}.set-tile.teal{background:var(--t-teal)}.set-tile.slate{background:var(--t-slate)}.set-tile.sage{background:var(--t-sage)}
-.set-tile.sand{background:var(--t-sand)}.set-tile.plum{background:var(--t-plum)}.set-tile.rose{background:var(--t-rose)}
+   a sidebar of line icons, centered heroes, short groups with a line under them. */
+.settings{--bar-1:#7f8fb8;--bar-2:#86a89a;--bar-3:#b8a37f;--bar-4:#a48fb0;--bar-5:var(--fill3)}
+@media (prefers-color-scheme:dark){.settings{--bar-1:#6878a3;--bar-2:#6d8f81;--bar-3:#9c8866;--bar-4:#85718f}}
+/* A row's icon: a bare line icon in the text's colour, as the sidebar's. */
+.set-tile{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;color:var(--l1);flex:none}
+.set-tile .ic{width:18px;height:18px}
 .set-gray{filter:grayscale(1);opacity:.45;display:inline-flex;width:22px;justify-content:center;flex:none}
 .set-side .side-nav{padding:0 8px 8px;gap:1px;overflow-y:auto}
 .set-side .nav-i{padding:0 7px}
@@ -109,7 +104,7 @@ html[data-platform=win] .set-top{padding-right:calc(var(--caption) + 8px)}
 .set-nb{width:26px;height:26px;border:0;border-radius:6px;background:none;color:var(--l2);display:flex;align-items:center;justify-content:center;padding:0}
 .set-nb:hover:not(:disabled){background:var(--fill2)}.set-nb:disabled{opacity:.35}
 .set-hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:10px 0 2px;gap:2px}
-.set-hero>.set-tile.xl,.set-hero>:first-child{margin-bottom:8px}
+.set-hero>:first-child{margin-bottom:8px}
 .set-hero>b{font-size:19px;font-weight:650}
 .set-hero .sub{font-size:12px;color:var(--l2)}
 .set-hero-desc{max-width:420px;line-height:1.5}
@@ -271,17 +266,17 @@ html[data-platform=linux] .m-dark{--m-side:#2a2a31;--m-filter:none;--m-side-hi:n
 .sys-stage.night-now .sys-win.day{opacity:.90}
 .settings .ag-prjs{background:var(--win2);box-shadow:none;border-radius:var(--r-card)}
 .settings .ag-group{margin:0 0 6px 4px;font-size:12px;color:var(--l2)}
-/* Not signed in (docs/cold-start-prd.md §7): a figure instead of the initial; the account's own rows. */
+/* Not signed in (docs/cold-start-prd.md §7): a figure instead of the initial. */
 .set-me .av.me.out{background:var(--fill2);color:var(--l2)}
 .set-me .av.me.out .ic{width:18px;height:18px}
-.acct-row .av{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;font-weight:600;font-size:14px;color:#fff;background:linear-gradient(135deg,var(--aurora-1),var(--aurora-2))}
-.acct-row .av.out{background:var(--fill2);color:var(--l2)}
-.acct-row .av.out .ic{width:18px;height:18px}
-.acct-row .ok{color:var(--green);font-size:12.5px;white-space:nowrap}
-.acct-row.acct-return{flex-wrap:wrap}
-.acct-return>.ft{flex-basis:10rem;overflow-wrap:anywhere}
-.acct-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 10px;margin-left:auto;max-width:100%}
-.acct-actions>.link{font-size:12px}
+/* The account's portrait (Account.tsx), as at the top of a profile: the initial, or a figure when signed out. */
+.acct-hero{padding:14px 0 4px}
+.set-hero.acct-hero>.av{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;font-size:26px;font-weight:600;color:#fff;background:linear-gradient(135deg,var(--aurora-1),var(--aurora-2))}
+.set-hero.acct-hero>.av.out{background:var(--fill2);color:var(--l2)}
+.acct-hero>.av.out .ic{width:30px;height:30px}
+.acct-hero>.sub{overflow-wrap:anywhere}
+.acct-hero-acts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:14px}
+.form>.set-note.acct-note{margin-top:0;text-align:center}
 .fhead small{font-weight:400;color:var(--l3);margin-left:6px}
 .acct-tile{width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;flex:none;background:var(--fill2);color:var(--l2)}
 .acct-tile .ic{width:15px;height:15px}
@@ -295,7 +290,7 @@ html[data-platform=linux] .m-dark{--m-side:#2a2a31;--m-filter:none;--m-side-hi:n
 .proj-qbtn .ic{width:14px;height:14px}
 .proj-empty{background:var(--win2);border:1px dashed var(--l4);border-radius:var(--r-card);padding:30px 24px 26px;display:flex;flex-direction:column;align-items:center;text-align:center;transition:border-color .15s,background .15s}
 .proj-empty.drag{border-color:var(--accent);background:var(--accent-bg)}
-.proj-empty-ic{width:38px;height:38px;border-radius:10px;background:var(--t-sage);color:#fff;display:flex;align-items:center;justify-content:center;margin-bottom:10px}
+.proj-empty-ic{width:38px;height:38px;border-radius:10px;background:var(--fill2);color:var(--l2);display:flex;align-items:center;justify-content:center;margin-bottom:10px}
 .proj-empty-ic .ic{width:20px;height:20px}
 .proj-empty>b{font-size:13.5px;font-weight:600;color:var(--l1)}
 .proj-empty-sub{font-size:12px;color:var(--l2);margin:4px 0 14px}
@@ -356,16 +351,9 @@ html[data-platform=linux] .m-dark{--m-side:#2a2a31;--m-filter:none;--m-side-hi:n
 .grant-foot-bar .btn .ic{width:12px;height:12px}
 .set-hero.dhero{flex-direction:column;gap:2px;margin-bottom:0}
 .grant-sec-h{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:4px}
-/* Access by the way agents connect (docs/connect-methods.md): each section's name with what holds its keys. */
-.settings .fhead.grant-head{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--l1)}
-.grant-tag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:500;color:var(--l2)}
-.grant-tag .ic{width:12px;height:12px}
-.grant-tag.ok{color:var(--green)}
-.grant-tag.warn{color:var(--orange)}
 .grant-inherited{margin-bottom:8px;font-size:12px;line-height:1.5}
 .grant-connect{margin-left:auto}
 .grant-connect .ic{width:12px;height:12px}
-.form>.set-note.grant-hint{margin-top:-8px}
 .grant-sec-h .fhead{margin:0}
 
 /* Environment › Network (docs/network-proxy-settings-demo.html): Default Connection,
@@ -465,3 +453,7 @@ html[data-platform=linux] .m-dark{--m-side:#2a2a31;--m-filter:none;--m-side-hi:n
 .net-sheet-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:2px}
 .sheet .net-url-box,.sheet .net-plain-inp,.sheet .net-auth-pair,.sheet .net-tag-box{width:280px}
 .sheet .net-auth-pair .net-plain-inp{width:50%;height:28px}
+/* This computer's heading in General and Remote Control: its name, what it is, and its state at the end. */
+.set-this-head{display:flex;align-items:center;gap:0}
+.set-this-head .set-pill{margin:0 0 0 auto;height:20px;font-weight:400}
+.set-this .health-list{margin-bottom:12px}

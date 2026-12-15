@@ -371,6 +371,19 @@ fun ProvidersView(id: String) {
                     ) { model.push(Route.ProviderHistory(id)) }
                 }
             }
+            // The network proxy, as the providers reach the network (it was the environment's own row).
+            model.machines.firstOrNull { it.machineId == id }?.let { net ->
+                section("network") {
+                    NavRow(
+                        L("Network Proxy"), id = "env-network", enabled = net.online,
+                        value = when {
+                            !net.online -> "—"
+                            machineAnswers(net, "TestNetworkProxy") == false -> L("Needs Update")
+                            else -> networkSummaryText(net)
+                        },
+                    ) { model.push(Route.Network(id)) }
+                }
+            }
             listEnd()
         }
         HostedSheet(installTarget != null, dismiss = { installTarget = null }) {

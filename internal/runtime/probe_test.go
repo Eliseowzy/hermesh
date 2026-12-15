@@ -40,6 +40,13 @@ func TestProbeTellsWhyAnAgentCannotRun(t *testing.T) {
 			}
 		})
 	}
+	t.Run("leaves a program running", func(t *testing.T) {
+		began := time.Now()
+		out, p, d := Probe(context.Background(), os.Environ(), script("leaves", "#!/bin/sh\necho 1.2.3\nsleep 20 &\n"), "--version")
+		if took := time.Since(began); took > 10*time.Second || p != ProblemNone || string(out) != "1.2.3\n" {
+			t.Fatalf("got %v %q (printed %q) after %s", p, d, out, took)
+		}
+	})
 	t.Run("hangs", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 		defer cancel()

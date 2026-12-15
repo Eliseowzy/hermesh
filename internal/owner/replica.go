@@ -806,6 +806,7 @@ func (r *replica) followLocal(s *sources, id string, ready func()) error {
 			r.mu.Lock()
 			r.broadcastLocked(s, &localv1.WatchSessionsResponse{Sessions: machine.BasicSessions(m.Sessions), DeletedSessionIds: m.DeletedSessionIds})
 			r.mu.Unlock()
+			r.o.withdrawInvitesTo(m.DeletedSessionIds)
 		}
 		return nil
 	})
@@ -966,6 +967,7 @@ func (r *replica) machineChanged(s *sources, f *feed, machineID string, m *machi
 	}
 	r.kickLocked()
 	r.mu.Unlock()
+	r.o.withdrawInvitesTo(m.DeletedSessionIds)
 	if m.Presence != nil {
 		r.o.shr.setPresence(machineID, m.Presence)
 	}

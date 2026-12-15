@@ -11,6 +11,15 @@ val buildCore by tasks.registering(Exec::class) {
     environment("VERSION", project.findProperty("hermeshVersion") ?: "0.0.0-dev")
 }
 
+val testOfficeAssets = layout.buildDirectory.dir("generated/officeTestAssets")
+val syncOfficeTestAssets by tasks.registering(Sync::class) {
+    val crates = rootDir.resolve("../../her/crates")
+    from(crates.resolve("her-word/tests/fixtures/report.docx"))
+    from(crates.resolve("her-slide/tests/fixtures/editor.pptx"))
+    from(crates.resolve("her-sheet/tests/fixtures/structure_model.xlsx"))
+    into(testOfficeAssets)
+}
+
 val fetchAndroidMath by tasks.registering(Exec::class) {
     description = "Fetches AndroidMath (math typeset as iOS's SwiftMath sets it) at its pinned commit, patched (the script checks)."
     commandLine(rootDir.resolve("scripts/fetch-androidmath.sh"))
@@ -73,6 +82,7 @@ android {
     externalNativeBuild { cmake { path = file("../native/CMakeLists.txt") } }
 
     sourceSets {
+        getByName("androidTest") { assets.directories += testOfficeAssets.get().asFile.path }
         getByName("main") {
             jniLibs.directories += rootDir.resolve("build/core/jniLibs").path
             assets.directories += webAssets.get().asFile.path
@@ -128,6 +138,9 @@ kotlin {
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
+tasks.matching {
+    it.name.endsWith("AndroidTestAssets") || it.name.endsWith("AndroidTestLintModel") || it.name == "lintAnalyzeDebugAndroidTest"
+}.configureEach { dependsOn(syncOfficeTestAssets) }
 tasks.named("preBuild") { dependsOn(buildCore, syncWebAssets, fetchAndroidMath) }
 tasks.matching { it.name.startsWith("configureCMake") }.configureEach { dependsOn(fetchAndroidMath) }
 

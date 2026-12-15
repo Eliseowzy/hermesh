@@ -431,3 +431,40 @@ import Testing
     #expect(!canOfferSessionFullAccess(currentMode: .supervised, ceiling: .auto))
     #expect(!canOfferSessionFullAccess(currentMode: .autoEdits, ceiling: .autoEdits))
 }
+
+@Test func waitingMessagesShowWhileTheyWaitOrUntilTheirDeclineIsSeen() {
+    func event(_ status: Hermesh_Session_V1_ProposalStatus, acknowledged: Bool = false, seq: UInt64) -> Hermesh_Session_V1_SessionEvent {
+        .with {
+            $0.seq = seq
+            $0.type = "proposal.updated"
+            $0.proposal = .with { $0.proposalID = "p1"; $0.status = status; $0.acknowledged = acknowledged; $0.text = "check the tests" }
+        }
+    }
+    var state = applySessionEvent(event(.pending, seq: 1), to: nil)
+    #expect(state.proposals.map(\.text) == ["check the tests"])
+    state = applySessionEvent(event(.declined, seq: 2), to: state)
+    #expect(state.proposals.map(\.status) == [.declined])
+    state = applySessionEvent(event(.declined, acknowledged: true, seq: 3), to: state)
+    #expect(state.proposals.isEmpty)
+    state = applySessionEvent(event(.pending, seq: 4), to: state)
+    state = applySessionEvent(event(.sent, seq: 5), to: state)
+    #expect(state.proposals.isEmpty)
+}
+
+@Test func bylinesNameThePersonWhoWroteAMessageAndWhetherItsOwnerSentIt() {
+    let zhou = Hermesh_Session_V1_Actor.with { $0.kind = .person; $0.id = "o_zhou"; $0.label = "Zhou" }
+    let owner = Hermesh_Session_V1_Actor.with { $0.kind = .owner; $0.id = "owner" }
+    let proj = Hermesh_Session_V1_SessionProjection.with {
+        $0.runs = [.with { $0.runID = "r1"; $0.ordinal = 1; $0.status = .completed; $0.author = zhou; $0.approvedBy = owner }]
+        $0.items = [
+            .with { $0.itemID = "i1"; $0.runID = "r1"; $0.seq = 1; $0.kind = .userMessage; $0.text = "check the tests" },
+            .with { $0.itemID = "i2"; $0.runID = "r1"; $0.seq = 2; $0.kind = .userMessage; $0.text = "and the docs"; $0.actor = owner },
+        ]
+    }
+    let users = sessionTranscript(proj).compactMap { step -> UInt64? in
+        if case .user(let seq, _, _, _, _, _, _, _, _) = step { return seq }
+        return nil
+    }
+    let bylines = sessionBylines(proj)
+    #expect(users.map { bylines[$0] } == [Byline(personID: "o_zhou", name: "Zhou", approved: true), nil])
+}

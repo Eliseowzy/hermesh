@@ -79,6 +79,17 @@ describe("session notices", () => {
     expect(noticeDiff(new Map([["s", noticeSnapshot(s)]]), [s], () => "你")).toEqual([]);
   });
 
+  test("a person's first waiting message is noticed; more from them only change the count", () => {
+    const s = session("s", SessionStatus.IDLE, { by: "owner", title: "修复登录" });
+    const before = new Map([["s", noticeSnapshot(s)]]);
+    s.pendingProposals = 1;
+    s.pendingProposalAuthors = ["周屿"];
+    expect(noticeDiff(before, [s], () => "你")).toMatchObject([{ kind: "question", title: "周屿 的消息等你确认", subtitle: "修复登录", body: "" }]);
+    const one = new Map([["s", noticeSnapshot(s)]]);
+    s.pendingProposals = 2;
+    expect(noticeDiff(one, [s], () => "你")).toEqual([]);
+  });
+
   test("a pending approval formats specific command, plan, and secret details", () => {
     const s = session("s", SessionStatus.WAITING_INPUT, { title: "修复登录" });
     s.pendingRequestId = "req-1";

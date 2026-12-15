@@ -12,6 +12,15 @@
       "signedIn": "ChatGPT에 로그인됨",
       "notStarted": "로그인이 시작되지 않았습니다"
     },
+    "opencode": {
+      "note": "OpenCode 계정으로 로그인 (Go)",
+      "waiting": "브라우저에서 로그인을 기다리는 중…",
+      "waitingCode": "브라우저에서 코드 {{code}}를 확인하세요…",
+      "expired": "로그아웃되었습니다. 다시 로그인하세요.",
+      "openBrowser": "브라우저 열기",
+      "origin": "OpenCode Go 구독",
+      "signedIn": "OpenCode Go에 로그인됨"
+    },
     "api": "API 및 사용자 지정 서비스",
     "add": "서비스 추가",
     "close": "닫기",
@@ -115,6 +124,10 @@
         "zhipu-coding-plan": {
           "name": "Zhipu GLM Coding Plan",
           "note": "중국 계정"
+        },
+        "opencode-go": {
+          "name": "OpenCode Go",
+          "note": "OpenCode 구독 · 멀티 모델"
         }
       }
     },

@@ -18,6 +18,11 @@ export function sharesOf(sh: Sharing | undefined, sessionId: string): Share[] {
   return sh?.shares.filter((s) => s.sessionId === sessionId) ?? [];
 }
 
+/** How many people this owner shares a session with. */
+export function sharedWithCount(sh: Sharing | undefined, sessionId: string): number {
+  return new Set(sharesOf(sh, sessionId).map((s) => s.person?.ownerId)).size;
+}
+
 /** Requests to observe a session that this device can answer: only the device that made the link knows its session. */
 export function requestsOf(sh: Sharing | undefined, sessionId: string): ShareRequest[] {
   return sh?.requests.filter((r) => r.here && r.sessionId === sessionId) ?? [];

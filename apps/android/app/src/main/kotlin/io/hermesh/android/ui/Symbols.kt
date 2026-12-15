@@ -81,10 +81,13 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Difference
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DragHandle
@@ -133,6 +136,7 @@ import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material.icons.outlined.PhoneIphone
 import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.PhotoLibrary
@@ -247,6 +251,7 @@ object Symbols {
         "circle.inset.filled" to Icons.Outlined.RadioButtonChecked,
         "circle.fill" to Icons.Filled.Circle,
         "circle" to Icons.Outlined.Circle,
+        "circle.lefthalf.filled" to Icons.Outlined.Contrast,
         "clock" to Icons.Outlined.Schedule,
         "clock.arrow.circlepath" to Icons.Outlined.History,
         "clock.badge.xmark" to Icons.Outlined.TimerOff,
@@ -297,6 +302,7 @@ object Symbols {
         "keyboard.fill" to Icons.Filled.Keyboard,
         "keyboard.chevron.compact.down" to Icons.Outlined.KeyboardHide,
         "laptopcomputer" to Icons.Outlined.Laptop,
+        "laptopcomputer.and.iphone" to Icons.Outlined.Devices,
         "macbook" to Icons.Outlined.Laptop,
         "macmini.fill" to Icons.Filled.Computer,
         "macpro.gen3.fill" to Icons.Filled.Computer,
@@ -377,6 +383,8 @@ object Symbols {
         "lightbulb" to Icons.Outlined.Lightbulb,
         "rectangle.on.rectangle" to Icons.Outlined.ScreenShare,
         "person.badge.plus" to Icons.Outlined.PersonAdd,
+        "person.crop.circle.badge.minus" to Icons.Outlined.PersonRemove,
+        "plusminus" to Icons.Outlined.Difference,
         "browser" to Icons.Outlined.Web,
         "hermesh.menu" to MenuGlyph,
         "hermesh.cat" to HerCatGlyph,

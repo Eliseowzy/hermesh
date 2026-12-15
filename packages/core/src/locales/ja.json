@@ -100,6 +100,7 @@
     "requestToolTitle": "ツール権限のリクエスト",
     "requestPlanTitle": "プランの確認リクエスト",
     "requestSecretTitle": "シークレットの入力が必要",
+    "proposalTitle": "{{name}} のメッセージがあなたの確認待ち",
     "requestBody": "セッションを開いてリクエストを確認してください。",
     "failedTitle": "失敗 · {{reason}}",
     "failedFallback": "セッションを開いて詳細を確認してください。",

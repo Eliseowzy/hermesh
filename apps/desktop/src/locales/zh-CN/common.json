@@ -3,7 +3,8 @@
     "connecting": "正在连接后台服务…",
     "needsApproval": "Hermesh 的后台服务需要你在“系统设置 › 登录项”里允许后才能运行。",
     "openLoginItems": "打开登录项设置",
-    "noResponse": "Hermesh 的后台服务没有响应。它通常会自动启动；如果一直这样，请重新打开 Hermesh。",
+    "noResponse": "Hermesh 的后台服务没有响应。可以重新启动它；如果一直这样，请重新打开 Hermesh。",
+    "restart": "重新启动后台服务",
     "stopped": "后台服务已停止",
     "stoppedDesc": "启动后即可查看任务、使用 Her，并允许其他设备连接这台 Mac。",
     "stoppedDesc_win": "启动后即可查看任务、使用 Her，并允许其他设备连接这台电脑。",
@@ -93,8 +94,7 @@
     "herSection": "Her"
   },
   "accountMenu": {
-    "settings": "设置…",
-    "newGrant": "连接 agent…"
+    "settings": "设置…"
   },
   "sessionMenu": {
     "open": "打开",
@@ -121,6 +121,7 @@
     "deleteButton": "删除",
     "deleted": "已删除「{{title}}」",
     "stillRunning": "还有任务在进行",
+    "deleteEndsSharing_other": "{{count}} 位协作者将无法再查看。",
     "deleteKeepsChildren": "它派出的任务会保留。",
     "addRepo": "添加仓库",
     "addRepoIdle": "会话空闲时才能添加仓库",

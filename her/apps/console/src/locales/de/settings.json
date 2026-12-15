@@ -12,6 +12,15 @@
       "signedIn": "Bei ChatGPT angemeldet",
       "notStarted": "Die Anmeldung wurde nicht gestartet"
     },
+    "opencode": {
+      "note": "Mit deinem OpenCode-Konto anmelden (Go)",
+      "waiting": "Warte auf Anmeldung im Browser…",
+      "waitingCode": "Code {{code}} im Browser bestätigen…",
+      "expired": "Abgemeldet. Bitte erneut anmelden.",
+      "openBrowser": "Browser öffnen",
+      "origin": "OpenCode-Go-Abo",
+      "signedIn": "Bei OpenCode Go angemeldet"
+    },
     "api": "API & eigene Dienste",
     "add": "Dienst hinzufügen",
     "close": "Schließen",
@@ -115,6 +124,10 @@
         "zhipu-coding-plan": {
           "name": "Zhipu GLM Coding Plan",
           "note": "China-Konto"
+        },
+        "opencode-go": {
+          "name": "OpenCode Go",
+          "note": "OpenCode-Abo · mehrere Modelle"
         }
       }
     },

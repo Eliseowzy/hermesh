@@ -113,11 +113,15 @@ async fn replicas_sync_both_ways_and_see_each_other() {
     // Another session joins with the edit in its state.
     let b = words.open(&s.file, "b", true).await.unwrap();
     assert_eq!(b.entry.deck_id, id);
+    assert_eq!(a.entry.epoch(), b.entry.epoch());
+    assert!(a.entry.held_by("b"));
+    assert!(!a.entry.held_by("unrelated"));
     let rb = replica(&b.state.unwrap());
     assert_eq!(replica_text(&rb, "10000005"), "第二项：费用");
     // B's edit reaches A through the state vector.
     words.sync(&id, Some("b"), &type_over(&rb, "10000005", "第二项", "其二"), None).await.unwrap();
-    let (_, missing) = words.sync(&id, Some("a"), &[], Some(&ra.encode_state_vector())).await.unwrap();
+    let (watermark, missing) = words.sync(&id, Some("a"), &[], Some(&ra.encode_state_vector())).await.unwrap();
+    assert_eq!(watermark, 2);
     ra.apply_update(&missing.unwrap()).unwrap();
     assert_eq!(replica_text(&ra, "10000005"), "其二：费用");
     // A malformed update changes nothing.
@@ -158,7 +162,9 @@ async fn the_agents_edit_reaches_replicas_and_undo_takes_back_only_it() {
 
     // The person edits elsewhere; undo takes back the agent's step only.
     words.sync(&id, Some("a"), &type_over(&human, "10000005", "成本", "费用"), None).await.unwrap();
+    words.kill_worker().await;
     let after = words.undo(&id, edited.changed.revision).await.unwrap();
+    words.kill_worker().await;
     assert_eq!(after, 3);
     assert!(text(&words, &id, "10000002").await.ends_with("百分之十。"));
     assert_eq!(text(&words, &id, "10000005").await, "第二项：费用");
@@ -175,13 +181,19 @@ async fn the_agents_edit_reaches_replicas_and_undo_takes_back_only_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn review_settles_and_nothing_to_settle_logs_nothing() {
     let s = setup();
-    let (_decks, words) = store(&s, Arc::default());
+    let (decks, words) = store(&s, Arc::default());
     let id = words.open(&s.file, "a", false).await.unwrap().entry.deck_id.clone();
     // Nothing pending: an empty change, no revision.
     assert_eq!(words.review(&id, ReviewAction::Accept, None, None).await.unwrap(), 0);
     let edited = words.apply(&id, &batch(EditMode::Suggest, vec![replace("10000002", "百分之十", "一成")])).await.unwrap();
+    let history = decks.history(&words.get(&id).unwrap()).await.unwrap();
+    assert_eq!(history.edits, vec![1]);
+    assert!(history.activity[0].targets.contains(&"10000002".to_owned()));
+    assert!(history.changes.iter().any(|c| c.text.contains("一成")));
+    assert!(history.changes.iter().all(|c| edited.revisions.contains(&c.id.parse().unwrap())));
     let revision = words.review(&id, ReviewAction::Accept, Some(edited.revisions.clone()), None).await.unwrap();
     assert_eq!(revision, 2);
+    assert!(decks.history(&words.get(&id).unwrap()).await.unwrap().changes.is_empty());
     assert!(text(&words, &id, "10000002").await.ends_with("一成。"));
     let none: Vec<Revision> = words.read(&id, WordQuery::Revisions).await.unwrap();
     assert!(none.is_empty());
@@ -193,9 +205,12 @@ async fn review_settles_and_nothing_to_settle_logs_nothing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_worker_crash_or_restart_loses_nothing_acknowledged() {
     let s = setup();
+    let epoch;
     {
         let (_decks, words) = store(&s, Arc::default());
-        let id = words.open(&s.file, "a", false).await.unwrap().entry.deck_id.clone();
+        let entry = words.open(&s.file, "a", false).await.unwrap().entry;
+        epoch = entry.epoch();
+        let id = entry.deck_id.clone();
         words.apply(&id, &batch(EditMode::Direct, vec![replace("10000002", "百分之十", "一成")])).await.unwrap();
         words.kill_worker().await;
         // Reopened in a new process from the log.
@@ -206,6 +221,7 @@ async fn a_worker_crash_or_restart_loses_nothing_acknowledged() {
     let (_decks, words) = store(&s, Arc::default());
     let opened = words.open(&s.file, "a", false).await.unwrap();
     assert!(opened.recovered && opened.entry.info().dirty);
+    assert_eq!(opened.entry.epoch(), epoch);
     assert!(text(&words, &opened.entry.deck_id, "10000002").await.ends_with("一成。"));
 }
 
@@ -313,4 +329,21 @@ async fn compare_keeps_the_desktops_bytes() {
 /// The digest the store keeps (`DeckInfo.hash`).
 fn sha256_hex(bytes: &[u8]) -> String {
     ring::digest::digest(&ring::digest::SHA256, bytes).as_ref().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn equal_size_and_timestamp_do_not_authorize_overwriting_an_external_edit() {
+    let s = setup();
+    let (_decks, words) = store(&s, Arc::default());
+    let entry = words.open(&s.file, "a", false).await.unwrap().entry;
+    words.apply(&entry.deck_id, &batch(EditMode::Direct, vec![replace("10000002", "百分之十", "一成")])).await.unwrap();
+    let modified = std::fs::metadata(&s.file).unwrap().modified().unwrap();
+    let mut replacement = FIXTURE.to_vec();
+    replacement[42] ^= 1;
+    std::fs::write(&s.file, &replacement).unwrap();
+    std::fs::File::options().write(true).open(&s.file).unwrap().set_modified(modified).unwrap();
+    assert!(matches!(words.save(&entry.deck_id, None, false).await, Err(DeckError::Conflict(_))));
+    assert!(entry.info().dirty);
+    assert_eq!(std::fs::read(&s.file).unwrap(), replacement);
+    assert!(!entry.dir.join("saving.docx").exists());
 }

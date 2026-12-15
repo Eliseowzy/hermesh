@@ -68,7 +68,7 @@ function usedText(st: Store, c: Client, now: Date): string {
   return names.length ? i18n.t("settings:grants.usedBy", { names: list(names), ago }) : i18n.t("settings:grants.usedAgo", { ago });
 }
 
-/** The ? button in the Access title bar: a personal-assistant flow badge and three short points. */
+/** The ? button in the Access title bar: a personal-assistant flow badge, then what access is and how each way of connecting keeps its key. */
 export function GrantsHelp() {
   const { t } = useTranslation("settings");
   const [open, setOpen] = useState(false);
@@ -105,6 +105,14 @@ export function GrantsHelp() {
             <div>
               <b>{t("grants.helpRevokeTitle")}</b>
               <span>{t("grants.helpRevokeDesc")}</span>
+            </div>
+            <div>
+              <b>{t("grants.cliHead")}</b>
+              <span>{t("grants.cliNote")}</span>
+            </div>
+            <div>
+              <b>{t("grants.mcpHead")}</b>
+              <span>{t("grants.mcpNote")}</span>
             </div>
           </div>
         </div>
@@ -147,7 +155,7 @@ function McpSection({ list, row }: { list: Client[]; row: (c: Client) => React.R
     // A core from before the switch: its MCP connections, as they are.
     return list.length ? (
       <div>
-        <div className="fhead grant-head">{t("grants.mcpHead")}<span className="grant-tag warn">{t("grants.mcpTag", { server })}</span></div>
+        <div className="fhead">{t("grants.mcpHead")}</div>
         <div className="fgroup" role="list" aria-label={t("grants.mcpHead")}>{list.map(row)}</div>
       </div>
     ) : null;
@@ -168,13 +176,7 @@ function McpSection({ list, row }: { list: Client[]; row: (c: Client) => React.R
     });
   return (
     <div data-testid="mcp-section">
-      <div className="fhead grant-head">
-        {t("grants.mcpHead")}
-        <span className={`grant-tag ${mcp.on ? "warn" : ""}`}>
-          {mcp.on && <Icon name="warn" />}
-          {t("grants.mcpTag", { server })}
-        </span>
-      </div>
+      <div className="fhead">{t("grants.mcpHead")}</div>
       {mcp.inherited && !seen && (
         <div className="set-banner grant-inherited" role="status">
           <div className="ft">{t("grants.mcpInherited", { count: list.length })}</div>
@@ -187,7 +189,6 @@ function McpSection({ list, row }: { list: Client[]; row: (c: Client) => React.R
         </SRow>
         {list.map(row)}
       </div>
-      <p className="set-note">{t("grants.mcpNote")}</p>
     </div>
   );
 }
@@ -237,23 +238,15 @@ export function Grants({ open, select }: { open: string; select: (id: string) =>
 
   return (
     <div className="form">
-      <div data-testid="cli-section">
-        <div className="fhead grant-head">
-          {t("grants.cliHead")}
-          <span className="grant-tag ok">
-            <Icon name="shield" />
-            {t("grants.cliTag")}
-          </span>
-        </div>
-        {own.length > 0 && (
+      {own.length > 0 && (
+        <div data-testid="cli-section">
+          <div className="fhead">{t("grants.cliHead")}</div>
           <div className="fgroup" role="list" aria-label={t("grants.cliHead")}>
             {own.map(row)}
           </div>
-        )}
-        <p className="set-note">{t("grants.cliNote")}</p>
-      </div>
+        </div>
+      )}
       <McpSection list={held} row={row} />
-      <p className="set-note grant-hint">{t("grants.listHint")}</p>
     </div>
   );
 }

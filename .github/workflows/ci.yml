@@ -192,6 +192,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare the device Office engine
+        env:
+          BETTEROFFICE_TOKEN: ${{ secrets.BETTEROFFICE_TOKEN }}
+        run: apps/mobile/office/setup.sh aarch64-apple-ios-sim
       # The Go core is rebuilt only when what it is built from changed. build-core.sh
       # trusts its framework when newer than every source: a restored one is,
       # once touched, as the key covers those sources.
@@ -270,6 +274,11 @@ jobs:
         tests: ${{ fromJSON(needs.changes.outputs.ios_shards) }}
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare the device Office engine
+        if: needs.changes.outputs.ios_multi != 'true'
+        env:
+          BETTEROFFICE_TOKEN: ${{ secrets.BETTEROFFICE_TOKEN }}
+        run: apps/mobile/office/setup.sh aarch64-apple-ios-sim
       # The Go core is rebuilt only when what it is built from changed. build-core.sh
       # trusts its framework when newer than every source: a restored one is,
       # once touched, as the key covers those sources.
@@ -565,6 +574,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare the device Office engine
+        env:
+          BETTEROFFICE_TOKEN: ${{ secrets.BETTEROFFICE_TOKEN }}
+        run: apps/mobile/office/setup.sh aarch64-linux-android
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -577,17 +590,17 @@ jobs:
         with:
           node-version: 24
       - run: corepack enable
-      # The NDK the app's build.gradle.kts names; the runner's own default may be another.
-      - name: NDK
+      - name: Android SDK and native build tools
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-37.0" "build-tools;36.0.0" "cmake;3.22.1" "ndk;28.2.13676358" > /dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
       - name: Kotlin checks
         run: make lint-android
       - name: unit tests
         run: make test-android
       - name: debug build
-        run: cd apps/android && ./gradlew --quiet :app:assembleDebug
+        run: cd apps/android && ./gradlew --quiet :app:assembleDebug :app:assembleDebugAndroidTest
       - uses: actions/upload-artifact@v4
         with:
           name: hermesh-android-debug

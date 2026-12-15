@@ -4,6 +4,7 @@ import { PageTop } from "../components";
 import { useHer } from "../her";
 import { Icon } from "../icons";
 import { ChatGptConnection } from "./ChatGpt";
+import { OpenCodeGoConnection } from "./OpenCodeGo";
 import { AddProvider, KeyRow, TokenPlanSection } from "./providers";
 
 // Models: where this environment's models come
@@ -27,6 +28,7 @@ export function ModelsPage() {
             <h3 className="fhead">{t("models.subscription")}</h3>
             <div className="fgroup">
               <ChatGptConnection />
+              <OpenCodeGoConnection />
             </div>
             <p className="set-note">{t("models.subscriptionNote")}</p>
           </section>

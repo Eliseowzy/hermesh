@@ -292,3 +292,91 @@ id = "glm-5.3"
 
 [[providers.zhipu-coding-plan.models]]
 id = "glm-5.3-flash"
+
+# OpenCode Go subscription (https://opencode.ai/docs/console/go/).
+# Every conversation request requires `x-opencode-session`. `/models` is public, so `verify_url`
+# checks the key and Go subscription entitlement via `/inference/go/v1/usage`.
+[providers.opencode-go]
+name = "OpenCode Go"
+api = "openai-chat"
+base_url = "https://opencode.ai/inference/go/openai/v1"
+api_key_env = "OPENCODE_API_KEY"
+plan = { key_url = "https://opencode.ai/console", verify_url = "https://opencode.ai/inference/go/v1/usage" }
+compat = { thinking_format = "openai", max_tokens_field = "max_tokens", session_header = "x-opencode-session" }
+
+[providers.opencode-go.endpoints.anthropic-messages]
+base_url = "https://opencode.ai/inference/go/anthropic"
+auth_header = "bearer"
+
+# Default seed model: featured on Go, works across all regions without workspace privacy changes.
+[[providers.opencode-go.models]]
+id = "kimi-k3.1-pro"
+name = "Kimi K3.1 Pro"
+
+[[providers.opencode-go.models]]
+id = "glm-5.4"
+name = "GLM-5.4"
+context_window = 1000000
+max_output_tokens = 131072
+input = ["text"]
+reasoning = true
+thinking = ["low", "high", "max"]
+
+[[providers.opencode-go.models]]
+id = "deepseek-v4.1-flash"
+name = "DeepSeek V4.1 Flash"
+
+[[providers.opencode-go.models]]
+id = "glm-5.3"
+name = "GLM-5.3"
+
+[[providers.opencode-go.models]]
+id = "qwen4-max"
+name = "Qwen4 Max"
+context_window = 1000000
+max_output_tokens = 131072
+input = ["text"]
+reasoning = true
+thinking = ["off", "low", "high", "xhigh"]
+
+[[providers.opencode-go.models]]
+id = "minimax-m4"
+name = "MiniMax M4"
+context_window = 1000000
+max_output_tokens = 131072
+input = ["text"]
+reasoning = true
+thinking = ["low", "medium", "high", "xhigh", "max"]
+
+[[providers.opencode-go.models]]
+id = "claude-haiku-5-5"
+name = "Claude Haiku 5.5"
+
+[[providers.opencode-go.models]]
+id = "gpt-6-luna"
+name = "GPT-6 Luna"
+
+[[providers.opencode-go.models]]
+id = "step-5"
+name = "Step 5"
+context_window = 262144
+max_output_tokens = 65536
+input = ["text"]
+reasoning = true
+thinking = ["low", "medium", "high", "xhigh", "max"]
+
+[[providers.opencode-go.models]]
+id = "qwen3.8-max"
+name = "Qwen3.8 Max"
+
+[[providers.opencode-go.models]]
+id = "deepseek-v4-pro"
+name = "DeepSeek V4 Pro"
+
+[[providers.opencode-go.models]]
+id = "kimi-k3"
+name = "Kimi K3"
+
+[[providers.opencode-go.models]]
+id = "minimax-m3"
+name = "MiniMax M3"

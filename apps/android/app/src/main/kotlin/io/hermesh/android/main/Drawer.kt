@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -54,6 +55,7 @@ import io.hermesh.android.LocalModel
 import io.hermesh.android.Root
 import io.hermesh.android.SessionDropHighlight
 import io.hermesh.android.SheetKind
+import io.hermesh.android.sharedWithCount
 import io.hermesh.android.ui.AccountPicture
 import io.hermesh.android.ui.Alert
 import io.hermesh.android.ui.AlertButton
@@ -431,6 +433,7 @@ fun LazyListScope.menuSessions(model: AppModel, isHub: Boolean = false, machineF
             }
         }
     }
+    if (machineFilter == null) sharedWithMe(model)
     item(key = "end") {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             when {
@@ -465,6 +468,53 @@ fun LazyListScope.menuSessions(model: AppModel, isHub: Boolean = false, machineF
         // The rows in view, while the menu (or the hub) shows: what is read in them counts as read.
         val shownNow = if (isHub) !model.drawerOpen && model.hubInView else model.drawerOpen || model.menuInView
         LaunchedEffect(visibleIDs, shownNow) { if (shownNow) model.updateVisibleSessions(visibleIDs) }
+    }
+}
+
+/**
+ * The menu's Shared with Me group (docs/collaboration.md §3.2): sessions others share with this owner, each under
+ * whose it is, and invites accepted that their owner has yet to confirm. They are not this owner's: no other row's actions.
+ */
+private fun LazyListScope.sharedWithMe(model: AppModel) {
+    val shared = model.sharing.sharedWithMeList
+    val pending = model.sharing.pendingList
+    if (shared.isEmpty() && pending.isEmpty()) return
+    item(key = "shared-heading") {
+        T(
+            L("Shared with Me"),
+            Modifier.fillMaxWidth().padding(start = 26.dp, end = 26.dp, top = 18.dp, bottom = 5.dp).semantics { heading() },
+            style = Type.caption.medium.copy(letterSpacing = 0.2.sp), color = colors.label.copy(alpha = if (colors.dark) 0.40f else 0.44f),
+        )
+    }
+    items(shared, key = { "shared/${it.shareId}" }) { x ->
+        val who = io.hermesh.android.personName(x.sharer)
+        val sub = listOf(who, if (x.hasSession()) x.session.projectId else "", if (x.online) "" else L("Offline")).filter { it.isNotEmpty() }.joinToString(" · ")
+        SharedRow(
+            if (x.hasSession()) x.session.displayTitle else L("%@’s session", who), sub, x.sharer,
+            selected = model.chosenSession == x.sessionId, id = "shared-${x.sessionId}",
+        ) { model.open(Root.Session(x.sessionId)) }
+    }
+    items(pending, key = { "pending/${it.offerId}" }) { p ->
+        val who = io.hermesh.android.personName(p.sharer)
+        SharedRow(L("%@’s session", who), L("Waiting for %@ to confirm", who), p.sharer, selected = false, id = "shared-pending", open = null)
+    }
+}
+
+@Composable
+private fun SharedRow(title: String, sub: String, person: hermesh.local.v1.Local.SharePerson, selected: Boolean, id: String, open: (() -> Unit)?) {
+    Row(
+        Modifier.padding(horizontal = 10.dp).fillMaxWidth().heightIn(min = 44.dp)
+            .background(if (selected) colors.secondaryFill else Color.Transparent, Capsule)
+            .then(if (open != null) Modifier.tap(id = id, onClick = open) else Modifier.testTag(id))
+            .padding(horizontal = 16.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        io.hermesh.android.session.PersonAvatar(person, 22.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            T(title, style = Type.body, color = if (open == null) colors.secondaryLabel else colors.label, maxLines = 1)
+            T(sub, style = Type.footnote, color = colors.secondaryLabel, maxLines = 1)
+        }
     }
 }
 
@@ -725,6 +775,14 @@ fun MenuSessionRow(session: Session, metadata: Boolean, selected: Boolean, isChi
                     color = if (session.status == SessionStatus.SESSION_STATUS_ARCHIVED || mig?.phase?.isActive == true) colors.secondaryLabel else colors.label,
                     maxLines = 1,
                 )
+                if (session.pendingProposals > 0) {
+                    // Messages people wrote that wait for this owner to send them (docs/collaboration-collaborator.md §3.2).
+                    Box(
+                        Modifier.heightIn(min = 20.dp).widthIn(min = 20.dp).background(colors.orange.copy(alpha = 0.16f), Capsule).padding(horizontal = 7.dp)
+                            .testTag("row-proposals").semantics { contentDescription = L("%lld messages wait for you", session.pendingProposals) },
+                        contentAlignment = Alignment.Center,
+                    ) { T("${session.pendingProposals}", style = Type.caption.semibold.copy(fontFeatureSettings = "tnum"), color = colors.orange) }
+                }
                 RowMark(session, running, paused, selected, collapsedMark, isChild)
             }
             if (metadata || showMig) {
@@ -938,6 +996,8 @@ fun SessionDialogs(
         )
         if (s.isActive) parts += L("Its turn in progress is interrupted first.")
         if (s.isHerConversation) parts += L("The tasks it sent are kept.")
+        val people = model.sharedWithCount(s.sessionId)
+        if (people > 0) parts += L("%lld people it’s shared with will lose access.", people)
         Alert(
             L("Delete “%@”?", s.displayTitle), parts.joinToString(" "), dismiss = endDelete,
             buttons = listOf(AlertButton(L("Delete"), AlertButton.Role.DESTRUCTIVE, "delete-confirm") { model.scope.launch { model.delete(s) } }, AlertButton(L("Cancel"), AlertButton.Role.CANCEL)),

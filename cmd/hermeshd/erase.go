@@ -54,7 +54,7 @@ func erase(ctx context.Context, w io.Writer, ask func(string) (string, error), d
 	cfg := machine.Config{DataDir: filepath.Join(dataDir, "machine")}
 	if _, err := os.Stat(machine.KeyPath(cfg.DataDir)); err != nil {
 		if _, err := os.Stat(filepath.Join(dataDir, "owner")); err == nil {
-			return errors.New("this computer is a trusted device, not a machine: to erase Hermesh on all your devices run `hermeshd device erase-everything` (on a Mac: Settings › Account & Devices in the app)")
+			return errors.New("this computer is a trusted device, not a machine: to erase Hermesh on all your devices run `hermeshd device erase-everything` (on a Mac: Settings › Account in the app)")
 		}
 		fmt.Fprintln(w, "Hermesh keeps no machine here: nothing to erase.")
 		return nil

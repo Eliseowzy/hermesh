@@ -70,6 +70,9 @@ class NoticeTextTest {
         assertTrue(cmdReq.info["session"] == "s1" && cmdReq.info["question"] == null)
         val fallbackReq = filled { kind = "session_request"; sessionId = "s1" }
         assertTrue(fallbackReq.title == "Needs your review" && fallbackReq.body == "Open the session to review the request.")
+        val prop = filled { kind = "session_request"; sessionId = "s1"; requestKind = "proposal"; person = "Bo"; text = "Rename the flag" }
+        assertTrue(prop.title == "Bo’s message waits for you" && prop.subtitle == "deploy" && prop.body == "Rename the flag" && prop.interruption == NoticeInterruption.TimeSensitive, prop.toString())
+        assertEquals("Someone’s message waits for you", filled { kind = "session_request"; requestKind = "proposal" }.title)
 
         val s = filled { kind = "session_started"; sessionId = "s2"; grant = "Her"; machine = "MacBook Pro"; project = "app"; agent = "claude" }
         assertTrue(s.title == "New task · started by Her" && s.subtitle == "deploy" && s.body == "")

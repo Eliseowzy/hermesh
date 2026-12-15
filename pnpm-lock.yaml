@@ -4,6 +4,19 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  '@betteroffice/fonts-latin': file:third_party/betteroffice/fonts-latin.tgz
+  '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz
+  '@betteroffice/docx': file:third_party/betteroffice/docx.tgz
+  '@betteroffice/docx-i18n': file:third_party/betteroffice/docx-i18n.tgz
+  '@betteroffice/docx-react': file:third_party/betteroffice/docx-react.tgz
+  '@betteroffice/pptx': file:third_party/betteroffice/pptx.tgz
+  '@betteroffice/pptx-i18n': file:third_party/betteroffice/pptx-i18n.tgz
+  '@betteroffice/pptx-react': file:third_party/betteroffice/pptx-react.tgz
+  '@betteroffice/xlsx': file:third_party/betteroffice/xlsx.tgz
+  '@betteroffice/xlsx-i18n': file:third_party/betteroffice/xlsx-i18n.tgz
+  '@betteroffice/xlsx-react': file:third_party/betteroffice/xlsx-react.tgz
+
 importers:
 
   .:
@@ -26,6 +39,30 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@betteroffice/docx-i18n':
+        specifier: file:../../third_party/betteroffice/docx-i18n.tgz
+        version: file:third_party/betteroffice/docx-i18n.tgz
+      '@betteroffice/docx-react':
+        specifier: file:../../third_party/betteroffice/docx-react.tgz
+        version: file:third_party/betteroffice/docx-react.tgz(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@betteroffice/fonts':
+        specifier: file:../../third_party/betteroffice/fonts.tgz
+        version: file:third_party/betteroffice/fonts.tgz
+      '@betteroffice/pptx-i18n':
+        specifier: file:../../third_party/betteroffice/pptx-i18n.tgz
+        version: file:third_party/betteroffice/pptx-i18n.tgz
+      '@betteroffice/pptx-react':
+        specifier: file:../../third_party/betteroffice/pptx-react.tgz
+        version: file:third_party/betteroffice/pptx-react.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@betteroffice/xlsx':
+        specifier: file:../../third_party/betteroffice/xlsx.tgz
+        version: file:third_party/betteroffice/xlsx.tgz
+      '@betteroffice/xlsx-i18n':
+        specifier: file:../../third_party/betteroffice/xlsx-i18n.tgz
+        version: file:third_party/betteroffice/xlsx-i18n.tgz
+      '@betteroffice/xlsx-react':
+        specifier: file:../../third_party/betteroffice/xlsx-react.tgz
+        version: file:third_party/betteroffice/xlsx-react.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@bufbuild/protobuf':
         specifier: 2.16.0
         version: 2.16.0
@@ -411,6 +448,72 @@ packages:
   '@babel/types@7.29.8':
     resolution: {integrity: sha512-Vj1jF3cPfxg7OAfoI7QnVKLoILlm2JF9pnVHrX8qx7AHMiYWT+NDAA7jChlNgRS4WTLc/fD1lXLmPixluj+3Gg==}
     engines: {node: '>=6.9.0'}
+
+  '@betteroffice/docx-i18n@file:third_party/betteroffice/docx-i18n.tgz':
+    resolution: {integrity: sha512-tzBho23hOkEt4cR/yHuWcP6XugmkbtRMZhR8Hd/AZc0f91VkpdNvkhE2BIW9BdrlYHn6Zpld5kiO7N4nR1l93w==, tarball: file:third_party/betteroffice/docx-i18n.tgz}
+    version: 0.6.1
+
+  '@betteroffice/docx-react@file:third_party/betteroffice/docx-react.tgz':
+    resolution: {integrity: sha512-1GKCNnexngIAM90A4JrtJDcEKWDLXw/X59hGH5z2b1zUpv8nRIRDVAGloaSlxp4mVqIBq4PzqyIBPsHMjKbiTA==, tarball: file:third_party/betteroffice/docx-react.tgz}
+    version: 0.6.1
+    peerDependencies:
+      react: ^18.0.0 || ^19.0.0
+      react-dom: ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      react:
+        optional: true
+      react-dom:
+        optional: true
+
+  '@betteroffice/docx@file:third_party/betteroffice/docx.tgz':
+    resolution: {integrity: sha512-rZpJXc1zqhIyj4BADUJ/t77fVfDJ37AiWtTbGwAWuuAetjP6W4QBDjt2S8feMe5LihfkTLJ0bTgTLKkjSMEZJQ==, tarball: file:third_party/betteroffice/docx.tgz}
+    version: 0.6.1
+
+  '@betteroffice/fonts-latin@file:third_party/betteroffice/fonts-latin.tgz':
+    resolution: {integrity: sha512-H+zW6AYDjJVyyasl99r4PYSiklswRQlwL+7W5ajBjftnHiCSrwE1rYdBVhLlLYIMJ82MKvbmv/cfCCJApPXjnQ==, tarball: file:third_party/betteroffice/fonts-latin.tgz}
+    version: 0.5.0
+
+  '@betteroffice/fonts@file:third_party/betteroffice/fonts.tgz':
+    resolution: {integrity: sha512-t+uH4FZuwdk+/tAgYZo0tgSswaqvm427ardsZ06lM2V4M2wc3XxSURU2cTo2xrWzbeAIm5u24sQprU8j7YwHDg==, tarball: file:third_party/betteroffice/fonts.tgz}
+    version: 0.5.0
+    peerDependencies:
+      '@betteroffice/fonts-cjk': ^0
+      '@betteroffice/fonts-intl': ^0
+    peerDependenciesMeta:
+      '@betteroffice/fonts-cjk':
+        optional: true
+      '@betteroffice/fonts-intl':
+        optional: true
+
+  '@betteroffice/pptx-i18n@file:third_party/betteroffice/pptx-i18n.tgz':
+    resolution: {integrity: sha512-1eFudMt+Lss8f7xo/dmxtmsvsXqUfkQ3E0znYwwTd71R4e/H6VAf5kg3sJwng/N1cemFDrpoUE5Z9zwsu3/kHg==, tarball: file:third_party/betteroffice/pptx-i18n.tgz}
+    version: 0.6.1
+
+  '@betteroffice/pptx-react@file:third_party/betteroffice/pptx-react.tgz':
+    resolution: {integrity: sha512-1kIrUcEH76HJGqvCiCIY2j8EIvsSOYH1xhvFpkUfRWOK2A3dCHni5ruiL7Rt2/xUwR0uxsloUjBZC4jiPrcE6Q==, tarball: file:third_party/betteroffice/pptx-react.tgz}
+    version: 0.6.1
+    peerDependencies:
+      react: ^18.0.0 || ^19.0.0
+      react-dom: ^18.0.0 || ^19.0.0
+
+  '@betteroffice/pptx@file:third_party/betteroffice/pptx.tgz':
+    resolution: {integrity: sha512-OvZ6LDfETnWrT/tGEgz70Da74NPELFmt/QV2mB8VL2zfxTfmyXfO58w4k/NwI5+qALdSfr1ZZFI5m0ExrE0dHg==, tarball: file:third_party/betteroffice/pptx.tgz}
+    version: 0.6.1
+
+  '@betteroffice/xlsx-i18n@file:third_party/betteroffice/xlsx-i18n.tgz':
+    resolution: {integrity: sha512-l/XuvurS/mZRxWLXoIas6QxVjdCZIeRfY2iBLaf5sHW/2qV1N4HJWIjhArAoK9FCnuLiSYeO+ZDSR5+pLTsseQ==, tarball: file:third_party/betteroffice/xlsx-i18n.tgz}
+    version: 0.6.1
+
+  '@betteroffice/xlsx-react@file:third_party/betteroffice/xlsx-react.tgz':
+    resolution: {integrity: sha512-dgoNQcEr9ShZl0yli79rCKLFt+tpzKdtC14wPpDWPp0EPFkI3Md4+Gu+/8CiwSSdYRmuc5wlDFnZkPXx6BfLVA==, tarball: file:third_party/betteroffice/xlsx-react.tgz}
+    version: 0.6.1
+    peerDependencies:
+      react: ^18.0.0 || ^19.0.0
+      react-dom: ^18.0.0 || ^19.0.0
+
+  '@betteroffice/xlsx@file:third_party/betteroffice/xlsx.tgz':
+    resolution: {integrity: sha512-qpyGeL65jTDb8258tDHhwk1tktTZK8lsBHFGLSGuM8Hr2cizmfyT79mJXxMEkm4SgOtY3Z8hE2xq4lZMGxY/sw==, tarball: file:third_party/betteroffice/xlsx.tgz}
+    version: 0.6.1
 
   '@braintree/sanitize-url@7.1.2':
     resolution: {integrity: sha512-jigsZK+sMF/cuiB7sERuo9V7N9jx+dhmHHnQyDSVdpZwVutaBu7WvNYqMDLSgFgfB30n452TP3vjDAvFC973mA==}
@@ -2329,6 +2432,10 @@ packages:
     resolution: {integrity: sha512-GTouk5YzgBxlTPCaDn5q0q2EJKkrYmnPF+HmF8v0Qo4r3iyPG7HJivkN1wthCXZcm3sIcZFpGTRovLPNdJNRCA==}
     engines: {node: '>=22.0.0'}
 
+  clsx@2.1.1:
+    resolution: {integrity: sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==}
+    engines: {node: '>=6'}
+
   comma-separated-tokens@2.0.3:
     resolution: {integrity: sha512-Fu4hJdvzeylCfQPp9SGWidpzrMs7tTrlu6Vb8XGaRGck8QSNZJJp538Wrb60Lax4fPwR64ViY468OIUTbRlGZg==}
 
@@ -3655,6 +3762,16 @@ packages:
     resolution: {integrity: sha512-OcRW72ngQvc+MSVWBRIovC/BTW589iUE/Vxav7VeM4RcY9MUjqB+IR6ILG1k9nuW6LiG/nct9uma4/MBtnZbmQ==}
     engines: {node: '>=20'}
 
+  sonner@2.0.8:
+    resolution: {integrity: sha512-UM/ByIoFra8yzV75n1o0Puu0bw5U/9UNnDacrJNspekBewIfsQ3D6ez1nvlWpt7aTsO6rujQtifBpycwIivqlg==}
+    peerDependencies:
+      '@types/react': ^18.0.0 || ^19.0.0
+      react: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
+      react-dom: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
   source-map-js@1.2.2:
     resolution: {integrity: sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==}
     engines: {node: '>=0.10.0'}
@@ -4085,6 +4202,78 @@ snapshots:
     dependencies:
       '@babel/helper-string-parser': 7.29.7
       '@babel/helper-validator-identifier': 7.29.7
+
+  '@betteroffice/docx-i18n@file:third_party/betteroffice/docx-i18n.tgz': {}
+
+  '@betteroffice/docx-react@file:third_party/betteroffice/docx-react.tgz(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@betteroffice/docx': file:third_party/betteroffice/docx.tgz
+      '@betteroffice/docx-i18n': file:third_party/betteroffice/docx-i18n.tgz
+      '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz
+      '@radix-ui/react-select': 2.4.1(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      clsx: 2.1.1
+      sonner: 2.0.8(@types/react@19.2.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+    optionalDependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+    transitivePeerDependencies:
+      - '@betteroffice/fonts-cjk'
+      - '@betteroffice/fonts-intl'
+      - '@types/react'
+      - '@types/react-dom'
+
+  '@betteroffice/docx@file:third_party/betteroffice/docx.tgz':
+    dependencies:
+      '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz
+    transitivePeerDependencies:
+      - '@betteroffice/fonts-cjk'
+      - '@betteroffice/fonts-intl'
+
+  '@betteroffice/fonts-latin@file:third_party/betteroffice/fonts-latin.tgz': {}
+
+  '@betteroffice/fonts@file:third_party/betteroffice/fonts.tgz':
+    dependencies:
+      '@betteroffice/fonts-latin': file:third_party/betteroffice/fonts-latin.tgz
+
+  '@betteroffice/pptx-i18n@file:third_party/betteroffice/pptx-i18n.tgz': {}
+
+  '@betteroffice/pptx-react@file:third_party/betteroffice/pptx-react.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz
+      '@betteroffice/pptx': file:third_party/betteroffice/pptx.tgz
+      '@betteroffice/pptx-i18n': file:third_party/betteroffice/pptx-i18n.tgz
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+    transitivePeerDependencies:
+      - '@betteroffice/fonts-cjk'
+      - '@betteroffice/fonts-intl'
+
+  '@betteroffice/pptx@file:third_party/betteroffice/pptx.tgz':
+    dependencies:
+      '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz
+    transitivePeerDependencies:
+      - '@betteroffice/fonts-cjk'
+      - '@betteroffice/fonts-intl'
+
+  '@betteroffice/xlsx-i18n@file:third_party/betteroffice/xlsx-i18n.tgz': {}
+
+  '@betteroffice/xlsx-react@file:third_party/betteroffice/xlsx-react.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz
+      '@betteroffice/xlsx': file:third_party/betteroffice/xlsx.tgz
+      '@betteroffice/xlsx-i18n': file:third_party/betteroffice/xlsx-i18n.tgz
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+    transitivePeerDependencies:
+      - '@betteroffice/fonts-cjk'
+      - '@betteroffice/fonts-intl'
+
+  '@betteroffice/xlsx@file:third_party/betteroffice/xlsx.tgz':
+    dependencies:
+      '@betteroffice/fonts': file:third_party/betteroffice/fonts.tgz
+    transitivePeerDependencies:
+      - '@betteroffice/fonts-cjk'
+      - '@betteroffice/fonts-intl'
 
   '@braintree/sanitize-url@7.1.2': {}
 
@@ -6292,6 +6481,8 @@ snapshots:
       '@chevrotain/types': 13.2.0
       '@chevrotain/utils': 13.2.0
 
+  clsx@2.1.1: {}
+
   comma-separated-tokens@2.0.3: {}
 
   commander@15.1.0: {}
@@ -8008,6 +8199,13 @@ snapshots:
       '@shikijs/types': 4.5.0
       '@shikijs/vscode-textmate': 10.1.0
       '@types/hast': 3.0.5
+
+  sonner@2.0.8(@types/react@19.2.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+    optionalDependencies:
+      '@types/react': 19.2.7
 
   source-map-js@1.2.2: {}
 

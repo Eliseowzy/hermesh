@@ -32,13 +32,13 @@ const projects = async (page: Page) => (await api<{ projects?: { path: string; a
 const page_ = (settings: Page, name: string) => settings.getByRole("main", { name });
 const nav = (settings: Page, name: string) => settings.getByRole("navigation", { name: "设置" }).getByRole("button", { name: new RegExp(`^${name}`) });
 
-test("settings opens on 账号与设备; 授权 lists the grants, one opens its scope, and disconnecting asks first", async () => {
+test("settings opens on 账号; 授权 lists the grants, one opens its scope, and disconnecting asks first", async () => {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "hm-settings-"));
   fs.writeFileSync(path.join(profile, "preferences.json"), JSON.stringify({ notifyFailed: true, notifyTurnDone: false }));
   const { app, page } = await launch(fixture.socket, { profile });
   const settings = await openSettings(app, page);
-  await expect(nav(settings, "账号与设备")).toHaveAttribute("aria-current", "page");
-  await expect(page_(settings, "账号与设备")).toBeVisible();
+  await expect(nav(settings, "账号")).toHaveAttribute("aria-current", "page");
+  await expect(page_(settings, "账号")).toBeVisible();
   // Its rows are the main sidebar's: a bare line icon in the text's colour, 18px, on a 32px row; no coloured tiles.
   const side = settings.locator(".set-side");
   await expect(side.locator(".set-tile")).toHaveCount(0);
@@ -54,14 +54,17 @@ test("settings opens on 账号与设备; 授权 lists the grants, one opens its 
   await expect(general.getByRole("group", { name: "外观" })).toBeVisible();
   await expect(general.getByRole("combobox", { name: "语言" })).toBeVisible();
   await expect(general.getByRole("switch", { name: "自动下载更新" })).toBeVisible();
-  // Starting at login is this Mac's Stay Online now (docs/settings-environments.md §5.4).
-  await expect(general).not.toContainText("登录时打开");
+  // Starting at login is a switch of its own; the service always runs on after quitting (docs/settings-environments.md §5.4).
+  await expect(general.getByRole("switch", { name: "后台运行" })).toHaveCount(0);
+  await expect(general.getByRole("switch", { name: "开机自动启动" })).toBeVisible();
   await snap(settings, "settings-general");
 
   // Notifications, a page of their own.
   await nav(settings, "通知").click();
   const notify = page_(settings, "通知");
-  await expect(notify.getByRole("switch", { name: "连接请求" })).toHaveAttribute("aria-checked", "true");
+  // Requests to connect always notify: said, not a switch that can't be turned.
+  await expect(notify.getByRole("switch", { name: "连接请求" })).toHaveCount(0);
+  await expect(notify.locator(".frow").filter({ hasText: "连接请求" })).toContainText("一直通知");
   await expect(notify.getByRole("switch", { name: "新任务" })).toHaveAttribute("aria-checked", "true");
   await expect(notify.getByRole("switch", { name: "Her 回复" })).toBeEnabled();
   await expect(notify.getByRole("switch", { name: "Her 提问与审批" })).toBeEnabled();
@@ -84,6 +87,8 @@ test("settings opens on 账号与设备; 授权 lists the grants, one opens its 
   await settings.getByRole("button", { name: "关于授权" }).click();
   await expect(settings.getByRole("dialog", { name: "关于授权" })).toContainText("GrokBot / Muse / 小豆");
   await expect(settings.getByRole("dialog", { name: "关于授权" })).toContainText("本机自用无需配置");
+  // How each way of connecting keeps its key is told here, not down the page.
+  await expect(settings.getByRole("dialog", { name: "关于授权" })).toContainText("服务器只转发密文");
   await settings.keyboard.press("Escape"); // closes the popover, not the settings window
   await expect(settings.getByRole("dialog", { name: "关于授权" })).toHaveCount(0);
   const grants = page_(settings, "授权");
@@ -149,15 +154,13 @@ test("授权 splits agents by how they connect: the CLI is always there and zero
   const settings = await openSettings(app, page, "grants");
   const grants = page_(settings, "授权");
 
-  // The agents that hold their own key, under what that means; then MCP, with its switch off.
+  // The agents that hold their own key; then MCP, with its switch off and what turning it on risks.
   const cli = grants.getByTestId("cli-section");
-  await expect(cli).toContainText("端到端加密 · 零信任架构");
   await expect(cli.getByRole("list", { name: "CLI 连接" }).getByRole("button", { name: /bot/ })).toBeVisible();
   const mcp = grants.getByTestId("mcp-section");
-  await expect(mcp).toContainText(`密钥由 ${server} 保管`);
   const allow = mcp.getByRole("switch", { name: "允许 MCP 连接" });
   await expect(allow).toHaveAttribute("aria-checked", "false");
-  await expect(mcp).toContainText("默认关闭");
+  await expect(mcp).toContainText("服务器被攻破时，攻击者可以操控这些连接");
   await snap(settings, "settings-grants-mcp-off");
 
   // Connect Agent…: the CLI first, with its message whole in itself.
@@ -475,75 +478,88 @@ test("an app just updated finds the previous hermeshd, which keeps no doorbells;
   }
 });
 
-test("settings 环境: this Mac's page names it, keeps it online, opens its providers and projects, and pauses it", async () => {
+test("settings: this Mac's own pages — General names it and opens it at login, Agent providers, Projects, Remote Control, and pausing", async () => {
   const { app, page } = await launch();
+  // An old link to this Mac as an environment opens General, where this Mac is now.
   const settings = await openSettings(app, page, "env");
-  await expect(nav(settings, thisComputer)).toHaveAttribute("aria-current", "page");
-  const panel = page_(settings, thisComputer);
-  await expect(panel.locator(".set-hero")).toContainText("owner-mac");
-  await expect(panel.locator(".set-hero")).toContainText(/Hermesh \d/);
-  await expect(panel.locator(".set-pill")).toContainText("在线");
-  // Remove is for other environments; this Mac stops being one instead.
-  await expect(panel.getByRole("button", { name: "移除…" })).toHaveCount(0);
-  await expect(panel.getByRole("button", { name: sys("停用这台 Mac…", "停用这台电脑…") })).toBeVisible();
-  await snap(settings, "settings-env");
+  await expect(nav(settings, "通用")).toHaveAttribute("aria-current", "page");
+  const general = page_(settings, "通用");
+  const mac = general.getByRole("region", { name: thisComputer });
+  await expect(mac).toContainText(/Hermesh \d/);
+  // Not an environment in the sidebar: those are the other computers, under 其他环境.
+  await expect(nav(settings, thisComputer)).toHaveCount(0);
+  await expect(settings.getByRole("navigation", { name: "设置" })).toContainText("其他环境");
+  await expect(mac.getByRole("button", { name: "移除…" })).toHaveCount(0);
+  await snap(settings, "settings-general-this");
 
   // The name, changed in place, as hermeshd keeps it (no alignment jump or layout shift).
-  const name = panel.getByRole("textbox", { name: "名称" });
-  const maxModeBtn = panel.getByTestId("machine-max-mode");
+  const localName = async () => (await api<{ machines: { local?: boolean; machineName: string }[] }>(settings, "ListMachines")).machines.find((m) => m.local)?.machineName;
+  const name = mac.getByRole("textbox", { name: "名称" });
+  const storageRow = mac.getByRole("listitem", { name: "储存空间" });
   await expect(name).toHaveValue("owner-mac");
   const alignUnfocused = await name.evaluate((el) => getComputedStyle(el).textAlign);
-  const maxModeY = (await maxModeBtn.boundingBox())!.y;
+  const storageY = (await storageRow.boundingBox())!.y;
   await name.focus();
   expect(await name.evaluate((el) => getComputedStyle(el).textAlign)).toBe(alignUnfocused);
   expect(alignUnfocused).not.toBe("right");
   await name.fill("Home/Work");
-  await expect(panel).toContainText("名称不能包含 /");
-  expect((await maxModeBtn.boundingBox())!.y).toBe(maxModeY);
+  await expect(mac).toContainText("名称不能包含 /");
+  expect((await storageRow.boundingBox())!.y).toBe(storageY);
   await name.press("Escape");
   await expect(name).toHaveValue("owner-mac");
   await expect(name).not.toBeFocused();
   await name.fill("机".repeat(22));
-  await expect(panel).toContainText("名称太长了，最多 64 字节");
+  await expect(mac).toContainText("名称太长了，最多 64 字节");
   await name.press("Escape");
   await expect(name).toHaveValue("owner-mac");
   await name.fill("temp-mac");
   await name.press("Escape");
   await expect(name).toHaveValue("owner-mac");
-  await expect(panel.locator(".set-hero b")).toHaveText("owner-mac");
   await name.fill("工作室 MacBook Pro");
-  expect((await maxModeBtn.boundingBox())!.y).toBe(maxModeY);
   await name.press("Enter");
-  await expect(panel.locator(".set-hero b")).toHaveText("工作室 MacBook Pro");
+  await expect.poll(localName).toBe("工作室 MacBook Pro");
   await name.fill("owner-mac");
   await name.press("Enter");
-  await expect(panel.locator(".set-hero b")).toHaveText("owner-mac");
+  await expect.poll(localName).toBe("owner-mac");
 
-  // Stay online: on, the login item with it; off asks first and says what follows.
-  const online = panel.getByRole("switch", { name: "保持在线" });
-  await expect(online).toHaveAttribute("aria-checked", "true");
-  await expect(panel).toContainText("开机后自动在后台运行");
+  // Open at login: on, the login item with it; off at once, nothing to ask, as quitting leaves the service running anyway.
+  const atLogin = general.getByRole("switch", { name: "开机自动启动" });
+  await expect(atLogin).toHaveAttribute("aria-checked", "true");
   expect((await page.evaluate(() => window.hermesh?.loginItem()))?.on).toBe(true);
-  await online.click();
-  const off = settings.getByRole("dialog", { name: "要关闭「保持在线」吗？" });
-  await expect(off).toBeVisible();
-  await off.getByRole("button", { name: "关闭" }).click();
-  await expect(online).toHaveAttribute("aria-checked", "false");
-  await expect(panel).toContainText("只有 Hermesh 打开时");
-  expect((await page.evaluate(() => window.hermesh?.getPreferences()))?.stayOnline).toBe(false);
-  expect((await page.evaluate(() => window.hermesh?.loginItem()))?.on).toBe(false);
-  await online.click();
-  await expect(online).toHaveAttribute("aria-checked", "true");
-  expect((await page.evaluate(() => window.hermesh?.loginItem()))?.on).toBe(true);
+  await atLogin.click();
+  await expect(atLogin).toHaveAttribute("aria-checked", "false");
+  await expect(settings.getByRole("dialog")).toHaveCount(0);
+  expect((await page.evaluate(() => window.hermesh?.getPreferences()))?.launchAtLogin).toBe(false);
+  await expect.poll(async () => (await page.evaluate(() => window.hermesh?.loginItem()))?.on).toBe(false);
+  await atLogin.click();
+  await expect(atLogin).toHaveAttribute("aria-checked", "true");
+  await expect.poll(async () => (await page.evaluate(() => window.hermesh?.loginItem()))?.on).toBe(true);
 
-  // Agent providers: the installed ones, each opening its page; the others not installed.
-  const entries = panel.getByRole("list", { name: "owner-mac" });
-  await expect(entries.getByRole("listitem", { name: "Agent 提供方" })).toContainText(/\d+ 个可用/, { timeout: 30_000 });
-  await entries.getByRole("listitem", { name: "Agent 提供方" }).click();
+  // Nothing here pauses new tasks or copies diagnostics (Help does); paused by an older Hermesh, a banner says so and resumes.
+  await expect(mac.getByRole("button", { name: /暂停接受新任务|复制诊断信息/ })).toHaveCount(0);
+  await expect(mac.locator(".set-this-head")).not.toContainText("arm64");
+  const { machines: environments } = await api<{ machines: { local?: boolean; machineId: string }[] }>(settings, "ListMachines");
+  const localId = environments.find((m) => m.local)!.machineId;
+  await api(settings, "SetMachinePaused", { machineId: localId, paused: true });
+  await expect(mac.locator(".set-banner")).toContainText("已暂停接受新任务");
+  await expect(mac.locator(".set-this-head")).toContainText("已暂停");
+  await snap(settings, "settings-env-paused");
+  await mac.locator(".set-banner").getByRole("button", { name: "恢复" }).click();
+  await expect(mac.locator(".set-banner")).toHaveCount(0);
+  await expect(mac.locator(".set-this-head")).not.toContainText("已暂停");
+
+  // Agent providers, a page of this Mac's: the installed ones, each opening its page; the others not installed.
+  await nav(settings, "Agent 提供方").click();
   const providers = page_(settings, "Agent 提供方");
   const gemini = providers.getByRole("list", { name: "Agent 提供方" }).getByRole("listitem", { name: "Gemini CLI" });
   await expect(gemini).toContainText("已登录", { timeout: 30_000 });
+  // Those not installed are folded under their count.
   const missing = providers.getByRole("list", { name: "未安装" });
+  const fold = providers.getByRole("button", { name: /^未安装（\d+）$/ });
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await expect(missing).toHaveCount(0);
+  await snap(settings, "settings-providers-folded");
+  await fold.click();
   await expect(missing.getByRole("listitem", { name: "Antigravity" })).toContainText("安装后会自动发现");
   if ((await missing.getByRole("button", { name: "安装…" }).count()) > 0) {
     await missing.getByRole("button", { name: "安装…" }).first().click();
@@ -551,25 +567,17 @@ test("settings 环境: this Mac's page names it, keeps it online, opens its prov
     await settings.getByRole("dialog").getByRole("button", { name: "取消" }).click();
     await expect(settings.getByRole("dialog")).toHaveCount(0);
   }
-  const others = providers.getByRole("button", { name: "其他提供方（2）" });
-  await expect(missing.getByRole("listitem", { name: "Augment" })).toHaveCount(0);
-  await expect(missing.getByRole("listitem", { name: "DeepSeek Harness" })).toHaveCount(0);
-  await others.click();
   await expect(missing.getByRole("listitem", { name: "Augment" })).toBeVisible();
   await expect(missing.getByRole("listitem", { name: "DeepSeek Harness" })).toBeVisible();
   await expect(missing.getByRole("listitem", { name: "Gemini CLI" })).toHaveCount(0);
-  await others.click();
-  await expect(others).toHaveAttribute("aria-expanded", "false");
-  const { machines: environments } = await api<{ machines: { local?: boolean; machineId: string }[] }>(settings, "ListMachines");
-  const localId = environments.find((m) => m.local)!.machineId;
-  const setModel = (model: string) => api(settings, "SetAgentDefaults", { machineId: localId, defaults: { agent: "auggie", model } });
-  await setModel("test-model");
-  await expect(missing.getByRole("listitem", { name: "Augment" })).toBeVisible();
-  await expect(providers.getByRole("button", { name: "其他提供方（1）" })).toBeVisible();
-  await setModel("");
-  await expect(others).toBeVisible();
-  await expect(missing.getByRole("listitem", { name: "Augment" })).toHaveCount(0);
   await snap(settings, "settings-providers");
+
+  // The network proxy, as the providers reach the network, opens from here and goes back here.
+  await providers.getByRole("button", { name: "网络代理" }).click();
+  await expect(page_(settings, "网络代理")).toBeVisible();
+  await expect(nav(settings, "Agent 提供方")).toHaveAttribute("aria-current", "page");
+  await settings.getByRole("button", { name: "返回Agent 提供方" }).click();
+
   await gemini.click();
   await expect(page_(settings, "Gemini CLI").getByRole("region", { name: "Gemini CLI" })).toContainText("owner-mac");
   await page_(settings, "Gemini CLI").getByRole("button", { name: "测试" }).click();
@@ -578,11 +586,10 @@ test("settings 环境: this Mac's page names it, keeps it online, opens its prov
   // No projects of its own: projects are the environment's.
   await expect(page_(settings, "Gemini CLI")).not.toContainText("添加项目");
   await settings.getByRole("button", { name: "返回Agent 提供方" }).click();
-  await settings.getByRole("button", { name: `返回${thisComputer}` }).click();
-  await expect(entries).toBeVisible();
+  await expect(providers).toBeVisible();
 
-  // Projects: for every provider. ? and footer popovers explain without prose; empty state guides adding the first folder.
-  await entries.getByRole("listitem", { name: "项目" }).click();
+  // Projects, a page of this Mac's: for every provider. ? and footer popovers explain without prose; empty state guides adding the first folder.
+  await nav(settings, "项目").click();
   const projPage = page_(settings, "项目");
   await settings.getByRole("button", { name: "关于项目" }).click();
   await expect(settings.getByRole("dialog", { name: "关于项目" })).toContainText("快捷选目录");
@@ -599,14 +606,11 @@ test("settings 环境: this Mac's page names it, keeps it online, opens its prov
   const demoOption = list.getByRole("option", { name: "demo" });
   await expect(demoOption).toBeVisible();
   const demoPath = (await api<{ projects?: { projectId: string; path: string }[] }>(settings, "ListProjects")).projects!.find((p) => p.projectId === "demo")!.path;
-  // Removing the only project reveals the empty dropzone and "添加文件夹" on the environment entry; adding from empty shows the nudge.
+  // Removing the only project reveals the empty dropzone; adding from empty shows the nudge.
   await demoOption.click();
   await projPage.getByRole("button", { name: "移除", exact: true }).click();
   await settings.getByRole("dialog", { name: "移除项目「demo」？" }).getByRole("button", { name: "移除" }).click();
   await expect(projPage.getByTestId("projects-empty")).toContainText("添加工作文件夹");
-  await settings.getByRole("button", { name: `返回${thisComputer}` }).click();
-  await expect(entries.getByRole("listitem", { name: "项目" })).toContainText("添加文件夹");
-  await entries.getByRole("listitem", { name: "项目" }).click();
 
   const repo = gitRepo(`app-${process.pid}`);
   await pickAnswers(app, repo);
@@ -635,20 +639,26 @@ test("settings 环境: this Mac's page names it, keeps it online, opens its prov
   await expect(added).toHaveCount(0);
   expect((await projects(settings)).some((p) => p.path === repo)).toBe(false);
   expect(fs.existsSync(repo)).toBe(true);
-  await settings.getByRole("button", { name: `返回${thisComputer}` }).click();
 
-  // Pausing: a banner says so, and the sidebar.
-  await panel.getByRole("button", { name: "暂停接受新任务" }).click();
-  await expect(settings.getByRole("status").filter({ hasText: "「owner-mac」暂停接受新任务" })).toBeVisible();
-  await expect(panel.locator(".set-banner")).toContainText("已暂停接受新任务");
-  await expect(nav(settings, thisComputer)).toContainText("已暂停");
-  await snap(settings, "settings-env-paused");
-  await panel.locator(".set-banner").getByRole("button", { name: "恢复" }).click();
-  await expect(panel.locator(".set-banner")).toHaveCount(0);
-  await expect(nav(settings, thisComputer)).not.toContainText("已暂停");
-
-  // Its sessions' permission limit (docs/thread-composer.md §5.4): picked from a menu, kept on the machine.
-  const limit = panel.getByTestId("machine-max-mode");
+  // Remote Control: off, this Mac still works for itself; its Remote Desktop waits for it. On again needs no Touch ID.
+  await nav(settings, "远程控制").click();
+  const remote = page_(settings, "远程控制");
+  const allow = remote.getByRole("switch", { name: sys("允许远程控制这台 Mac", "允许远程控制这台电脑") });
+  await expect(allow).toHaveAttribute("aria-checked", "true");
+  await expect(remote.getByRole("switch", { name: "允许远程桌面连接" })).toBeEnabled();
+  await snap(settings, "settings-remote");
+  await allow.click();
+  await expect(allow).toHaveAttribute("aria-checked", "false");
+  await expect(remote).toContainText("照常可用");
+  await expect(remote.getByRole("switch", { name: "允许远程桌面连接" })).toBeDisabled();
+  await snap(settings, "settings-remote-off");
+  expect((await api<{ remoteControl?: boolean; localMachineEnabled?: boolean }>(settings, "GetStatus"))).toMatchObject({ localMachineEnabled: true });
+  expect((await api<{ remoteControl?: boolean }>(settings, "GetStatus")).remoteControl ?? false).toBe(false);
+  await allow.click();
+  await expect(allow).toHaveAttribute("aria-checked", "true");
+  expect((await api<{ remoteControl?: boolean }>(settings, "GetStatus")).remoteControl).toBe(true);
+  // Its sessions' permission limit (docs/thread-composer.md §5.4) on Remote Control: picked from a menu, kept on the machine.
+  const limit = remote.getByTestId("machine-max-mode");
   await expect(limit).toHaveText("不限制");
   await answerMenu(app, "2"); // RuntimeMode.AUTO_EDITS
   await limit.click();
@@ -660,25 +670,17 @@ test("settings 环境: this Mac's page names it, keeps it online, opens its prov
   await limit.click();
   await expect(limit).toHaveText("不限制");
 
-  // Stopping this Mac as an environment asks first.
-  await panel.getByRole("button", { name: sys("停用这台 Mac…", "停用这台电脑…") }).click();
-  const disable = settings.getByRole("dialog", { name: sys("要停用这台 Mac 吗？", "要停用这台电脑吗？") });
-  await expect(disable).toContainText("这里的任务会停下");
-  await disable.getByRole("button", { name: "取消" }).click();
-  await expect(disable).toBeHidden();
-
-  // An old link to the machine lands here; + offers adding another computer.
-  await page.evaluate(() => window.hermesh?.openSettings("machines"));
-  await expect(nav(settings, thisComputer)).toHaveAttribute("aria-current", "page");
+  // + beside 其他环境 adds another computer.
+  await settings.getByRole("button", { name: "添加环境…" }).click();
+  await expect(settings.getByRole("dialog")).toBeVisible();
+  await settings.keyboard.press("Escape");
   await app.close();
 });
 
 test("settings 环境: Codex's page sets the model, effort and speed its sessions run with, its own until set, for Hermesh only", async () => {
   test.skip(onWindows, "the fixture's Codex is a shell script");
   const { app, page } = await launch();
-  const settings = await openSettings(app, page, "env");
-  const panel = page_(settings, thisComputer);
-  await panel.getByRole("list", { name: "owner-mac" }).getByRole("listitem", { name: "Agent 提供方" }).click();
+  const settings = await openSettings(app, page, "providers");
   const codex = page_(settings, "Agent 提供方").getByRole("list", { name: "Agent 提供方" }).getByRole("listitem", { name: "Codex" });
   await expect(codex).toContainText("还没登录", { timeout: 30_000 });
   await codex.click();
@@ -725,33 +727,30 @@ test("settings 环境: Codex's page sets the model, effort and speed its session
   await app.close();
 });
 
-test("settings 账号与设备 shows the account, the devices and, folded, the addresses", async () => {
+test("settings 账号 shows the account and, folded, the addresses; 设备 lists the devices", async () => {
   const { app, page } = await launch();
   const status = await page.evaluate(() =>
     fetch("app://hermesh/api/hermesh.local.v1.LocalService/GetStatus", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => r.json()),
   );
   const settings = await openSettings(app, page, "account");
-  const panel = page_(settings, "账号与设备");
-  const devices = panel.getByRole("list", { name: "设备" });
-  // This computer first, by its own name (docs/cold-start-prd.md §7.2).
-  await expect(devices.getByRole("listitem").first()).toContainText(thisComputer);
-  await expect(devices.getByRole("listitem").first()).not.toContainText("—");
-  await expect(devices.getByRole("button", { name: "移除…" })).toHaveCount(0);
+  const panel = page_(settings, "账号");
+  // The account alone: its portrait, the server it connects to; the devices are a page of their own.
+  await expect(panel.locator(".acct-hero b")).toHaveText(/\S/);
+  await expect(panel).toContainText("已连接");
+  await expect(panel.getByRole("list", { name: "设备" })).toHaveCount(0);
   await expect(panel).not.toContainText(status.ownerId);
   await snap(settings, "settings-account");
-
-  await panel.getByRole("button", { name: "添加设备…" }).click();
-  await expect(settings.getByRole("dialog", { name: "添加设备" })).toBeVisible();
-  await settings.keyboard.press("Escape");
-  await expect(settings.getByRole("dialog")).toHaveCount(0);
 
   await panel.getByRole("button", { name: "高级…" }).click();
   const advanced = settings.getByRole("dialog", { name: "高级" });
   await expect(advanced).toContainText(status.ownerId);
-  await expect(advanced).toContainText("已连接");
-  await expect(advanced).toContainText(`hermeshd pair ${status.connectAddress}`);
-  await expect(advanced).toContainText(`hermesh auth login ${status.connectAddress}`);
-  await expect(advanced.getByRole("button", { name: "全部清空…" })).toBeVisible();
+  await expect(advanced).toContainText(status.connectAddress);
+  // Connecting an environment or an agent has its own sheet; the commands are not repeated here.
+  await expect(advanced).not.toContainText("hermeshd pair");
+  await expect(advanced).not.toContainText("hermesh auth login");
+  // Erasing everything ends the account, as signing out does: beside it, not among the addresses.
+  await expect(advanced.getByRole("button", { name: "全部清空…" })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "全部清空…" })).toBeVisible();
   await advanced.getByRole("button", { name: "拷贝身份 ID" }).click();
   await expect(settings.getByRole("status")).toContainText("已拷贝");
   expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(status.ownerId);
@@ -771,11 +770,23 @@ test("settings 账号与设备 shows the account, the devices and, folded, the a
   await expect(dialog).toBeHidden();
   await expect(panel).toContainText("已连接");
 
-  // Another page opens in the same window; the old 可信设备 link lands here too.
+  // 设备: this computer first, by its own name (docs/cold-start-prd.md §7.2), and adding another.
+  await nav(settings, "设备").click();
+  const devices = page_(settings, "设备").getByRole("list", { name: "设备" });
+  await expect(devices.getByRole("listitem").first()).toContainText(thisComputer);
+  await expect(devices.getByRole("listitem").first()).not.toContainText("—");
+  await expect(devices.getByRole("button", { name: "移除…" })).toHaveCount(0);
+  await snap(settings, "settings-devices");
+  await page_(settings, "设备").getByRole("button", { name: "添加设备…" }).click();
+  await expect(settings.getByRole("dialog", { name: "添加设备" })).toBeVisible();
+  await settings.keyboard.press("Escape");
+  await expect(settings.getByRole("dialog")).toHaveCount(0);
+
+  // Another page opens in the same window, and so does the devices link.
   await page.evaluate(() => window.hermesh?.openSettings("general"));
   await expect(nav(settings, "通用")).toHaveAttribute("aria-current", "page");
   await page.evaluate(() => window.hermesh?.openSettings("devices"));
-  await expect(nav(settings, "账号与设备")).toHaveAttribute("aria-current", "page");
+  await expect(nav(settings, "设备")).toHaveAttribute("aria-current", "page");
   expect(app.windows()).toHaveLength(2);
   await Promise.all([settings.waitForEvent("close"), settings.keyboard.down("Escape")]); // closes the window
   expect(app.windows()).toHaveLength(1);
@@ -951,8 +962,8 @@ test("nothing signed: a signer older than the app offers its update, else the fa
       ipcMain.handle("update-signer", () => ({ value: void g.updates++ }));
     }, version);
   try {
-    const settings = await openSettings(app, page, "env");
-    const panel = page_(settings, thisComputer);
+    const settings = await openSettings(app, page, "general");
+    const panel = page_(settings, "通用");
     const rename = async () => {
       const field = panel.getByRole("textbox", { name: "名称" });
       await field.fill("studio-mac");
@@ -975,7 +986,6 @@ test("nothing signed: a signer older than the app offers its update, else the fa
     await expect(toast).toContainText("没有签名：请求在签名器里被拒绝了，或者没有完成确认。");
     await expect(toast).not.toContainText("declined");
     await expect(settings.getByRole("dialog")).toHaveCount(0);
-    await expect(panel.locator(".set-hero b")).toHaveText("owner-mac");
     // What failed to save goes back to the name it has.
     await expect(panel.getByRole("textbox", { name: "名称" })).toHaveValue("owner-mac");
 
@@ -1230,15 +1240,15 @@ test("settings 环境 › 网络: configures default proxy, bypass token chips, 
 
   const { app, page } = await launch();
   try {
-    const settings = await openSettings(app, page, "env");
-    const envPanel = page_(settings, thisComputer);
-    await expect(envPanel.getByRole("listitem", { name: "Agent 提供方" })).toContainText(/\d+ 个可用/, { timeout: 30_000 });
+    const settings = await openSettings(app, page, "providers");
+    const envPanel = page_(settings, "Agent 提供方");
+    await expect(envPanel.getByRole("listitem", { name: "Gemini CLI" })).toBeVisible({ timeout: 30_000 });
 
-    const netEntry = envPanel.getByRole("listitem", { name: "网络" });
+    const netEntry = envPanel.getByRole("button", { name: "网络代理" });
     await expect(netEntry).toBeVisible();
     await netEntry.click();
 
-    const netPage = page_(settings, "网络");
+    const netPage = page_(settings, "网络代理");
     await expect(netPage).toBeVisible();
 
     // Title-bar ? help popover shows precedence rule and closes on Escape without closing Settings.
@@ -1313,12 +1323,11 @@ test("settings 环境 › 网络: configures default proxy, bypass token chips, 
     await expect(netPage.locator(".net-live-foot")).toContainText("除下方 2 项提供方例外仍独立生效外，其余全部强制直连。");
     await netPage.getByRole("radio", { name: "指定代理" }).click();
 
-    // Navigate back to Environment page: Network entry row summarizes proxy + 2 exceptions.
-    await settings.getByRole("button", { name: `返回${thisComputer}` }).click();
-    await expect(envPanel.getByRole("listitem", { name: "网络" })).toContainText(`${bareProxy} · 2 项例外`);
+    // Back on Agent Providers: the Network Proxy row summarizes proxy + 2 exceptions.
+    await settings.getByRole("button", { name: "返回Agent 提供方" }).click();
+    await expect(envPanel.getByRole("button", { name: "网络代理" })).toContainText(`${bareProxy} · 2 项例外`);
 
-    // Open Agent Providers -> Codex detail page reflects Custom Proxy and can reset to Follow Default.
-    await envPanel.getByRole("listitem", { name: "Agent 提供方" }).click();
+    // Codex's detail page reflects Custom Proxy and can reset to Follow Default.
     const provPage = page_(settings, "Agent 提供方");
     const codexProvRow = provPage.getByRole("listitem", { name: "Codex" });
     await expect(codexProvRow).toContainText(`socks5://127.0.0.1:${socksPort}`);
@@ -1375,13 +1384,12 @@ test("settings 环境 › 网络: configures default proxy, bypass token chips, 
     // Verify English locale rendering in a second Electron instance.
     const enInstance = await launch(fixture.socket, { systemLanguages: ["en"] });
     try {
-      const enSettings = await openSettings(enInstance.app, enInstance.page, "env");
-      const enThisMac = onWindows ? "This PC" : process.platform === "linux" ? "This Computer" : "This Mac";
-      const enEnv = page_(enSettings, enThisMac);
-      const enNetRow = enEnv.getByRole("listitem", { name: "Network" });
+      const enSettings = await openSettings(enInstance.app, enInstance.page, "providers");
+      const enEnv = page_(enSettings, "Agent Providers");
+      const enNetRow = enEnv.getByRole("button", { name: "Network Proxy" });
       await expect(enNetRow).toContainText(`${bareProxy} · 1 exception`);
       await enNetRow.click();
-      const enNetPage = page_(enSettings, "Network");
+      const enNetPage = page_(enSettings, "Network Proxy");
       await expect(enNetPage.getByRole("radio", { name: "System" })).toBeVisible();
       await expect(enNetPage.getByRole("radio", { name: "Proxy" })).toBeVisible();
       await expect(enNetPage.getByRole("radio", { name: "Direct" })).toBeVisible();

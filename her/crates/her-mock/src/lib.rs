@@ -839,6 +839,21 @@ fn plan(shared: &Shared, messages: &[Value], name: &str, arg: &str, prompt: &str
     let n = |default: usize| arg.parse().unwrap_or(default);
     let done = |label: &str| Plan::Step(Step::text(format!("{label} done")));
     match name {
+        "pdf" => {
+            let context = prompt.lines().find_map(|line| serde_json::from_str::<Value>(line).ok()).unwrap_or_default();
+            let quote = &context["quotes"][0];
+            let id = quote["doc_id"].as_str().unwrap_or_default();
+            let block = quote["block"].as_str().unwrap_or("p2");
+            let has_image = messages.iter().rev().find(|m| m["role"] == "user" && content_text(m).contains("[PDF context"))
+                .and_then(|m| m["content"].as_array())
+                .is_some_and(|parts| parts.iter().any(|part| part["type"] == "image_url"));
+            if context["viewing"]["page"] == 2 && quote["page"] == 2 && quote["text"].as_str().is_some_and(|v| v.contains("hello"))
+                && context["quotes"][1]["region"] == true && has_image {
+                last_words(bot, format!("PDF_CHECKED [source](herdoc:{id}#{block})"))
+            } else {
+                last_words(bot, format!("PDF_MISSING page={} image={has_image} block={block}", context["viewing"]["page"]))
+            }
+        }
         "sim" => simulation::plan(messages, arg),
         "skill" => skill_step(messages, arg, step, bot),
         "invoked" => invoked_step(messages, prompt, step, bot),
@@ -940,6 +955,16 @@ fn plan(shared: &Shared, messages: &[Value], name: &str, arg: &str, prompt: &str
             }
         }
         "mesh" => mesh_plan(messages, arg, step, bot, false),
+        "sheet_structure" => {
+            let change = json!({ "kind": "insert_rows", "sheet": "Model", "at": 1, "count": 2 });
+            let (tool, arguments) = match step {
+                0 => ("doc_open", json!({ "path": arg })),
+                1 | 2 => ("doc_edit", json!({ "doc": arg, "structure": change, "base_revision": 0 })),
+                3 => ("doc_read", json!({ "doc": arg, "range": "Out!A1" })),
+                _ => return done("sheet_structure"),
+            };
+            Plan::Step(Step::calls(vec![("call_tool", json!({ "name": tool, "arguments": arguments }))]))
+        }
         "sheet" => {
             let call = |name: &str, arguments: Value| Plan::Step(Step::calls(vec![("call_tool", json!({ "name": name, "arguments": arguments }))]));
             let wacc = json!([{ "op": "set_value", "sheet": "假设", "cell": "B6", "value": 0.09 }]);
@@ -1887,6 +1912,14 @@ fn churn_step(seed: u64, k: usize) -> Step {
 
 /// `her models check` offers a tool of its own and can put no directive in its words.
 fn check_plan(request: &Value, messages: &[Value]) -> Option<Plan> {
+    if let Some(text) = messages.last().map(content_text)
+        && text.starts_with("Translate each PDF paragraph into ")
+        && let Some((_, raw)) = text.split_once("Input: ")
+        && let Ok(parts) = serde_json::from_str::<Vec<String>>(raw)
+    {
+        let translated: Vec<_> = parts.iter().map(|s| format!("Translated {s}")).collect();
+        return Some(Plan::Step(Step::text(json!(translated).to_string())));
+    }
     let tools = request.get("tools")?.as_array()?;
     tools.iter().find(|tool| tool["function"]["name"] == "check_echo")?;
     if messages.last().is_some_and(|m| m.get("role").and_then(Value::as_str) == Some("tool")) {

@@ -611,7 +611,7 @@ private struct SearchSessionRow: View {
         let excerptMatched = !query.isEmpty && (excerpt?.text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
 
         return HStack(alignment: .top, spacing: 12) {
-            AgentLogo(id: session.agent, size: 22, running: running, paused: false)
+            AgentLogo(id: session.agent, size: 22)
                 .frame(width: 26, height: 22)
                 .padding(.top, 1)
 
@@ -664,17 +664,8 @@ private struct SearchSessionRow: View {
     }
 
     @ViewBuilder private var titleView: some View {
-        let baseColor: Color = session.status == .archived ? .secondary : .primary
-        if query.isEmpty && (running || session.titleGenerating) {
-            Text(session.displayTitle)
-                .font(.body)
-                .foregroundStyle(baseColor)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .shimmer(true, paused: false)
-        } else {
-            Text(highlighted(session.displayTitle, secondary: session.status == .archived))
-                .font(.body)
-        }
+        Text(highlighted(session.displayTitle, secondary: session.status == .archived))
+            .font(.body)
     }
 
     @ViewBuilder private var statusBadge: some View {

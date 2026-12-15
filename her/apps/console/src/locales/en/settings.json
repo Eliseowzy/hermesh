@@ -12,6 +12,15 @@
       "signedIn": "Signed in to ChatGPT",
       "notStarted": "The sign-in did not start"
     },
+    "opencode": {
+      "note": "Sign in with your OpenCode account (Go)",
+      "waiting": "Waiting for the sign-in in the browser…",
+      "waitingCode": "Confirm code {{code}} in the browser…",
+      "expired": "Signed out. Sign in again.",
+      "openBrowser": "Open Browser",
+      "origin": "OpenCode Go subscription",
+      "signedIn": "Signed in to OpenCode Go"
+    },
     "api": "API & custom services",
     "add": "Add a Service",
     "close": "Close",
@@ -115,6 +124,10 @@
         "zhipu-coding-plan": {
           "name": "Zhipu GLM Coding Plan",
           "note": "China account"
+        },
+        "opencode-go": {
+          "name": "OpenCode Go",
+          "note": "OpenCode subscription · multi-model"
         }
       }
     },

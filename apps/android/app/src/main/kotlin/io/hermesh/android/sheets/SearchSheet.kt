@@ -82,7 +82,6 @@ import io.hermesh.android.ui.confirmAnchor
 import io.hermesh.android.ui.medium
 import io.hermesh.android.ui.monospaced
 import io.hermesh.android.ui.semibold
-import io.hermesh.android.ui.shimmer
 import io.hermesh.android.ui.tap
 import io.hermesh.kit.L
 import io.hermesh.kit.localizedStandardCompare
@@ -535,14 +534,10 @@ private fun SearchSessionRow(session: Session, query: String, onOpen: () -> Unit
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                Box(Modifier.padding(top = 1.dp).width(26.dp).height(22.dp), contentAlignment = Alignment.Center) { AgentLogo(session.agent, 22.dp, running = running) }
+                Box(Modifier.padding(top = 1.dp).width(26.dp).height(22.dp), contentAlignment = Alignment.Center) { AgentLogo(session.agent, 22.dp) }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (query.isEmpty() && (running || session.titleGenerating)) {
-                            T(session.displayTitle, Modifier.weight(1f).shimmer(true), style = Type.body, color = if (archived) p.secondaryLabel else p.label, maxLines = 1)
-                        } else {
-                            T(highlighted(session.displayTitle, query, archived), Modifier.weight(1f), style = Type.body, maxLines = 1)
-                        }
+                        T(highlighted(session.displayTitle, query, archived), Modifier.weight(1f), style = Type.body, maxLines = 1)
                         StatusBadge(session, running, dark)
                         session.gitMark?.let { mark ->
                             val color = when (mark) {

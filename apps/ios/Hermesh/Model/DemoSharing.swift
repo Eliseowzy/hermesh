@@ -19,6 +19,10 @@ extension DemoService {
 extension DemoService {
     static var sharingDemo: Bool { ProcessInfo.processInfo.arguments.contains("-DemoSharing") }
 
+    /// -DemoCollab: both people are collaborators whose messages wait for the owner (docs/collaboration-collaborator.md):
+    /// Lin's on the demo owner's session, one waiting; and the demo owner's on Alex's session.
+    static var collabDemo: Bool { ProcessInfo.processInfo.arguments.contains("-DemoCollab") }
+
     /// -DemoShareNotice <offer id>: as if a share notice about it was tapped.
     static var shareNoticeOffer: String? { UserDefaults.standard.string(forKey: "DemoShareNotice") }
 
@@ -48,8 +52,11 @@ extension DemoService {
             $0.text = "The sign-in page drops the return address. Before I change it, one question."
         }
         openQuestionRequest(sharedID, runID: "r1", question: question)
+        if Self.collabDemo { seedCollab(lin: lin, alex: alex) }
         shared = world.sessions.first { $0.sessionID == sharedID } ?? shared
         world.sessions.removeAll { $0.sessionID == sharedID }
+        // -DemoSharingArchived: its owner archived it.
+        if ProcessInfo.processInfo.arguments.contains("-DemoSharingArchived") { shared.status = .archived }
 
         world.sharing = .with {
             $0.available = true
@@ -61,6 +68,7 @@ extension DemoService {
             $0.shares = [.with {
                 $0.shareID = "share-lin"; $0.machineID = "demo-linux"; $0.sessionID = "demo-finished-session"
                 $0.person = lin; $0.createdAt = .init(date: .now.addingTimeInterval(-86400))
+                if Self.collabDemo { $0.role = .collaborator }
             }]
             $0.requests = [.with {
                 $0.offerID = "offer-sam"; $0.requester = Self.person("owner-sam", "Sam Lee", hint: "s***@example.com")
@@ -73,6 +81,7 @@ extension DemoService {
             $0.sharedWithMe = [.with {
                 $0.shareID = "share-alex"; $0.sharer = alex; $0.machineID = "demo-alex-mac"; $0.machineName = "MacBook Pro"
                 $0.online = true; $0.sessionID = sharedID; $0.session = shared
+                $0.role = Self.collabDemo ? .collaborator : .observer
             }]
             $0.pending = [.with {
                 $0.offerID = "offer-rin"; $0.sharer = Self.person("owner-rin", "Rin Sato"); $0.expiresAt = soon
@@ -156,12 +165,102 @@ extension DemoService {
         case "DropShare":
             world.sharing.sharedWithMe.removeAll { $0.shareID == string("shareId") }
             return try done(Hermesh_Local_V1_DropShareResponse())
+        case "ChangeShare":
+            if let i = world.sharing.shares.firstIndex(where: { $0.shareID == string("shareId") }) {
+                world.sharing.shares[i].role = (try? Hermesh_Local_V1_ChangeShareRequest(jsonUTF8Data: JSONSerialization.data(withJSONObject: r)))?.role ?? .observer
+            }
+            return try done(Hermesh_Local_V1_ChangeShareResponse.with { $0.applied = true })
+        case "ListSessionModels" where string("sessionId") == "demo-shared-session":
+            return try done(Hermesh_Machine_V1_ListSessionModelsResponse.with {
+                $0.agents = [.with {
+                    $0.instanceID = "claude"; $0.driver = "claude"; $0.displayName = "Claude Code"
+                    $0.models = [.with { $0.slug = "demo-model"; $0.name = "Demo Model" }]
+                }]
+            })
+        case "DispatchMessage" where string("sessionId") == "demo-shared-session":
+            // A collaborator's message waits for the session's owner.
+            let req = try Hermesh_Session_V1_DispatchMessageRequest(jsonUTF8Data: JSONSerialization.data(withJSONObject: r))
+            let p = proposal(req.sessionID, author: Self.person("demo-owner", "Demo"), text: req.text)
+            return try done(Hermesh_Session_V1_DispatchMessageResponse.with { $0.proposal = p })
+        case "UpdateProposal":
+            let req = try Hermesh_Session_V1_UpdateProposalRequest(jsonUTF8Data: JSONSerialization.data(withJSONObject: r))
+            guard var p = projections[req.sessionID]?.proposals.first(where: { $0.proposalID == req.proposalID }) else { throw CancellationError() }
+            switch req.change {
+            case .edit(let e)?: p.text = e.text; p.attachments = e.attachments; p.revision += 1
+            case .withdraw?: p.status = .withdrawn
+            case .acknowledge?: p.acknowledged = true
+            case nil: break
+            }
+            p.updatedAt = .init(date: .now)
+            putProposal(p)
+            return try done(Hermesh_Session_V1_UpdateProposalResponse())
+        case "ResolveProposal":
+            let req = try Hermesh_Session_V1_ResolveProposalRequest(jsonUTF8Data: JSONSerialization.data(withJSONObject: r))
+            guard var p = projections[req.sessionID]?.proposals.first(where: { $0.proposalID == req.proposalID }) else { throw CancellationError() }
+            p.status = req.send ? .sent : .declined
+            p.resolvedBy = .with { $0.kind = .owner; $0.id = "owner" }
+            p.updatedAt = .init(date: .now)
+            putProposal(p)
+            if req.send {
+                let runID = "r-\(p.proposalID)"
+                beginRun(req.sessionID, runID: runID, ordinal: 2, asker: "owner", status: .completed)
+                appendItem(req.sessionID, runID: runID, kind: .userMessage) {
+                    $0.actor = p.author; $0.approvedBy = p.resolvedBy; $0.text = p.text
+                }
+            }
+            return try done(Hermesh_Session_V1_ResolveProposalResponse())
         case "SetAccountName":
             world.sharing.accountName = string("name")
             return try done(Hermesh_Local_V1_SetAccountNameResponse())
         default:
             return nil
         }
+    }
+
+    /// What -DemoCollab adds: earlier messages each person wrote and their owner confirmed, and Lin's waiting one.
+    private func seedCollab(lin: Hermesh_Local_V1_SharePerson, alex: Hermesh_Local_V1_SharePerson) {
+        let me = Self.person("demo-owner", "Demo")
+        appendItem("demo-shared-session", runID: "r1", kind: .userMessage) {
+            $0.actor = .with { $0.kind = .person; $0.id = me.ownerID; $0.label = me.name }
+            $0.approvedBy = .with { $0.kind = .owner; $0.id = "owner" }
+            $0.text = "Keep the return address when the session expires too."
+        }
+        let mine = "demo-finished-session"
+        beginRun(mine, runID: "r-lin", ordinal: 2, asker: "owner", status: .completed)
+        appendItem(mine, runID: "r-lin", kind: .userMessage) {
+            $0.actor = .with { $0.kind = .person; $0.id = lin.ownerID; $0.label = lin.name }
+            $0.approvedBy = .with { $0.kind = .owner; $0.id = "owner" }
+            $0.text = "Add a test for the empty project too."
+        }
+        appendItem(mine, runID: "r-lin", kind: .assistantMessage) { $0.text = "Added it; all tests pass." }
+        proposal(mine, author: lin, text: "Also print the version in the greeting.")
+    }
+
+    /// A message a person wrote that waits for the owner, as its session says it.
+    @discardableResult
+    private func proposal(_ sessionID: String, author: Hermesh_Local_V1_SharePerson, text: String) -> Hermesh_Session_V1_MessageProposal {
+        let p: Hermesh_Session_V1_MessageProposal = .with {
+            $0.proposalID = "p-\(UUID().uuidString.prefix(6))"; $0.sessionID = sessionID; $0.revision = 1
+            $0.author = .with { $0.kind = .person; $0.id = author.ownerID; $0.label = author.name }
+            $0.text = text; $0.status = .pending
+            $0.createdAt = .init(date: .now); $0.updatedAt = .init(date: .now)
+        }
+        putProposal(p)
+        return p
+    }
+
+    /// A proposal changed: the session's list and counts, and the event that says so.
+    private func putProposal(_ p: Hermesh_Session_V1_MessageProposal) {
+        var list = projections[p.sessionID]?.proposals ?? []
+        list.removeAll { $0.proposalID == p.proposalID }
+        list.append(p)
+        projections[p.sessionID, default: .init()].proposals = list
+        let waiting = list.filter { $0.status == .pending }
+        if let i = world.sessions.firstIndex(where: { $0.sessionID == p.sessionID }) {
+            world.sessions[i].pendingProposals = UInt32(waiting.count)
+            world.sessions[i].pendingProposalAuthors = Array(Set(waiting.map(\.author.label))).sorted()
+        }
+        emitEvent(p.sessionID) { $0.type = "proposal.updated"; $0.proposal = p }
     }
 
     /// -DemoSharingRevoke: the owner of the shared session stops sharing it three seconds after it is first opened.

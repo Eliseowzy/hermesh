@@ -509,7 +509,7 @@ func (o *Owner) ConfirmJoin(ctx context.Context, code string, accept bool, match
 		}
 	} else if !wasMachineOnly {
 		_ = o.st.set(kLocalMachine, []byte("0"))
-		o.stopLocalMachine()
+		o.useLocalMachine()
 	}
 	o.wakeRelay()
 	return &localv1.ConfirmJoinResponse{OwnerId: j.ownerID, ConnectAddress: connaddr.Format(j.relayURL, j.ownerID)}, nil
@@ -1054,7 +1054,7 @@ func (o *Owner) SignOut(ctx context.Context) error {
 	o.mu.Unlock()
 	o.closeDirectMachines()
 	o.rep.clear()
-	o.pauseLocalMesh(true)
+	o.syncLocalMesh()
 	return nil
 }
 
@@ -1107,7 +1107,7 @@ func (o *Owner) SignIn(ctx context.Context, req *localv1.SignInRequest) error {
 		o.account = req.Account
 	}
 	o.mu.Unlock()
-	o.pauseLocalMesh(false)
+	o.syncLocalMesh()
 	o.rep.kick()
 	o.wakeRelay()
 	return nil

@@ -3,7 +3,8 @@
     "connecting": "バックグラウンドサービスに接続中…",
     "needsApproval": "バックグラウンドサービスを実行するには、「システム設定 › ログイン項目」で Hermesh を許可してください。",
     "openLoginItems": "ログイン項目設定を開く",
-    "noResponse": "Hermesh のバックグラウンドサービスが応答していません。通常は自動的に起動しますが、解消しない場合は Hermesh を開き直してください。",
+    "noResponse": "Hermesh のバックグラウンドサービスが応答していません。再起動してみてください。解消しない場合は Hermesh を開き直してください。",
+    "restart": "バックグラウンドサービスを再起動",
     "stopped": "バックグラウンドサービスは停止しています",
     "stoppedDesc": "起動すると、タスクの表示、Her の利用、他のデバイスからこの Mac への接続ができるようになります。",
     "stoppedDesc_win": "起動すると、タスクの表示、Her の利用、他のデバイスからこの PC への接続ができるようになります。",
@@ -93,8 +94,7 @@
     "herSection": "Her"
   },
   "accountMenu": {
-    "settings": "設定…",
-    "newGrant": "エージェントを接続…"
+    "settings": "設定…"
   },
   "sessionMenu": {
     "open": "開く",
@@ -121,6 +121,7 @@
     "deleteButton": "削除",
     "deleted": "「{{title}}」を削除しました",
     "stillRunning": "実行中のタスクがあります",
+    "deleteEndsSharing_other": "共同作業者 {{count}} 人が閲覧できなくなります。",
     "deleteKeepsChildren": "このタスクが依頼したタスクは保持されます。",
     "addRepo": "リポジトリを追加",
     "addRepoIdle": "リポジトリはセッションが待機中のときに追加できます",

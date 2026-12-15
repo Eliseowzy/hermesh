@@ -55,12 +55,40 @@ import { activeBackgroundItemIdsOf, activeBackgroundTasksOf } from "./threads";
 // calls, settled questions, inter-agent mail, time lines before turns, and
 // run interruptions/failures.
 
+/** Semantic sender kind mapped from proto ActorKind so UI layers don't depend on protobuf numeric enums. */
+export type TranscriptActorKind = "owner" | "her" | "external_agent" | "subagent" | "system" | "person";
+
+function transcriptActorKind(k: ActorKind | undefined): TranscriptActorKind | undefined {
+  switch (k) {
+    case ActorKind.OWNER:
+      return "owner";
+    case ActorKind.HER:
+      return "her";
+    case ActorKind.EXTERNAL_AGENT:
+      return "external_agent";
+    case ActorKind.SUBAGENT:
+      return "subagent";
+    case ActorKind.SYSTEM:
+      return "system";
+    case ActorKind.PERSON:
+      return "person";
+    case ActorKind.UNSPECIFIED:
+    case undefined:
+      return undefined;
+  }
+}
+
 /** One row of the conversation. */
 export type TranscriptItem =
   /** asker: who asked for the turn (a client id, "owner", or ""). wakeReason: when woken by a background task. */
-  | { kind: "turn"; seq: bigint; turn: number; at: Date | undefined; asker: string; wakeReason?: string }
-  /** asker: who asked for its turn (a client id, or "owner"; "" when the machine didn't say). */
-  | { kind: "user"; seq: bigint; text: string; at: Date | undefined; asker: string; attachments?: AttachmentRef[]; runId?: string; turn?: number; quotes?: MessageQuote[]; itemId?: string }
+  | { kind: "turn"; seq: bigint; turn: number; at: Date | undefined; asker: string; wakeReason?: string; actorKind?: TranscriptActorKind; actorLabel?: string }
+  /**
+   * asker: who asked for its turn (a client id, or "owner"; "" when the machine didn't say). person: the name of the
+   * person a session is shared with who wrote it, and approved when its owner sent it for them
+   * (docs/collaboration-collaborator.md §3.4). actorKind/actorLabel keep the machine's Actor metadata so shared
+   * sessions and disconnected grants don't lose who sent a turn.
+   */
+  | { kind: "user"; seq: bigint; text: string; at: Date | undefined; asker: string; attachments?: AttachmentRef[]; runId?: string; turn?: number; quotes?: MessageQuote[]; itemId?: string; person?: string; approved?: boolean; actorKind?: TranscriptActorKind; actorLabel?: string }
   /** runId: the turn it belongs to, whose files its links open as that turn left them (docs/session-files.md §6.2). */
   | { kind: "agent"; seq: bigint; text: string; at: Date | undefined; runId?: string; itemId?: string }
   | { kind: "tool"; seq: bigint; call: ToolCall; result: ToolResult | undefined; resultSeq?: bigint; running: boolean }
@@ -390,12 +418,15 @@ export function sessionTranscript(proj: SessionProjection | null | undefined): T
     const seq = itemSeq(it);
     if (run && items[i - 1]?.runId !== it.runId) {
       const wakeReason = run.author?.kind === ActorKind.SYSTEM && run.wakeReason ? run.wakeReason : undefined;
+      const turnActorKind = transcriptActorKind(run.author?.kind);
       out.push({
         kind: "turn",
         seq: seq - 2n,
         turn: run.ordinal,
         at: dateOf(run.startedAt) ?? dateOf(run.createdAt) ?? dateOf(it.createdAt),
         asker: actorIdString(run),
+        ...(turnActorKind ? { actorKind: turnActorKind } : {}),
+        ...(run.author?.label ? { actorLabel: run.author.label } : {}),
         ...(wakeReason ? { wakeReason } : {}),
       });
     }
@@ -410,6 +441,8 @@ export function sessionTranscript(proj: SessionProjection | null | undefined): T
             it.status !== "promoted_to_steer",
         );
         if (isRootTurnPrompt && run) seenUserRuns.add(run.runId);
+        const actor = it.actor ?? run?.author;
+        const kind = transcriptActorKind(actor?.kind);
         out.push({
           kind: "user",
           seq,
@@ -418,6 +451,10 @@ export function sessionTranscript(proj: SessionProjection | null | undefined): T
           asker: it.actor ? actorClientId(it.actor) : run ? actorClientId(run.author) : "",
           attachments: it.attachments,
           itemId: it.itemId,
+          ...(actor?.kind === ActorKind.PERSON && { person: actor.label }),
+          ...(kind ? { actorKind: kind } : {}),
+          ...(actor?.label ? { actorLabel: actor.label } : {}),
+          ...((it.actor ? it.approvedBy : run?.approvedBy) && { approved: true }),
           ...(it.quotes.length > 0 && { quotes: it.quotes }),
           ...(isRootTurnPrompt && run ? { runId: run.runId, turn: run.ordinal } : {}),
         });

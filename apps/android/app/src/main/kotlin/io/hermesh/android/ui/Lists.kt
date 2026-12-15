@@ -28,9 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.ParentDataModifier
 import androidx.compose.ui.platform.testTag
@@ -299,13 +297,11 @@ fun <V> PickerRow(title: String, choices: List<Pair<V, String>>, current: V, id:
     }
 }
 
-/** Settings' coloured tile with a white symbol, leading a row (SettingsIcon). */
+/** The symbol leading a settings row (SettingsIcon): outline, in the text's colour. */
 @Composable
-fun SettingsIcon(symbol: String, color: Color) {
-    Box(
-        Modifier.size(29.dp).background(Brush.verticalGradient(listOf(color.copy(alpha = 0.85f).compositeOver(Color.White), color)), Rounded(7.dp)),
-        contentAlignment = Alignment.Center,
-    ) { Sym(symbol, 15.dp, color = Color.White) }
+fun SettingsIcon(symbol: String) {
+    // A plain outline symbol in the text's colour, in the 29 dp column the rows line up on: no coloured tile.
+    Box(Modifier.size(29.dp), contentAlignment = Alignment.Center) { Sym(symbol, 21.dp) }
 }
 
 /** A coloured square with a symbol, leading a settings row. */

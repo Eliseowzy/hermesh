@@ -45,11 +45,17 @@ async function finish(app: ElectronApplication, page: Page) {
   await expectMainWindow(app, page);
 }
 
+/** 文件 › 连接 agent… (⇧⌘N), as the app menu sends it to the main window. */
+async function connectAgent(app: ElectronApplication) {
+  type Main = { hermeshTest: { mainWindow(): { webContents: { send(channel: string, c: string): void } } } };
+  await app.evaluate(() => (globalThis as unknown as Main).hermeshTest.mainWindow().webContents.send("command", "newGrant"));
+}
+
 /** The settings window, on its account page. */
 async function accountPage(app: ElectronApplication, page: Page) {
   const [settings] = await Promise.all([app.waitForEvent("window"), page.evaluate(() => window.hermesh?.openSettings("account"))]);
   await settings.waitForLoadState();
-  return { settings, main: settings.getByRole("main", { name: "账号与设备" }) };
+  return { settings, main: settings.getByRole("main", { name: "账号" }) };
 }
 
 test("the window opens at its last size, loading in the middle until hermeshd answers", async () => {
@@ -125,9 +131,8 @@ test("without an account: the agents looked for, the sign-in step left for later
   const status = await daemon(fresh.socket).getStatus({});
   expect([status.initialized, status.localMachineEnabled, status.relayHealth?.phase]).toEqual([false, true, "local"]);
 
-  // What needs an account says so: from the menu, its shortcut, and Settings.
-  await page.locator(".side-foot").click();
-  await page.getByRole("menuitem", { name: "连接 agent…" }).click();
+  // What needs an account says so: from 文件 › 连接 agent…, and Settings.
+  await connectAgent(app);
   await expect(page.getByRole("dialog", { name: "连接 agent需要登录" })).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
   const { settings, main } = await accountPage(app, page);
@@ -135,10 +140,11 @@ test("without an account: the agents looked for, the sign-in step left for later
   await expect(main).toContainText(sys("登录后，在任何地方都能连到这台 Mac，并接入云端助手和其他电脑。"));
   await expect(main.getByRole("button", { name: "登录", exact: true })).toBeVisible();
   await expect(main.getByRole("button", { name: "使用其他账号…" })).toHaveCount(0);
-  await expect(main).toContainText("需要登录");
-  await expect(main.getByRole("list", { name: "设备" }).getByRole("listitem")).toHaveCount(1);
   await snap(settings, "settings-account-signed-out");
-  await main.getByRole("button", { name: "添加环境…" }).click();
+  // 设备: this Mac alone; adding an environment (the sidebar's +) needs the account.
+  await settings.getByRole("navigation", { name: "设置" }).getByRole("button", { name: /^设备/ }).click();
+  await expect(settings.getByRole("main", { name: "设备" }).getByRole("list", { name: "设备" }).getByRole("listitem")).toHaveCount(1);
+  await settings.getByRole("button", { name: "添加环境…" }).click();
   await expect(settings.getByRole("dialog", { name: "添加环境需要登录" })).toBeVisible();
   await app.close();
 });
@@ -256,7 +262,7 @@ test("a server of one's own: its warnings, signing in on the sign-in step, then 
   await page.getByRole("button", { name: "继续" }).click();
   await finish(app, page);
 
-  // Settings: signed in, the devices, what the network adds.
+  // Settings: signed in, and the server it connects to.
   const { settings, main } = await accountPage(app, page);
   await expect(main).toContainText(`自己的服务器 · ${new URL(fresh.relayURL).host}`);
   await expect(main).toContainText("已连接");
@@ -318,10 +324,10 @@ test("use another account: sign in to a new profile, cancel, and switch back to 
 
     await expect(another).toHaveCount(0);
     await signOut();
-    const accountRow = main.locator(".acct-row");
-    await expect(accountRow).toContainText("上次登录 a@example.com");
-    const actions = accountRow.getByRole("button", { name: /^(使用其他账号…|重新登录)$/ });
-    await expect(actions).toHaveText(["使用其他账号…", "重新登录"]);
+    const hero = main.locator(".acct-hero");
+    await expect(hero).toContainText("上次登录 a@example.com");
+    const actions = hero.getByRole("button", { name: /^(使用其他账号…|重新登录)$/ });
+    await expect(actions).toHaveText(["重新登录", "使用其他账号…"]);
     const boxes = await Promise.all([actions.nth(0).boundingBox(), actions.nth(1).boundingBox()]);
     expect(boxes[0]!.x + boxes[0]!.width).toBeLessThan(boxes[1]!.x);
     expect(Math.abs(boxes[0]!.y + boxes[0]!.height / 2 - boxes[1]!.y - boxes[1]!.height / 2)).toBeLessThan(1);
@@ -450,7 +456,9 @@ test("adding a device in settings: the iPhone scans the QR, its join request ope
   const { ownerId } = await home.setup({ relayUrl: fixture.fresh[6].relayURL, claimCode: fixture.fresh[6].claimCode, rootLabel: "home-mac" });
   const { app, page } = await launch(fixture.fresh[6].socket);
   await expectMainWindow(app, page);
-  const { settings, main } = await accountPage(app, page);
+  const { settings } = await accountPage(app, page);
+  await settings.getByRole("navigation", { name: "设置" }).getByRole("button", { name: /^设备/ }).click();
+  const main = settings.getByRole("main", { name: "设备" });
   await main.getByRole("button", { name: "添加设备…" }).click();
   const sheet = settings.getByRole("dialog");
   await expect(sheet.getByRole("heading", { name: "添加设备" })).toBeVisible();
@@ -510,8 +518,7 @@ test("erasing everything: what it erases, the server's address typed, Touch ID, 
   const { app, page } = await launch(fresh.socket, { profile });
   await expectMainWindow(app, page);
   const { settings, main } = await accountPage(app, page);
-  await main.getByRole("button", { name: "高级…" }).click();
-  await settings.getByRole("dialog", { name: "高级" }).getByRole("button", { name: "全部清空…" }).click();
+  await main.getByRole("button", { name: "全部清空…" }).click();
 
   // What it erases, by name (this Mac's machine is this Mac), and what stays.
   const sheet = settings.getByRole("dialog", { name: "全部清空 Hermesh？" });
@@ -544,7 +551,7 @@ test("erasing everything: what it erases, the server's address typed, Touch ID, 
   await again.app.close();
 });
 
-test("a trusted device's environment says so, and removing it removes the device, as in 账号与设备 (docs/settings-environments.md D13)", async () => {
+test("a trusted device's environment says so, and removing it removes the device, as in 设备 (docs/settings-environments.md D13)", async () => {
   // This Mac's owner, and a PC that joins it as a trusted device with its own machine.
   const first = daemon(fixture.fresh[10].socket);
   await first.setup({ relayUrl: fixture.fresh[10].relayURL, claimCode: fixture.fresh[10].claimCode, rootLabel: "first-mac" });
@@ -645,8 +652,7 @@ test("after cold start without signing in: hermesh://join from the browser works
   const joinURL = `hermesh://join?owner=${ownerId}`;
 
   // 1. Signing in from the main window ("需要登录" -> "登录"): MainWindow's wake listener must not steal the link.
-  await page.locator(".side-foot").click();
-  await page.getByRole("menuitem", { name: "连接 agent…" }).click();
+  await connectAgent(app);
   await page.getByRole("dialog", { name: "连接 agent需要登录" }).getByRole("button", { name: "登录" }).click();
   await expect(page.getByRole("heading", { name: "请在浏览器里完成登录" })).toBeVisible();
   await link(joinURL);
@@ -664,7 +670,7 @@ test("after cold start without signing in: hermesh://join from the browser works
   await mainPage.getByRole("button", { name: "取消" }).click();
   await expect(mainPage.getByRole("dialog")).toHaveCount(0);
 
-  // 3. Signing in from Settings › 账号与设备 (a separate window while the main window is also open):
+  // 3. Signing in from Settings › 账号 (a separate window while the main window is also open):
   // routes the join link to Settings, allows switching accounts (a second join link while on auth),
   // recovers to the Continue step after a terminal WaitJoin failure, and rides through a mid-WaitJoin
   // "hermeshd: socket hang up" without showing an error or losing the pending join.

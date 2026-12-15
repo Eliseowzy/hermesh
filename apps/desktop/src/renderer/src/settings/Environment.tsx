@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { RuntimeMode } from "@hermesh/proto/identity";
 import type { Machine } from "@hermesh/proto/local";
 import { SessionStatus } from "@hermesh/proto/session";
 import { agoText, codingAgentTitle, dateOf, formatBytes, isActive, newerVersion, platformTitle } from "@hermesh/core";
 import type { DaemonInfo } from "../../../shared/daemon";
-import { i18n } from "../../../shared/i18n";
 import { sortAgents } from "../AgentList";
 import { useCheckAgents } from "../agents";
 import { local } from "../api";
@@ -16,13 +14,12 @@ import { EnvironmentBadge, Icon } from "../icons";
 import { machineAnswers } from "../skew";
 import { useNow, useStore, type Store } from "../store";
 import { EnvHer } from "./EnvHer";
+import { MaxModeRow } from "./MaxMode";
 import { Network } from "./Network";
-import { networkEntrySummary } from "./networkModel";
 import { Projects } from "./Projects";
 import { ProviderHistory } from "./ProviderMaintenance";
 import { Providers, Provider } from "./Providers";
 import { RemoteDesktop } from "./RemoteDesktop";
-import { StayOnline } from "./StayOnline";
 import { Storage, useWorkspaces } from "./Storage";
 import { SRow } from "./common";
 import { validateMachineName } from "./machineName";
@@ -64,35 +61,25 @@ export function useDaemon(): DaemonInfo | null {
   return d;
 }
 
-/** + beside Environments: this Mac, while it isn't one, and another computer or server. */
-export async function addEnvironmentMenu(st: Store, t: TFunction<"settings">) {
-  const thisOne = !st.status?.localMachineEnabled;
-  const id = await window.hermesh?.popupMenu([...(thisOne ? [{ id: "this", label: t("env.addThis") }] : []), { id: "other", label: t("env.addOther") }]);
-  if (id === "this") await addThisMac(st);
-  if (id === "other") st.set({ sheet: { kind: "addMachine" } });
-}
-
-/** Makes this Mac an environment (Touch ID: its machine is signed by the root key). */
-export const addThisMac = (st: Store) => st.run(() => local.setLocalMachine({ enabled: true, machineName: st.status?.localMachineName ?? "" }));
-
 export { validateMachineName };
 
 /**
  * The environment page, or what opens from it: item is "<machine id>[/providers[/<agent>] |
- * /projects | /her | /storage]"; "this" while this Mac is not an environment.
+ * /network | /projects | /her | /screen | /storage]". This Mac's are its own pages (settingsRoute.ts):
+ * its environment page is General's "This Mac" section (ThisMachine).
  */
 export function Environment({ item, go, openGrants }: { item: string; go: (item: string) => void; openGrants?: () => void }) {
   const st = useStore();
   const [id, sub, x] = item.split("/");
   const m = st.machines.find((y) => y.machineId === id);
-  if (!m) return <NotEnvironment />;
+  if (!m) return <NoLocalMachine />;
   if (sub === "providers" && x === "history") return <ProviderHistory m={m} />;
   if (sub === "providers" && x) return <Provider key={m.machineId + x} m={m} agent={x} />;
-  if (sub === "providers") return <Providers m={m} open={(a) => go(`${id}/providers/${a}`)} />;
+  if (sub === "providers") return <Providers m={m} open={(a) => go(`${id}/providers/${a}`)} openNetwork={() => go(`${id}/network`)} />;
   if (sub === "network") return <Network m={m} />;
   if (sub === "projects") return <Projects m={m} openGrants={openGrants} />;
   if (sub === "her") return <EnvHer m={m} go={(s) => go(`${id}/${s}`)} />;
-  if (sub === "screen") return <RemoteDesktop m={m} onOpenScreen={(mid) => window.hermesh?.openRemoteDesktop?.(mid)} />;
+  if (sub === "screen") return <div className="form"><RemoteDesktop m={m} onOpenScreen={(mid) => window.hermesh?.openRemoteDesktop?.(mid)} /></div>;
   if (sub === "storage") return <Storage m={m} />;
   return <EnvironmentPage m={m} go={(s) => go(`${id}/${s}`)} />;
 }
@@ -265,28 +252,9 @@ function EnvironmentPage({ m, go }: { m: Machine; go: (sub: string) => void }) {
   const disabledCount = agents.installed.length - enabledInstalled.length;
   const projects = st.projects.filter((p) => p.machineId === m.machineId).length;
   const device = m.local ? undefined : st.devices.find((d) => d.machineId === m.machineId && !d.thisDevice);
-  const storage = machineAnswers(m, "ListWorkspaces");
-  const ws = useWorkspaces(m, true, live && storage !== false);
+  const storageValue = useStorageValue(m);
   useCheckAgents(m.local);
 
-  const setPaused = (on: boolean) =>
-    st.run(() => local.setMachinePaused({ machineId: m.machineId, paused: on }), t(on ? "machines.pausedToast" : "machines.resumedToast", { name: m.machineName }));
-  const copyDiagnostics = () =>
-    st.run(async () => {
-      const { text } = await local.getDiagnostics({});
-      await navigator.clipboard.writeText(text);
-    }, t("machines.diagnosticsCopied"));
-  const disable = () =>
-    st.set({
-      sheet: {
-        kind: "confirm",
-        title: t("env.disableTitle"),
-        message: t("env.disableMessage"),
-        button: t("env.disableButton"),
-        run: () => local.setLocalMachine({ enabled: false, machineName: st.status?.localMachineName ?? "" }),
-        done: t("env.disabled"),
-      },
-    });
   // A trusted device's own machine goes with the device (docs/settings-environments.md, D13).
   const remove = () =>
     st.set({
@@ -300,13 +268,6 @@ function EnvironmentPage({ m, go }: { m: Machine; go: (sub: string) => void }) {
         herData: m.her?.enabled || herDataKept(m) ? { name: m.machineName, offline: !m.online } : undefined,
       },
     });
-  const storageValue = !live
-    ? "—"
-    : storage === false
-      ? t("env.needsUpdate")
-      : ws.res
-        ? formatSize(ws.res.workspaces.reduce((n, w) => n + Number(w.sizeBytes), 0) + Number(ws.res.data?.totalBytes ?? 0n))
-        : "";
   const sc = screenState(m);
   const showScreenRow = sc.kind !== "none" || (m.local && window.hermesh?.platform === "darwin");
   const screenValue = !live
@@ -346,51 +307,115 @@ function EnvironmentPage({ m, go }: { m: Machine; go: (sub: string) => void }) {
         <StatePill m={m} updating={Boolean(updPhase)} />
       </div>
       <Problems m={m} />
-      {paused && live && (
-        <div className="set-banner" role="status">
-          <Icon name="pause" />
-          <div className="ft">
-            <div>{t("env.pausedBanner")}</div>
-            <div className="fdesc">{t("env.pausedDesc")}</div>
-          </div>
-          <button className="btn" onClick={() => setPaused(false)}>{t("env.resume")}</button>
-        </div>
-      )}
+      {paused && live && <PausedBanner m={m} />}
       <IdentityGroup m={m} />
-      {m.local && <StayOnline />}
       <div className="fgroup" role="list" aria-label={m.machineName}>
-        <EntryRow icon="code" tone="slate" title={t("env.providers")} off={!live} onClick={() => go("providers")}
+        <EntryRow icon="code" title={t("env.providers")} off={!live} onClick={() => go("providers")}
           value={!live ? "—" : <>{t("env.available", { count: ready })}{unsigned > 0 && <span className="warn"> · {t("env.notSignedIn", { count: unsigned })}</span>}{disabledCount > 0 && <> · {t("env.disabledCount", { count: disabledCount })}</>}</>} />
         <EntryRow
-          icon="web"
-          tone="teal"
-          title={t("env.network")}
-          off={!live}
-          value={!live ? "—" : machineAnswers(m, "TestNetworkProxy") === false ? t("env.needsUpdate") : networkEntrySummary(t, m)}
-          onClick={() => go("network")}
-        />
-        <EntryRow
           icon="folder"
-          tone="sage"
           title={t("env.projects")}
           off={!live}
           value={!live ? "—" : projects > 0 ? String(projects) : <span className="set-link-val">{t("projects.entryAdd")}</span>}
           onClick={() => go("projects")}
         />
-        {!st.status?.machineOnly && <EntryRow icon="her" tone="plum" title={t("env.her")} value={m.her?.enabled ? t("env.herOn") : t("env.herOff")} onClick={() => go("her")} />}
-        {showScreenRow && <EntryRow icon="display" tone="blue" title={t("env.screen")} off={!live} value={screenValue} onClick={() => go("screen")} />}
-        <EntryRow icon="disk" tone="sand" title={t("env.storage")} off={!live} value={storageValue} onClick={() => go("storage")} />
+        {!st.status?.machineOnly && <EntryRow icon="her" title={t("env.her")} value={m.her?.enabled ? t("env.herOn") : t("env.herOff")} onClick={() => go("her")} />}
+        {showScreenRow && <EntryRow icon="display" title={t("env.screen")} off={!live} value={screenValue} onClick={() => go("screen")} />}
+        <EntryRow icon="disk" title={t("env.storage")} off={!live} value={storageValue} onClick={() => go("storage")} />
+      </div>
+      <div className="fgroup">
+        <MaxModeRow m={m} />
       </div>
       <div className="set-acts set-env-acts">
-        {m.local ? (
-          !st.status?.machineOnly && <button className="btn" onClick={disable}>{t("env.disable")}</button>
-        ) : (
-          <button className="btn" onClick={remove}>{t("env.remove")}</button>
-        )}
-        <span className="push" />
-        {m.local && <button className="btn" onClick={copyDiagnostics}>{t("env.copyDiagnostics")}</button>}
-        <button className="btn" disabled={!live} onClick={() => setPaused(!paused)}>{t(paused ? "env.resumeTasks" : "env.pause")}</button>
+        <button className="btn" onClick={remove}>{t("env.remove")}</button>
       </div>
+    </div>
+  );
+}
+
+/** What an environment keeps on disk, for its Storage row. */
+function useStorageValue(m: Machine): string {
+  const { t } = useTranslation("settings");
+  const live = m.online || m.local;
+  const storage = machineAnswers(m, "ListWorkspaces");
+  const ws = useWorkspaces(m, true, live && storage !== false);
+  if (!live) return "—";
+  if (storage === false) return t("env.needsUpdate");
+  return ws.res ? formatSize(ws.res.workspaces.reduce((n, w) => n + Number(w.sizeBytes), 0) + Number(ws.res.data?.totalBytes ?? 0n)) : "";
+}
+
+/**
+ * General's "This Mac" section: what was this Mac's environment page, less what has a page of its
+ * own (agent providers, projects, Her, Remote Control): its state, name and storage.
+ */
+export function ThisMachine({ go }: { go: (sub: string) => void }) {
+  const { t } = useTranslation("settings");
+  const st = useStore();
+  const m = st.machines.find((y) => y.local);
+  const daemon = useDaemon();
+  if (m) return <ThisMachineSection m={m} go={go} stopped={Boolean(daemon?.manageable && daemon.state !== "running")} />;
+  if (!daemon?.manageable || daemon.state === "running") return null;
+  return (
+    <section>
+      <h2 className="fhead">{t("thisMac")}</h2>
+      <div className="fgroup">
+        <SRow title={t("env.stopped")}>
+          <button className="btn" disabled={daemon.state !== "stopped" && daemon.state !== "unavailable"} onClick={() => void window.hermesh?.startDaemon()}>{t("env.start")}</button>
+        </SRow>
+      </div>
+    </section>
+  );
+}
+
+function ThisMachineSection({ m, go, stopped }: { m: Machine; go: (sub: string) => void; stopped: boolean }) {
+  const { t } = useTranslation("settings");
+  const st = useStore();
+  const storageValue = useStorageValue(m);
+  const paused = m.status?.paused ?? false;
+  const version = m.status?.version || m.version;
+  const n = runningOn(st, m.machineId);
+  return (
+    <section className="set-this" aria-label={t("thisMac")}>
+      <h2 className="fhead set-this-head">
+        <span>{t("thisMac")}</span>
+        <small>{[platformTitle((m.status?.platform ?? "").split("/")[0]), version ? `Hermesh ${version}` : ""].filter(Boolean).join(" · ")}</small>
+        {stopped ? (
+          <span className="set-pill">
+            <i />
+            {t("env.stopped")} ·{" "}
+            <button className="link" onClick={() => void window.hermesh?.startDaemon()}>{t("env.start")}</button>
+          </span>
+        ) : paused ? (
+          <span className="set-pill warn"><i />{t("env.paused")}</span>
+        ) : n > 0 ? (
+          <span className="set-pill on">
+            <i />
+            <button className="link" onClick={() => { window.hermesh?.showInMain({ machine: m.machineId }); setTimeout(() => window.close(), 0); }}>{t("env.running", { count: n })}</button>
+          </span>
+        ) : null}
+      </h2>
+      <Problems m={m} />
+      {paused && <PausedBanner m={m} />}
+      <IdentityGroup m={m} />
+      <div className="fgroup" role="list" aria-label={t("thisMac")}>
+        <EntryRow icon="disk" title={t("env.storage")} value={storageValue} onClick={() => go("storage")} />
+      </div>
+    </section>
+  );
+}
+
+/** An environment paused before settings stopped offering it, or by an older Hermesh: what that means, and resuming. */
+function PausedBanner({ m }: { m: Machine }) {
+  const { t } = useTranslation("settings");
+  const st = useStore();
+  return (
+    <div className="set-banner" role="status">
+      <Icon name="pause" />
+      <div className="ft">
+        <div>{t("env.pausedBanner")}</div>
+        <div className="fdesc">{t("env.pausedDesc")}</div>
+      </div>
+      <button className="btn" onClick={() => void st.run(() => local.setMachinePaused({ machineId: m.machineId, paused: false }), t("machines.resumedToast", { name: m.machineName }))}>{t("env.resume")}</button>
     </div>
   );
 }
@@ -398,11 +423,11 @@ function EnvironmentPage({ m, go }: { m: Machine; go: (sub: string) => void }) {
 /** A size as this computer's file manager counts it: it is read here. */
 export const formatSize = (bytes: number | bigint) => formatBytes(bytes, window.hermesh?.platform ?? "darwin");
 
-/** One way into what an environment has: its tile, name, a value and ›. */
-function EntryRow({ icon, tone, title, value, off, onClick }: { icon: string; tone: string; title: string; value: React.ReactNode; off?: boolean; onClick: () => void }) {
+/** One way into what an environment has: its icon, name, a value and ›. */
+function EntryRow({ icon, title, value, off, onClick }: { icon: string; title: string; value: React.ReactNode; off?: boolean; onClick: () => void }) {
   return (
     <button className="frow go" role="listitem" aria-label={title} disabled={off} onClick={onClick}>
-      <span className={`set-tile ${tone}`}><Icon name={icon} /></span>
+      <span className="set-tile"><Icon name={icon} /></span>
       <div className="ft">
         <div className="fn">{title}</div>
       </div>
@@ -454,55 +479,24 @@ function IdentityGroup({ m }: { m: Machine }) {
             }}
           />
         </div>
-        <MaxModeRow m={m} />
       </div>
       <p className={`set-foot ${error ? "warn" : ""}`}>{hint || t("env.nameNote")}</p>
     </div>
   );
 }
 
-/** The machine's own limit on what its sessions may do (SetMaxRuntimeMode, docs/thread-composer.md §5.4). */
-const maxModes = [
-  [RuntimeMode.UNSPECIFIED, "settings:machines.maxModeNone"],
-  [RuntimeMode.SUPERVISED, "thread:mode.supervised"],
-  [RuntimeMode.AUTO_EDITS, "thread:mode.autoEdits"],
-  [RuntimeMode.AUTO, "thread:mode.auto"],
-  [RuntimeMode.FULL_ACCESS, "thread:mode.fullAccess"],
-] as const;
-
-function MaxModeRow({ m }: { m: Machine }) {
-  const st = useStore();
+/** This Mac's own pages while its machine is not running: its background service stopped, or not yet started. */
+export function NoLocalMachine() {
   const { t } = useTranslation("settings");
-  const now = m.status?.maxRuntimeMode ?? RuntimeMode.UNSPECIFIED;
-  const title = (mode: RuntimeMode): string => i18n.t(maxModes.find(([x]) => x === mode)?.[1] ?? "settings:machines.maxModeNone");
-  const pick = async () => {
-    const id = await window.hermesh?.popupMenu(maxModes.map(([mode, key]) => ({ id: String(mode), label: i18n.t(key), checked: mode === now })));
-    if (id == null || Number(id) === now) return;
-    const mode = Number(id) as RuntimeMode;
-    void st.run(() => local.setMachineMaxRuntimeMode({ machineId: m.machineId, mode }), t("machines.maxModeSet", { name: m.machineName, mode: title(mode) }));
-  };
+  const daemon = useDaemon();
+  if (!daemon?.manageable || daemon.state === "running") return null;
   return (
-    <SRow title={t("machines.maxMode")} desc={t("machines.maxModeDesc")}>
-      <button className="btn sm" data-testid="machine-max-mode" disabled={!m.online && !m.local} onClick={pick}>
-        {title(now)}
-      </button>
-    </SRow>
-  );
-}
-
-/** This Mac while it is not an environment: becoming one, and staying online all the same. */
-function NotEnvironment() {
-  const { t } = useTranslation("settings");
-  const st = useStore();
-  return (
-    <div className="form set-env">
-      <div className="set-hero">
-        <span className="set-tile blue xl"><Icon name="laptop" /></span>
-        <b>{t("env.notEnv")}</b>
-        <span className="sub set-hero-desc">{t("env.notEnvDesc")}</span>
-        <button className="btn primary set-hero-btn" onClick={() => void addThisMac(st)}>{t("env.addThisButton")}</button>
+    <div className="form">
+      <div className="fgroup">
+        <SRow title={t("env.stopped")}>
+          <button className="btn" disabled={daemon.state !== "stopped" && daemon.state !== "unavailable"} onClick={() => void window.hermesh?.startDaemon()}>{t("env.start")}</button>
+        </SRow>
       </div>
-      <StayOnline />
     </div>
   );
 }

@@ -1,6 +1,10 @@
+import { PdfCards } from "../PdfChat";
+import { splitPdf, type PdfQuote } from "../pdfContext";
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { Client, Machine } from "@hermesh/proto/local";
+import type { Client, Machine, SharePerson } from "@hermesh/proto/local";
+import { PersonAvatar } from "../share/Share";
+import { sharedSession } from "../share/model";
 import { FailureKind, FileRefKind, QuestionResolution, type AttachmentRef, type Checkpoint, type Failure, type MessageQuote, type ProviderInstance, type Session, type ToolCall, type ToolResult } from "@hermesh/proto/session";
 import {
   agoText, codingAgentTitle, dateOf, failureAdvice, failureHeadline, failureTitle, isArchivable,
@@ -10,12 +14,13 @@ import {
 import { deliverableLabel, sameImagePath, scanReplyDeliverables, type ReplyDeliverable } from "@hermesh/her-client";
 import { AgentLogo, Mark, agentName } from "@hermesh/ui";
 import { sessions as sessionApi } from "../api";
-import { GrantAvatar, PopMenu, type MenuEntry } from "../components";
+import { AgentSenderAvatar, PopMenu, type MenuEntry } from "../components";
 import { Tile } from "../her/Composer";
 import { FileIcon, Icon } from "../icons";
 import { HEAVY_ROWS, releaseAfterLeaving } from "../memory";
-import { archive, machineName, senderName } from "../Sidebar";
+import { archive, machineName } from "../Sidebar";
 import { useNow, useStore, useStoreRef } from "../store";
+import { resolveUserSender, type ResolvedUserSender } from "./senderModel";
 import { attachmentSnapshot, isImageAttachment, loadAttachmentBlob, opensInApp, subscribeAttachments } from "./attachments";
 import { openBackground } from "./Background";
 import { openAttachmentLightbox } from "./files/ImageLightbox";
@@ -33,6 +38,43 @@ import type { Quote } from "../quoting";
 
 /** What a click on a sent quote does: the quoted message brought into view (docs/message-select-reply.md §4). */
 export const QuoteShow = createContext<((q: Quote) => void) | null>(null);
+
+/**
+ * Who reads a session several people write in (docs/collaboration-collaborator.md §3.4): this owner's id, and, on a
+ * session shared with them, its owner's name. The owner's own messages carry no name for the owner.
+ */
+export const People = createContext<{ me: string; owner?: string; person?: (id: string, label: string) => SharePerson }>({ me: "" });
+
+/** Unified header above a non-self prompt bubble (Scheme A): another person or an agent (Her / external grant). */
+function SenderHeader({ sender }: { sender: Exclude<ResolvedUserSender, { kind: "self" }> }) {
+  const { t } = useTranslation(["session", "common", "thread", "sheets"]);
+  const people = useContext(People);
+  if (sender.kind === "human") {
+    const person = people.person?.(sender.id, sender.name);
+    return (
+      <span className="u-name" data-testid="message-by">
+        {person && <PersonAvatar person={person} size="xs" />}
+        <span className="u-label">{sender.name}</span>
+      </span>
+    );
+  }
+  const disconnectedLabel = t("common:sidebar.disconnectedGrant");
+  return (
+    <span
+      className="u-name"
+      aria-label={t("session:chat.sentBy", { name: sender.name })}
+      title={t("session:chat.sentBy", { name: sender.name })}
+      data-testid="prompt-sender"
+    >
+      <AgentSenderAvatar client={sender.client} isHer={sender.isHer} />
+      <span className="u-label">{sender.name}</span>
+      <span className="u-tag agent">{t("thread:launch.roleAgent")}</span>
+      {sender.disconnected && sender.name !== disconnectedLabel && (
+        <span className="u-tag disc">{t("sheets:erase.disconnected")}</span>
+      )}
+    </span>
+  );
+}
 
 /**
  * A conversation's frame, as a session's page and a sub-agent's record (her/Progress.tsx) have it: its rows, newest
@@ -457,7 +499,7 @@ function sameStep(a: Step, b: Step): boolean {
       const u = b as typeof a;
       const aa = a.attachments ?? [];
       const ba = u.attachments ?? [];
-      return a.text === u.text && a.asker === u.asker && a.turn === u.turn && aa.length === ba.length && aa.every((x, i) => x.blobSha256 === ba[i]?.blobSha256) && (a.quotes?.length ?? 0) === (u.quotes?.length ?? 0);
+      return a.text === u.text && a.asker === u.asker && a.turn === u.turn && a.person === u.person && a.actorKind === u.actorKind && a.actorLabel === u.actorLabel && aa.length === ba.length && aa.every((x, i) => x.blobSha256 === ba[i]?.blobSha256) && (a.quotes?.length ?? 0) === (u.quotes?.length ?? 0);
     }
     case "agent":
       return a.text === (b as typeof a).text;
@@ -484,6 +526,7 @@ function sameStep(a: Step, b: Step): boolean {
 
 function RowView({ it, rowKey, end, copyText, live, sessionId, machineId, providers, clients, starter, previous, checkpoint, onOpenWakeTask, onRewindTurn, onForkTurn }: RowProps) {
   const { t } = useTranslation("session");
+  const people = useContext(People);
   switch (it.kind) {
     case "turn":
       return (
@@ -493,14 +536,15 @@ function RowView({ it, rowKey, end, copyText, live, sessionId, machineId, provid
         </>
       );
     case "user": {
-      // Who asked for the turn speaks on the right: the owner in the blue bubble, with nothing on it; another of the
-      // owner's agents (Her, a granted one) in a quiet bubble with its face on the corner. Each turn says its own: a
-      // session Her started can hold the owner's words too.
-      const by = it.asker || starter;
-      const from = by === "owner" ? undefined : { name: senderName({ clients }, by), client: clients.find((c) => c.clientId === by) };
+      // Scheme A: all prompts align on the right. The current viewer speaks in the primary blue bubble with no header;
+      // other humans and agents (Her, external grants) speak in a quiet neutral bubble with a unified header above it.
+      const sender = resolveUserSender(it, starter, clients, people, t("sidebar.disconnectedGrant", { ns: "common" }));
       const turn = it.turn && it.turn > 0 ? it.turn : undefined;
       return (
         <UserBubble
+          byline={sender.kind === "self" ? undefined : <SenderHeader sender={sender} />}
+          tone={sender.kind}
+          fromName={sender.kind === "self" ? undefined : sender.name}
           text={it.text}
           itemId={it.itemId}
           stateId={rowKey}
@@ -509,7 +553,6 @@ function RowView({ it, rowKey, end, copyText, live, sessionId, machineId, provid
           sessionId={sessionId}
           machineId={machineId}
           at={it.at}
-          from={from}
           onRewind={turn && onRewindTurn ? () => onRewindTurn(turn, it.text, it.attachments ?? []) : undefined}
           onFork={turn && onForkTurn ? () => onForkTurn(turn, it.text, it.attachments ?? []) : undefined}
         />
@@ -665,10 +708,7 @@ function MigrationDivider({ row, sessionId }: { row: MigrationRow; sessionId: st
   );
 }
 
-/** Who sent work in when it isn't the owner: Her, or another of the owner's agents (its grant, while still known). */
-export type PromptSender = { name: string; client: Client | undefined };
-
-function UserAttachments({ attachments, sessionId, machineId }: { attachments: AttachmentRef[]; sessionId?: string; machineId?: string }) {
+function UserAttachments({ attachments, sessionId, machineId, pdf }: { pdf: PdfQuote[]; attachments: AttachmentRef[]; sessionId?: string; machineId?: string }) {
   const urls = useSyncExternalStore(subscribeAttachments, attachmentSnapshot);
   useEffect(() => {
     for (const a of attachments) {
@@ -679,7 +719,10 @@ function UserAttachments({ attachments, sessionId, machineId }: { attachments: A
       }
     }
   }, [attachments.map((a) => a.blobSha256).join("\0"), sessionId, machineId]);
-  const pictures = attachments.filter(isImageAttachment);
+  const allPictures = attachments.filter(isImageAttachment);
+  const region = (a: AttachmentRef) => pdf.some(q => q.image && allPictures[q.image - 1] === a);
+  const pictures = allPictures.filter(a => !region(a));
+  const files = attachments.filter(a => !region(a));
   // A picture, the Lightbox (one that could not be read too: it says why there, and tries again); a page, Markdown,
   // code or text, a tab of the side panel; the rest, Quick Look.
   const open = (a: AttachmentRef) => {
@@ -689,8 +732,13 @@ function UserAttachments({ attachments, sessionId, machineId }: { attachments: A
     void window.hermesh?.quickLookSessionFile(file, a.name);
   };
   return (
-    <div className="um-att" data-testid="user-attachments">
-      {attachments.map((a) => {
+    <>
+    <PdfCards parts={pdf.map(quote => {
+      const picture = quote.image && allPictures[quote.image - 1];
+      return { quote, url: picture ? urls[picture.blobSha256] ?? undefined : undefined };
+    })} />
+    {files.length > 0 && <div className="um-att" data-testid="user-attachments">
+      {files.map((a) => {
         const img = isImageAttachment(a);
         const url = img ? urls[a.blobSha256] : null;
         if (img && url === undefined) {
@@ -711,16 +759,21 @@ function UserAttachments({ attachments, sessionId, machineId }: { attachments: A
           />
         );
       })}
-    </div>
+    </div>}
+    </>
   );
 }
 
 /**
- * What was sent to the agent, on the right. The owner's is a blue bubble with nothing on it; one another of the
- * owner's agents sent (`from`) is a quiet one with that agent's face on its corner. On hover, who sent it (not the
- * owner), when, and Copy.
+ * What was sent to the agent, on the right. The current viewer speaks in the primary blue bubble with nothing above it;
+ * other humans and agents (`tone !== "self"`) speak in a quiet neutral bubble with a unified header (`byline`) above it.
  */
-export function UserBubble({ text, itemId, stateId, quotes, at, from, attachments, sessionId, machineId, waiting = false, note, onRewind, onFork }: {
+export function UserBubble({ byline, tone = "self", fromName, text, itemId, stateId, quotes, at, attachments, sessionId, machineId, waiting = false, note, onRewind, onFork }: {
+  /** Above it: who wrote it (another human or an agent). */
+  byline?: ReactNode;
+  tone?: "self" | "human" | "agent";
+  /** Shown in the hover footer when sent by someone other than the current viewer. */
+  fromName?: string;
   text: string;
   /** Its turn item: what words selected in it are quoted by (docs/message-select-reply.md). */
   itemId?: string;
@@ -729,7 +782,6 @@ export function UserBubble({ text, itemId, stateId, quotes, at, from, attachment
   /** What it quotes or marks, sent from the iPhone (docs/message-select-reply.md): each at the bubble's top. */
   quotes?: MessageQuote[];
   at?: Date;
-  from?: PromptSender;
   attachments?: AttachmentRef[];
   sessionId?: string;
   machineId?: string;
@@ -740,20 +792,17 @@ export function UserBubble({ text, itemId, stateId, quotes, at, from, attachment
 }) {
   const { t } = useTranslation("session");
   const show = useContext(QuoteShow);
-  const hasAtt = !!attachments && attachments.length > 0;
+  const pdf = splitPdf(text);
+  text = pdf.text;
+  const hasAtt = (!!attachments && attachments.length > 0) || pdf.quotes.length > 0;
   const hasText = text !== "" || !hasAtt || !!quotes?.length;
-  const badge = from && (
-    <span className="um-badge" role="img" aria-label={t("chat.sentBy", { name: from.name })} title={t("chat.sentBy", { name: from.name })} data-testid="prompt-sender">
-      <GrantAvatar c={from.client ?? { label: from.name }} />
-    </span>
-  );
+  const toneClass = tone === "self" ? "" : tone === "agent" ? "from from-agent" : "from";
   return (
-    <div className={`um ${from ? "from" : ""} ${waiting ? "waiting" : ""}`} data-reply-key={itemId && text ? itemId : undefined} data-reply-own="">
-      {!hasText && badge}
-      {hasAtt && <UserAttachments attachments={attachments} sessionId={sessionId} machineId={machineId} />}
+    <div className={`um ${toneClass} ${waiting ? "waiting" : ""}`} data-reply-key={itemId && text ? itemId : undefined} data-reply-own="">
+      {byline}
+      {hasAtt && <UserAttachments pdf={pdf.quotes} attachments={attachments ?? []} sessionId={sessionId} machineId={machineId} />}
       {hasText && (
         <div className="bub sel-text">
-          {badge}
           {quotes?.map((q, i) => (
             <button key={i} className="mq" data-testid="message-quote" onClick={() => show?.({ ref: q.itemId, own: q.own, text: q.text, partial: q.partial })}>
               <b>{q.own ? t("chat.quoteOwn") : t("chat.quoteAgent")}</b>
@@ -765,7 +814,7 @@ export function UserBubble({ text, itemId, stateId, quotes, at, from, attachment
         </div>
       )}
       {note}
-      {!note && <Copy text={text} at={at} from={from?.name} onRewind={onRewind} onFork={onFork} />}
+      {!note && <Copy text={text} at={at} from={fromName} onRewind={onRewind} onFork={onFork} />}
     </div>
   );
 }
@@ -957,10 +1006,15 @@ function DeliverableRow({
 /** A turn stopped on purpose: by you, by one of your agents, or by Hermesh. That it can go on, the box under it shows. */
 function InterruptNote({ failure, clients }: { failure: Failure | undefined; clients: Client[] }) {
   const { t } = useTranslation("session");
+  const people = useContext(People);
   const by = interrupter(failure);
-  if (by === "owner") return <div className="tnote">{t("chat.interruptedByYou")}</div>;
+  // In a shared session "owner" is the person who shared it, and a person's id names them (docs/collaboration-collaborator.md §3.4).
+  if (by === "owner") return <div className="tnote">{people.owner ? t("chat.interruptedBy", { name: people.owner }) : t("chat.interruptedByYou")}</div>;
+  if (by && by === people.me) return <div className="tnote">{t("chat.interruptedByYou")}</div>;
   const label = clients.find((c) => c.clientId === by)?.label;
-  return <div className="tnote">{label ? t("chat.interruptedBy", { name: agentName(label) }) : t("chat.interrupted")}</div>;
+  if (label) return <div className="tnote">{t("chat.interruptedBy", { name: agentName(label) })}</div>;
+  const person = by && people.person ? people.person(by, "").name : "";
+  return <div className="tnote">{person ? t("chat.interruptedBy", { name: person }) : t("chat.interrupted")}</div>;
 }
 
 /** A minimalist hairline divider between records where the session switched models or providers. */
@@ -1411,7 +1465,7 @@ export function Failed({ s, failure, grant, onRetry, retrying = false, recovery,
             </button>
           )}
           {recovery}
-          {isArchivable(s) && <button className="link" onClick={() => archive(st, s)}>{t("chat.archive")}</button>}
+          {isArchivable(s) && !sharedSession(st.sharing, s.sessionId) && <button className="link" onClick={() => archive(st, s)}>{t("chat.archive")}</button>}
         </>
       }
     />

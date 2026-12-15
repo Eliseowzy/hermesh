@@ -49,7 +49,9 @@ export function Attention({ now }: { now: Date }) {
   const shareAsks = owner ? (st.sharing?.requests ?? []).filter((r) => r.here) : [];
   // Invites by email to this account's own address (§4.10).
   const invited = owner ? (st.sharing?.invitesForMe ?? []) : [];
-  const count = sick.length + team.waiting.length + team.failed.length + st.pairings.length + shareAsks.length + invited.length + expiring.length + (signer ? 1 : 0);
+  // Messages people a session is shared with wrote, waiting for this owner (docs/collaboration-collaborator.md §3.5).
+  const proposed = st.sessions.filter((s) => s.pendingProposals > 0);
+  const count = sick.length + team.waiting.length + team.failed.length + st.pairings.length + shareAsks.length + invited.length + proposed.length + expiring.length + (signer ? 1 : 0);
   if (count === 0) return null;
   return (
     <section aria-label={t("attention.title")}>
@@ -104,6 +106,17 @@ export function Attention({ now }: { now: Date }) {
             </Row>
           );
         })}
+        {proposed.map((s) => (
+          <Row
+            key={`proposals:${s.sessionId}`}
+            icon="persons"
+            tint="y"
+            title={tsh("attention.proposals", { name: s.pendingProposalAuthors.join(tsh("attention.and")), count: s.pendingProposals })}
+            detail={displayTitle(s)}
+          >
+            <button className="btn primary" data-testid="attention-proposals" onClick={() => st.select(s.sessionId)}>{t("attention.open")}</button>
+          </Row>
+        ))}
         {invited.map((v) => (
           <Row key={v.offerId} icon="mail" tint="a" title={tsh("attention.invited", { name: personName(v.sharer) })} detail={tsh("attention.invitedDetail")}>
             <button className="btn primary" data-testid="attention-invite" onClick={() => st.set({ sheet: { kind: "shareAccept", url: v.link } })}>{tsh("attention.open")}</button>

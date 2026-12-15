@@ -23,6 +23,11 @@ func init() {
 		// An assistant's other conversations, beside her main one.
 		"bots/conversation_new", "bots/conversations", "bots/conversation_delete",
 		"session/op", "session/history", "session/detach", "models/list", "files/list", "files/read",
+		// Read-only PDF operations, scoped on Her's side. General doc/* stays private.
+		"pdf/read", "pdf/translate",
+		// Scoped workbook commands require the session folder and a current version.
+		"office/history", "office/page", "office/open", "office/sync", "office/save", "office/review", "office/undo",
+		"xlsx/watch", "xlsx/cells", "xlsx/open", "xlsx/capabilities", "xlsx/recover", "xlsx/reset", "xlsx/merge", "xlsx/sync", "xlsx/structure", "xlsx/undo", "xlsx/redo", "xlsx/save",
 		// The files an assistant sent, in a list of their own (docs/her-deliverables.md §4.3).
 		"deliveries/list", "deliveries/seen", "deliveries/sources",
 		// The owner's answer to a secure card (docs/her-secure-cards.md §3.3).
@@ -33,7 +38,8 @@ func init() {
 		"config/read", "config/write", "connections/list", "connections/discover", "connections/connect",
 		"connections/disconnect", "connections/remove", "connections/retry", "connections/models",
 		"credentials/set", "credentials/delete", "auth/set", "auth/delete", "chatgpt/status", "chatgpt/login",
-		"chatgpt/complete", "chatgpt/logout", "chatgpt/cancel", "mcp/list", "mcp/check", "mcp/login",
+		"chatgpt/complete", "chatgpt/logout", "chatgpt/cancel", "opencode/status", "opencode/login",
+		"opencode/logout", "opencode/cancel", "mcp/list", "mcp/check", "mcp/login",
 		"mcp/login_complete", "mcp/login_cancel", "mcp/logout", "mcp/probe", "mcp/probe_cancel", "mcp/tools",
 		"skills/list", "skills/read", "skills/files", "skills/install", "skills/remove", "skills/set_enabled",
 		"web_search/status", "web_search/set_key", "web_search/test", "browser/allow", "browser/status", "browser/paths",

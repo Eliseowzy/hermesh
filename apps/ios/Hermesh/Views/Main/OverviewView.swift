@@ -329,7 +329,7 @@ struct RunningTiles: View {
                 Spacer()
                 if let start = s.turnStartedDate { Text(start, style: .timer).font(.footnote).foregroundStyle(.secondary).monospacedDigit() }
             }
-            ShimmerText(s.displayTitle, paused: paused).font(.subheadline.weight(.semibold)).lineLimit(alone ? 1 : 2)
+            Text(s.displayTitle).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(alone ? 1 : 2)
                 .multilineTextAlignment(.leading).padding(.top, 10)
             Text(model.listLine(s)).font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.top, 3)
             if !s.progress.currentTool.isEmpty {

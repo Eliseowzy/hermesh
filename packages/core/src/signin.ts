@@ -144,12 +144,19 @@ export function parseConnectAddress(s: string): { relay: string; owner: string }
   return { relay: `${u.protocol}//${u.host}${prefix}`, owner };
 }
 
-/** A project id for a folder the person picked: its name, made safe and unique. */
-export function projectIdFromFolder(name: string, taken: ReadonlySet<string>): string {
-  let s = [...name.toLowerCase()].map((c) => (/^[a-z0-9._-]$/.test(c) ? c : "-")).join("");
-  s = s.replace(/^[-._]+/, "");
+/** What a project id may have: letters of any script that are not upper case, with their marks, digits and ._- (as pkg/identity/projectid.go). */
+const projectIdChar = /^(?!\p{Variation_Selector})[\p{Ll}\p{Lo}\p{Lm}\p{Mn}\p{Mc}\p{Nd}._-]$/u;
+
+/**
+ * A project id for a folder the person picked: its name, made safe and unique. anyScript: its machine takes letters
+ * of any script (namesInAnyScript); an older one only a-z.
+ */
+export function projectIdFromFolder(name: string, taken: ReadonlySet<string>, anyScript: boolean): string {
+  const ok = (c: string) => projectIdChar.test(c) && (anyScript || c < "\x80");
+  let s = [...name.toLowerCase().normalize("NFC")].map((c) => (ok(c) ? c : "-")).join("");
+  s = s.replace(/^[^\p{L}\p{Nd}]+/u, "");
   if (s === "") s = "project";
-  s = s.slice(0, 60);
+  s = [...s].slice(0, 60).join("");
   let id = s;
   // "scratch" is each machine's temporary workspace for threads (docs/thread-composer.md §3.2).
   for (let n = 2; taken.has(id) || id === "scratch"; n++) id = `${s}-${n}`;

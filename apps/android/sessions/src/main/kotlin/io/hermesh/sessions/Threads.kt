@@ -164,6 +164,14 @@ fun applySessionEvent(event: SessionEvent, current: SessionProjection?): Session
         if (maxOrd == 0) next.hasEarlierItems = false
     }
 
+    // A message a person the session is shared with wrote, waiting for its owner (docs/collaboration-collaborator.md §3.2):
+    // kept while it waits, or declined and not yet seen by its author.
+    if (event.hasProposal()) {
+        val list = next.proposalsList.toMutableList()
+        list.upsert(event.proposal) { it.proposalId == event.proposal.proposalId }
+        next.clearProposals().addAllProposals(list.filter { shownProposal(it) })
+    }
+
     if (event.hasRequest()) {
         val reqs = next.requestsList.toMutableList()
         reqs.upsert(event.request) { it.requestId == event.request.requestId }
@@ -177,6 +185,11 @@ fun applySessionEvent(event: SessionEvent, current: SessionProjection?): Session
     }
     return next.build()
 }
+
+/** Whether a proposal stays on the page: while it waits, or declined and not yet seen by its author. */
+fun shownProposal(p: SessionOuterClass.MessageProposal): Boolean =
+    p.status == SessionOuterClass.ProposalStatus.PROPOSAL_STATUS_PENDING ||
+        (p.status == SessionOuterClass.ProposalStatus.PROPOSAL_STATUS_DECLINED && !p.acknowledged)
 
 /** Folds a batch of ordered SessionEvent frames into current in a single pass. */
 fun applySessionEventBatch(events: List<SessionEvent>, current: SessionProjection?): SessionProjection =

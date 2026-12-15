@@ -29,7 +29,7 @@
   "joinAddress": {
     "invalid": "Ungültige Verbindungsadresse. Erwartetes Format: relay.example.com/o_xxxxxxxx",
     "title": "Bestehendem Hermesh beitreten",
-    "body": "Du findest deine Verbindungsadresse in Hermesh auf einem bestehenden Gerät unter Einstellungen › Konto & Geräte › Erweitert….",
+    "body": "Du findest deine Verbindungsadresse in Hermesh auf einem bestehenden Gerät unter Einstellungen › Konto › Erweitert….",
     "address": "Verbindungsadresse"
   },
   "authorize": {
@@ -415,7 +415,7 @@
     "ownJoin": "Schon auf einem anderen Gerät eingerichtet? Beitreten…",
     "joinTitle": "Deinem Hermesh beitreten",
     "joinAddress": "Verbindungsadresse",
-    "joinNote": "Die Verbindungsadresse findest du auf deinem anderen Gerät unter Einstellungen › Konto & Geräte › Erweitert…",
+    "joinNote": "Die Verbindungsadresse findest du auf deinem anderen Gerät unter Einstellungen › Konto › Erweitert…",
     "authTitle": "Diesen Mac als vertrauenswürdiges Gerät einrichten?",
     "authTitle_win": "Diesen PC als vertrauenswürdiges Gerät einrichten?",
     "authTitle_linux": "Diesen Computer als vertrauenswürdiges Gerät einrichten?",

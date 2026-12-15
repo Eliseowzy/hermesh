@@ -197,7 +197,8 @@
 "Someone" = "Jemand";
 "%@ accepted your invite" = "%@ hat deine Einladung angenommen";
 "They see the session only after you confirm." = "Erst nach deiner Bestätigung sieht die Person die Sitzung.";
-"%@ invited you to observe a session" = "%@ hat dich eingeladen, eine Sitzung zu beobachten";
-"You can observe it once you accept and they confirm." = "Sobald du annimmst und die Person bestätigt, kannst du zusehen.";
+"%@ invited you to collaborate on a session" = "%@ hat dich zur Zusammenarbeit an einer Sitzung eingeladen";
+"You’ll see it once you accept and they confirm." = "Sobald du annimmst und die Person bestätigt, siehst du sie.";
 "%@ confirmed the share" = "%@ hat die Freigabe bestätigt";
-"You can now observe the session." = "Du kannst die Sitzung jetzt beobachten.";
+"%@’s message waits for you" = "Nachricht von %@ wartet auf dich";
+"You can now open the session." = "Du kannst die Sitzung jetzt öffnen.";

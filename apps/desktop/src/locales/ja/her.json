@@ -1,4 +1,10 @@
 {
+  "officeCheck": {
+    "passed": "構造を確認しました。見た目は未確認です。",
+    "failed": "ファイルの確認に失敗しました。開いて確認してください。",
+    "warning": "計算結果またはスライドの配置を確認してください。",
+    "not_checked": "ファイルを確認できませんでした。"
+  },
   "paths": {
     "title": "サイトの操作経路",
     "desc": "サイトごとに手順と引数名を保存します。同じ依頼では今回の入力で自動実行し、画面が変わった場合や承認が必要な場合は停止します。入力値の保存やアクセス権の付与は行いません。",
@@ -163,6 +169,10 @@
     "zhipu-coding-plan": {
       "name": "Zhipu GLM Coding Plan",
       "note": "中国アカウント"
+    },
+    "opencode-go": {
+      "name": "OpenCode Go",
+      "note": "OpenCode サブスクリプション · マルチモデル"
     }
   },
   "card": {
@@ -298,6 +308,30 @@
       "count_other": "{{count}} 件のファイル",
       "clear": "すべてのソースを表示"
     }
+  },
+  "pdf": {
+    "at": "{{page}} ページ",
+    "closeTab": "{{name}} を閉じる",
+    "region": "範囲を選択",
+    "text": "選択したテキスト",
+    "add": "チャットに追加",
+    "note": "質問やメモを入力（任意）",
+    "cancel": "キャンセル",
+    "remove": "引用を削除",
+    "source": "原文を表示",
+    "beside": "チャットの横で開く",
+    "hint": "ドラッグして範囲を選択。Esc で終了",
+    "unavailable": "引用元が見つかりません",
+    "stale": "PDF が変更されたため元の位置を表示できません",
+    "translate": "Her で PDF を翻訳",
+    "prev": "前のページ",
+    "next": "次のページ",
+    "translated": "訳文のみ",
+    "split": "対訳",
+    "translating": "翻訳中…",
+    "scanned": "文字がありません。範囲を選択して質問できます。",
+    "retry": "再試行",
+    "badTranslation": "翻訳が不完全です。再試行してください。"
   },
   "preview": {
     "source": "ソース",
@@ -818,6 +852,11 @@
     "chatgptReady": "接続済み · {{count}} 個中 {{shown}} 個のモデルを表示",
     "chatgptExpired": "サインインの有効期限が切れました。再度サインインしてください",
     "chatgptNote": "ChatGPT アカウントでサインイン",
+    "opencodeNote": "OpenCode アカウントでサインイン（Go）",
+    "opencodeWaitingCode": "ブラウザでコード {{code}} を確認してください…",
+    "opencodeForgetTitle": "OpenCode Go を切断しますか？",
+    "opencodeForgetMessage": "Her は {{machine}} での OpenCode Go サブスクリプション利用を停止し、サインイン情報を削除します。",
+    "opencodeDisconnect": "切断",
     "signIn": "サインイン",
     "subscriptionNote": "アカウントのサブスクリプション枠を使用します。API キーは別途従量課金となります。",
     "planConnect": "Token Plan を接続…",

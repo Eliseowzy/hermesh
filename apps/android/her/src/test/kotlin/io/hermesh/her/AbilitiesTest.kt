@@ -215,5 +215,7 @@ class AbilitiesTest {
         // Aspect-fit letterboxed vertically: 320x400 container showing 1280x800 (rendered 320x200, offsetY=100).
         assertEquals(640.0 to 400.0, herMapLivePoint(160.0, 200.0, 320.0, 400.0, 1280, 800))
         assertEquals(0.0 to 0.0, herMapLivePoint(0.0, 100.0, 320.0, 400.0, 1280, 800))
+        assertNull(herMapLivePoint(160.0, 50.0, 320.0, 400.0, 1280, 800))
+        assertEquals(1279.0 to 799.0, herMapLivePoint(319.99, 299.99, 320.0, 400.0, 1280, 800))
     }
 }

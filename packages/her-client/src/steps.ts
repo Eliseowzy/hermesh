@@ -503,6 +503,11 @@ export function wordRequestBlock(text: string): UserContent {
   return { type: "text", text: `${wordRequest}.\n${text}` };
 }
 
+const officeSelection = "Current Office selection (document context): ";
+export function officeSelectionBlock(text: string): UserContent {
+  return { type: "text", text: officeSelection + text };
+}
+
 const sheetViewing = "The user has a workbook selection open beside the conversation: ";
 const deckViewing = "The user has a presentation open beside the conversation: ";
 
@@ -597,7 +602,7 @@ export function userText(content: UserContent[]): { text: string; files: string[
     if (web) comments.push(...web);
     else if (quoted) quotes.push(...quoted);
     else if (handed) tabs.push(handed);
-    else if (c.text.startsWith(viewing) || c.text.startsWith(wordRequest) || c.text.startsWith(sheetViewing) || c.text.startsWith(deckViewing)) continue;
+    else if (c.text.startsWith(viewing) || c.text.startsWith(officeSelection) || c.text.startsWith(wordRequest) || c.text.startsWith(sheetViewing) || c.text.startsWith(deckViewing)) continue;
     else if (paths) files.push(...paths);
     else texts.push(c.text);
   }

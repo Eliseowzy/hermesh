@@ -115,6 +115,9 @@ pub const KNOWN_APIS: &[&str] = &["openai-chat", "anthropic-messages", "openai-r
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct PlanConfig {
     pub key_url: String,
+    /// Endpoint that authenticates a key and subscription when `/models` is public.
+    #[serde(default)]
+    pub verify_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -653,13 +656,17 @@ mod tests {
     fn subscription_products_keep_routes_and_credentials_separate() {
         let catalog = Catalog::builtin().unwrap();
         let plans: Vec<_> = catalog.providers.values().filter(|p| p.plan.is_some()).collect();
-        assert_eq!(plans.len(), 6);
+        assert_eq!(plans.len(), 7);
         let mut envs = std::collections::BTreeSet::new();
         for p in &plans {
             assert!(p.auth.env_vars().iter().all(|env| envs.insert(env.clone())));
             // Tencent's plan has its own host, tokenhub.tencentmaas.com (/v1 since 5fb4171).
             assert!(
-                p.base_url.contains("/plan/") || p.base_url.contains("/coding/") || p.base_url.contains("token-plan.") || p.base_url.contains("tokenhub."),
+                p.base_url.contains("/plan/")
+                    || p.base_url.contains("/coding/")
+                    || p.base_url.contains("/inference/go/")
+                    || p.base_url.contains("token-plan.")
+                    || p.base_url.contains("tokenhub."),
                 "{}",
                 p.base_url
             );
@@ -669,13 +676,24 @@ mod tests {
             assert!(p.auth.env_vars().iter().all(|env| !envs.contains(env)));
         }
         assert_eq!(catalog.providers["bailian-token-plan"].listing.path.as_deref(), Some("/models"));
-        assert!(plans.iter().filter(|p| p.id != "bailian-token-plan").all(|p| p.listing.path.is_none()));
+        assert_eq!(catalog.providers["opencode-go"].listing.path.as_deref(), Some("/models"));
+        assert!(
+            plans
+                .iter()
+                .filter(|p| p.id != "bailian-token-plan" && p.id != "opencode-go")
+                .all(|p| p.listing.path.is_none())
+        );
         let directory = crate::directory::ModelDirectory::new(None);
         let glm = directory.models(&catalog.providers["zhipu-coding-plan"]);
         assert_eq!(glm.models.len(), 2);
         assert!(glm.get("glm-5.3").unwrap().model.reasoning);
         assert!(glm.get("glm-5.3-flash").unwrap().model.input.contains(&Modality::Image));
         assert!(glm.models.iter().all(|m| !m.model.cost.is_configured()));
+        let go = directory.models(&catalog.providers["opencode-go"]);
+        assert!(go.models.iter().all(|m| !m.model.cost.is_configured()));
+        assert_eq!(go.get("claude-haiku-5-5").unwrap().model.api, "anthropic-messages");
+        assert_eq!(go.get("kimi-k3.1-pro").unwrap().model.api, "openai-chat");
+        assert_eq!(go.get("kimi-k3.1-pro").unwrap().model.compat.session_header.as_deref(), Some("x-opencode-session"));
     }
 
     #[test]

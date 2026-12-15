@@ -7,6 +7,7 @@ use anyhow::bail;
 use her_llm::AuthConfig;
 use her_protocol::api::ChatGptLoginState;
 use her_protocol::api::ModelsListResult;
+use her_protocol::api::OpenCodeLoginState;
 use her_protocol::api::ProviderSummary;
 use her_protocol::customize::ConfigEdit;
 use her_protocol::customize::ConfigLayer;
@@ -34,6 +35,7 @@ pub struct LoginArgs {
 
 /// `chatgpt` is how a person says the ChatGPT subscription.
 const CHATGPT: &str = "chatgpt";
+const OPENCODE_GO: &str = "opencode-go";
 
 /// A key that was refused: what the provider said, nothing saved.
 #[derive(Debug)]
@@ -155,16 +157,18 @@ fn ask_provider(listing: &ModelsListResult) -> anyhow::Result<String> {
     let ways = [
         "API key       DeepSeek, OpenAI, Anthropic, Gemini, Qwen, Kimi, GLM, OpenRouter".to_string(),
         "ChatGPT       sign in with your subscription, no key".to_string(),
-        "Token Plan    Bailian, Tencent, Volcengine, Zhipu, Z.ai".to_string(),
+        "OpenCode Go   sign in with your subscription or API key".to_string(),
+        "Token Plan    Bailian, Tencent, Volcengine, Zhipu, Z.ai, OpenCode Go".to_string(),
         "Local model   Ollama".to_string(),
     ];
     let keys = providers_with_keys(listing);
     let names = |wanted_plan: bool| -> Vec<&ProviderSummary> { keys.iter().copied().filter(|p| p.plan.is_some() == wanted_plan).collect() };
     match choose("How do you want to connect a model?", &ways)? {
         1 => Ok(CHATGPT.to_string()),
-        3 => Ok("ollama".to_string()),
+        2 => Ok(OPENCODE_GO.to_string()),
+        4 => Ok("ollama".to_string()),
         way => {
-            let list = names(way == 2);
+            let list = names(way == 3);
             let items: Vec<String> = list.iter().map(|p| p.name.clone()).collect();
             let picked = choose("Which one?", &items)?;
             Ok(list[picked].id.clone())
@@ -250,6 +254,39 @@ async fn chatgpt_login(overrides: &[String], model: Option<String>, interactive:
                 return Ok(0);
             }
             _ => bail!("{}", status.message.unwrap_or_else(|| "the ChatGPT sign-in did not complete".into())),
+        }
+    }
+}
+
+async fn opencode_login(overrides: &[String], model: Option<String>, interactive: bool) -> anyhow::Result<u8> {
+    let (server, _guard) = cmd_serve::start(overrides)?;
+    let opencode = server.connections().opencode.clone();
+    let started = opencode.start().await?;
+    if let Some(url) = &started.authorize_url {
+        eprintln!("Sign in to OpenCode Go in your browser:\n{url}");
+        if let Some(code) = &started.user_code {
+            eprintln!("Confirm code: {code}");
+        }
+        crate::cmd_customize::open_browser(url);
+    }
+    loop {
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {
+                if let Some(id) = &started.login_id { let _ = opencode.cancel(id); }
+                bail!("sign-in cancelled");
+            }
+            _ = tokio::time::sleep(std::time::Duration::from_millis(300)) => {}
+        }
+        let status = opencode.status()?;
+        match status.state {
+            OpenCodeLoginState::Pending => continue,
+            OpenCodeLoginState::Connected => {
+                println!("signed in to OpenCode Go");
+                let home = setup::home()?;
+                choose_model(&server, &home, OPENCODE_GO, model, interactive).await?;
+                return Ok(0);
+            }
+            _ => bail!("{}", status.message.unwrap_or_else(|| "the OpenCode Go sign-in did not complete".into())),
         }
     }
 }
@@ -382,6 +419,19 @@ pub async fn login(overrides: &[String], mut args: LoginArgs) -> anyhow::Result<
         }
         None => bail!("no terminal to ask in: name the provider, as in her login deepseek --key-stdin"),
     };
+    if provider_id == OPENCODE_GO && interactive && !key_stdin {
+        let ways = [
+            "Browser sign-in   sign in with your OpenCode account (recommended)".to_string(),
+            "API key           paste a personal API key from opencode.ai/console".to_string(),
+        ];
+        if choose("How do you want to connect OpenCode Go?", &ways)? == 0 {
+            drop(server);
+            return opencode_login(overrides, model, interactive).await;
+        }
+        if matches!(server.models().provider(&provider_id).map(|p| p.auth), Some(AuthConfig::Managed)) {
+            let _ = server.connections().opencode.logout().await;
+        }
+    }
     let Some(config) = server.models().provider(&provider_id) else {
         let known: Vec<&str> = listing.providers.iter().map(|p| p.id.as_str()).collect();
         bail!("unknown provider `{provider_id}`; known: {}, chatgpt. A compatible service of your own: her login NAME --base-url URL", known.join(", "));
@@ -513,6 +563,22 @@ pub async fn logout(overrides: &[String], provider: &str, forget: bool, remove: 
         } else {
             chatgpt.logout().await?;
             println!("signed out of ChatGPT");
+        }
+        return Ok(0);
+    }
+    if provider == OPENCODE_GO {
+        let (server, _guard) = cmd_serve::start(overrides)?;
+        let status = server.connections().opencode.status()?;
+        if status.connection.is_some() {
+            server.connections().opencode.logout().await?;
+            println!("signed out of OpenCode Go");
+        }
+        if her_llm::credentials::get(OPENCODE_GO).is_some() {
+            let _ = server.delete_key(OPENCODE_GO);
+            println!("removed the saved key of OpenCode Go");
+        }
+        if std::env::var("OPENCODE_API_KEY").is_ok_and(|v| !v.trim().is_empty()) {
+            eprintln!("note: OPENCODE_API_KEY is still set, so OpenCode Go keeps working");
         }
         return Ok(0);
     }

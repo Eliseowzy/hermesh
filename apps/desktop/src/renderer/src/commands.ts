@@ -3,6 +3,7 @@ import { SessionStatus, type Session } from "@hermesh/proto/session";
 import { displayTitle, isActive, isInterruptible, needsAttention, pendingQuestion } from "@hermesh/core";
 import type { Command, MenuState } from "../../shared/bridge";
 import { i18n } from "../../shared/i18n";
+import { local } from "./api";
 import { layoutOf, setCard, setSidebar } from "./layout";
 import { copySessionId, focusAnswer, interrupt } from "./session/actions";
 import { frontRequest } from "./RequestCards";
@@ -54,6 +55,8 @@ function run(st: Store, c: Command) {
   switch (c) {
     case "overview":
       return st.set({ selection: { kind: "overview" } });
+    case "newSession":
+      return st.set({ selection: { kind: "newSession" } });
     case "search":
     case "find":
       return st.set({ searching: true });
@@ -82,6 +85,12 @@ function run(st: Store, c: Command) {
       return s?.status === SessionStatus.ARCHIVED && unarchive(st, s, i18n.t("common:sidebar.unarchived", { title: displayTitle(s) }));
     case "copySessionId":
       return s && copySessionId(st, s);
+    case "copyDiagnostics":
+      // What to send us with a report (Help).
+      return void st.run(async () => {
+        const { text } = await local.getDiagnostics({});
+        await navigator.clipboard.writeText(text);
+      }, i18n.t("settings:machines.diagnosticsCopied"));
     case "undo":
       return undo(st);
     case "upgrade":

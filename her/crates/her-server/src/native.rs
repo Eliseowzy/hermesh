@@ -578,6 +578,24 @@ impl NativeProtocol {
                     .and_then(|p| server.0.connections.chatgpt.cancel(&p.login_id).map_err(crate::connections::rpc_error));
                 conn.send(reply(id, result));
             }
+            method::OPENCODE_STATUS => conn.send(reply(id, server.0.connections.opencode.status().map_err(crate::connections::rpc_error))),
+            method::OPENCODE_LOGIN => {
+                let reply_id = id.clone();
+                self.spawn(id.clone(), conn, async move {
+                    Some(reply(&reply_id, server.0.connections.opencode.start().await.map_err(crate::connections::rpc_error)))
+                });
+            }
+            method::OPENCODE_LOGOUT => {
+                let reply_id = id.clone();
+                self.spawn(id.clone(), conn, async move {
+                    Some(reply(&reply_id, server.0.connections.opencode.logout().await.map_err(crate::connections::rpc_error)))
+                });
+            }
+            method::OPENCODE_CANCEL => {
+                let result = her_rpc::params::<her_protocol::api::OpenCodeCancelParams>(params)
+                    .and_then(|p| server.0.connections.opencode.cancel(&p.login_id).map_err(crate::connections::rpc_error));
+                conn.send(reply(id, result));
+            }
             method::CONNECTIONS_LIST => conn.send(reply(id, server.0.connections.snapshot().map_err(crate::connections::rpc_error))),
             method::CONNECTIONS_DISCOVER => {
                 let reply_id = id.clone();
@@ -1076,6 +1094,27 @@ impl NativeProtocol {
                 }
                 Err(err) => conn.send_error(Some(id), &err),
             },
+            method::XLSX_CELLS => self.call(id, params, conn, |server, p: her_protocol::doc::XlsxCellsParams| async move { server.xlsx_cells(p).await }),
+            method::XLSX_WATCH => self.call(id, params, conn, |server, p: her_protocol::doc::XlsxWatchParams| async move { server.xlsx_watch(p).await }),
+            method::OFFICE_HISTORY => self.call(id, params, conn, |server, p: her_protocol::doc::OfficeTarget| async move { server.office_history(p).await }),
+            method::OFFICE_PAGE => self.call(id, params, conn, |server, p: her_protocol::doc::OfficePageParams| async move { server.office_page(p).await }),
+            method::OFFICE_OPEN => self.call(id, params, conn, |server, p: her_protocol::doc::OfficeOpenParams| async move { server.office_open(p).await }),
+            method::OFFICE_SYNC => self.call(id, params, conn, |server, p: her_protocol::doc::OfficeSyncParams| async move { server.office_sync(p).await }),
+            method::OFFICE_SAVE => self.call(id, params, conn, |server, p: her_protocol::doc::OfficeTarget| async move { server.office_save(p).await }),
+            method::OFFICE_UNDO => self.call(id, params, conn, |server, p: her_protocol::doc::OfficeUndoParams| async move { server.office_undo(p).await }),
+            method::OFFICE_REVIEW => self.call(id, params, conn, |server, p: her_protocol::doc::OfficeReviewParams| async move { server.office_review(p).await }),
+            method::XLSX_OPEN => self.call(id, params, conn, |server, p: her_protocol::doc::XlsxOpenParams| async move { server.xlsx_open(p).await }),
+            method::XLSX_CAPABILITIES => self.call(id, params, conn, |server, p: her_protocol::doc::XlsxOpenParams| async move { server.xlsx_open(p).await }),
+            method::XLSX_RECOVER => self.call(id, params, conn, |server, p: her_protocol::doc::XlsxOpenParams| async move { server.xlsx_open(p).await }),
+            method::XLSX_RESET => self.call(id, params, conn, |server, p: her_protocol::doc::XlsxResetParams| async move { server.xlsx_reset(p).await }),
+            method::XLSX_MERGE => self.call(id, params, conn, |server, p: her_protocol::doc::XlsxMergeParams| async move { server.xlsx_merge(p).await }),
+            method::XLSX_SYNC => self.call(id, params, conn, |server, p: her_protocol::doc::XlsxSyncParams| async move { server.xlsx_sync(p).await }),
+            method::XLSX_STRUCTURE => self.call(id, params, conn, |server, p: her_protocol::doc::XlsxStructureParams| async move { server.xlsx_structure(p).await }),
+            method::XLSX_UNDO => self.call(id, params, conn, |server, p: her_protocol::doc::XlsxVersion| async move { server.xlsx_step(p, false).await }),
+            method::XLSX_REDO => self.call(id, params, conn, |server, p: her_protocol::doc::XlsxVersion| async move { server.xlsx_step(p, true).await }),
+            method::XLSX_SAVE => self.call(id, params, conn, |server, p: her_protocol::doc::XlsxVersion| async move { server.xlsx_save(p).await }),
+            method::PDF_READ => self.call(id, params, conn, |server, p: her_protocol::doc::PdfReadParams| async move { server.pdf_read(p).await }),
+            method::PDF_TRANSLATE => self.call(id, params, conn, |server, p: her_protocol::doc::PdfTranslateParams| async move { server.pdf_translate(p).await }),
             method::DOC_OPEN => match her_rpc::params::<her_protocol::doc::DocOpenParams>(params) {
                 Ok(p) => {
                     server.watch_docs(conn);

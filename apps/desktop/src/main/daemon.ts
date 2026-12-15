@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog } from "electron";
 import { assessDaemonImpact, hasActiveWork, impactLines, resolveDaemonState, type DaemonInfo, type DaemonState } from "../shared/daemon";
 import { i18n } from "../shared/i18n";
 import { setGatewayPaused } from "./gateway";
-import { preferences, setWatchPaused, wakeWatch, world, worldListeners } from "./notify";
+import { setWatchPaused, wakeWatch, world, worldListeners } from "./notify";
 import { platform } from "./platform";
 import { signerBusy } from "./signer";
 
@@ -37,7 +37,7 @@ function emit() {
 }
 
 /** Watches connectivity changes so daemonState stays current. */
-export function initDaemonControl(isStarted: () => boolean) {
+export function initDaemonControl() {
   if (guardInstalled) return;
   guardInstalled = true;
 
@@ -60,12 +60,7 @@ export function initDaemonControl(isStarted: () => boolean) {
       e.preventDefault();
       return;
     }
-    if (!isStarted() || !daemonControlAvailable()) return;
-    const st = daemonState();
-    if (st === "stopped" || st === "unavailable" || world.status === null) return;
-    if (preferences().stayOnline) return;
-    e.preventDefault();
-    void handleQuitWithStop(false);
+    // Quitting leaves the service running; "Quit and Stop" stops it (quitStoppingDaemon).
   });
 }
 
@@ -80,10 +75,31 @@ function dialogOptions(title: string, detail: string, buttons: string[], default
   };
 }
 
-/** Starts the background service and waits briefly for it to reconnect. */
+/** Waits until hermeshd answers, at most ms. */
+function answers(ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const done = (ok: boolean) => {
+      clearTimeout(timer);
+      worldListeners.delete(check);
+      resolve(ok);
+    };
+    const check = () => {
+      if (world.status !== null) done(true);
+    };
+    const timer = setTimeout(() => done(false), ms);
+    worldListeners.add(check);
+    check();
+  });
+}
+
+/**
+ * Starts the background service and waits briefly for it to reconnect. One that was not stopped,
+ * and does not answer once started either, may be running but stuck: it is restarted.
+ */
 export async function startBackgroundService(): Promise<void> {
   if (!daemonControlAvailable() || transition !== null) return;
-  if (daemonState() === "running") return;
+  const was = daemonState();
+  if (was === "running") return;
   userStopped = false;
   transition = "starting";
   setGatewayPaused(false);
@@ -92,21 +108,9 @@ export async function startBackgroundService(): Promise<void> {
   try {
     await platform.startDaemon();
     wakeWatch();
-    if (world.status === null) {
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(() => {
-          worldListeners.delete(check);
-          resolve();
-        }, 8_000);
-        const check = () => {
-          if (world.status !== null) {
-            clearTimeout(timer);
-            worldListeners.delete(check);
-            resolve();
-          }
-        };
-        worldListeners.add(check);
-      });
+    if (!(await answers(8_000)) && was === "unavailable" && !platform.daemonNeedsApproval()) {
+      platform.restartDaemon("it does not answer");
+      await answers(20_000);
     }
   } finally {
     if (transition === "starting") transition = null;
@@ -149,32 +153,30 @@ export async function stopBackgroundService(opts: { confirm?: boolean } = {}): P
   return true;
 }
 
-async function handleQuitWithStop(forceConfirm: boolean): Promise<void> {
+async function handleQuitWithStop(): Promise<void> {
   quitFlow = "handling";
   const impact = assessDaemonImpact(world, signerBusy());
-  if (forceConfirm || hasActiveWork(impact)) {
-    const t = i18n.getFixedT(null, "main");
-    const tr = (k: string, v?: Record<string, unknown>) => String(t(k as never, v as never));
-    const active = hasActiveWork(impact);
-    const { response } = await dialog.showMessageBox(
-      dialogOptions(
-        active ? t("daemon.quitActiveTitle") : t("daemon.quitTitle"),
-        impactLines(impact, tr).join("\n"),
-        [t("daemon.quitAndStop"), t("daemon.quitKeepBackground"), t("daemon.cancel")],
-        active ? 2 : 0,
-        2,
-        active,
-      ),
-    );
-    if (response === 2) {
-      quitFlow = "none";
-      return;
-    }
-    if (response === 1) {
-      quitFlow = "proceed-keep";
-      app.quit();
-      return;
-    }
+  const t = i18n.getFixedT(null, "main");
+  const tr = (k: string, v?: Record<string, unknown>) => String(t(k as never, v as never));
+  const active = hasActiveWork(impact);
+  const { response } = await dialog.showMessageBox(
+    dialogOptions(
+      active ? t("daemon.quitActiveTitle") : t("daemon.quitTitle"),
+      impactLines(impact, tr).join("\n"),
+      [t("daemon.quitAndStop"), t("daemon.quitKeepBackground"), t("daemon.cancel")],
+      active ? 2 : 0,
+      2,
+      active,
+    ),
+  );
+  if (response === 2) {
+    quitFlow = "none";
+    return;
+  }
+  if (response === 1) {
+    quitFlow = "proceed-keep";
+    app.quit();
+    return;
   }
   userStopped = true;
   transition = "stopping";
@@ -191,13 +193,7 @@ async function handleQuitWithStop(forceConfirm: boolean): Promise<void> {
   app.quit();
 }
 
-/** Quits the UI while keeping hermeshd running in the background. */
-export function quitKeepingDaemon() {
-  quitFlow = "proceed-keep";
-  app.quit();
-}
-
-/** Quits the app and explicitly stops the background service (even when staying online). */
+/** Quits the app and stops the background service, after saying what stops with it. */
 export function quitStoppingDaemon() {
   if (!daemonControlAvailable() || daemonState() === "stopped" || world.status === null) {
     quitFlow = "proceed-stop";
@@ -205,7 +201,7 @@ export function quitStoppingDaemon() {
     return;
   }
   if (quitFlow === "handling") return;
-  void handleQuitWithStop(true);
+  void handleQuitWithStop();
 }
 
 /** Relaunches the app (e.g. after changing language) without stopping hermeshd. */

@@ -10,6 +10,7 @@ import gemini from "../assets/providers/gemini.svg?raw";
 import kimi from "../assets/providers/kimi.svg?raw";
 import ollama from "../assets/providers/ollama.svg?raw";
 import openai from "../assets/providers/openai.svg?raw";
+import opencode from "../assets/providers/opencode.svg?raw";
 import openrouter from "../assets/providers/openrouter.svg?raw";
 import qwen from "../assets/providers/qwen.svg?raw";
 import tencentcloud from "../assets/providers/tencentcloud.svg?raw";
@@ -44,6 +45,7 @@ const marks: Record<string, string> = {
   "volcengine-coding-plan": volcengine,
   "zai-coding-plan": zai,
   "zhipu-coding-plan": zhipu,
+  "opencode-go": opencode,
 };
 
 /** A provider's mark: its own for the known ones (a variant endpoint as its provider), a code glyph for a custom endpoint, else its initial. */
@@ -102,7 +104,7 @@ export async function saveKey(her: Her, provider: string, key: string, unverifie
 }
 
 /** The order the Token Plans are offered in; one not named here comes after them, by name. */
-const planOrder = ["bailian-token-plan", "tencent-token-plan", "volcengine-agent-plan", "volcengine-coding-plan", "zai-coding-plan", "zhipu-coding-plan"];
+const planOrder = ["bailian-token-plan", "tencent-token-plan", "volcengine-agent-plan", "volcengine-coding-plan", "zai-coding-plan", "zhipu-coding-plan", "opencode-go"];
 const planRank = (p: ProviderSummary) => (planOrder.includes(p.id) ? planOrder.indexOf(p.id) : planOrder.length);
 
 /** The Token Plans: a provider with product metadata, taking a key of its own. */

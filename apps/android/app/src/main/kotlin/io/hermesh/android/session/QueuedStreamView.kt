@@ -73,6 +73,11 @@ fun QueuedStreamView(
     onMergeAll: () -> Unit,
     onSteerAll: () -> Unit,
     onResume: () -> Unit,
+    /**
+     * This person's owner id when the session is shared with them as a collaborator: they change or remove only their
+     * own messages, and the order is the owner's (docs/collaboration-collaborator.md §3.3).
+     */
+    collaborator: String? = null,
 ) {
     if (runs.isEmpty()) return
     val model = LocalModel.current
@@ -155,7 +160,8 @@ fun QueuedStreamView(
                         }
                     }
                 } else {
-                    val sender = queuedRunSender(projection, run)
+                    val own = collaborator == null || run.author.id == collaborator
+                    val sender = if (collaborator != null && own) null else queuedRunSender(projection, run)
                     val shown = queuedRunText(projection, run)
                     if (shown.isNotEmpty() || run.attachmentsCount == 0) {
                         val sent = if (run.hasCreatedAt()) dateOf(run.createdAt) else null
@@ -172,8 +178,8 @@ fun QueuedStreamView(
                             }
                         } else {
                             ContextMenu(
-                                { listOf(MenuItem.Action(L("Edit"), "pencil") { startEditing(run) }) + copyMenu(context, model, shown, sent, null) },
-                                Modifier.testTag("thread-queue-bubble-$i"), enabled = !rowBusy, onTap = { if (!rowBusy) startEditing(run) },
+                                { (if (own) listOf(MenuItem.Action(L("Edit"), "pencil") { startEditing(run) }) else emptyList()) + copyMenu(context, model, shown, sent, null) },
+                                Modifier.testTag("thread-queue-bubble-$i"), enabled = !rowBusy, onTap = { if (!rowBusy && own) startEditing(run) },
                             ) {
                                 Box(bubble) { T(shown, style = Type.body.copy(lineHeight = 25.sp)) }
                             }
@@ -186,23 +192,27 @@ fun QueuedStreamView(
                             runs.size > 1 -> T(L("Next #%lld", i + 1), style = Type.caption.monospacedDigits, color = p.tertiaryLabel)
                             else -> T(L("Next turn"), style = Type.caption, color = p.tertiaryLabel)
                         }
-                        Dot()
-                        Action(if (queueHeld && !running) L("Resume") else L("Steer"), "thread-queue-promote-$i", !rowBusy, accent = true) { onSteer(run) }
-                        if (sender == null) {
+                        if (collaborator == null) {
+                            Dot()
+                            Action(if (queueHeld && !running) L("Resume") else L("Steer"), "thread-queue-promote-$i", !rowBusy, accent = true) { onSteer(run) }
+                        }
+                        if (sender == null && own) {
                             Dot()
                             Action(L("Edit"), "thread-queue-edit-$i", !rowBusy) { startEditing(run) }
                         }
-                        if (i > 0) {
+                        if (i > 0 && collaborator == null) {
                             Dot()
                             Action(L("Move up"), "thread-queue-up-$i", !rowBusy) { onMoveUp(run, runs[i - 1].runId) }
                         }
-                        Dot()
-                        Action(L("Withdraw"), "thread-queue-cancel-$i", !rowBusy) { onWithdraw(run) }
+                        if (own) {
+                            Dot()
+                            Action(L("Withdraw"), "thread-queue-cancel-$i", !rowBusy) { onWithdraw(run) }
+                        }
                     }
                 }
             }
         }
-        if (runs.size >= 2) {
+        if (runs.size >= 2 && collaborator == null) {
             val allOwner = runs.all { queuedRunSender(projection, it) == null }
             Row(
                 Modifier.padding(end = 2.dp, top = 1.dp).testTag("thread-queue-batch"),

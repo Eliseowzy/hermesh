@@ -1,3 +1,4 @@
+import { officeFormat } from "../../../../shared/office.ts";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { fileView, pageTabTitle } from "@hermesh/her-client";
@@ -7,7 +8,7 @@ import { machineName } from "../../Sidebar";
 import { useStore } from "../../store";
 import { ChangesBar, ChangesBody, useChangesState } from "./ChangesView";
 import { FilesHomeContext, FilesRunContext, sizeText, type FilesHome } from "./files";
-import { AttachmentBody, Card, fileError, Loading, PageBody, PdfBody, preloadCodeView, TextBody, VersionBar } from "./FileView";
+import { AttachmentBody, Card, fileError, Loading, PageBody, BinaryBody, preloadCodeView, TextBody, VersionBar } from "./FileView";
 import { fileMenu } from "./open";
 import { activate, closeTab, markOrRefreshTree, openChanges, openProject, refreshTab, refreshTree, setMax, setOpen, setPageTitle, setPreview, setTree, switchRun, usePanel, type Panel, type Tab } from "./panel";
 import { usePanelWidth } from "./panelWidth";
@@ -312,7 +313,7 @@ function FileBody({ home, tab, open, onTitle }: { home: FilesHome; tab: Tab; ope
   if (!tab.read) return <Loading />;
   if ("error" in tab.read) return <Card name={tab.name} text={fileError(tab.read.error, machineName(st, home.machine))} />;
   const view = fileView(tab.file.path);
-  if (view === "pdf") return <PdfBody key={`${tab.file.path}\0${tab.reload}`} file={tab.file} name={tab.name} />;
+  if (officeFormat(tab.name) || view === "pdf") return <BinaryBody key={`${tab.file.run}\0${tab.file.path}\0${tab.reload}`} file={tab.file} name={tab.name} />;
   if (view === "page") return <PageBody key={tab.reload} file={tab.file} open={open} onTitle={onTitle} />;
   return (
     <div className="sfp-file" key={`${tab.file.run}\0${tab.file.path}\0${tab.reload}\0${tab.target?.seq ?? 0}`}>

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -53,8 +54,9 @@ func Probe(ctx context.Context, env []string, bin string, args ...string) (stdou
 	cmd.Env = env
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
+	cmd.WaitDelay = drainGrace // a program it leaves running may hold its output open
 	err := cmd.Run()
-	if err == nil {
+	if err == nil || errors.Is(err, exec.ErrWaitDelay) {
 		return out.Bytes(), ProblemNone, ""
 	}
 	p, d := whyFailed(ctx, bin, err, errOut.String()+"\n"+out.String())

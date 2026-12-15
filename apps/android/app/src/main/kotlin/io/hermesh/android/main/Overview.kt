@@ -44,6 +44,7 @@ import io.hermesh.android.Notifications
 import io.hermesh.android.Root
 import io.hermesh.android.Route
 import io.hermesh.android.StatsModel
+import io.hermesh.android.shareRequestsHere
 import io.hermesh.android.ui.Capsule
 import io.hermesh.android.ui.Page
 import io.hermesh.android.ui.PageLoader
@@ -58,7 +59,6 @@ import io.hermesh.android.ui.colors
 import io.hermesh.android.ui.monospaced
 import io.hermesh.android.ui.press
 import io.hermesh.android.ui.reduceMotion
-import io.hermesh.android.ui.shimmer
 import io.hermesh.android.ui.tap
 import io.hermesh.android.ui.weight
 import io.hermesh.her.herEnvironments
@@ -119,6 +119,7 @@ fun OverviewView() {
     val list = needs(
         team, model.pairings.map { it.code }, model.expiringClients.map { it.grantId }, guide = step != null,
         herOff = herEnvironments(model.machines).isEmpty(), notificationsOff = notificationsOff, secondDevice = onlyDevice,
+        shareRequests = model.shareRequestsHere.map { it.offerId }, shareInvites = model.sharing.invitesForMeList.map { it.offerId },
     )
     val map = linkMap(
         model.clients.filter { !it.revoked }.map { MapSender(it.clientId, model.senderName(it.clientId)) },
@@ -376,7 +377,7 @@ private fun Tile(s: Session, alone: Boolean, paused: Boolean, open: () -> Unit) 
             }
         }
         Box(Modifier.padding(top = 10.dp)) {
-            T(s.displayTitle, Modifier.shimmer(paused = paused), style = Type.subheadline.weight(FontWeight.SemiBold), color = colors.label, maxLines = if (alone) 1 else 2)
+            T(s.displayTitle, style = Type.subheadline.weight(FontWeight.SemiBold), color = colors.label, maxLines = if (alone) 1 else 2)
         }
         T(model.listLine(s), Modifier.padding(top = 3.dp), style = Type.caption, color = colors.secondaryLabel, maxLines = 1)
         if (s.progress.currentTool.isNotEmpty()) {

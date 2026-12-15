@@ -175,7 +175,7 @@ fn formula_text(f: &str) -> String {
     }
 }
 
-fn clean_text(s: &str) -> String {
+pub(crate) fn clean_text(s: &str) -> String {
     s.chars()
         .filter(|&c| !c.is_control() || c == '\t' || c == '\n')
         .collect()
@@ -478,12 +478,22 @@ impl Sheets {
         name: Option<&str>,
     ) -> Result<SheetOpened, String> {
         let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+        self.open_bytes(handle, path, name, &bytes)
+    }
+
+    fn open_bytes(
+        &mut self,
+        handle: u64,
+        path: &Path,
+        name: Option<&str>,
+        bytes: &[u8],
+    ) -> Result<SheetOpened, String> {
         let kind = path
             .extension()
             .and_then(|e| e.to_str())
             .and_then(DocKind::from_ext);
         if let Some(kind @ (DocKind::Csv | DocKind::Tsv)) = kind {
-            let csv = Csv::parse(&bytes, kind == DocKind::Tsv).map_err(|e| e.to_string())?;
+            let csv = Csv::parse(bytes, kind == DocKind::Tsv).map_err(|e| e.to_string())?;
             let name = name
                 .map(str::to_string)
                 .or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()))
@@ -503,7 +513,7 @@ impl Sheets {
             });
         }
         if kind == Some(DocKind::Xls) {
-            let book = XlsBook::open(&bytes).map_err(|e| e.to_string())?;
+            let book = XlsBook::open(bytes).map_err(|e| e.to_string())?;
             let sheets = book
                 .sheets
                 .iter()
@@ -522,7 +532,7 @@ impl Sheets {
         }
 
         let mut wb =
-            Workbook::open(&bytes).map_err(|e| format!("cannot open the workbook: {e}"))?;
+            Workbook::open(bytes).map_err(|e| format!("cannot open the workbook: {e}"))?;
         let audit = wb.audit_cache(CacheAuditOptions::default());
         let sheets = sheet_info_list(&wb);
         self.docs.insert(
@@ -658,8 +668,9 @@ impl Sheets {
             .collect();
         if !preview {
             let bytes = csv.write(&edits).map_err(refusal)?;
+            let next = Csv::parse(&bytes, csv.delimiter == '\t').map_err(|e| e.to_string())?;
             crate::atomic::write(path, &bytes).map_err(|e| e.to_string())?;
-            *csv = Csv::parse(&bytes, csv.delimiter == '\t').map_err(|e| e.to_string())?;
+            *csv = next;
         }
         Ok(Applied {
             impact: Impact {
@@ -989,8 +1000,16 @@ impl Sheets {
                 .wb
                 .apply_ops_with_report(bo_ops, converge_options(false))
                 .map_err(bo_refusal)?;
-            let saved = doc.wb.save().map_err(bo_refusal)?;
-            crate::atomic::write(&doc.path, &saved).map_err(|e| e.to_string())?;
+            let persisted = doc.wb.save().map_err(bo_refusal).and_then(|saved| {
+                crate::atomic::write(&doc.path, &saved).map_err(|e| e.to_string())
+            });
+            if let Err(error) = persisted {
+                // The engine has already applied the edit. Keep the live handle at
+                // the revision still on disk, even when the directory is full.
+                let path = doc.path.clone();
+                self.open(handle, &path, None)?;
+                return Err(error);
+            }
             s
         };
 
@@ -1286,6 +1305,7 @@ impl Sheets {
         &mut self,
         handle: u64,
         change: &SheetStructure,
+        source: &Path,
     ) -> Result<SheetOpened, String> {
         if change.count == 0 || change.count > MAX_STRUCTURE {
             return Err(format!(
@@ -1296,8 +1316,11 @@ impl Sheets {
             return Err(format!("{REFUSED}row or column index is 1-based"));
         }
 
+        // A worker may die after the rename but before replying. Retrying from the
+        // same pre-edit snapshot makes a second delivery safe.
+        let before = std::fs::read(source).map_err(|e| e.to_string())?;
         if let Some(flat) = self.flat(handle) {
-            let Flat::Csv { path, csv, name } = flat else {
+            let Flat::Csv { path, name, .. } = flat else {
                 return Err(format!("{REFUSED}a legacy .xls is read only"));
             };
             if change.sheet != *name {
@@ -1329,18 +1352,19 @@ impl Sheets {
                     delete: true,
                 },
             };
+            let csv = Csv::parse(&before, path.extension().is_some_and(|e| e == "tsv"))
+                .map_err(|e| e.to_string())?;
             let bytes = csv.reshape(shift).map_err(refusal)?;
-            crate::atomic::write(path, &bytes).map_err(|e| e.to_string())?;
-            return self.reload(handle);
+            return self.replace(handle, &bytes);
         }
 
-        let (path, saved) = {
-            let doc = self.doc(handle)?;
-            let (sid, kind) = resolve_sheet(&doc.wb, &change.sheet)?;
+        let saved = {
+            let mut wb = Workbook::open(&before).map_err(bo_refusal)?;
+            let (sid, kind) = resolve_sheet(&wb, &change.sheet)?;
             if kind != XlsxSheetKind::Worksheet {
                 return Err(format!("{REFUSED}{} is not a worksheet", change.sheet));
             }
-            if doc.wb.is_sheet_protected(sid) {
+            if wb.is_sheet_protected(sid) {
                 return Err(format!("{REFUSED}sheet {} is protected", change.sheet));
             }
             let at0 = change.at - 1;
@@ -1366,17 +1390,32 @@ impl Sheets {
                     count: change.count,
                 },
             };
-            doc.wb
+            wb
                 .apply_ops(vec![op], CalculationOptions::default())
                 .map_err(bo_refusal)?;
-            let bytes = doc.wb.save().map_err(bo_refusal)?;
-            (doc.path.clone(), bytes)
+            let (bytes, warnings) = wb.save_with_warnings().map_err(bo_refusal)?;
+            if !warnings.is_empty() {
+                return Err(format!("{REFUSED}unsafe structural edit: {warnings:?}"));
+            }
+            bytes
         };
-        crate::atomic::write(&path, &saved).map_err(|e| e.to_string())?;
-        self.reload(handle)
+        self.replace(handle, &saved)
     }
 
-    pub fn reload(&mut self, handle: u64) -> Result<SheetOpened, String> {
+    pub fn restore(&mut self, handle: u64, source: &Path) -> Result<SheetOpened, String> {
+        let bytes = std::fs::read(source).map_err(|e| e.to_string())?;
+        match self.docs.get(&handle) {
+            Some(Open::Xlsx(doc)) if source == doc.path => self.open_bytes(handle, source, None, &bytes),
+            Some(Open::Flat(Flat::Csv { path, name, .. })) if source == path => {
+                let name = name.clone();
+                self.open_bytes(handle, source, Some(&name), &bytes)
+            }
+            _ => self.replace(handle, &bytes),
+        }
+    }
+
+    // Validate and initialize before touching either the working copy or the live handle.
+    fn replace(&mut self, handle: u64, bytes: &[u8]) -> Result<SheetOpened, String> {
         let (path, name) = match self.docs.get(&handle) {
             Some(Open::Xlsx(doc)) => (doc.path.clone(), None),
             Some(Open::Flat(Flat::Csv { path, name, .. })) => {
@@ -1387,7 +1426,11 @@ impl Sheets {
             }
             None => return Err("the document is not open".to_owned()),
         };
-        self.open(handle, &path, name.as_deref())
+        let mut candidate = Self::default();
+        let opened = candidate.open_bytes(handle, &path, name.as_deref(), bytes)?;
+        crate::atomic::write(&path, bytes).map_err(|e| e.to_string())?;
+        self.docs.extend(candidate.docs);
+        Ok(opened)
     }
 
     pub fn sort(
@@ -1675,3 +1718,5 @@ impl Sheets {
         Ok(build_summary(&mut doc.wb, &doc.audit, None))
     }
 }
+
+mod branches;

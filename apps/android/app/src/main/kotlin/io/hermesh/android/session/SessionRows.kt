@@ -152,9 +152,12 @@ import java.time.format.FormatStyle
 // A port of SessionView.swift's rows: the conversation's rows, endings and failures, shared by the session's page and
 // Her's sub-agent records.
 
-/** The archived note at the top of a conversation, with Unarchive. */
+/**
+ * The archived note at the top of a conversation, with Unarchive for its owner. [sharer]: who shares the session with
+ * this owner, when it is another's.
+ */
 @Composable
-fun ArchivedNote(session: Session) {
+fun ArchivedNote(session: Session, sharer: String? = null) {
     val model = LocalModel.current
     val scope = rememberCoroutineScope()
     val p = colors
@@ -171,11 +174,12 @@ fun ArchivedNote(session: Session) {
         ) {
             Sym("archivebox", 15.dp)
             T(
-                if (session.workspaceStrategy.worktreeKept) L("Archived: read-only; the worktree is kept for local files.")
+                if (sharer != null) L("%@ archived this session. It’s read-only.", sharer)
+                else if (session.workspaceStrategy.worktreeKept) L("Archived: read-only; the worktree is kept for local files.")
                 else L("Archived: read-only; the worktree is released and the changes stay on the branch."),
                 Modifier.weight(1f),
             )
-            T(L("Unarchive"), Modifier.tap { scope.launch { model.setArchived(session, false) } }, color = p.accent)
+            if (sharer == null) T(L("Unarchive"), Modifier.tap { scope.launch { model.setArchived(session, false) } }, color = p.accent)
         }
     }
 }
@@ -245,15 +249,16 @@ fun StepView(
     copyText: String? = null,
     replyEnd: Boolean = false,
     checkpoint: Checkpoint? = null,
+    byline: MessageByline? = null,
 ) {
     when (step) {
         is Step.Tools -> if (step.calls.size == 1) ToolRow(step.calls[0], session.sessionId) else ToolGroup(step.calls, session.sessionId)
-        is Step.Item -> StepItem(step.item, session, previousTurn, live, copyText, replyEnd, checkpoint)
+        is Step.Item -> StepItem(step.item, session, previousTurn, live, copyText, replyEnd, checkpoint, byline)
     }
 }
 
 @Composable
-private fun StepItem(item: TranscriptItem, session: Session, previousTurn: Instant?, live: Boolean, copyText: String?, replyEnd: Boolean, checkpoint: Checkpoint?) {
+private fun StepItem(item: TranscriptItem, session: Session, previousTurn: Instant?, live: Boolean, copyText: String?, replyEnd: Boolean, checkpoint: Checkpoint?, byline: MessageByline?) {
     val model = LocalModel.current
     val p = colors
     val scope = rememberCoroutineScope()
@@ -289,11 +294,26 @@ private fun StepItem(item: TranscriptItem, session: Session, previousTurn: Insta
             val turnActions = if (!item.steered && item.turn > 0 && !session.offlineQueued && session.status != SessionStatus.SESSION_STATUS_ARCHIVED &&
                 !session.isHerConversation
             ) actions else null
-            PromptBubble(
-                item.text, item.at, sender(item.asker.ifEmpty { session.createdBy }),
-                attachments = item.attachments, sessionID = session.sessionId, machineID = session.machineId, faded = session.offlineQueued,
-                note = note, turn = item.turn, turnActions = turnActions, seq = item.seq, quotes = item.quotes,
-            )
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Who wrote it and who confirmed it (docs/collaboration-collaborator.md §3.4).
+                if (byline != null && byline.text.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().testTag("message-byline"),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (byline.person != null) PersonAvatar(byline.person, 16.dp)
+                        T(byline.text, style = Type.caption, color = p.secondaryLabel, maxLines = 1)
+                    }
+                }
+                // A person's words are theirs, not an agent's: no agent header on them; other humans still use the quiet bubble.
+                PromptBubble(
+                    item.text, item.at, if (byline != null) null else sender(item.asker.ifEmpty { session.createdBy }),
+                    quiet = byline != null && byline.text.isNotEmpty(),
+                    attachments = item.attachments, sessionID = session.sessionId, machineID = session.machineId, faded = session.offlineQueued,
+                    note = note, turn = item.turn, turnActions = turnActions, seq = item.seq, quotes = item.quotes,
+                )
+            }
         }
         is TranscriptItem.Workspace -> WorkspaceLine(item.row)
         is TranscriptItem.ModelSwitch -> ModelSwitchLine(item.row, session.machineId)
@@ -605,6 +625,7 @@ fun PromptBubble(
     text: String,
     sent: Instant?,
     from: PromptSender? = null,
+    quiet: Boolean = false,
     attachments: List<AttachmentRef> = emptyList(),
     sessionID: String = "",
     machineID: String = "",
@@ -624,6 +645,7 @@ fun PromptBubble(
     val context = LocalContext.current
     val quoting = LocalSessionQuoting.current
     val hasText = text.isNotEmpty() || attachments.isEmpty()
+    val isOther = from != null || quiet
     val menu = {
         val items = copyMenu(context, model, text, sent, from?.name).toMutableList()
         if (turnActions != null && turn > 0) {
@@ -636,19 +658,17 @@ fun PromptBubble(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(start = 48.dp, top = if (from == null) 8.dp else 14.dp, bottom = 8.dp),
+            .padding(start = 48.dp, top = 8.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         sender()
+        if (from != null) AgentSenderHeader(from)
         Column(Modifier.alphaIf(faded, 0.62f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (attachments.isNotEmpty()) {
                 ContextMenu(menu, enabled = !hasText) {
-                    Box {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            for (att in attachments) AttachmentView(att, attachments, sessionID, machineID)
-                        }
-                        if (!hasText && from != null) SenderBadge(from, Modifier.offset((-10).dp, (-10).dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (att in attachments) AttachmentView(att, attachments, sessionID, machineID)
                     }
                 }
             }
@@ -656,45 +676,42 @@ fun PromptBubble(
                 val shape = Rounded(18.dp)
                 // No menu of its own, as on iOS: touch and hold selects in its words, and the selection's menu has
                 // Reply and 标记, and Copy, Rewind and Fork for the whole message.
-                Box {
-                    Column(
-                        Modifier
-                            .background(if (from == null) p.bubble else p.fill2, shape)
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        val ink = if (from == null) p.bubbleText else p.label
-                        Styled(color = ink) {
-                            if (quotes.isNotEmpty() && quoting != null) {
-                                QuotedInBubble(quotes.map { QuoteDraft(it) }, quoting.name, wholeAsReply = false, onBlue = from == null, show = quoting.show)
+                Column(
+                    Modifier
+                        .background(if (!isOther) p.bubble else p.fill2, shape)
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    val ink = if (!isOther) p.bubbleText else p.label
+                    Styled(color = ink) {
+                        if (quotes.isNotEmpty() && quoting != null) {
+                            QuotedInBubble(quotes.map { QuoteDraft(it) }, quoting.name, wholeAsReply = false, onBlue = !isOther, show = quoting.show)
+                        }
+                        if (text.isNotEmpty()) {
+                            val marks = quoting?.marks?.get(seq) ?: emptyList()
+                            val flash = quoting?.flash?.takeIf { it.seq == seq }?.text
+                            val ref = quoting?.takeIf { seq > 0 && it.canQuote }?.itemID?.invoke(seq)
+                            fun quote(words: String, partial: Boolean, mark: Boolean) {
+                                val to = quoting ?: return
+                                val q = QuoteDraft(ref = ref ?: return, own = true, text = words, partial = partial, mark = mark)
+                                if (mark) to.mark(q) else to.reply(q)
                             }
-                            if (text.isNotEmpty()) {
-                                val marks = quoting?.marks?.get(seq) ?: emptyList()
-                                val flash = quoting?.flash?.takeIf { it.seq == seq }?.text
-                                val ref = quoting?.takeIf { seq > 0 && it.canQuote }?.itemID?.invoke(seq)
-                                fun quote(words: String, partial: Boolean, mark: Boolean) {
-                                    val to = quoting ?: return
-                                    val q = QuoteDraft(ref = ref ?: return, own = true, text = words, partial = partial, mark = mark)
-                                    if (mark) to.mark(q) else to.reply(q)
-                                }
-                                CollapsibleBubbleText(
-                                    text = markedWords(text, marks, flash, p.mark, p.markLine),
-                                    color = ink,
-                                    stateKey = if (seq > 0) "prompt-$seq" else null,
-                                    flash = flash,
-                                ) { inner ->
-                                    io.hermesh.android.QuotingSelection(
-                                        whole = text,
-                                        reply = ref?.let { { w: String, partial: Boolean -> quote(w, partial, false) } },
-                                        mark = ref?.let { { w: String, partial: Boolean -> quote(w, partial, true) } },
-                                        message = promptWholeMessage(context, model, text, attachments, turn, turnActions),
-                                        tint = if (from == null) Color.White else null,
-                                    ) { inner() }
-                                }
+                            CollapsibleBubbleText(
+                                text = markedWords(text, marks, flash, p.mark, p.markLine),
+                                color = ink,
+                                stateKey = if (seq > 0) "prompt-$seq" else null,
+                                flash = flash,
+                            ) { inner ->
+                                io.hermesh.android.QuotingSelection(
+                                    whole = text,
+                                    reply = ref?.let { { w: String, partial: Boolean -> quote(w, partial, false) } },
+                                    mark = ref?.let { { w: String, partial: Boolean -> quote(w, partial, true) } },
+                                    message = promptWholeMessage(context, model, text, attachments, turn, turnActions),
+                                    tint = if (!isOther) Color.White else null,
+                                ) { inner() }
                             }
                         }
                     }
-                    if (from != null) SenderBadge(from, Modifier.offset((-10).dp, (-10).dp))
                 }
             }
         }
@@ -729,17 +746,25 @@ fun copyMenu(context: android.content.Context, model: io.hermesh.android.AppMode
     return out
 }
 
-/** The sender's face on the bubble's corner: its grant's avatar (Her's cat, an app's logo, an initial), ringed by the page. */
+/** Unified header above an agent-sent bubble (Scheme A): its grant's avatar (or neutral cpu icon) and name. */
 @Composable
-private fun SenderBadge(from: PromptSender, modifier: Modifier) {
-    Box(
-        modifier
-            .background(colors.background, CircleShape)
-            .padding(2.dp)
+private fun AgentSenderHeader(from: PromptSender) {
+    val p = colors
+    Row(
+        Modifier
             .clearAndSetSemantics { contentDescription = L("Sent by %@", from.name) }
             .testTag("prompt-sender"),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (from.client != null) GrantAvatar(from.client, 20.dp) else AgentLogo(from.name, 20.dp, initialOnly = true)
+        if (from.client != null) {
+            GrantAvatar(from.client, 16.dp)
+        } else {
+            Box(Modifier.size(16.dp).background(p.fill2, CircleShape), contentAlignment = Alignment.Center) {
+                Sym("cpu", 10.dp, color = p.secondaryLabel)
+            }
+        }
+        T(from.name, style = Type.caption, color = p.secondaryLabel, maxLines = 1)
     }
 }
 

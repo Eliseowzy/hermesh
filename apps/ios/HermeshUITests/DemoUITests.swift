@@ -166,13 +166,9 @@ final class DemoUITests: XCTestCase {
         tap("approve")
         XCTAssertTrue(app.descendants(matching: .any)["machine-joined"].waitForExistence(timeout: 10))
         tap("open-machine")
-        // Pausing is a button; paused, a banner resumes it (docs/settings-environments.md, D12).
-        reach("accept-sessions"); tap("accept-sessions")
-        XCTAssertTrue(app.buttons["env-resume"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["env-providers"].firstMatch.waitForExistence(timeout: 10))
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "demo-machine"; shot.lifetime = .keepAlways; add(shot)
-        reach("env-resume"); tap("env-resume")
-        XCTAssertTrue(app.buttons["env-resume"].waitForNonExistence(timeout: 10))
         reach("env-providers"); tap("env-providers")
         tap("agent-codex")
         tap("test-agent")
@@ -251,7 +247,7 @@ final class DemoUITests: XCTestCase {
         tap("exit-demo")
     }
 
-    /// Management pages belong to Account and Devices, including their details and nested sheets.
+    /// Management pages belong to Settings, including their details and nested sheets.
     func testAccountNavigation() {
         enterWorkDemo()
         tap("menu"); tap("account"); app.openAccountSettings()

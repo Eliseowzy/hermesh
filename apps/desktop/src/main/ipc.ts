@@ -8,6 +8,8 @@ import { cancelHerChatGpt, cancelHerConnector, herConsoleURL, herFilesKept, reop
 import { preferences, resolveTerminalProxyEnv, setPreferences, world } from "./notify";
 import { sendScreenMessage, startScreenStream, stopScreenStream } from "./screen";
 import { closeSessionPage, openCheckedFolder, openSessionFolder, openSessionPage, openSessionPageInBrowser, placeSessionPage, quickLookSessionFile, refOf, revealSessionFile, saveSessionFile } from "./sessionFiles";
+import { saveOfficeCopy } from "./officeSave";
+import { officeFonts } from "./officeFonts";
 import { platform } from "./platform";
 import { cancelSignIn, completeResume, completeSignIn, connectURL, errorMessage, signIn, signInPending, takeLinks } from "./signin";
 import { checkGitHubStar, starGitHubRepo } from "./star";
@@ -97,7 +99,7 @@ const terminalCommands: Record<TerminalCommand, string> = {
 export function registerIPC() {
   ipcMain.on("open-settings", (e, tab?: string) => trusted(e) && showSettings(typeof tab === "string" ? tab : undefined));
   // From the settings window: open a session or narrow search in the main window.
-  ipcMain.on("show-in-main", (e, f: { grant?: unknown; machine?: unknown; session?: unknown }) => {
+  ipcMain.on("show-in-main", (e, f: { grant?: unknown; machine?: unknown; session?: unknown; her?: unknown }) => {
     if (!trusted(e) || typeof f !== "object" || f === null) return;
     const c: Command | undefined =
       typeof f.session === "string"
@@ -106,7 +108,9 @@ export function registerIPC() {
           ? `searchGrant:${f.grant}`
           : typeof f.machine === "string"
             ? `searchMachine:${f.machine}`
-            : undefined;
+            : typeof f.her === "string" && /^[\w-]+(\/(browser|computer))?$/.test(f.her)
+              ? `her:${f.her}`
+              : undefined;
     if (!c) return;
     command(c);
   });
@@ -257,6 +261,33 @@ export function registerIPC() {
   });
   ipcMain.on("session-page-close", (e) => trusted(e) && closeSessionPage(e.sender));
   ipcMain.handle("session-page-browser", answer((file: unknown) => openSessionPageInBrowser(fileRef(file))));
+  const her = process.platform === "win32" ? "her.exe" : "her";
+  const fontBinary = app.isPackaged
+    ? path.join(process.resourcesPath, "..", process.platform === "darwin" ? "Helpers" : "bin", her)
+    : process.env.HERMESH_HER_BIN || path.resolve(import.meta.dirname, "../../../../her/target/debug", her);
+  ipcMain.handle("office-font", answer(officeFonts(fontBinary)));
+  const destinations = new WeakMap<WebContents, Map<string, string>>();
+  ipcMain.on("office-close-copy", (e, id: string) => {
+    if (trusted(e)) destinations.get(e.sender)?.delete(id);
+  });
+  ipcMain.handle("office-save-copy", (e, name: unknown, bytes: unknown, id?: unknown, saveAs?: unknown) => answer(async () => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win) return null;
+    let targets = destinations.get(e.sender);
+    if (!targets) {
+      targets = new Map();
+      destinations.set(e.sender, targets);
+      e.sender.once("did-navigate", () => destinations.delete(e.sender));
+    }
+    return saveOfficeCopy(targets, async (defaultPath, ext) => {
+      const result = await dialog.showSaveDialog(win, {
+        defaultPath,
+        filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+        properties: ["createDirectory", "showOverwriteConfirmation"],
+      });
+      return result.canceled ? null : result.filePath;
+    }, name, bytes, id, saveAs);
+  })(e));
   ipcMain.handle("session-file-save", answer((file: unknown, name: unknown) => saveSessionFile(fileRef(file), typeof name === "string" ? name : "file")));
   ipcMain.handle("session-file-reveal", answer((file: unknown) => revealSessionFile(fileRef(file))));
   ipcMain.handle("session-file-quicklook", (e, file: unknown, name: unknown) => {

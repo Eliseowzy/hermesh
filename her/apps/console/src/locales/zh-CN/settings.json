@@ -12,6 +12,15 @@
       "signedIn": "已登录 ChatGPT",
       "notStarted": "登录没有开始"
     },
+    "opencode": {
+      "note": "使用 OpenCode 账户登录（Go 订阅）",
+      "waiting": "等待在浏览器里登录…",
+      "waitingCode": "请在浏览器确认验证码 {{code}}…",
+      "expired": "登录已失效，请重新登录",
+      "openBrowser": "打开浏览器",
+      "origin": "OpenCode Go 订阅",
+      "signedIn": "已登录 OpenCode Go"
+    },
     "api": "API 与自定义服务",
     "add": "添加服务",
     "close": "关闭",
@@ -115,6 +124,10 @@
         "zhipu-coding-plan": {
           "name": "智谱 GLM Coding Plan",
           "note": "中国站账户"
+        },
+        "opencode-go": {
+          "name": "OpenCode Go",
+          "note": "OpenCode 订阅 · 多模型套餐"
         }
       }
     },

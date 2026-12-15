@@ -1,15 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import type { Anchor, PageQuads, PdfSelection, Rect } from "@hermesh/her-protocol";
+import { errorText, useStoreRef } from "../../store";
+import { bands, rectangles, type PdfSource } from "../../pdfContext";
+import { usePdfReading } from "./usePdfReading";
+import { PdfTranslation } from "./PdfTranslation";
+import { useCallback, useLayoutEffect, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "../../icons";
 import { loadPdf, outlineOf, pdfjs, viewerLib, type OutlineItem } from "./pdf";
 
-// A PDF over the window: the bar of its own tools — the page, zoom, search, outline and pages —
-// over pdf.js's viewer. Text can be selected and copied; nothing of it goes to the conversation.
+type SelectionCard = { selection: PdfSelection; text: string; png?: string; x: number; y: number };
 
 type PdfViewer = InstanceType<Awaited<ReturnType<typeof viewerLib>>["PDFViewer"]>;
 type EventBus = InstanceType<Awaited<ReturnType<typeof viewerLib>>["EventBus"]>;
 
-export function PdfView({ bytes, name }: { bytes: Uint8Array; name: string }) {
+export function PdfView({ bytes, name, source = { path: name }, onAdded }: { bytes: Uint8Array; name: string; source?: PdfSource; onAdded?: () => void }) {
   const { t } = useTranslation("her");
   const scroller = useRef<HTMLDivElement>(null);
   const pagesEl = useRef<HTMLDivElement>(null);
@@ -18,7 +22,7 @@ export function PdfView({ bytes, name }: { bytes: Uint8Array; name: string }) {
   const [pdf, setPdf] = useState<pdfjs.PDFDocumentProxy | null>(null);
   const [outline, setOutline] = useState<OutlineItem[]>([]);
   const [error, setError] = useState<string | null>(null);
-  // Asked for when pdf.js needs one; given to pdf.js only, kept nowhere.
+  // Only used in memory by the viewer and the scoped PDF reader.
   const [password, setPassword] = useState<string | undefined>(undefined);
   const [asking, setAsking] = useState<{ wrong: boolean } | null>(null);
   const [page, setPageNo] = useState(1);
@@ -28,6 +32,159 @@ export function PdfView({ bytes, name }: { bytes: Uint8Array; name: string }) {
   const [matches, setMatches] = useState<{ current: number; total: number } | null>(null);
   const [side, setSide] = useState<"outline" | "pages" | null>(null);
   const searchBox = useRef<HTMLInputElement>(null);
+
+  const reading = usePdfReading(source, bytes, pdf, page, password);
+  const st = useStoreRef();
+  const [region, setRegion] = useState(false);
+  const [selection, setSelection] = useState<SelectionCard>();
+  const [box, setBox] = useState<DOMRect>();
+  const [busy, setBusy] = useState(false);
+  const [flash, setFlash] = useState<Anchor[]>([]);
+  const [translate, setTranslate] = useState<"split" | "only">();
+  const [initialized, setInitialized] = useState(false);
+  const place = (page: number) => {
+    const view = viewer.current?.getPageView(page - 1);
+    if (!view?.div) return;
+    const area = (view.div.querySelector(".canvasWrapper") ?? view.div).getBoundingClientRect();
+    const coords = (r: DOMRect): Rect => {
+      const [x, y] = view.viewport.convertToPdfPoint(r.left - area.left, r.top - area.top);
+      const [a, b] = view.viewport.convertToPdfPoint(r.right - area.left, r.bottom - area.top);
+      return { x0: Math.min(x, a), x1: Math.max(x, a), y0: Math.min(y, b), y1: Math.max(y, b) };
+    };
+    return { view, area, coords };
+  };
+  const [initialPage] = useState(reading.initial);
+  const noteBox = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (selection) noteBox.current?.focus({ preventScroll: true }); }, [selection]);
+  const focus = useCallback((anchors: Anchor[]) => {
+    const a = anchors[0];
+    if (!a || !pdf || a.page < 1 || a.page > pdf.numPages) return;
+    setTranslate(mode => mode === "only" ? "split" : mode);
+    setSelection(undefined);
+    const top = rectangles(a).reduce((max, r) => Math.max(max, r.y1), -Infinity);
+    // Wait for the original to be visible when leaving translation-only mode.
+    requestAnimationFrame(() => viewer.current?.scrollPageIntoView({
+      pageNumber: a.page, destArray: Number.isFinite(top) ? [null, { name: "XYZ" }, null, top + 36, null] : undefined,
+    }));
+    setFlash(anchors);
+  }, [pdf]);
+  const setJump = reading.chat?.setJump;
+  useEffect(() => {
+    if (!initialized || !reading.jump || !reading.sha256 || !pdf) return;
+    setJump?.(undefined);
+    const expected = reading.jump.source.sha256;
+    if (expected && expected !== reading.sha256) return st.current.show(t("pdf.stale"));
+    focus(reading.jump.anchors);
+  }, [initialized, reading.jump, reading.sha256, focus, st, t, pdf, setJump]);
+  useEffect(() => {
+    if (!flash.length) return;
+    const timer = setTimeout(() => setFlash([]), 2400);
+    return () => clearTimeout(timer);
+  }, [flash]);
+
+  // Paint in page coordinates, so zoom and scrolling preserve the source position.
+  useLayoutEffect(() => {
+    const layers: HTMLElement[] = [];
+    const mark = (page: number, rects: Rect[]) => {
+      const pos = place(page);
+      if (!pos) return;
+      const layer = document.createElement("div");
+      layer.className = selection ? "pdf-selection" : "pdf-flash";
+      for (const r of rects) {
+        const [x, y, x2, y2] = pos.view.viewport.convertToViewportRectangle([r.x0, r.y0, r.x1, r.y1]);
+        const rect = document.createElement("i");
+        Object.assign(rect.style, { left: Math.min(x, x2) + "px", top: Math.min(y, y2) + "px", width: Math.abs(x - x2) + "px", height: Math.abs(y - y2) + "px" });
+        layer.append(rect);
+      }
+      pos.view.div.append(layer);
+      layers.push(layer);
+    };
+    if (selection) {
+      const s = selection.selection;
+      mark(s.page, s.rect ? [s.rect] : bands(s.quads ?? []));
+      s.more?.forEach(p => mark(p.page, bands(p.quads)));
+    } else flash.forEach(a => mark(a.page, rectangles(a)));
+    return () => layers.forEach(l => l.remove());
+  }, [selection, flash, scale]);
+
+  const showCard = (s: PdfSelection, area: DOMRect, text: string, png?: string) => {
+    const pane = scroller.current!.getBoundingClientRect();
+    setSelection({ selection: s, text, png, x: area.right - pane.left, y: area.bottom - pane.top });
+  };
+  const selectText = () => {
+    if (region || !reading.chat || busy) return;
+    const sel = window.getSelection();
+    if (!sel?.rangeCount || sel.isCollapsed || !scroller.current?.contains(sel.anchorNode) || !scroller.current.contains(sel.focusNode)) return;
+    const range = sel.getRangeAt(0);
+    const text = range.toString().trim();
+    if (!text) return;
+    const rects = [...range.getClientRects()].filter(r => r.width > 0.5 && r.height > 0.5);
+    const pages: PageQuads[] = [];
+    let end: DOMRect | undefined;
+    for (const el of pagesEl.current!.querySelectorAll<HTMLElement>(".page")) {
+      if (!range.intersectsNode(el)) continue;
+      const n = Number(el.dataset.pageNumber);
+      const pos = place(n);
+      if (!pos) continue;
+      const a = pos.area;
+      const inside = rects.filter(r => r.height < a.height / 4 && r.left + r.width / 2 >= a.left && r.left + r.width / 2 <= a.right && r.top >= a.top - 1 && r.bottom <= a.bottom + 1);
+      if (!inside.length) continue;
+      end = inside.at(-1);
+      pages.push({ page: n, quads: inside.map(pos.coords) });
+    }
+    const first = pages.shift();
+    if (first && end) showCard({ ...first, more: pages }, end, text);
+  };
+  const drag = useRef<{ page: number; x: number; y: number } | null>(null);
+  const begin = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (busy || e.button !== 0) return;
+    setSelection(undefined);
+    if (!region) return;
+    const el = (e.target as HTMLElement).closest<HTMLElement>(".page");
+    if (!el) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { page: Number(el.dataset.pageNumber), x: e.clientX, y: e.clientY };
+  };
+  const move = (e: React.PointerEvent, finish: boolean) => {
+    const start = drag.current;
+    if (!start) return;
+    const pos = place(start.page);
+    if (!pos) return;
+    const { area, view } = pos;
+    const x = Math.max(area.left, Math.min(area.right, e.clientX));
+    const y = Math.max(area.top, Math.min(area.bottom, e.clientY));
+    const r = new DOMRect(Math.min(start.x, x), Math.min(start.y, y), Math.abs(start.x - x), Math.abs(start.y - y));
+    const pane = scroller.current!.getBoundingClientRect();
+    if (!finish) return setBox(new DOMRect(r.x - pane.left, r.y - pane.top, r.width, r.height));
+    drag.current = null;
+    setBox(undefined);
+    const canvas = view.div.querySelector("canvas");
+    if (!canvas || r.width < 6 || r.height < 6) return;
+    const c = canvas.getBoundingClientRect();
+    const kx = canvas.width / c.width, ky = canvas.height / c.height;
+    const out = document.createElement("canvas");
+    const fit = Math.min(1, 1600 / Math.max(r.width * kx, r.height * ky));
+    out.width = Math.round(r.width * kx * fit);
+    out.height = Math.round(r.height * ky * fit);
+    out.getContext("2d")!.drawImage(canvas, (r.x - c.left) * kx, (r.y - c.top) * ky, r.width * kx, r.height * ky, 0, 0, out.width, out.height);
+    showCard({ page: start.page, rect: pos.coords(r) }, r, "", out.toDataURL("image/png").split(",")[1]);
+  };
+  const add = async (form: HTMLFormElement) => {
+    if (!selection || busy || reading.stale) return;
+    setBusy(true);
+    try {
+      const part = await reading.resolve(selection.selection, selection.text, String(new FormData(form).get("note") ?? ""), selection.png);
+      if (!form.isConnected) return;
+      reading.chat?.add(part);
+      setFlash(part.quote.anchors);
+      setSelection(undefined);
+      window.getSelection()?.removeAllRanges();
+      scroller.current?.focus();
+      onAdded?.();
+    } catch (e) { st.current.show(errorText(e)); }
+    finally { setBusy(false); }
+  };
 
   // The viewer: pdf.js lays out every page, renders those in sight, and keeps a text layer to
   // select and search in. Links go out only as https (the window opens nothing else).
@@ -55,6 +212,8 @@ export function PdfView({ bytes, name }: { bytes: Uint8Array; name: string }) {
         if (!live) return void doc.destroy();
         eventBus.on("pagesinit", () => {
           v.currentScaleValue = "page-width";
+          if (initialPage > 1) v.currentPageNumber = Math.min(initialPage, doc!.numPages);
+          setInitialized(true);
         });
         eventBus.on("pagechanging", (e: { pageNumber: number }) => setPageNo(e.pageNumber));
         eventBus.on("scalechanging", (e: { scale: number }) => setScale(e.scale));
@@ -79,7 +238,17 @@ export function PdfView({ bytes, name }: { bytes: Uint8Array; name: string }) {
       bus.current = null;
       void doc?.destroy();
     };
-  }, [bytes, password]);
+  }, [bytes, password, initialPage]);
+
+  // Changing columns can otherwise let PDF.js choose the adjacent page after
+  // the resize. Keep the same page until the user actually navigates.
+  useLayoutEffect(() => {
+    const v = viewer.current;
+    if (!v?.pdfDocument) return;
+    const current = v.currentPageNumber;
+    if (v.currentScaleValue === "page-width") v.currentScaleValue = "page-width";
+    v.currentPageNumber = current;
+  }, [translate]);
 
   // Fit to width stays fit to width as the window's width changes.
   useEffect(() => {
@@ -144,7 +313,13 @@ export function PdfView({ bytes, name }: { bytes: Uint8Array; name: string }) {
   // Keys while the view has focus: ⌘F search, ⌘+ ⌘- ⌘0 zoom; Esc closes the search before the preview.
   const onKeyDown = (e: React.KeyboardEvent) => {
     const mod = e.metaKey || e.ctrlKey;
-    if (mod && e.key === "f") {
+    if (e.key === "Escape" && (selection || region || translate) && query === null) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (selection) setSelection(undefined);
+      else if (region) setRegion(false);
+      else setTranslate(undefined);
+    } else if (mod && e.key === "f") {
       e.preventDefault();
       setQuery((q) => q ?? "");
       setTimeout(() => searchBox.current?.select());
@@ -173,6 +348,14 @@ export function PdfView({ bytes, name }: { bytes: Uint8Array; name: string }) {
           <button className={`tb ${side ? "on" : ""}`} title={t("preview.sidebar")} aria-label={t("preview.sidebar")} aria-pressed={side !== null} disabled={!pdf} onClick={() => setSide(side ? null : outline.length ? "outline" : "pages")}>
             <Icon name="sidebar" />
           </button>
+          {reading.chat && <>
+            <button className="tb" title={t("pdf.region")} aria-label={t("pdf.region")} aria-pressed={region} disabled={!pdf || reading.stale}
+              onClick={() => { setRegion(!region); setSelection(undefined); if (translate === "only") setTranslate("split"); scroller.current?.focus(); }}>
+              <Icon name="edit" />
+            </button>
+            <button className="tb" title={t("pdf.translate")} aria-label={t("pdf.translate")} aria-pressed={!!translate} disabled={!pdf}
+              onClick={() => { setSelection(undefined); setRegion(false); setTranslate(translate ? undefined : (scroller.current?.clientWidth ?? 0) >= 820 ? "split" : "only"); }}>文/A</button>
+          </>}
           <span className="dcp-sep" />
           <form
             className="dcp-page"
@@ -223,8 +406,9 @@ export function PdfView({ bytes, name }: { bytes: Uint8Array; name: string }) {
       )}
       <div className="dcp-body">
         {side && pdf && <Side side={side} setSide={setSide} outline={outline} pdf={pdf} page={page} go={goPage} />}
-        <div className="dcp-view">
-          <div className="dcp-scroll" ref={scroller} tabIndex={0}>
+        <div className={region ? "dcp-view pdf-region" : "dcp-view"} style={translate === "only" ? { position: "absolute", inset: "0 50% 0 0", visibility: "hidden" } : undefined}>
+          <div className="dcp-scroll" ref={scroller} tabIndex={0} onMouseUp={selectText} onPointerDown={begin}
+            onPointerMove={e => move(e, false)} onPointerUp={e => move(e, true)} onPointerCancel={() => { drag.current = null; setBox(undefined); }}>
             <div className="pdfViewer" ref={pagesEl} />
           </div>
           {!pdf && !error && !asking && (
@@ -245,7 +429,28 @@ export function PdfView({ bytes, name }: { bytes: Uint8Array; name: string }) {
               />
             </div>
           )}
+          {region && !selection && !box && <button className="pdf-hint" onClick={() => setRegion(false)}>{t("pdf.hint")}</button>}
+          {box && <div className="pdf-box" style={{ left: box.x, top: box.y, width: box.width, height: box.height }} />}
+          {reading.stale && <div className="dcp-error">{t("pdf.stale")}</div>}
+          {selection && <form className="pdf-note" role="dialog" aria-label={t("pdf.add")} key={JSON.stringify([selection.x, selection.y])}
+            style={{ left: "clamp(6px," + (selection.x - 148) + "px,100% - 302px)", top: "clamp(6px," + (selection.y + 8) + "px,100% - 158px)" }}
+            onSubmit={e => { e.preventDefault(); void add(e.currentTarget); }}>
+            <header><b>{selection.png ? t("pdf.region") : t("pdf.text")}</b>
+              <span>{selection.text || t("pdf.at", { page: selection.selection.page })}</span>
+              <button type="button" aria-label={t("pdf.cancel")} onClick={() => setSelection(undefined)}><Icon name="x" /></button>
+            </header>
+            <textarea ref={noteBox} name="note" rows={2} maxLength={4000} placeholder={t("pdf.note")} onKeyDown={e => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }
+            }} />
+            <button type="submit" disabled={busy || reading.stale}>{t("pdf.add")} ↵</button>
+          </form>}
         </div>
+        {translate && pdf && <PdfTranslation pdf={pdf} page={page} split={translate === "split"} go={goPage}
+          toggle={() => setTranslate(translate === "only" ? "split" : "only")}
+          focus={part => focus([{ kind: "text", page, text: part.text, quads: bands(part.rects) }])} />}
       </div>
     </div>
   );

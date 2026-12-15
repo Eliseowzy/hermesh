@@ -1106,8 +1106,10 @@ func (o *Owner) RevokeShare(ctx context.Context, shareID string) error {
 	return err
 }
 
-// revokeSharesOf ends the shares of a session that was deleted.
+// revokeSharesOf ends the shares of a session that was deleted, and
+// withdraws this device's invites to it.
 func (o *Owner) revokeSharesOf(sessionID string) {
+	o.withdrawInvitesTo([]string{sessionID})
 	o.shr.mu.Lock()
 	var ids []string
 	for _, e := range o.shr.mine.GetShares() {
@@ -1125,6 +1127,40 @@ func (o *Owner) revokeSharesOf(sessionID string) {
 		defer cancel()
 		if _, err := o.revoke(ctx, &identityv1.RevocationList{OwnerId: o.ownerIDNow(), RevokedShareIds: ids}); err != nil {
 			o.log.Warn("owner: ending the shares of a deleted session", "session", sessionID, "err", err)
+		}
+	}()
+}
+
+// withdrawInvitesTo takes back the invites this device made to sessions that
+// were deleted, answered or not. Only it knows which session an invite is
+// for, so it does this whichever device deleted them.
+func (o *Owner) withdrawInvitesTo(sessionIDs []string) {
+	if len(sessionIDs) == 0 {
+		return
+	}
+	all := o.shr.invites()
+	var offers []string
+	for _, i := range all {
+		if slices.Contains(sessionIDs, i.SessionID) {
+			offers = append(offers, i.OfferID)
+		}
+	}
+	if len(offers) == 0 {
+		return
+	}
+	// Here first: from now on none can be approved, even if the relay is not reached.
+	o.shr.saveJSON(kShareInvites, slices.DeleteFunc(all, func(i shareInvite) bool { return slices.Contains(offers, i.OfferID) }))
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		ctl, _, err := o.control(ctx)
+		for _, id := range offers {
+			if err == nil {
+				_, err = ctl.DeclineShareRequest(ctx, &relayv1.DeclineShareRequestRequest{OfferId: id})
+			}
+		}
+		if err != nil {
+			o.log.Warn("owner: withdrawing the invites to a deleted session", "err", err)
 		}
 	}()
 }

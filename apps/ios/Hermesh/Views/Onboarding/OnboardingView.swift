@@ -361,7 +361,7 @@ struct OnboardingView: View {
 
     private var ownServer: some View {
         GuidePage(back: { go(.welcome) }, title: claiming ? Text("Set up your own server") : Text("Join your own server"),
-                  lede: claiming ? Text("Type your server’s address and the claim code it printed when it started. This iPhone becomes its owner.") : Text("Type the connection address one of your trusted devices shows (on a Mac: Settings › Account and Devices).")) {
+                  lede: claiming ? Text("Type your server’s address and the claim code it printed when it started. This iPhone becomes its owner.") : Text("Type the connection address one of your trusted devices shows (on a Mac: Settings › Account).")) {
             VStack(alignment: .leading, spacing: 14) {
                 TextField(claiming ? "relay.example.com" : "relay.example.com/o_…", text: $address)
                     .font(.body.monospaced()).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)

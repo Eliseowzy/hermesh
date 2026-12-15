@@ -42,7 +42,6 @@ struct SheetHost: View {
             MigrateSessionSheet(sessionID: sessionID, targetMachineID: targetMachineID)
         case .wake(let client, let agent, let wake): WakeSheet(clientID: client, agent: agent, existing: wake)
         case .share(let id): SharePanel(sessionID: id)
-        case .shareWho(let id): ShareWhoSheet(sessionID: id).presentationDetents([.medium, .large])
         case .acceptShare(let link): AcceptShareSheet(link: link)
         }
     }

@@ -2,8 +2,7 @@
 //! join; reading for the agent, atomic edit batches (as revisions by default), review, undo of
 //! the kernel's own edits, and rendering of saved bytes.
 //!
-//! [`Word::save`] writes the `.docx` in-process with the fork's `docx-native-save`, the Rust
-//! port of the engine's TypeScript `saveYrsDocx`: unchanged parts keep their source bytes. The
+//! [`Word::save`] uses the editing session’s native package writer. The
 //! desktop's serializer process (the TypeScript save itself, from [`Word::source_bytes`],
 //! [`Word::encode_state`] and [`Word::peer_metadata`]) remains as a fallback and a reference;
 //! either way the kernel checks the bytes with [`Word::check_saved`] before replacing the file
@@ -21,24 +20,23 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use betteroffice_docx::fonts::FontError;
 use docx_edit::session::{EditSessionCore, EngineResult, Host};
-use docx_native_save::OpenedSource;
-pub use docx_native_save::SaveOptions;
+pub use docx_edit::save::session::SessionSaveOptions as SaveOptions;
 use serde_json::{Value, json};
 
 pub use ops::{
     Align, Applied, Edge, EditBatch, EditMode, NewParagraph, ReviewAction, RowPosition, WordOp,
 };
 pub use read::{
-    CellPosition, Comment, Found, ListItem, OBJECT, OutlineEntry, ParagraphView, Revision,
+    CellPosition, Comment, Found, InlineRun, ListItem, OBJECT, OutlineEntry, ParagraphView, Revision,
     RevisionKind,
 };
 pub use compare::package_difference;
-pub use render::{page_count, render_page};
+pub use render::{page_count, render_page, render_page_with_count};
 
 use read::Paragraph;
 
 /// The engine build. Keep in step with the `docx-edit` rev in the workspace Cargo.toml.
-pub const ENGINE: &str = "betteroffice 301ce547";
+pub const ENGINE: &str = "betteroffice 8d8b8224d";
 
 /// The Yrs client id of the kernel's own edits; see [`Word::client_id`].
 const CLIENT_ID: u64 = 1;
@@ -102,19 +100,15 @@ pub struct Word {
     session: EditSessionCore,
     source: Vec<u8>,
     sha256: String,
-    /// What the native save keeps of the opening, or why it could not (then only the desktop's
-    /// serializer can write this document).
-    opened: std::result::Result<OpenedSource, String>,
 }
 
 impl Word {
     pub fn open(bytes: Vec<u8>) -> Result<Self> {
-        let session = new_session();
+        let session = new_session(CLIENT_ID);
         let receipt = engine(session.open_docx(&bytes, true, None, None))?;
         let opened = parse(&receipt)?;
         seed_comments(&session, opened.pointer(OPENED_COMMENTS))?;
         drop(opened);
-        let native = OpenedSource::after_open(bytes.clone(), &receipt).map_err(|e| e.to_string());
         // After seeding, so opening is not a step to undo.
         session.track_undo();
         let digest = ring::digest::digest(&ring::digest::SHA256, &bytes);
@@ -123,7 +117,6 @@ impl Word {
             session,
             source: bytes,
             sha256,
-            opened: native,
         })
     }
 
@@ -173,7 +166,7 @@ impl Word {
             .map_err(|e| WordError::Update(e.to_string()))
     }
 
-    /// Every body paragraph in reading order, table cells row by row where the table stands.
+    /// Body in reading order (including tables), then headers and footers.
     pub fn outline(&self) -> Result<Vec<OutlineEntry>> {
         read::outline(&self.session)
     }
@@ -204,7 +197,12 @@ impl Word {
     /// They run on a private copy of the session; only when every one succeeds does the copy's
     /// update land here (and go to replicas as [`Applied::update`]).
     pub fn apply(&self, batch: &EditBatch) -> Result<Applied> {
-        let draft = self.draft()?;
+        self.apply_as(batch, CLIENT_ID)
+    }
+
+    /// Produce a batch on an isolated device copy using its own Yrs client clock.
+    pub fn apply_as(&self, batch: &EditBatch, client_id: u64) -> Result<Applied> {
+        let draft = self.draft(client_id)?;
         let base = self.state_vector();
         let before: BTreeSet<String> = read::revisions(&draft)?.into_iter().map(|r| r.id).collect();
         let step = Step {
@@ -214,8 +212,9 @@ impl Word {
             suggest: batch.mode == EditMode::Suggest,
         };
         let mut touched = Vec::new();
+        let mut mixed_styles = Vec::new();
         for (index, op) in batch.edits.iter().enumerate() {
-            step.run(op, &mut touched)
+            step.run(op, &mut touched, &mut mixed_styles)
                 .map_err(|message| WordError::Step {
                     step: index,
                     message,
@@ -242,6 +241,7 @@ impl Word {
         Ok(Applied {
             revision_ids_created: created,
             paragraphs_touched: touched,
+            mixed_styles,
             update,
         })
     }
@@ -293,6 +293,14 @@ impl Word {
         self.encode_diff(&sv)
     }
 
+    /// Replay one verified Host journal entry. Never use this for a peer update.
+    pub fn replay_own_edit(&self, update: &[u8]) -> Result<()> {
+        self.session.add_undo_boundary();
+        engine(self.session.apply_local_update(update))?;
+        self.session.add_undo_boundary();
+        Ok(())
+    }
+
     /// Takes back this document's last own batch; replicas' edits are not in its history and
     /// stay. `None` when there is nothing to take back.
     pub fn undo(&self) -> Result<Option<Vec<u8>>> {
@@ -309,18 +317,15 @@ impl Word {
     /// The `.docx` of the document as it is now, written in-process: what the desktop's
     /// serializer writes from the same state (`saveYrsDocx`). Only reads the session.
     pub fn save(&self) -> Result<Vec<u8>> {
-        self.save_with(&SaveOptions::default())
+        self.save_with(&SaveOptions {
+            now: now_iso(),
+            ..SaveOptions::default()
+        })
     }
 
-    /// [`Word::save`] with the writer's options; `record_saved_paragraph_ids` is always off,
-    /// so saving is never a change to the document.
+    /// Serialize the current session without changing the collaboration history.
     pub fn save_with(&self, options: &SaveOptions) -> Result<Vec<u8>> {
-        let opened = self.opened.as_ref().map_err(|e| WordError::Save(e.clone()))?;
-        let options = SaveOptions {
-            record_saved_paragraph_ids: false,
-            ..options.clone()
-        };
-        docx_native_save::save_docx(&self.session, opened, &options)
+        self.session.save_docx(options)
             .map(|saved| saved.bytes)
             .map_err(|e| WordError::Save(e.to_string()))
     }
@@ -339,8 +344,8 @@ impl Word {
     }
 
     /// A copy of the session to run a batch on: the same state, source and client.
-    fn draft(&self) -> Result<EditSessionCore> {
-        let draft = new_session();
+    fn draft(&self, client_id: u64) -> Result<EditSessionCore> {
+        let draft = new_session(client_id);
         let metadata = engine(self.session.encode_peer_metadata())?;
         engine(draft.bootstrap_peer(&self.encode_state(), &metadata, Some(self.source.clone())))?;
         Ok(draft)
@@ -356,7 +361,7 @@ struct Step<'a> {
 }
 
 impl Step<'_> {
-    fn run(&self, op: &WordOp, touched: &mut Vec<String>) -> std::result::Result<(), String> {
+    fn run(&self, op: &WordOp, touched: &mut Vec<String>, mixed: &mut Vec<String>) -> std::result::Result<(), String> {
         let mut touch = |id: &str| {
             if !touched.iter().any(|t| t == id) {
                 touched.push(id.to_owned());
@@ -370,6 +375,28 @@ impl Step<'_> {
             } => {
                 let p = self.paragraph(paragraph)?;
                 self.once(&p, find)?;
+                if find == replace {
+                    return Ok(());
+                }
+                // Validate the full quote first. Never change the user's tracked revision range.
+                let (find, replace) = if self.suggest {
+                    (find.as_str(), replace.as_str())
+                } else {
+                    narrow(&p.text, find, replace)
+                };
+                if !replace.is_empty() {
+                    let runs = read::runs(self.draft, &p).map_err(|e| e.to_string())?;
+                    if runs.len() > 1 && !runs.iter().any(|r| r.text.contains(find)) && !mixed.contains(paragraph) {
+                        if !self.suggest && let Some(parts) = split_replacement(&p.text, find, replace, &runs) {
+                            for (old, new) in parts {
+                                self.edit(json!({ "op": "replaceText", "target": search(&p, &old), "text": new }))?;
+                            }
+                            touch(paragraph);
+                            return Ok(());
+                        }
+                        mixed.push(paragraph.clone());
+                    }
+                }
                 let step = if replace.is_empty() {
                     json!({ "op": "deleteText", "target": search(&p, find) })
                 } else {
@@ -811,6 +838,67 @@ impl Step<'_> {
     }
 }
 
+/// Keep unchanged runs as anchors when substitutions differ in length. Split a
+/// changed region by width only if every boundary is still unambiguous. Simulate
+/// searches before applying any step, since each replacement can affect later ones.
+fn split_replacement(text: &str, old: &str, new: &str, runs: &[InlineRun]) -> Option<Vec<(String, String)>> {
+    if runs.len() > 64 || runs.iter().map(|r| r.text.as_str()).collect::<String>() != text {
+        return None;
+    }
+    let start = text.find(old)?;
+    let end = start + old.len();
+    let mut at = 0;
+    let mut spans = Vec::new();
+    for run in runs {
+        let from = at.max(start);
+        at += run.text.len();
+        let to = at.min(end);
+        if from < to {
+            spans.push(&text[from..to]);
+        }
+    }
+    let mut updated = text.to_owned();
+    let mut parts = Vec::new();
+    let mut remaining = new;
+    while !spans.is_empty() {
+        let anchor = spans.iter().enumerate().find_map(|(i, &s)| {
+            let pos = remaining.find(s)?;
+            (pos > 0 && i > 0 && remaining.rfind(s) == Some(pos)
+                && old.find(s) == old.rfind(s)).then_some((i, pos))
+        });
+        let (count, len) = anchor.unwrap_or((spans.len(), remaining.len()));
+        let mut target = remaining[..len].chars();
+        for &before in &spans[..count] {
+            let width = if count == 1 { remaining[..len].chars().count() } else { before.chars().count() };
+            let after: String = target.by_ref().take(width).collect();
+            if after.chars().count() != width || after.is_empty() { return None; }
+            if after == before { continue; }
+            if updated.find(before)? != updated.rfind(before)? { return None; }
+            updated = updated.replacen(before, &after, 1);
+            parts.push((before.to_owned(), after));
+        }
+        if target.next().is_some() { return None; }
+        if anchor.is_none() { break; }
+        remaining = &remaining[len + spans[count].len()..];
+        spans.drain(..=count);
+    }
+    (updated == text.replacen(old, new, 1)).then_some(parts)
+}
+
+/// Strip unchanged context only when the resulting quote still identifies that exact occurrence.
+fn narrow<'a>(paragraph: &str, old: &'a str, new: &'a str) -> (&'a str, &'a str) {
+    let prefix: usize = old.chars().zip(new.chars()).take_while(|(a,b)| a == b)
+        .map(|(a,_)| a.len_utf8()).sum();
+    let suffix: usize = old[prefix..].chars().rev().zip(new[prefix..].chars().rev())
+        .take_while(|(a,b)| a == b).map(|(a,_)| a.len_utf8()).sum();
+    let field = &old[prefix..old.len()-suffix];
+    if !field.is_empty() && paragraph.find(field) == paragraph.rfind(field) {
+        (field, &new[prefix..new.len()-suffix])
+    } else {
+        (old, new)
+    }
+}
+
 fn search(p: &Paragraph, find: &str) -> Value {
     json!({ "kind": "search", "text": find, "within": { "kind": "paragraph", "story": p.story, "paraId": p.id }, "view": "accepted" })
 }
@@ -868,7 +956,7 @@ fn seed_comments(session: &EditSessionCore, comments: Option<&Value>) -> Result<
     Ok(())
 }
 
-fn new_session() -> EditSessionCore {
+fn new_session(client_id: u64) -> EditSessionCore {
     static ENTROPY: AtomicU64 = AtomicU64::new(0);
     let seed = now_ms() ^ 0x9e37_79b9_7f4a_7c15;
     let host = Host::new(
@@ -878,7 +966,7 @@ fn new_session() -> EditSessionCore {
         }),
         Arc::new(|| now_ms() as f64),
     );
-    EditSessionCore::new(CLIENT_ID, host)
+    EditSessionCore::new(client_id, host)
 }
 
 fn now_ms() -> u64 {
@@ -890,7 +978,8 @@ fn now_ms() -> u64 {
 
 /// Now as Word writes revision dates: `2026-11-07T01:02:03Z`.
 fn now_iso() -> String {
-    let secs = (now_ms() / 1000) as i64;
+    let millis = now_ms();
+    let secs = (millis / 1000) as i64;
     let (days, rest) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
     let z = days + 719_468;
@@ -903,10 +992,11 @@ fn now_iso() -> String {
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
     format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
         rest / 3600,
         rest % 3600 / 60,
-        rest % 60
+        rest % 60,
+        millis % 1000
     )
 }
 

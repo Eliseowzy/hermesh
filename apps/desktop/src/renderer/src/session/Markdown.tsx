@@ -1,3 +1,5 @@
+import { PdfCitation } from "../PdfChat";
+import { citation } from "../pdfContext";
 import { Component, createContext, lazy, memo, Suspense, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown, { type Components } from "react-markdown";
@@ -239,6 +241,8 @@ function codeOf(pre: HNode | undefined): { lang: string; text: string } | null {
 
 const components: Components = {
   a: ({ href, children, node, ...props }) => {
+    const cite = citation(href);
+    if (cite) return <PdfCitation {...cite}>{children}</PdfCitation>;
     if (href?.startsWith("#")) return <Anchor href={href} {...props}>{children}</Anchor>;
     return <DocAwareLink href={href}>{children}</DocAwareLink>;
   },

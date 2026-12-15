@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -41,15 +41,19 @@ test("Settings › Agent 提供方: environments with Her ready offer 让 Her �
     await nav.getByRole("button", { name: /^work-mac/ }).click();
     await settings.getByRole("main", { name: "work-mac" }).getByRole("listitem", { name: "Agent 提供方" }).click();
     const workProviders = settings.getByRole("main", { name: "Agent 提供方" });
+    const fold = (p: Locator) => p.getByRole("button", { name: /^未安装（\d+）$/ });
+    await expect(fold(workProviders)).toBeVisible({ timeout: 30_000 });
+    if ((await fold(workProviders).getAttribute("aria-expanded")) === "false") await fold(workProviders).click();
     const workMissing = workProviders.getByRole("list", { name: "未安装" });
     await expect(workMissing).toBeVisible({ timeout: 30_000 });
     await expect(workMissing.getByRole("button", { name: "让 Her 安装" })).toHaveCount(0);
     await expect(workMissing.getByRole("button", { name: "安装说明" }).first()).toBeVisible();
 
     // 3. Switch to this Mac (Her IS enabled and model-ready) -> Agent 提供方.
-    await nav.getByRole("button", { name: new RegExp(`^${thisComputer}`) }).click();
-    await settings.getByRole("main", { name: thisComputer }).getByRole("listitem", { name: "Agent 提供方" }).click();
+    await nav.getByRole("button", { name: "Agent 提供方" }).click();
     const localProviders = settings.getByRole("main", { name: "Agent 提供方" });
+    await expect(fold(localProviders)).toBeVisible({ timeout: 30_000 });
+    if ((await fold(localProviders).getAttribute("aria-expanded")) === "false") await fold(localProviders).click();
     const localMissing = localProviders.getByRole("list", { name: "未安装" });
     await expect(localMissing).toBeVisible({ timeout: 30_000 });
 

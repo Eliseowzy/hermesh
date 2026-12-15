@@ -3,6 +3,25 @@
     "improvements": [],
     "fixes": []
   },
+  "0.8.0": {
+    "improvements": [
+      "Share sessions to observe or collaborate across Desktop, iPhone, iPad and Android: invite by link or email over direct connections, confirm guests, switch roles between observer and collaborator, send or decline waiting collaborator messages, and receive push notifications for sharing activity.",
+      "Native Android client joins every release with a signed APK, bringing the iPhone experience including session sharing, locally authenticated remote desktop and storage management; on Apple devices, the iOS app now supports iPad with elastic wide-sidebar layouts and refined Duo side-panel controls.",
+      "Office document creation, delivery validation and cross-device collaborative editing for Word, PowerPoint and Excel, backed by upgraded BetterOffice engines including betteroffice-xlsx.",
+      "Her Chat Channels across all apps: connect Her to Feishu/Lark, Telegram and WeChat with real channel app icons, WeChat typing indicators, Feishu group history and member context, and replies only where asked.",
+      "Project groups let a single coding session span multiple repositories seamlessly across Desktop, iOS and Android.",
+      "Redesigned Settings with a dedicated Devices page, Start at Login, a single Remote Control switch that merges this Mac into Settings, and monochrome mobile settings; added QwenPaw as a coding agent provider.",
+      "Replaced per-turn change footnotes with a floating concentric workspace capsule above the composer, a hairline Git footer pill, and one-click branch popover delivery actions; Desktop adds a turn rail for long conversations, a zoomable image and diagram viewer, calmer tables, and a wider drag-to-resize sidebar (288px default).",
+      "Support single-dollar inline math ($...$) and CJK-friendly emphasis on Desktop and iOS; long user message bubbles auto-collapse after 6 lines across all apps; Desktop reasoning effort collapses to a dropdown when space is tight, and iOS composers add native Select All and undoable Clear.",
+      "Optimized multi-device roaming, failover isolation and streaming, eliminated streaming event write amplification with lossless machine storage management and async iOS cleanup, and improved Her browser speed with verified site workflow replay and single-confirmation safeguards on critical actions."
+    ],
+    "fixes": [
+      "Fork now copies only the conversation and runs in its source workspace; slow session subscribers no longer lose events; declined share requests stop waiting, overly old machines are clearly flagged before sharing, unregistered share links are rejected, and collaborators on iOS can no longer open an editor for the owner's queued messages.",
+      "Composer and model switcher stay usable during plan review while fixing iOS sheet freezes; fixed Her's model picker scrolling back to top, multiline composer overlap with the model bar, accidental file or changes taps while scrolling, and selectable text overlay alignment on iOS.",
+      "Re-enabled Antigravity quota checks via agy usage --json, refreshed login-shell PATH while honoring MCODE_INSTALL_DIR, fell back cleanly to interrupting an active run when live steer fails, and disabled in-place branch switching when a workspace is busy or dirty.",
+      "Bounded Windows notification IDs to 64 characters and isolated Watch notice errors; Erase everything lists this Mac once when Remote Control is off; removed inline-code hex color swatches on Desktop; fixed Android composer cursor placement when restoring or editing drafts."
+    ]
+  },
   "0.7.1": {
     "improvements": [],
     "fixes": [

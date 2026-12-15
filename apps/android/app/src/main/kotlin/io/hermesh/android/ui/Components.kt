@@ -290,7 +290,7 @@ fun RunningWaveDots(compact: Boolean = false, paused: Boolean = false, modifier:
 private val pictures = HashMap<String, ImageBitmap>()
 
 @Composable
-private fun webPicture(url: String): ImageBitmap? {
+internal fun webPicture(url: String): ImageBitmap? {
     var picture by remember(url) { mutableStateOf(pictures[url]) }
     LaunchedEffect(url) {
         if (picture != null) return@LaunchedEffect

@@ -12,6 +12,15 @@
       "signedIn": "ChatGPT にサインイン済み",
       "notStarted": "サインインを開始できませんでした"
     },
+    "opencode": {
+      "note": "OpenCode アカウントでサインイン（Go）",
+      "waiting": "ブラウザでのサインインを待っています…",
+      "waitingCode": "ブラウザでコード {{code}} を確認してください…",
+      "expired": "サインアウトされました。もう一度サインインしてください。",
+      "openBrowser": "ブラウザを開く",
+      "origin": "OpenCode Go サブスクリプション",
+      "signedIn": "OpenCode Go にサインイン済み"
+    },
     "api": "API とカスタムサービス",
     "add": "サービスを追加",
     "close": "閉じる",
@@ -115,6 +124,10 @@
         "zhipu-coding-plan": {
           "name": "Zhipu GLM Coding Plan",
           "note": "中国版アカウント"
+        },
+        "opencode-go": {
+          "name": "OpenCode Go",
+          "note": "OpenCode サブスクリプション · マルチモデル"
         }
       }
     },

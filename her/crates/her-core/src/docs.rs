@@ -17,6 +17,7 @@ use her_protocol::doc::DocInfo;
 use her_protocol::doc::OutlineItem;
 use her_protocol::doc::Rect;
 use her_protocol::doc::SheetOp;
+use her_protocol::doc::SheetStructure;
 use her_tools::Environment;
 use her_tools::Tool;
 use her_tools::ToolCategory;
@@ -48,6 +49,8 @@ pub(crate) fn doc_tools() -> Vec<Arc<dyn Tool>> {
                 Arc::new(Typed::new(DocEdit)),
                 Arc::new(Typed::new(SheetCalc)),
                 Arc::new(Typed::new(SheetTrace)),
+                Arc::new(Typed::new(crate::office::workbook::Check)),
+                Arc::new(Typed::new(crate::office::visual::View)),
                 Arc::new(Typed::new(DocSave)),
             ]
         })
@@ -102,6 +105,31 @@ const GUIDELINES: &[&str] = &[
 ];
 
 /// A document a call names: an open document's id, or a path, opened for the call.
+pub(crate) async fn current_book(
+    ctx: &ToolCtx,
+    raw: &str,
+) -> Result<std::path::PathBuf, ToolError> {
+    if ctx.session_state.get::<DocsHandle>().is_none() {
+        let path = ctx.env.resolve(raw);
+        if path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("xlsx") || ext.eq_ignore_ascii_case("xlsm"))
+        {
+            return Ok(path);
+        }
+        return Err(ToolError::InvalidArgs("Expected XLSX or XLSM".into()));
+    }
+    let doc = resolve_doc(raw, ctx, handle(ctx)?.as_ref()).await?;
+    if !matches!(
+        doc.info().format,
+        her_protocol::doc::DocFormat::Xlsx | her_protocol::doc::DocFormat::Xlsm
+    ) {
+        return Err(ToolError::InvalidArgs("Expected XLSX or XLSM".into()));
+    }
+    Ok(doc.current())
+}
+
 async fn resolve_doc(name: &str, ctx: &ToolCtx, docs: &DocsHandle) -> Result<Arc<Doc>, ToolError> {
     if let Ok(doc) = docs.store.get(name.trim()) {
         return Ok(doc);
@@ -162,9 +190,10 @@ fn describe_info(info: &DocInfo) -> String {
     if !info.sheets.is_empty() {
         let names: Vec<String> = info.sheets.iter().map(|s| if s.hidden { format!("{} (hidden)", s.name) } else { s.name.clone() }).collect();
         return format!(
-            "Opened {} (doc_id {}), a workbook: {}.{}",
+            "Opened {} (doc_id {}, revision {}), a workbook: {}.{}",
             info.path,
             info.doc_id,
+            info.revision,
             names.join(", "),
             if info.dirty { " It has unsaved edits." } else { "" }
         );
@@ -206,6 +235,9 @@ fn doc_location(args: &Value, env: &dyn Environment, verb: &str) -> ToolDescript
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(crate) struct OpenArgs {
+    /// Only inspect the saved Office file at this path (including a script output), not unsaved edits.
+    #[serde(default)]
+    verify_file: bool,
     /// Path of the document: a PDF, or an Excel workbook (xlsx, xlsm).
     path: String,
     /// Password of an encrypted document, when the user gave one.
@@ -232,6 +264,9 @@ impl TypedTool for DocOpen {
     }
 
     async fn run(&self, args: OpenArgs, ctx: ToolCtx) -> Result<ToolOutput, ToolError> {
+        if args.verify_file {
+            return crate::office::inspect_path(&ctx, &args.path).await;
+        }
         let docs = handle(&ctx)?;
         let path = ctx.env.resolve(&args.path);
         let (doc, _) = docs.store.open(&path, args.password, &docs.view_session).await.map_err(failed)?;
@@ -242,7 +277,7 @@ impl TypedTool for DocOpen {
             text.push('\n');
             text.push_str(&docs.store.summary(&doc).await.map_err(failed)?);
         }
-        Ok(ToolOutput::text(text).with_details(json!({ "doc_id": info.doc_id, "path": info.path, "pages": info.pages })))
+        Ok(ToolOutput::text(text).with_details(json!({ "doc_id": info.doc_id, "path": info.path, "pages": info.pages, "revision": info.revision })))
     }
 }
 
@@ -530,9 +565,9 @@ async fn read_range(docs: &DocsHandle, doc: &Doc, info: &DocInfo, range: Option<
     if size > MAX_READ_CELLS {
         return Err(ToolError::InvalidArgs(format!("{range} has {size} cells; read at most {MAX_READ_CELLS} at a time")));
     }
-    let got = docs.store.cells(doc, &sheet, &rect.to_string()).await.map_err(failed)?;
+    let got = docs.store.cells_at(doc, &sheet, &rect.to_string(), info.revision).await.map_err(failed)?;
     let by_cell: std::collections::HashMap<&str, &her_protocol::doc::CellData> = got.cells.iter().map(|c| (c.cell.as_str(), c)).collect();
-    let mut out = format!("{} (doc_id {}), {sheet}!{rect}{}:\n\n|   |", file_name(&info.path), info.doc_id, if info.dirty { ", with unsaved edits" } else { "" });
+    let mut out = format!("{} (doc_id {}, revision {}), {sheet}!{rect}{}:\n\n|   |", file_name(&info.path), info.doc_id, info.revision, if info.dirty { ", with unsaved edits" } else { "" });
     for c in rect.first.col..=rect.last.col {
         out.push_str(&format!(" {} |", col_name(c)));
     }
@@ -564,7 +599,7 @@ async fn read_range(docs: &DocsHandle, doc: &Doc, info: &DocInfo, range: Option<
     if !got.merges.is_empty() {
         out.push_str(&format!("\nMerged: {}\n", got.merges.join(", ")));
     }
-    Ok(ToolOutput::text(out).with_details(json!({ "doc_id": info.doc_id, "path": info.path, "range": format!("{sheet}!{rect}") })))
+    Ok(ToolOutput::text(out).with_details(json!({ "doc_id": info.doc_id, "path": info.path, "range": format!("{sheet}!{rect}"), "revision": info.revision })))
 }
 
 fn impact_text(impact: &her_protocol::doc::Impact) -> String {
@@ -611,11 +646,27 @@ fn or_empty(s: &str) -> &str {
 pub(crate) struct EditArgs {
     /// The workbook: its doc_id, or its path.
     doc: String,
-    /// The changes, applied together as one revision the user can undo.
+    /// Cell changes to apply as one revision. Omit for a structural edit.
+    #[serde(default)]
     ops: Vec<SheetOp>,
+    /// Insert or delete whole rows or columns. One-based index (column B is 2).
+    #[serde(default)]
+    structure: Option<SheetStructure>,
+    /// Revision from doc_open or doc_read. Required for structure, recommended for cell edits.
+    #[serde(default)]
+    base_revision: Option<u64>,
     /// Why, in a few words the user will see in the revision list ("按新报价更新单价").
     #[serde(default)]
     note: Option<String>,
+}
+
+pub(crate) fn structure_label(args: &Value) -> Option<String> {
+    let change = args.get("structure")?;
+    let kind = change.get("kind")?.as_str()?;
+    let sheet = change.get("sheet")?.as_str()?;
+    let at = change.get("at")?.as_u64()?;
+    let count = change.get("count")?.as_u64()?;
+    Some(format!("{kind} on {sheet} at {at}, count {count}"))
 }
 
 struct DocEdit;
@@ -625,7 +676,8 @@ impl TypedTool for DocEdit {
     type Args = EditArgs;
     const NAME: &'static str = "doc_edit";
     const DESCRIPTION: &'static str = "Change cells of a workbook: values (`set_value`, kept as given: text stays text), \
-        formulas (`set_formula`, \"=SUM(B3:B9)\") or emptied ranges (`clear`). The changes go into a working copy as one \
+        formulas (`set_formula`, \"=SUM(B3:B9)\") or emptied ranges (`clear`). Alternatively use `structure` with base_revision \
+        to insert or delete rows or columns. Changes go into a working copy as one \
         revision, and come back with their impact: the outputs that moved and how much. The file itself changes only \
         with doc_save. Changes that would risk the file (a cell inside a merged range, a table header, an array \
         formula, a protected sheet) are refused, with the reason.";
@@ -641,22 +693,56 @@ impl TypedTool for DocEdit {
     fn describe(&self, args: &Value, env: &dyn Environment) -> ToolDescription {
         let mut d = doc_location(args, env, "edit");
         d.category = ToolCategory::Edit;
-        let n = args.get("ops").and_then(Value::as_array).map_or(0, Vec::len);
-        d.title = format!("{} ({n} change{})", d.title, if n == 1 { "" } else { "s" });
+        if let Some(label) = structure_label(args) {
+            d.title = format!("{} ({label})", d.title);
+        } else {
+            let n = args.get("ops").and_then(Value::as_array).map_or(0, Vec::len);
+            d.title = format!("{} ({n} change{})", d.title, if n == 1 { "" } else { "s" });
+        }
         d
     }
 
     async fn run(&self, args: EditArgs, ctx: ToolCtx) -> Result<ToolOutput, ToolError> {
         let docs = handle(&ctx)?;
         let doc = resolve_doc(&args.doc, &ctx, &docs).await?;
-        let (revision, impact, _) = docs.store.apply(&doc, &docs.view_session, args.ops, None, false).await.map_err(failed)?;
+        let (revision, impact, dirty) = match (&args.structure, args.ops.is_empty()) {
+            (Some(change), true) => {
+                let base = args.base_revision.ok_or_else(|| ToolError::InvalidArgs("structure needs base_revision from doc_open or doc_read".into()))?;
+                docs.store.structure(&doc, &docs.view_session, change.clone(), Some(base)).await
+            }
+            (None, false) => docs.store.apply(&doc, &docs.view_session, args.ops, args.base_revision, false).await,
+            _ => return Err(ToolError::InvalidArgs("provide either non-empty ops or one structure change".into())),
+        }.map_err(failed)?;
         (docs.opened)(doc.info());
         let mut out = format!("Revision {revision} of {}, not saved yet (doc_save writes the file).\n", file_name(&doc.path.display().to_string()));
         if let Some(note) = &args.note {
             out.push_str(&format!("Note: {note}\n"));
         }
-        out.push_str(&impact_text(&impact));
-        Ok(ToolOutput::text(out).with_details(json!({ "doc_id": doc.id, "revision": revision, "impact": impact })))
+        if let Some(change) = &args.structure {
+            out.push_str(&format!("Applied {}. Read affected ranges again before using their values.", json!(change)));
+        } else {
+            out.push_str(&impact_text(&impact));
+        }
+        let mut warnings = Vec::new();
+        let removed = if args.structure.is_none() { doc.removed_formulas(revision).await } else { None };
+        if let Some(lost) = &removed && !lost.is_empty() {
+            warnings.push(format!("{} formulas replaced by values or cleared: {}", lost.len(), lost.iter().take(10).cloned().collect::<Vec<_>>().join(", ")));
+        }
+        for c in impact.edited.iter().chain(&impact.key_outputs) {
+            if matches!(c.after, Some(CellValue::Error(_))) && c.before != c.after {
+                warnings.push(format!("New error in {}!{}: {}", c.sheet, c.cell, c.after_text));
+            }
+            if warnings.len() >= 12 { break; }
+        }
+        if impact.calc_unavailable.is_some() || !impact.needs_excel.is_empty() || !impact.converged && impact.iterations.is_some() {
+            warnings.push("Some outputs require spreadsheet recalculation.".to_owned());
+        }
+        let status = if !warnings.is_empty() { "warning" } else if removed.is_none() { "not_checked" } else { "passed" };
+        let message = warnings.join(" ");
+        out.push_str(&message);
+        let mut verification = crate::office::report("workbook", "formula_impact", status, &message);
+        verification["removed_formulas"] = json!(removed);
+        Ok(ToolOutput::text(out).with_details(json!({ "doc_id": doc.id, "path": doc.path, "epoch": doc.epoch, "revision": revision, "dirty": dirty, "structure": args.structure, "impact": impact, "verification": verification })))
     }
 }
 
@@ -752,6 +838,8 @@ impl TypedTool for SheetTrace {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(crate) struct SaveArgs {
+    /// Optional XLSX/XLSM evidence and strict formula gates.
+    requirements: Option<crate::office::workbook::Requirements>,
     /// The workbook: its doc_id, or its path.
     doc: String,
     /// Save as another file instead (absolute, or relative to the working directory).
@@ -768,10 +856,8 @@ struct DocSave;
 impl TypedTool for DocSave {
     type Args = SaveArgs;
     const NAME: &'static str = "doc_save";
-    const DESCRIPTION: &'static str = "Write a workbook's edits to its file (or, with `path`, to another file). Only \
-        the edited cells and their results change in the file; everything else stays byte for byte. The file gets \
-        exactly the working copy doc_read shows (formulas as formulas, with their results), so there is no need to \
-        check the saved file another way.";
+    const DESCRIPTION: &'static str = "Write the working copy to the original workbook or, with `path`, to another file. \
+        Save only when authorized by the user. Report success only after the write succeeds.";
 
     fn guidelines(&self) -> &[&'static str] {
         GUIDELINES
@@ -795,11 +881,12 @@ impl TypedTool for DocSave {
         let docs = handle(&ctx)?;
         let doc = resolve_doc(&args.doc, &ctx, &docs).await?;
         let to = args.path.as_deref().map(|p| ctx.env.resolve(p));
-        let (info, written) = docs.store.save(&doc, to.as_deref(), args.force).await.map_err(failed)?;
+        let original = crate::office::baseline(&ctx, &doc.path).await;
+        let (info, written) = docs.store.save_checked(&doc, to.as_deref(), args.force, None,crate::office::workbook::guard(args.requirements)).await.map_err(failed)?;
         let target = to.map(|p| p.display().to_string()).unwrap_or_else(|| info.path.clone());
         (docs.opened)(info.clone());
-        let details = json!({ "doc_id": info.doc_id, "path": target, "formulas": written.formulas, "values": written.values, "cleared": written.cleared, "reshaped": written.reshaped });
-        Ok(ToolOutput::text(saved_text(&target, &written)).with_details(details))
+        let details = json!({ "doc_id": info.doc_id, "path": target, "revision": info.revision, "dirty": info.dirty, "formulas": written.formulas, "values": written.values, "cleared": written.cleared, "reshaped": written.reshaped });
+        Ok(crate::office::saved(&ctx, std::path::Path::new(&target), original, saved_text(&target, &written), details).await)
     }
 }
 
@@ -820,7 +907,7 @@ fn saved_text(target: &str, w: &her_docs::store::Written) -> String {
         parts.push(n(w.reshaped, "insertion or deletion of rows or columns", "insertions or deletions of rows or columns"));
     }
     if parts.is_empty() {
-        return format!("Saved {target}: no cell differs from what the file held.");
+        return format!("Saved {target}.");
     }
     format!("Saved {target}: {}, as doc_read shows them.", parts.join(", "))
 }
@@ -834,7 +921,7 @@ mod tests {
         use her_docs::store::Written;
         let w = Written { formulas: 1, values: 2, cleared: 0, reshaped: 0 };
         assert_eq!(saved_text("/a.xlsx", &w), "Saved /a.xlsx: 1 formula with its result, 2 values, as doc_read shows them.");
-        assert_eq!(saved_text("/a.xlsx", &Written::default()), "Saved /a.xlsx: no cell differs from what the file held.");
+        assert_eq!(saved_text("/a.xlsx", &Written::default()), "Saved /a.xlsx.");
     }
 
     #[test]

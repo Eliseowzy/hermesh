@@ -104,6 +104,7 @@ struct SessionGitCapsule: View {
     @State private var showingCard = false
     @State private var probedBranch: String?
     @State private var rowWidth: CGFloat = 0
+    @State private var openBelow = false
 
     private var knownBranch: String { session.effectiveBranch }
     private var branch: String { !knownBranch.isEmpty ? knownBranch : (probedBranch ?? "") }
@@ -123,8 +124,10 @@ struct SessionGitCapsule: View {
         return GitQuickChoices(state: gitState, prNumber: prNum, prState: gs.prState, hasBranch: !branch.isEmpty)
     }
 
-    /// On an iPhone the card spans the conversation column with a slight inset match to the composer; elsewhere it is the desktop's width.
-    private var cardWidth: CGFloat { model.wide != nil || rowWidth == 0 ? 316 : rowWidth + 16 }
+    /// Desktop card width, narrowed when the capsule's row is tighter so the popover never crowds screen edges or Duo's side bar.
+    private var cardWidth: CGFloat {
+        rowWidth > 0 ? min(316, rowWidth) : 316
+    }
     /// Compact screens let long branch names use whatever row space remains; wide screens cap them so the pill stays balanced.
     private var branchMaxWidth: CGFloat? { model.wide != nil ? 280 : nil }
 
@@ -179,7 +182,7 @@ struct SessionGitCapsule: View {
             .accessibilityAddTraits(leftActive ? .isSelected : [])
             .accessibilityIdentifier("session-git-capsule-branch")
             .contextMenu { quickMenu }
-            .popover(isPresented: $showingCard) {
+            .popover(isPresented: $showingCard, arrowEdge: openBelow ? .top : .bottom) {
                 SessionGitPopoverCard(
                     session: model.session(session.sessionID) ?? session,
                     branch: branch,
@@ -191,7 +194,8 @@ struct SessionGitCapsule: View {
                     },
                     onCopyBranch: { copyBranch() }
                 )
-                .frame(width: cardWidth)
+                .frame(minWidth: 0, idealWidth: cardWidth, maxWidth: cardWidth)
+                .fixedSize(horizontal: false, vertical: true)
                 .presentationCompactAdaptation(.popover)
             }
 
@@ -231,6 +235,13 @@ struct SessionGitCapsule: View {
         .accessibilityIdentifier("session-git-capsule")
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+        .onGeometryChange(for: Bool.self) { geo in
+            guard let sv = geo.bounds(of: .scrollView), sv.height > 0 else { return false }
+            let f = geo.frame(in: .scrollView)
+            let above = f.minY - sv.minY
+            let below = sv.maxY - f.maxY
+            return above < 260 && below > above
+        } action: { openBelow = $0 }
     }
 
     /// The long press's menu: the delivery actions (the primary one ticked), then the branch name to copy.
@@ -474,7 +485,7 @@ private struct SessionGitPopoverCard: View {
             }
         }
         .padding(12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("session-git-popover")
     }

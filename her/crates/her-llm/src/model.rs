@@ -154,6 +154,8 @@ pub struct Compat {
     pub cache_control: Option<bool>,
     // shared
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_header: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_overflow_patterns: Option<Vec<String>>,
 }
 
@@ -172,6 +174,7 @@ impl Compat {
             strict_tools: over.strict_tools.or(self.strict_tools),
             auth_header: over.auth_header.or(self.auth_header),
             cache_control: over.cache_control.or(self.cache_control),
+            session_header: over.session_header.clone().or_else(|| self.session_header.clone()),
             context_overflow_patterns: over
                 .context_overflow_patterns
                 .clone()

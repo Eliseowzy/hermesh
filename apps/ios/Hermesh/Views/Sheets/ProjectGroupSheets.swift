@@ -127,13 +127,13 @@ struct AddGroupSheet: View {
     }
 
     private func load() async {
-        let taken = Set(mine.map(\.projectID))
+        let taken = Set(mine.map(\.projectID)), anyScript = machine?.namesInAnyScript == true
         guard !root.isEmpty else {
             candidates = mine.filter { $0.repo && !$0.isGroup }.sorted { $0.projectID < $1.projectID }
                 .map { Candidate(path: $0.path, projectID: $0.projectID, existing: true, branch: $0.defaultBaseRef == "HEAD" ? "" : $0.defaultBaseRef, on: false) }
             return
         }
-        if name.isEmpty { name = keeping.isEmpty ? projectIDFromFolder(folderName(root), taken: taken) : keeping }
+        if name.isEmpty { name = keeping.isEmpty ? projectIDFromFolder(folderName(root), taken: taken, anyScript: anyScript) : keeping }
         do {
             let repos = try await model.api?.repos(machine: machineID, under: root) ?? []
             var names = taken.union([name])
@@ -141,7 +141,7 @@ struct AddGroupSheet: View {
                 if let p = mine.first(where: { $0.path == r.path && !$0.isGroup }) {
                     return Candidate(path: r.path, projectID: p.projectID, existing: true, branch: r.branch, on: true)
                 }
-                let id = memberProjectID(root: root, repo: r.path, taken: names)
+                let id = memberProjectID(root: root, repo: r.path, taken: names, anyScript: anyScript)
                 names.insert(id)
                 return Candidate(path: r.path, projectID: id, existing: false, branch: r.branch, on: true)
             }
@@ -151,7 +151,7 @@ struct AddGroupSheet: View {
     }
 
     private func add() {
-        let name = name, members = picked
+        let name = name.precomposedStringWithCanonicalMapping, members = picked
         busy = true
         Task {
             defer { busy = false }

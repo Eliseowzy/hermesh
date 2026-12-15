@@ -1,13 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Client } from "@hermesh/proto/local";
 import type { Failure } from "@hermesh/proto/session";
 import { failureTitle, isInterruption, stepSummary, turnTimeLine } from "@hermesh/core";
-import { GrantAvatar } from "../components";
-import { senderName } from "../Sidebar";
+import { AgentSenderAvatar } from "../components";
+import { PersonAvatar } from "../share/Share";
 import { isImageAttachment } from "./attachments";
-import type { ChatRow } from "./Chat";
+import { People, type ChatRow } from "./Chat";
 import { nearestTick, railShown, railTurns, tickPlaces, type RailTurn } from "./railModel";
+import { resolveUserSender } from "./senderModel";
 import type { VirtualRows } from "./useVirtualRows";
 
 /** Room above the first tick and below the last. */
@@ -17,11 +18,10 @@ const PAD = 12;
 export type RailMark = { key: string; promptKey?: string; failed: boolean };
 
 /**
- * Down a long conversation's left edge, one tick per turn: the turns in sight longer and brighter, a failed one red,
- * the one going on blue. Hovered, the tick under the pointer grows and a card says what its turn was (`card`: what is
- * in it); clicked, the turn comes into view and its message is washed, as a clicked quote's is. The conversation
- * itself stays the way to read it, so the rail is for the pointer only. A coding session's (SessionTurnRail) and
- * Her's (her/HerTurnRail.tsx).
+ * Down a long conversation's left edge, one tick per turn: the turns in sight longer and brighter, a failed one red.
+ * Hovered, the tick under the pointer grows and a card says what its turn was (`card`: what is in it); clicked, the
+ * turn comes into view and its message is washed, as a clicked quote's is. The conversation itself stays the way to
+ * read it, so the rail is for the pointer only. A coding session's (SessionTurnRail) and Her's (her/HerTurnRail.tsx).
  */
 export function TurnRail<T extends RailMark>({ scroller, turns, turnOf, live, reveal, dock, wheel, card }: {
   scroller: HTMLElement | null;
@@ -143,7 +143,7 @@ export function TurnRail<T extends RailMark>({ scroller, turns, turnOf, live, re
         turns.map((t, i) => (
           <i
             key={t.key}
-            className={`trail-tick${i >= seen[0] && i <= seen[1] ? " in" : ""}${i === hot ? " hot" : ""}${t.failed ? " err" : ""}${live && i === last ? " live" : ""}`}
+            className={`trail-tick${i >= seen[0] && i <= seen[1] ? " in" : ""}${i === hot ? " hot" : ""}${t.failed ? " err" : ""}`}
             style={{ top: PAD + ys[i] }}
           />
         ))}
@@ -193,8 +193,12 @@ export function SessionTurnRail({ rows, failure, running, clients, starter, ...r
 /** What a coding session's turn was: its number and time, who asked and what, how the agent's last words began, and what it did. */
 function SessionTurn({ t, live, clients, starter }: { t: RailTurn; live: boolean; clients: Client[]; starter: string }) {
   const { t: tr } = useTranslation("session");
-  const by = t.asker || starter;
-  const from = t.promptKey !== undefined && by !== "owner" && by !== "" ? { name: senderName({ clients }, by), client: clients.find((c) => c.clientId === by) } : undefined;
+  const people = useContext(People);
+  const sender =
+    t.promptKey !== undefined
+      ? resolveUserSender(t, starter, clients, people, tr("sidebar.disconnectedGrant", { ns: "common" }))
+      : { kind: "self" as const };
+  const person = sender.kind === "human" ? people.person?.(sender.id, sender.name) : undefined;
   const images = t.attachments.filter(isImageAttachment).length;
   const files = t.attachments.length - images;
   const when = t.at ? turnTimeLine(t.at, undefined, new Date()) : null;
@@ -210,10 +214,16 @@ function SessionTurn({ t, live, clients, starter }: { t: RailTurn; live: boolean
             <span>{when}</span>
           </>
         )}
-        {from && (
+        {sender.kind === "human" && (
           <span className="trail-by">
-            <GrantAvatar c={from.client ?? { label: from.name }} size="sm" />
-            {tr("chat.sentBy", { name: from.name })}
+            {person && <PersonAvatar person={person} size="xs" />}
+            {sender.name}
+          </span>
+        )}
+        {sender.kind === "agent" && (
+          <span className="trail-by">
+            <AgentSenderAvatar client={sender.client} isHer={sender.isHer} />
+            {tr("chat.sentBy", { name: sender.name })}
           </span>
         )}
       </div>

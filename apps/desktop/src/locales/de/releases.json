@@ -3,6 +3,25 @@
     "improvements": [],
     "fixes": []
   },
+  "0.8.0": {
+    "improvements": [
+      "Sitzungen auf Desktop, iPhone, iPad und Android zum Beobachten oder gemeinsamen Bearbeiten teilen: per Link oder E-Mail über Direktverbindungen einladen, Gäste bestätigen, zwischen Beobachter- und Mitarbeiterrolle wechseln, wartende Nachrichten senden oder ablehnen und Push-Benachrichtigungen zu Freigaben erhalten.",
+      "Die native Android-App erscheint ab sofort mit jeder Version als signierte APK und bietet das iPhone-Erlebnis inklusive Sitzungsfreigabe, lokal authentifiziertem Remote-Desktop und Speicherverwaltung; die iOS-App unterstützt nun nativ das iPad mit elastischer breiter Seitenleiste und überarbeiteten Duo-Seitenpanel-Steuerelementen.",
+      "Erstellung, Lieferprüfung und geräteübergreifende gemeinsame Bearbeitung von Word-, PowerPoint- und Excel-Dokumenten auf Basis aktualisierter BetterOffice-Engines einschließlich betteroffice-xlsx.",
+      "Her-Chat-Kanäle in allen Apps: Verbinde Her mit Feishu/Lark, Telegram und WeChat – mit echten App-Symbolen, WeChat-Tippanzeige, Feishu-Gruppenverlauf und -Mitgliederkontext sowie Antworten nur dort, wo sie gefragt wird.",
+      "Projektgruppen ermöglichen es, eine einzelne Coding-Sitzung nahtlos über mehrere Repositories hinweg auf Desktop, iOS und Android zu führen.",
+      "Neu gestaltete Einstellungen mit eigener Seite „Geräte“, Start bei Anmeldung, einem einzigen Schalter „Fernsteuerung“ (der diesen Mac integriert) und ruhiger monochromer Mobil-Ansicht; QwenPaw ist als neuer Coding-Agent-Anbieter hinzugekommen.",
+      "Fußnoten zu Änderungen pro Durchlauf werden durch eine schwebende konzentrische Arbeitsbereichs-Kapsel über dem Eingabefeld, eine feine Git-Fußzeilen-Pille und Ein-Klick-Lieferaktionen im Branch-Popover ersetzt; der Desktop erhält eine Durchlauf-Leiste für lange Gespräche, einen zoombaren Bild- und Diagrammbetrachter, ruhigere Tabellen und eine per Ziehen skalierbare Seitenleiste (Standard 288 px).",
+      "Inline-Mathematik mit einfachem Dollarzeichen ($...$) und CJK-freundliche Hervorhebungen auf Desktop und iOS; lange Nutzernachrichten klappen in allen Apps nach 6 Zeilen automatisch ein; die Denkaufwand-Auswahl auf dem Desktop wechselt bei Platzmangel in ein Dropdown, und iOS-Eingabefelder bieten natives „Alles auswählen“ sowie rückgängig machbares „Leeren“.",
+      "Optimiertes Multi-Device-Roaming, Failover-Isolation und Streaming; Schreibverstärkung bei gestreamten Sitzungsereignissen beseitigt mit verlustfreier Speicherverwaltung und asynchroner iOS-Bereinigung; schnellere Her-Browseraktionen mit schrittweise geprüfter Workflow-Wiedergabe und einmaliger Bestätigung für kritische Aktionen."
+    ],
+    "fixes": [
+      "Fork kopiert jetzt nur die Unterhaltung und arbeitet im Quell-Arbeitsbereich weiter; langsame Abonnenten verlieren keine Ereignisse mehr; abgelehnte Freigabeanfragen warten nicht länger, zu alte Rechner werden vorab klar benannt, nicht registrierte Freigabelinks werden abgewiesen, und Mitarbeitende auf iOS können keinen Editor mehr für Nachrichten in der Warteschlange des Besitzers öffnen.",
+      "Eingabefeld und Modellauswahl bleiben während der Planprüfung nutzbar und iOS-Sheets frieren nicht mehr ein; behoben wurden außerdem das Zurückspringen der Her-Modellauswahl, die Überlappung mehrzeiliger Eingaben mit der Modellleiste, versehentliche Tipps beim Scrollen und die Ausrichtung des auswählbaren Text-Overlays auf iOS.",
+      "Antigravity-Kontingentabfragen über agy usage --json wieder aktiviert, Login-Shell-PATH aktualisiert und MCODE_INSTALL_DIR berücksichtigt; schlägt Live-Steuerung fehl, wird der laufende Durchlauf sauber unterbrochen, und Branch-Wechsel im Projektordner werden bei laufender Arbeit oder uncommitteten Änderungen gesperrt.",
+      "Windows-Benachrichtigungs-IDs auf 64 Zeichen begrenzt und Watch-Benachrichtigungsfehler isoliert; „Alles löschen“ führt diesen Mac bei deaktivierter Fernsteuerung nur noch einmal auf; Hex-Farbfelder in Inline-Code auf dem Desktop entfernt; Cursor-Position auf Android beim Wiederherstellen oder Bearbeiten von Entwürfen korrigiert."
+    ]
+  },
   "0.7.1": {
     "improvements": [],
     "fixes": [

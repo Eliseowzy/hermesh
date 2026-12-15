@@ -829,12 +829,11 @@ html.blurred .ctitle h2,html.blurred .set-top h1,html.blurred .update-title{colo
 .um .bub-fold .ic{width:12px;height:12px;transition:transform .15s}
 .um .bub-fold[aria-expanded="true"] .ic{transform:rotate(180deg)}
 @media (prefers-reduced-motion:reduce){.um .bub-fold,.um .bub-fold .ic{transition:none}}
-/* Work another of the owner's agents sent in (Her, a granted one): a quiet bubble, its sender's face on the corner, ringed by the page. */
-.um.from{margin-top:calc(var(--sp-1) + 8px)}
-.um.from .bub{background:var(--fill2);color:var(--msg);box-shadow:none}
+/* Prompts from other humans or agents (Her, external grants): quiet neutral bubble, with a subtle border for agents. */
+.um.from .bub{background:var(--fill2);color:var(--msg);box-shadow:inset 0 0 0 .5px var(--sep)}
+.um.from.from-agent .bub{background:var(--fill);box-shadow:inset 0 0 0 .75px var(--sep)}
 /* Not in the conversation yet (on its way, or waiting for its machine): faded, as Her's are (her.css). */
 .um.waiting .bub{opacity:.72}
-.um-badge{position:absolute;left:-11px;top:-11px;z-index:1;padding:2px;border-radius:50%;background:var(--win);display:flex}
 .am{position:relative;font-size:var(--chat-size);line-height:1.625;color:var(--msg)}
 /* A message, and a turn's reply at its end, keep room below (blocks apart); when and copy show there on hover, under the bubble's right edge or the text's left
    (Copy's plate hangs out of the column, so that its glyph starts where the text does). */
@@ -1119,7 +1118,6 @@ button.pal-kbd:hover{background:var(--fill2);color:var(--l1)}
 .sres.on .sres-av.action-av{background:var(--accent-bg);color:var(--accent-t)}
 .sres-dot{position:absolute;right:-2.5px;bottom:-2.5px;width:8.5px;height:8.5px;border-radius:50%;border:1.5px solid var(--menu-solid)}
 .sres-dot.running{background:var(--green)}
-.sres-dot.running::after{content:"";position:absolute;inset:-2px;border-radius:50%;background:var(--green);opacity:.35;animation:ping 2s cubic-bezier(0,0,.2,1) infinite}
 .sres-dot.waiting{background:var(--orange)}
 .sres-dot.failed{background:var(--red)}
 .sres-dot.archived{background:var(--menu-solid);box-shadow:inset 0 0 0 1.5px var(--l3)}

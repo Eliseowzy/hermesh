@@ -842,6 +842,77 @@ func TestDeletingASharedSessionEndsItsShare(t *testing.T) {
 	l.eventually("the machine refuses Bo's share", func() bool { return direct() != nil })
 }
 
+// The invites to a session its owner deletes go with it, whichever device
+// deletes it: a link nobody opened opens no more, and a request waiting for
+// an answer waits no more.
+func TestDeletingASessionWithdrawsItsInvites(t *testing.T) {
+	for _, other := range []bool{false, true} {
+		t.Run(map[bool]string{false: "on the device that made them", true: "on another device"}[other], func(t *testing.T) {
+			l := newShareLab(t)
+			bg := context.Background()
+			an, bo, cy := l.newOwner("An"), l.newOwner("Bo"), l.newOwner("Cy")
+			m, shared, private := an.newMachine()
+			a, b, c := an.newDevice(), bo.newDevice(), cy.newDevice()
+			l.ready(a, b, c)
+			invite := func(session string) string {
+				inv, err := a.local.CreateShareInvite(bg, &localv1.CreateShareInviteRequest{MachineId: m.MachineID(), SessionId: session})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return inv.Link
+			}
+			opens := func(link string) error {
+				_, err := c.local.PreviewShareInvite(bg, &localv1.PreviewShareInviteRequest{Link: link})
+				return err
+			}
+			asked, unopened, kept := invite(shared), invite(shared), invite(private)
+			if _, err := b.local.AcceptShareInvite(bg, &localv1.AcceptShareInviteRequest{Link: asked}); err != nil {
+				t.Fatal(err)
+			}
+			l.eventually("An sees the request", func() bool { return len(a.state().Requests) == 1 })
+			if err := opens(unopened); err != nil {
+				t.Fatalf("before the delete: %v", err)
+			}
+
+			by := a
+			if other {
+				by = an.newDevice()
+				l.ready(by)
+			}
+			if _, err := by.sessions.DeleteSession(bg, &sessionv1.DeleteSessionRequest{SessionId: shared}); err != nil {
+				t.Fatal(err)
+			}
+			l.eventually("the request is gone for both", func() bool { return len(a.state().Requests) == 0 && len(b.state().Pending) == 0 })
+			l.eventually("the unopened link opens no more", func() bool { return connect.CodeOf(opens(unopened)) == connect.CodeNotFound })
+			if err := opens(kept); err != nil {
+				t.Fatalf("the invite to another session: %v", err)
+			}
+		})
+	}
+}
+
+// Archiving a shared session ends nothing: the other person still reads it.
+func TestArchivingASharedSessionKeepsItsShare(t *testing.T) {
+	l := newShareLab(t)
+	bg := context.Background()
+	an, bo := l.newOwner("An"), l.newOwner("Bo")
+	m, shared, _ := an.newMachine()
+	a, b := an.newDevice(), bo.newDevice()
+	l.share(a, b, m.MachineID(), shared)
+	for _, archived := range []bool{true, false} {
+		if _, err := a.sessions.UpdateSession(bg, &sessionv1.UpdateSessionRequest{SessionId: shared, HasArchived: true, Archived: archived}); err != nil {
+			t.Fatal(err)
+		}
+		l.eventually("Bo sees whether it is archived", func() bool {
+			s := b.state().SharedWithMe
+			return len(s) == 1 && s[0].Session != nil && (s[0].Session.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED) == archived
+		})
+		if _, err := b.sessions.GetSession(bg, &sessionv1.GetSessionRequest{SessionId: shared}); err != nil {
+			t.Fatalf("Bo reads it, archived %v: %v", archived, err)
+		}
+	}
+}
+
 // A relay someone runs for themselves serves one owner: the apps are told
 // there is nobody to share with, as its GetInfo says.
 func TestSharingUnavailableOnASelfHostedRelay(t *testing.T) {

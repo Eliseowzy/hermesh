@@ -12,7 +12,6 @@ html[data-ob="ink"]{color-scheme:dark;background:#09090b}
   --green:#3fcf86;--orange:#f0a64a;--red:#ff6670;
   --aurora-0:#0891b2;--aurora-1:#2f6bf0;--aurora-2:#6d3cf0;--glow:.2;--amb:#ffffff;
   --cta:#ffffff;--cta-fg:#0a0a0b;
-  --t-blue:#2a2d36;--t-slate:#2a2a2f;--t-sage:#262b28;--t-sand:#2d2a26;--t-plum:#2b2830;--t-rose:#2f2828;
   --scrim:rgba(0,0,0,.4);
   --shadow-win:0 0 0 .5px rgba(255,255,255,.14),0 24px 70px rgba(0,0,0,.6),0 8px 22px rgba(0,0,0,.35);
   --ob-ease:cubic-bezier(.2,.8,.2,1);

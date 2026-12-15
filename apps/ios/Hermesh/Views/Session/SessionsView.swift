@@ -210,6 +210,16 @@ struct MenuSessionRow: View {
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .shimmer(running || session.titleGenerating, paused: paused)
+                    if session.pendingProposals > 0 {
+                        // Messages people wrote that wait for this owner to send them (docs/collaboration-collaborator.md §3.2).
+                        Text(verbatim: "\(session.pendingProposals)")
+                            .font(.caption.weight(.semibold)).monospacedDigit()
+                            .foregroundStyle(.orange)
+                            .padding(.horizontal, 7).frame(minWidth: 20, minHeight: 20)
+                            .background(Color.orange.opacity(0.16), in: Capsule())
+                            .accessibilityLabel(Text("\(Int(session.pendingProposals)) messages wait for you"))
+                            .accessibilityIdentifier("row-proposals")
+                    }
                     mark(running: running, paused: paused)
                     if hasTwist {
                         Color.clear
@@ -1111,6 +1121,8 @@ private struct SessionDialogs: ViewModifier {
         var parts = [gone]
         if session.isActive { parts.append(String(localized: "Its turn in progress is interrupted first.")) }
         if session.isHerConversation { parts.append(String(localized: "The tasks it sent are kept.")) }
+        let people = model.sharedWithCount(session.sessionID)
+        if people > 0 { parts.append(String(localized: "\(people) people it’s shared with will lose access.")) }
         return parts.joined(separator: " ")
     }
 }

@@ -6,6 +6,8 @@ import { languages, resolveLanguage, type LanguageChoice } from "../../../shared
 import { useIsDark } from "../appearance";
 import { useUpdate } from "../update";
 import { SRow, Switch } from "./common";
+import { ThisMachine } from "./Environment";
+import { StayOnline } from "./StayOnline";
 
 /** The preferences that are switches. */
 type Flag = { [K in keyof Preferences]-?: Preferences[K] extends boolean ? K : never }[keyof Preferences];
@@ -31,8 +33,12 @@ function MiniAnatomy() {
   );
 }
 
-/** General: the appearance and language, and updates (docs/settings-environments.md §5.8). */
-export function General() {
+/**
+ * General (docs/settings-environments.md §5.8): the appearance and language; running in the
+ * background, with the lid closed, and updates; then this computer's name, storage and state
+ * (ThisMachine). go opens what is this computer's ("storage").
+ */
+export function General({ go }: { go: (sub: string) => void }) {
   const { t } = useTranslation("settings");
   const isDark = useIsDark();
   // Kept by the main process, which acts on them while no window is open.
@@ -87,7 +93,10 @@ export function General() {
         </div>
         <Language prefs={prefs} setPrefs={setPrefs} />
       </div>
-      <Updates />
+      <StayOnline>
+        <Updates />
+      </StayOnline>
+      <ThisMachine go={go} />
     </div>
   );
 }
@@ -120,16 +129,12 @@ export function NotificationsPage() {
         <div className="fgroup">
           {pref("notifyHerRequest", t("general.herRequest"))}
           {pref("notifyQuestion", t("general.sessionRequests"), t("general.requestsDesc"))}
-          <SRow title={t("general.connectionRequests")} desc={t("general.connectionRequestsDesc")}>
-            <Switch on label={t("general.connectionRequests")} disabled />
+          <SRow title={t("general.connectionRequests")}>
+            <span className="fv-side">{t("general.always")}</span>
           </SRow>
+          {pref("menuBadge", t("general.menuBadgeTitle"))}
         </div>
       </section>
-      <div>
-        <h2 className="fhead">{t("general.menuBar")}</h2>
-        <div className="fgroup">{pref("menuBadge", t("general.menuBadgeTitle"))}</div>
-        <p className="set-foot">{t("general.menuBadge")}</p>
-      </div>
     </div>
   );
 }
@@ -176,9 +181,9 @@ function Language({ prefs, setPrefs }: { prefs?: Preferences; setPrefs: (p: Pref
 function Updates() {
   const { t } = useTranslation("settings");
   const info = useUpdate();
-  return <div><div className="fgroup">
-    <SRow title={t("update.autoDownload")}>
+  return (
+    <SRow title={t("update.autoDownload")} desc={t("update.autoDownloadDesc")}>
       <Switch label={t("update.autoDownload")} on={info?.autoDownload ?? true} disabled={!info || info.update.state === "unsupported"} set={(on) => { void window.hermesh?.setAutoDownload(on); }} />
     </SRow>
-  </div><p className="set-foot">{t("update.autoDownloadDesc")}</p></div>;
+  );
 }

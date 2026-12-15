@@ -3,9 +3,9 @@ import type { Command } from "../shared/bridge";
 import { editContextItems, type EditContextAction } from "../shared/editMenu";
 import { i18n } from "../shared/i18n";
 import { keys, platformKeys } from "../shared/keys";
-import { daemonControlAvailable, daemonListeners, daemonState, quitKeepingDaemon, quitStoppingDaemon, startBackgroundService, stopBackgroundService } from "./daemon";
+import { daemonControlAvailable, daemonListeners, daemonState, quitStoppingDaemon, startBackgroundService, stopBackgroundService } from "./daemon";
 import { command, currentMenuState, menuStateListeners } from "./ipc";
-import { preferences, world, worldListeners } from "./notify";
+import { world, worldListeners } from "./notify";
 import { platform } from "./platform";
 import { install, openUpdates, updateInfo, updateListeners } from "./updater";
 import { mainWindow, settingsVisible, showMain, showSettings, showAbout, showWhatsNew } from "./windows";
@@ -85,7 +85,6 @@ function menuSignature(): string {
     st.undo ? 1 : 0,
     s ? `${s.inspector ? 1 : 0}:${s.answerable ? 1 : 0}:${s.interruptible ? 1 : 0}:${s.archivable ? 1 : 0}:${s.archived ? 1 : 0}` : "-",
     daemonControlAvailable() ? daemonState() : "unmanaged",
-    preferences().stayOnline ? 1 : 0,
     mainWindow()?.isVisible() ? 1 : 0,
     settingsVisible() ? 1 : 0,
     u.state === "ready" ? `ready:${u.version}` : "idle",
@@ -125,11 +124,7 @@ function quitAppMenuItems(): MenuItemConstructorOptions[] {
   const t = i18n.getFixedT(null, "main");
   const items: MenuItemConstructorOptions[] = [{ role: "quit", label: t("menu.app.quit") }];
   if (daemonControlAvailable() && daemonState() === "running") {
-    if (preferences().stayOnline) {
-      items.push({ id: "quitStopDaemon", label: t("daemon.quitAndStopMenu"), click: () => quitStoppingDaemon() });
-    } else {
-      items.push({ id: "quitKeepDaemon", label: t("daemon.quitKeepMenu"), click: () => quitKeepingDaemon() });
-    }
+    items.push({ id: "quitStopDaemon", label: t("daemon.quitAndStopMenu"), click: () => quitStoppingDaemon() });
   }
   return items;
 }
@@ -268,6 +263,7 @@ function template(): MenuItemConstructorOptions[] {
         { id: "whatsNew", label: t("help.whatsNew"), click: showWhatsNew },
         { id: "shortcuts", label: t("help.shortcuts"), click: showShortcuts },
         sep,
+        item("copyDiagnostics", t("help.copyDiagnostics"), "copyDiagnostics", main),
         { label: t("help.report"), click: () => shell.openExternal("https://github.com/hermeshai/hermesh/issues") },
         // Windows keeps About in Help; the Microsoft Store updates the app.
         ...(mac ? [] : [sep, { id: "about", label: t("app.about"), click: showAbout }]),

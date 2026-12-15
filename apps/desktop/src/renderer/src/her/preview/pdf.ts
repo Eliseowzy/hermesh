@@ -2,8 +2,8 @@ import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import "pdfjs-dist/web/pdf_viewer.css";
 
-// pdf.js for a file shown over the window: it only shows pages and lets people select and
-// search. Scripts never run; the bytes are the whole file, fetched from the assistant's machine.
+// Local rendering uses the exact bytes supplied by the file or attachment transport.
+// Scripts embedded in the PDF never run.
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 // The viewer components read the library from here.

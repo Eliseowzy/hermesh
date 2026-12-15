@@ -100,6 +100,7 @@
     "requestToolTitle": "Needs tool permission",
     "requestPlanTitle": "Plan ready for review",
     "requestSecretTitle": "Needs a secret",
+    "proposalTitle": "{{name}}’s message waits for you",
     "requestBody": "Open the session to review the request.",
     "failedTitle": "Failed · {{reason}}",
     "failedFallback": "Open the session for details.",

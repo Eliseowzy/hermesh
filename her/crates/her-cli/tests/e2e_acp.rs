@@ -409,7 +409,11 @@ async fn acp_announces_commands_and_runs_skills() {
             json!({"name": "skill:commit-style", "description": "Commit messages."}),
             json!({"name": "skill:gen-report", "description": "Generate the weekly report.", "input": {"hint": "[week]"}}),
             // Built into her (docs/desktop/customize-design.md §4.6).
+            json!({"name": "skill:docx", "description": "Create, revise, format and check Word DOCX files, including 原生表格、排版、批注、修订和多轮协作."}),
+            json!({"name": "skill:office", "description": "Plan and verify Word, PowerPoint or Excel deliverables, particularly tasks with strict scope, calculations, templates or several rounds."}),
+            json!({"name": "skill:pptx", "description": "Create, inspect and revise PowerPoint decks with a persistent outline, editable slides, tables, charts and notes."}),
             json!({"name": "skill:skill-creator", "description": "Create, improve, and evaluate skills using realistic test cases, baseline comparisons, and user feedback."}),
+            json!({"name": "skill:xlsx", "description": "Inspect, edit and audit Excel files, spreadsheets, financial calculations and data sources. Covers XLSX, XLSM and flat files."}),
         ]
     );
 
@@ -431,8 +435,8 @@ async fn acp_announces_commands_and_runs_skills() {
         .request("session/load", json!({"sessionId": session, "cwd": cwd, "mcpServers": []}))
         .await
         .unwrap();
-    let (commands, replayed) = commands_after_open(&mut rx, &session).await;
-    assert_eq!(commands.len(), 5);
+    let (resumed_commands, replayed) = commands_after_open(&mut rx, &session).await;
+    assert_eq!(resumed_commands, commands);
     let user = replayed.iter().find(|u| u["sessionUpdate"] == "user_message_chunk").unwrap();
     assert_eq!(user["content"]["text"], typed);
 

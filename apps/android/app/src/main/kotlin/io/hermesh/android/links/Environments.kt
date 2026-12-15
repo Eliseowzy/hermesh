@@ -189,17 +189,6 @@ fun sortedAgents(agents: List<AgentStatus>): SortedAgents {
     return SortedAgents(installed, troubled, checking, codingAgentIDs.filter { it != "gemini" && it !in listed })
 }
 
-/** iOS's system colours that the palette doesn't carry, for settings tiles. */
-private object Tiles {
-    val gray = Color(0xFF8E8E93)
-    val cyan = Color(0xFF00C0E8)
-    val teal = Color(0xFF00C3D0)
-    val purple = Color(0xFFAF52DE)
-    val blue = Color(0xFF0088FF)
-    val brown = Color(0xFFAC7F5E)
-    val indigo = Color(0xFF6155F5)
-}
-
 /** The green shield of a trusted device. */
 @Composable
 fun TrustedMark() = Sym("checkmark.shield.fill", 13.dp, color = colors.green, label = L("Trusted device"))
@@ -344,11 +333,8 @@ fun EnvironmentView(id: String) {
             if (!m.online && updPhase == null) {
                 section("offline") { ButtonRow(L("How to Reconnect"), id = "machine-offline", symbol = "questionmark.circle") { help = Help.RECONNECT } }
             }
-            section("name") {
-                NavRow(L("Name"), value = m.machineName, id = "env-name", enabled = m.online) { model.push(Route.EnvironmentName(m.machineId)) }
-            }
             section("pages") {
-                Entry(L("Agent Providers"), "chevron.left.forwardslash.chevron.right", Tiles.gray, Route.Providers(m.machineId), "env-providers",
+                Entry(L("Agent Providers"), "terminal", Route.Providers(m.machineId), "env-providers",
                     off = !m.online && model.providerMachine(m).status.providerMaintenanceList.isEmpty()) {
                     if (m.online) {
                         Row {
@@ -360,20 +346,13 @@ fun EnvironmentView(id: String) {
                         T("—")
                     }
                 }
-                Entry(L("Network"), "globe", Tiles.cyan, Route.Network(m.machineId), "env-network", off = !m.online) {
-                    T(
-                        when {
-                            !m.online -> "—"
-                            machineAnswers(m, "TestNetworkProxy") == false -> L("Needs Update")
-                            else -> networkSummaryText(m)
-                        },
-                    )
-                }
-                Entry(L("Projects"), "folder.fill", Tiles.teal, Route.Projects(m.machineId), "env-projects", off = !m.online) { T(if (m.online) "$projects" else "—") }
-                Entry(L("Her"), "heart.fill", Tiles.purple, Route.EnvironmentHer(m.machineId), "env-her", off = false) { T(if (m.her.enabled) L("On") else L("Off")) }
-                if (m.hasRemoteDesktop) {
+                Entry(L("Projects"), "folder", Route.Projects(m.machineId), "env-projects", off = !m.online) { T(if (m.online) "$projects" else "—") }
+                Entry(L("Her"), "hermesh.cat", Route.EnvironmentHer(m.machineId), "env-her", off = false) { T(if (m.her.enabled) L("On") else L("Off")) }
+            }
+            if (m.hasRemoteDesktop) {
+                section("screen") {
                     val s = m.status.screen
-                    Entry(L("Remote Desktop"), "display", Tiles.blue, Route.RemoteDesktop(m.machineId), "env-screen", off = !m.online) {
+                    Entry(L("Remote Desktop"), "display", Route.RemoteDesktop(m.machineId), "env-screen", off = !m.online) {
                         when {
                             !m.online -> T("—")
                             s.off -> T(L("Off"))
@@ -384,22 +363,9 @@ fun EnvironmentView(id: String) {
                         }
                     }
                 }
-                Entry(L("Storage"), "externaldrive.fill", Tiles.brown, Route.Storage(m.machineId), "env-storage", off = !m.online) {
-                    val snap = model.workspaceSnapshots[m.machineId] ?: storage
-                    val total = snap?.let { r -> r.workspacesList.sumOf { it.sizeBytes } + if (r.hasData()) r.data.totalBytes else 0L }
-                    when {
-                        !m.online -> T("—")
-                        answers == false -> T(L("Needs Update"))
-                        storageCleanupIsActive(model.activeStorageCleanup(m.machineId)) -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            ActivityIndicator(size = 14.dp, color = colors.accent)
-                            T(if (total != null) L("Cleaning · %@", byteText(total)) else L("Cleaning…"), color = colors.accent)
-                        }
-                        total != null -> T(byteText(total))
-                        else -> T("")
-                    }
-                }
             }
             section("system") {
+                NavRow(L("Name"), value = m.machineName, id = "env-name", enabled = m.online) { model.push(Route.EnvironmentName(m.machineId)) }
                 val platform = platformText(m.status.platform)
                 if (platform.isNotEmpty()) LabeledRow(L("Operating System"), platform)
                 if (version.isNotEmpty()) {
@@ -419,11 +385,18 @@ fun EnvironmentView(id: String) {
                         }
                     }
                 }
-            }
-            if (m.online) {
-                section("accept", footer = L("Running tasks aren’t affected.")) {
-                    ButtonRow(if (m.status.paused) L("Accept New Tasks") else L("Stop Accepting New Tasks"), id = "accept-sessions") {
-                        scope.launch { model.setPaused(m, !m.status.paused) }
+                Entry(L("Storage"), null, Route.Storage(m.machineId), "env-storage", off = !m.online) {
+                    val snap = model.workspaceSnapshots[m.machineId] ?: storage
+                    val total = snap?.let { r -> r.workspacesList.sumOf { it.sizeBytes } + if (r.hasData()) r.data.totalBytes else 0L }
+                    when {
+                        !m.online -> T("—")
+                        answers == false -> T(L("Needs Update"))
+                        storageCleanupIsActive(model.activeStorageCleanup(m.machineId)) -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ActivityIndicator(size = 14.dp, color = colors.accent)
+                            T(if (total != null) L("Cleaning · %@", byteText(total)) else L("Cleaning…"), color = colors.accent)
+                        }
+                        total != null -> T(byteText(total))
+                        else -> T("")
                     }
                 }
             }
@@ -435,7 +408,7 @@ fun EnvironmentView(id: String) {
         HostedSheet(help != null, dismiss = { help = null }) {
             when (help) {
                 Help.RECONNECT -> CommandSheet(
-                    L("How to Reconnect"), L("Make sure it’s on and online, then run this there:"), "hermeshd status",
+                    L("How to Reconnect"), L("If Remote Control is off on that computer, turn it on there in Settings › Remote Control. Otherwise, make sure it’s on and online, then run this there:"), "hermeshd status",
                     details = model.unreachable.firstOrNull { it.machineId == m.machineId }?.error ?: "",
                 ) { help = null }
                 Help.UPDATE -> CommandSheet(L("Update Hermesh"), L("On %@, run the install command again:", m.machineName), INSTALL_COMMAND) { help = null }
@@ -499,12 +472,15 @@ private fun isOlder(v: String): Boolean {
     return a.size < b.size
 }
 
-/** A row that opens one of its pages: a tile, its name and a value. */
+/** A row that opens one of its pages: its symbol (none among the computer's own facts), its name and a value. */
 @Composable
-private fun Entry(title: String, symbol: String, color: Color, route: Route, id: String, off: Boolean, value: @Composable () -> Unit) {
+private fun Entry(title: String, symbol: String?, route: Route, id: String, off: Boolean, value: @Composable () -> Unit) {
     val model = LocalModel.current
-    // The line under it starts at the title, past the tile (20 + 29 + 12).
-    NavRow(title, Modifier.separatorInset(61.dp), id = id, enabled = !off, leading = { SettingsIcon(symbol, color) }, valueContent = value) { model.push(route) }
+    // The line under it starts at the title, past the symbol's column (20 + 29 + 12).
+    NavRow(
+        title, if (symbol != null) Modifier.separatorInset(61.dp) else Modifier, id = id, enabled = !off,
+        leading = symbol?.let { { SettingsIcon(it) } }, valueContent = value,
+    ) { model.push(route) }
 }
 
 /** Its icon, name, system, and a capsule: online and what runs there, paused, or offline since when. */
@@ -648,7 +624,7 @@ fun ProjectsView(id: String) {
                 SwipeRow(listOf(remove), Modifier.separatorInset(61.dp)) {
                     NavRow(
                         p.projectId, id = "project-${p.projectId}", subtitle = null,
-                        leading = { if (p.isGroup) SettingsIcon("square.stack.3d.up.fill", Tiles.indigo) else SettingsIcon("folder.fill", Tiles.teal) },
+                        leading = { SettingsIcon(if (p.isGroup) "square.stack.3d.up" else "folder") },
                         valueContent = {
                             T(if (p.isGroup) L("%lld repositories", p.membersCount.toLong()) else workspaceText(p.workspace), style = Type.subheadline, color = colors.secondaryLabel)
                         },

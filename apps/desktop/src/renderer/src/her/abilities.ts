@@ -201,7 +201,7 @@ export const chromeName = (s: string) => s.replace(/\s+[\d.]+$/, "");
 // ---- models ----
 
 /** The order the Token Plans are offered in; one not named here comes after them, by name. */
-const planOrder = ["bailian-token-plan", "tencent-token-plan", "volcengine-agent-plan", "volcengine-coding-plan", "zai-coding-plan", "zhipu-coding-plan"];
+const planOrder = ["bailian-token-plan", "tencent-token-plan", "volcengine-agent-plan", "volcengine-coding-plan", "zai-coding-plan", "zhipu-coding-plan", "opencode-go"];
 const planRank = (p: ProviderSummary) => (planOrder.includes(p.id) ? planOrder.indexOf(p.id) : planOrder.length);
 
 export type Providers = {

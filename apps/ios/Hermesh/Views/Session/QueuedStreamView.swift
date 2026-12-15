@@ -24,6 +24,9 @@ struct QueuedStreamView: View {
     let onMergeAll: () -> Void
     let onSteerAll: () -> Void
     let onResume: () -> Void
+    /// This person's owner id when the session is shared with them as a collaborator: they change or remove only their
+    /// own messages, and the order is the owner's (docs/collaboration-collaborator.md §3.3).
+    var collaborator: String? = nil
 
     @State private var editingRunID: String?
     @State private var editingText = ""
@@ -39,7 +42,7 @@ struct QueuedStreamView: View {
                 ForEach(Array(runs.enumerated()), id: \.element.runID) { i, run in
                     row(for: run, index: i)
                 }
-                if runs.count >= 2 {
+                if runs.count >= 2 && collaborator == nil {
                     batchFooter
                 }
             }
@@ -76,7 +79,8 @@ struct QueuedStreamView: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("thread-queued-\(i)")
         } else {
-            let sender = queuedRunSender(of: projection, run: run)
+            let own = collaborator == nil || run.author.id == collaborator
+            let sender = collaborator != nil && own ? nil : queuedRunSender(of: projection, run: run)
             let displayPrompt = queuedRunText(of: projection, run: run)
             let hasText = !displayPrompt.isEmpty || run.attachments.isEmpty
             VStack(alignment: .trailing, spacing: 5) {
@@ -109,7 +113,7 @@ struct QueuedStreamView: View {
                         .accessibilityIdentifier("thread-queue-bubble-\(i)")
                     } else {
                         Button {
-                            startEditing(run)
+                            if own { startEditing(run) }
                         } label: {
                             Text(verbatim: displayPrompt)
                                 .lineSpacing(3)
@@ -125,7 +129,7 @@ struct QueuedStreamView: View {
                         .buttonStyle(.plain)
                         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .contextMenu {
-                            Button("Edit", systemImage: "pencil") { startEditing(run) }
+                            if own { Button("Edit", systemImage: "pencil") { startEditing(run) } }
                             CopyMenu(text: displayPrompt, sent: run.hasCreatedAt ? run.createdAt.date : nil)
                         }
                         .disabled(rowBusy)
@@ -149,17 +153,19 @@ struct QueuedStreamView: View {
                             .foregroundStyle(.tertiary)
                     }
 
-                    dot
-                    Button(queueHeld && !running ? LocalizedStringKey("Resume") : LocalizedStringKey("Steer")) {
-                        onSteer(run)
+                    if collaborator == nil {
+                        dot
+                        Button(queueHeld && !running ? LocalizedStringKey("Resume") : LocalizedStringKey("Steer")) {
+                            onSteer(run)
+                        }
+                        .fontWeight(.medium)
+                        .foregroundStyle(Color.accentColor)
+                        .buttonStyle(.plain)
+                        .disabled(rowBusy)
+                        .accessibilityIdentifier("thread-queue-promote-\(i)")
                     }
-                    .fontWeight(.medium)
-                    .foregroundStyle(Color.accentColor)
-                    .buttonStyle(.plain)
-                    .disabled(rowBusy)
-                    .accessibilityIdentifier("thread-queue-promote-\(i)")
 
-                    if sender == nil {
+                    if sender == nil && own {
                         dot
                         Button("Edit") {
                             startEditing(run)
@@ -170,7 +176,7 @@ struct QueuedStreamView: View {
                         .accessibilityIdentifier("thread-queue-edit-\(i)")
                     }
 
-                    if i > 0 {
+                    if i > 0 && collaborator == nil {
                         dot
                         Button("Move up") {
                             onMoveUp(run, runs[i - 1].runID)
@@ -181,14 +187,16 @@ struct QueuedStreamView: View {
                         .accessibilityIdentifier("thread-queue-up-\(i)")
                     }
 
-                    dot
-                    Button("Withdraw") {
-                        onWithdraw(run)
+                    if own {
+                        dot
+                        Button("Withdraw") {
+                            onWithdraw(run)
+                        }
+                        .foregroundStyle(.secondary)
+                        .buttonStyle(.plain)
+                        .disabled(rowBusy)
+                        .accessibilityIdentifier("thread-queue-cancel-\(i)")
                     }
-                    .foregroundStyle(.secondary)
-                    .buttonStyle(.plain)
-                    .disabled(rowBusy)
-                    .accessibilityIdentifier("thread-queue-cancel-\(i)")
                 }
                 .font(.caption)
                 .padding(.trailing, 2)

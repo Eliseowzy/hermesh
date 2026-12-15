@@ -62,6 +62,7 @@
       "title": "Help",
       "help": "Hermesh Help",
       "shortcuts": "Keyboard Shortcuts",
+      "copyDiagnostics": "Copy Diagnostics",
       "report": "Report an Issue…",
       "whatsNew": "What’s New"
     }
@@ -81,6 +82,10 @@
   },
   "tray": {
     "open": "Open Hermesh"
+  },
+  "dock": {
+    "newTask": "New Task",
+    "quitAll": "Quit Completely…"
   },
   "signer": {
     "declined": "Windows asked for permission to set up Hermesh’s signer, and permission wasn’t granted. Without it, this PC can’t store your owner key.",

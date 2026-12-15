@@ -298,10 +298,8 @@ test("the avatar opens the account menu above it, opaque, by mouse and keyboard"
   const item = (name: string) => menu.getByRole("menuitem", { name: new RegExp(`^${name}`) });
   await avatar.click();
   await expect(avatar).toHaveAttribute("aria-expanded", "true");
-  // The account and its link at the head, then only what is used most.
-  await expect(menu.getByRole("menuitem")).toHaveText(
-    onMac ? [/已连接/, "连接 agent…⇧⌘N", "设置…⌘,"] : [/已连接/, "连接 agent…Ctrl+Shift+N", "设置…Ctrl+,"],
-  );
+  // The account and its link at the head, then Settings.
+  await expect(menu.getByRole("menuitem")).toHaveText(onMac ? [/已连接/, "设置…⌘,"] : [/已连接/, "设置…Ctrl+,"]);
   await expect(menu.locator(".acct-head")).toHaveAttribute("data-link", "connected");
   await menu.evaluate((el) => Promise.all(el.getAnimations().map((x) => x.finished))); // it rises into place
   const a = (await avatar.boundingBox())!;
@@ -313,16 +311,7 @@ test("the avatar opens the account menu above it, opaque, by mouse and keyboard"
   expect(background).toMatch(/^rgb\(/); // no alpha: the list doesn't show through
   await snap(page, "account-menu");
 
-  // 连接 agent… opens its sheet, and the menu closes.
-  await item("连接 agent").click();
-  await expect(menu).toHaveCount(0);
-  const sheet = page.getByRole("dialog", { name: "连接你的 Agent" });
-  await expect(sheet).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(sheet).toBeHidden();
-
   // A click elsewhere closes it; so does Esc, back to the avatar.
-  await avatar.click();
   await page.getByRole("heading", { name: "概览", level: 1 }).click();
   await expect(menu).toHaveCount(0);
   await avatar.click();
@@ -342,7 +331,7 @@ test("the avatar opens the account menu above it, opaque, by mouse and keyboard"
   const opened = app.waitForEvent("window", (w) => w.url().includes("#settings"));
   await page.keyboard.press("Enter");
   const settings = await opened;
-  await expect(settings.getByRole("main", { name: "账号与设备" })).toBeVisible();
+  await expect(settings.getByRole("main", { name: "账号" })).toBeVisible();
   await app.close();
 });
 

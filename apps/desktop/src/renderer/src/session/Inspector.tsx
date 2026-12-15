@@ -3,15 +3,16 @@ import { Trans, useTranslation } from "react-i18next";
 import { create } from "@bufbuild/protobuf";
 import { AgentModelSchema, type AgentModel } from "@hermesh/proto/machine";
 import type { ProviderInstance, Session } from "@hermesh/proto/session";
-import { codingAgentTitle, modelTitle } from "@hermesh/core";
+import { codingAgentTitle, isHerConversation, modelTitle } from "@hermesh/core";
 import { AgentLogo } from "@hermesh/ui";
 import { local } from "../api";
-import { GrantAvatar, PopMenu, type MenuEntry } from "../components";
+import { AgentSenderAvatar, GrantAvatar, PopMenu, type MenuEntry } from "../components";
 import { EnvironmentBadge, Icon } from "../icons";
 import { copy } from "../settings/common";
 import { openRemoteDesktop } from "../screen/ScreenPanel";
 import { canShowRemoteDesktopInMenu } from "../screenModel";
-import { sharedSession } from "../share/model";
+import { personName, sharedSession } from "../share/model";
+import { PersonAvatar } from "../share/Share";
 import { grantLabel, machineName } from "../Sidebar";
 import { useStore } from "../store";
 
@@ -34,12 +35,14 @@ export function Inspector({
 }) {
   const { t } = useTranslation("session");
   const st = useStore();
-  const grant = grantLabel(st, s);
   const m = st.machines.find((x) => x.machineId === s.machineId);
   const here = m?.local === true;
   const trustedDevice = st.status?.initialized === true && st.status.machineOnly !== true;
   // Someone else's session shared with this person: their machine is not one to set or reach.
   const shared = sharedSession(st.sharing, s.sessionId);
+  const starterClient = !shared ? st.clients.find((c) => c.clientId === s.createdBy) : undefined;
+  const starterByOwner = s.createdBy === "owner" || s.createdBy === "";
+  const grant = shared && starterByOwner ? personName(shared.sharer) : grantLabel(st, s);
   // A trusted device sets every machine; a machine only, its own.
   const settings = !shared && (here || trustedDevice);
   const canRemote = !shared && canShowRemoteDesktopInMenu(m, trustedDevice);
@@ -77,7 +80,13 @@ export function Inspector({
             </li>
           ) : (
             <li>
-              <GrantAvatar c={st.clients.find((c) => c.clientId === s.createdBy) ?? { label: grant }} size="sm" />
+              {shared && starterByOwner ? (
+                <PersonAvatar person={shared.sharer} size="xs" />
+              ) : starterByOwner ? (
+                <GrantAvatar c={{ label: grant }} size="sm" />
+              ) : (
+                <AgentSenderAvatar client={starterClient} isHer={isHerConversation(s)} />
+              )}
               <span className="dim" title={grant}><Trans t={t} i18nKey="inspector.startedBy" values={{ grant }} components={{ b: <b /> }} /></span>
             </li>
           )}

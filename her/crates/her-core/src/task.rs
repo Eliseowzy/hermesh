@@ -115,6 +115,36 @@ pub(crate) struct TimeBudget {
     tool_time: Duration,
 }
 
+// Scoped to the running tool batch. Recheck after approvals, queuing and between
+// browser steps, without cancelling an operation that was already dispatched.
+tokio::task_local! {
+    static TOOL_DEADLINE: Instant;
+}
+
+pub(crate) fn tool_deadline() -> Option<Instant> {
+    TOOL_DEADLINE.try_with(|deadline| *deadline).ok()
+}
+
+pub(crate) const RESERVED: &str = "Not executed. The remaining time is reserved for the final answer.";
+
+pub(crate) fn check_budget() -> Result<(), her_tools::ToolError> {
+    if tool_deadline().is_some_and(|deadline| Instant::now() >= deadline) {
+        return Err(her_tools::ToolError::Failed(RESERVED.into()));
+    }
+    Ok(())
+}
+
+fn final_text(call: &ToolCall) -> bool {
+    if call.name != crate::bot::SEND_TO_USER || call.arguments_error.is_some() {
+        return false;
+    }
+    let args = call.arguments.to_value();
+    args["text"].as_str().is_some_and(|s| !s.trim().is_empty())
+        && (args["type"].is_null() || args["type"] == "text")
+        && ["files", "options"].iter().all(|key| args[*key].is_null() || args[*key].as_array().is_some_and(Vec::is_empty))
+        && (args["card"].is_null() || args["card"].as_str().is_some_and(|id| id.trim().is_empty()))
+}
+
 impl TimeBudget {
     fn new(ms: u64) -> Self {
         let total = Duration::from_millis(ms);
@@ -129,7 +159,6 @@ impl TimeBudget {
     fn prepare(&self, ctx: &mut Context) -> bool {
         if self.finish() {
             ctx.system.push_str("\nThe remaining time is reserved for your final answer. Answer now from the evidence already collected. Cite verified sources, identify missing facts and unfinished steps, and do not guess or claim unconfirmed success.");
-            ctx.tools.clear();
             return true;
         }
         if self.started.elapsed() >= self.tool_time / 2 {
@@ -746,8 +775,14 @@ async fn run_task(session: &Arc<Session>, task: &TaskCtx, input: Option<Input>) 
         hold_input = false;
         let (model, thinking) = session.current_model();
         let mut ctx = session.build_context();
-        let answer_only = !session.is_bot()
-            && (browser.prepare(&mut ctx) || budget.is_some_and(|b| b.prepare(&mut ctx)));
+        let bot = session.is_bot();
+        let answer_only = browser.prepare(&mut ctx) || budget.is_some_and(|b| b.prepare(&mut ctx));
+        if answer_only {
+            ctx.tools.retain(|tool| bot && tool.name == crate::bot::SEND_TO_USER);
+            if bot {
+                ctx.system.push_str("\nDeliver the final answer now with exactly one send_to_user call (text only, end_turn true). No other actions.");
+            }
+        }
         let estimated = session.estimate_request(&ctx);
         session.emit(EventMsg::TurnStarted {
             task_id: task.id.clone(),
@@ -803,31 +838,38 @@ async fn run_task(session: &Arc<Session>, task: &TaskCtx, input: Option<Input>) 
             last_message = Some(text);
         }
         let calls: Vec<ToolCall> = message.tool_calls().into_iter().cloned().collect();
+        let delivery = bot && calls.len() == 1 && final_text(&calls[0]);
         let mut failed: Vec<String> = Vec::new();
         if !calls.is_empty() {
             let blocked_retry = browser.retry_blocked(&calls);
-            let results = if answer_only {
+            let results = if answer_only && !delivery {
                 tool_exec::reject_all(session, &calls, "Answer only. No more actions are allowed in this response.")
-            } else if !session.is_bot() && budget.is_some_and(|b| b.finish()) {
-                tool_exec::reject_all(session, &calls, "Not executed. The remaining time is reserved for the final answer.")
+            } else if !delivery && budget.is_some_and(|b| b.finish()) {
+                tool_exec::reject_all(session, &calls, RESERVED)
             } else if blocked_retry {
                 tool_exec::reject_all(session, &calls, "Identical failed call blocked. Use tool_search, correct the arguments, or report the blocker.")
             } else if message.stop_reason == StopReason::Length {
                 tool_exec::reject_all(session, &calls, tool_exec::TRUNCATED_CALL)
             } else {
-                tool_exec::execute_batch(session, task, calls.clone()).await
+                let run = tool_exec::execute_batch(session, task, calls.clone());
+                match budget {
+                    Some(b) if !delivery => TOOL_DEADLINE.scope(b.started + b.tool_time, run).await,
+                    _ => run.await,
+                }
             };
             failed = results.iter().filter(|result| result.is_error).map(|result| result.call_id.clone()).collect();
             for result in results {
-                if !blocked_retry && let Some(call) = calls.iter().find(|c| c.id == result.call_id) {
+                if !answer_only && !blocked_retry && let Some(call) = calls.iter().find(|c| c.id == result.call_id) {
                     browser.observe(call, &result);
                 }
                 session.record(EntryKind::message(Message::ToolResult(result)));
             }
-            browser.end_batch(failed.len() == calls.len(), blocked_retry);
+            if !answer_only {
+                browser.end_batch(failed.len() == calls.len(), blocked_retry);
+            }
         }
         // Taken now, so that it never outlives its batch.
-        let mut last_word = task.take_end_request();
+        let mut last_word = task.take_end_request() || (delivery && failed.is_empty() && (answer_only || budget.is_some_and(|b| b.finish())));
         // A bot's note to its memory (docs/her-memory.md §5). One that failed keeps the turn
         // open, whatever a send beside it said, so the model can write it again. A step of
         // nothing but notes ends the turn once the owner has their reply: there is nothing
@@ -870,21 +912,21 @@ async fn run_task(session: &Arc<Session>, task: &TaskCtx, input: Option<Input>) 
                 reason: CompletionReason::MaxTurns,
             };
         }
-        if answer_only && !calls.is_empty() {
-            return TaskOutcome::Failed(ErrorInfo::new("unexpected_tool", "The model called a tool during a text-only reply."));
-        }
-        if !calls.is_empty() {
+        // A bot can correct a rejected call once using the usual unanswered
+        // message reminder below. Keep the restricted tool list for that turn.
+        let rejected = answer_only && !calls.is_empty() && !session.has_steer();
+        if !calls.is_empty() && !rejected {
             turn += 1;
             continue;
         }
-        if !session.is_bot() && !session.has_steer() && message.stop_reason == StopReason::Stop
+        if !rejected && !bot && !session.has_steer() && message.stop_reason == StopReason::Stop
             && browser.needs_rewrite(&message.text())
         {
             browser.rewrite();
             turn += 1;
             continue;
         }
-        // No calls: the model means to stop. A bot that has not answered its owner's latest
+        // No executable calls remain. A bot that has not answered its owner's latest
         // message is reminded once, before anything that came meanwhile joins: a reply to the
         // next message would count as answering this one too (bot-design §3.11).
         let owed = if message.stop_reason == StopReason::Length { Owed::Nothing } else { session.owed() };
@@ -895,6 +937,9 @@ async fn run_task(session: &Arc<Session>, task: &TaskCtx, input: Option<Input>) 
             session.record(reminder.clone());
             turn += 1;
             continue;
+        }
+        if rejected {
+            return TaskOutcome::Failed(ErrorInfo::new("unexpected_tool", "The model called a tool during a text-only reply."));
         }
         if session.has_steer() {
             turn += 1;
@@ -1051,6 +1096,7 @@ async fn stream_turn(
         cache_key: Some(session.id.clone()),
         ..Default::default()
     };
+    let request_start = Instant::now();
     let mut stream = session.llm.stream(model.clone(), ctx, options);
     let mut acc = MessageAccumulator::for_model(model);
     let mut started = false;
@@ -1094,6 +1140,9 @@ async fn stream_turn(
             message_id: message_id.clone(),
             role: Role::Assistant,
         });
+    }
+    if message.duration_ms.unwrap_or(0) == 0 {
+        message.duration_ms = Some(request_start.elapsed().as_millis() as u64);
     }
     browser.clean_reply(&mut message);
     let message = Arc::new(message);

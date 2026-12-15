@@ -363,6 +363,9 @@ fn pages() -> HashMap<&'static str, String> {
     );
     pages.insert("/slow-welcome", "<title>Welcome</title><h1>Welcome back</h1>".to_string());
     pages.insert("/slow-request", "waiting".to_string());
+    pages.insert("/prices", r#"<title>Prices</title><p id="price">Old price 40</p>
+        <script>fetch('/slow-request').then(r=>r.text()).then(()=>document.getElementById('price').textContent='Final price 60')</script>"#.into());
+    pages.insert("/slow-image", r#"<title>Report</title><p>Report body</p><img src="/slow-request">"#.into());
     pages.insert(
         "/delayed-navigation",
         r#"<title>Delayed navigation</title><button onclick="fetch('/slow-request'); setTimeout(() => location.href='/slow-welcome', 300)">Continue</button>"#.to_string(),
@@ -474,13 +477,17 @@ impl Fixture {
     }
 
     async fn with_guard(&self, guard: Arc<dyn NavigationGuard>) -> BrowserSession {
+        self.with_timeout(guard, Duration::from_secs(15)).await
+    }
+
+    async fn with_timeout(&self, guard: Arc<dyn NavigationGuard>, navigation_timeout: Duration) -> BrowserSession {
         let browser = self.pool.acquire(&self.config).await.expect("browser starts");
         BrowserSession::new(
             browser,
             SessionOptions {
                 guard,
                 downloads: self.dir.path().join("downloads"),
-                navigation_timeout: Duration::from_secs(15),
+                navigation_timeout,
                 action_timeout: Duration::from_secs(10),
                 label: None,
                 prefix: "",
@@ -1046,9 +1053,32 @@ async fn action_feedback_scopes_requests_without_exposing_paths_or_payloads() {
     let repeated = act(&session, Action::Click, &ref_of(&page.text, "Idle")).await.unwrap();
     assert!(repeated.contains("Avoid duplicate submissions"), "{repeated}");
     assert!(!idle.contains("POST 404"), "{idle}");
+    let mixed = session.eval(&session.page(None).unwrap(),
+        "Promise.all(['/welcome','/absent'].map(url => fetch(url,{method:'POST'}).then(r=>r.status)))"
+    ).await.unwrap();
+    assert_eq!(mixed.observation.write, Some("unknown"), "{}", mixed.text);
+    assert!(mixed.text.contains("Do not resubmit") && !mixed.text.contains("finish without reloading"));
     let slow = act(&session, Action::Click, &ref_of(&page.text, "Slow")).await.unwrap();
     assert!(slow.contains("1 pending"), "{slow}");
     assert!(!slow.contains("finish without reloading"), "{slow}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn provisional_prices_and_slow_subresources_need_observation() {
+    let Some(fx) = Fixture::new().await else { return };
+    let session = fx.with_timeout(Arc::new(TestGuard), Duration::from_secs(1)).await;
+    let report = session.navigate(None, &fx.url("/slow-image"), false).await.unwrap();
+    assert_eq!(report.observation.readiness, "timed_out", "{}", report.text);
+    assert!(report.text.contains("Report body") && report.text.contains("provisional"));
+    assert!(report.observation.navigation_ms.is_some() && report.observation.first_content_ms.is_some());
+    let prices = session.navigate(None, &fx.url("/prices"), false).await.unwrap();
+    assert_eq!(prices.observation.readiness, "pending", "{}", prices.text);
+    assert!(prices.text.contains("Old price") && prices.text.contains("Values may change"));
+    let wait = session.wait(None, &her_browser::session::WaitFor::Text("Final price 60".into()), Duration::from_secs(5)).await.unwrap();
+    assert!(wait.observation.verification_ms.is_some());
+    let fresh = session.snapshot(&SnapshotRequest::default()).await.unwrap();
+    assert_eq!(fresh.observation.readiness, "loaded");
+    assert!(fresh.text.contains("Final price 60") && !fresh.text.contains("Old price"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1123,10 +1153,16 @@ async fn live_input_round_trips_across_reconnects_and_drops_private_console_entr
     let session = fx.session().await;
     session.navigate(None, &fx.url("/handoff"), false).await.unwrap();
     let mut previous = None;
-    for count in 1..=3 {
+    // One initial takeover, then 30 reconnects with a stale lease to reject.
+    for count in 1..=31 {
+        let before = session.snapshot(&SnapshotRequest::default()).await.unwrap();
+        let reference = ref_of(&before.text, "button");
+        let approved_page = session.page(None).unwrap();
         let (lease, _, _, mut frames) = session.start_live_view(None, 640, 480, 70).await.unwrap();
         let tab = lease.tab().to_owned();
         let frame = tokio::time::timeout(Duration::from_secs(5), frames.recv()).await.unwrap().unwrap();
+        assert!(act(&session, Action::Click, &reference).await.is_err());
+        assert!(session.eval(&approved_page, "document.querySelector('button').click()").await.is_err());
         let x = f64::from(frame.width) / 2.0;
         let y = f64::from(frame.height) / 2.0;
         let press = || LiveInput::MouseDown { x, y, button: "left".into(), click_count: 1 };

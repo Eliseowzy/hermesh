@@ -127,6 +127,11 @@ pub struct TabState {
     pub(crate) outcomes: VecDeque<(Instant, String, bool)>,
     /// A write was shown to the agent on this document, before it navigates away.
     pub(crate) reported_write: bool,
+    // Keep the start independent of the bounded response history. A dropped
+    // response (or a later GET) cannot prove that a POST never reached the site.
+    pub(crate) last_write: Option<Instant>,
+    pub(crate) last_failed_write: Option<Instant>,
+    pub(crate) navigation_start: Option<Instant>,
     pub file_chooser: Option<i64>,
     pub closed: Option<String>,
 }
@@ -192,6 +197,10 @@ impl TabState {
         !self.inflight.values().any(|r| !r.stream && r.started >= since)
     }
 
+    pub(crate) fn pending_data(&self) -> bool {
+        self.inflight.values().any(|r| r.method.is_some() && !r.stream && r.started.elapsed() < LONG_REQUEST)
+    }
+
     fn request_ended(&mut self, id: &str, failed: bool) {
         if let Some(request) = self.inflight.remove(id) {
             self.network_at = Some(Instant::now());
@@ -208,6 +217,9 @@ impl TabState {
                     self.outcomes.pop_front();
                 }
                 let write = !failed && request.write_response().is_some();
+                if request.is_write() && !write {
+                    self.last_failed_write = Some(self.last_failed_write.unwrap_or(request.started).max(request.started));
+                }
                 let text = format!("{method} {status} ({}ms)", request.started.elapsed().as_millis());
                 self.outcomes.push_back((request.started, text, write));
             }
@@ -230,6 +242,12 @@ impl TabState {
             } else {
                 pending += 1;
             }
+        }
+        // One successful response cannot confirm another request from the same action.
+        if self.last_failed_write.is_some_and(|at| at >= since)
+            || self.inflight.values().any(|r| r.started >= since && r.is_write() && r.write_response().is_none())
+        {
+            write = false;
         }
         self.reported_write |= write;
         if pending > 0 {
@@ -259,10 +277,14 @@ pub struct Request {
 }
 
 impl Request {
+    fn is_write(&self) -> bool {
+        matches!(self.method, Some("POST" | "PUT" | "DELETE" | "PATCH"))
+    }
+
     fn write_response(&self) -> Option<(&'static str, u16)> {
         let method = self.method?;
         let status = self.status?;
-        (matches!(method, "POST" | "PUT" | "DELETE" | "PATCH") && matches!(status, 200..=299 | 303))
+        (self.is_write() && matches!(status, 200..=299 | 303))
             .then_some((method, status))
     }
 }
@@ -1053,6 +1075,9 @@ impl Router {
                 {
                     previous.status = u16::try_from(status).ok();
                     state.request_ended(id, false);
+                }
+                if request.is_write() {
+                    state.last_write = Some(now);
                 }
                 state.inflight.insert(id.to_string(), request);
                 state.network_at = Some(now);

@@ -2,8 +2,22 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AssistantContent, Event, EventMsg, SessionInfo, Usage } from "@hermesh/her-protocol";
 import { applyEvents, callTarget, fromSnapshot, type SessionView } from "./session.ts";
-import { approvalPreview, attachedBlock, docQuoteBlock, docViewingBlock, presentationViewingBlock, sheetViewingBlock, webCommentBlock, conversation, describe, settledSteps, withStreaming, toolObject, userText, workSummary } from "./steps.ts";
+import { browserOutcome, approvalPreview, attachedBlock, docQuoteBlock, docViewingBlock, presentationViewingBlock, sheetViewingBlock, webCommentBlock, conversation, describe, settledSteps, withStreaming, toolObject, userText, workSummary } from "./steps.ts";
 import { clockText, costText, tokensText } from "./text.ts";
+
+test("browser steps distinguish provisional reads, responses and interrupted writes", () => {
+  const loaded = { readiness: "loaded" };
+  const saved = { write: "response_received" };
+  assert.equal(browserOutcome({}, false), "done");
+  assert.equal(browserOutcome({}, true), "failed");
+  for (const readiness of ["pending", "timed_out", "loading"]) {
+    assert.equal(browserOutcome({ browser_steps: [{ readiness }] }, false), "pending");
+    assert.equal(browserOutcome({ browser_steps: [{ readiness }, loaded] }, false), "loaded");
+  }
+  assert.equal(browserOutcome({ browser_steps: [saved, loaded] }, false), "verify");
+  assert.equal(browserOutcome({ browser_steps: [saved, { write: "unknown" }, loaded] }, true), "uncertain");
+  assert.equal(browserOutcome({ write_uncertain: true }, true), "uncertain");
+});
 
 const info: SessionInfo = { session_id: "s", cwd: "/w/app", session_file: "/f.jsonl", model: "p/m", thinking: "off", permission_mode: "manual", context_window: 1000, archived: false };
 const usage: Usage = { input: 1, output: 1, cache_read: 0, cache_write: 0, cost: { currency: "USD", input: 0, output: 0, cache_read: 0, cache_write: 0, total: 0 } };

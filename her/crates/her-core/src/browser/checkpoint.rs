@@ -1,9 +1,11 @@
-//! One interrupted batch per session. Never serialize tool arguments, refs or page data.
+//! One interrupted browser operation per session. Never serialize tool arguments, refs or page data.
 use std::io;
 use std::path::Path;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, PartialEq)]
-pub(super) struct Checkpoint {
+pub(crate) struct Checkpoint {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    operation: Option<String>,
     pub completed: usize,
     pub total: usize,
     pub in_flight: bool,
@@ -12,6 +14,21 @@ pub(super) struct Checkpoint {
 const FILE: &str = "browser-batch.json";
 
 impl Checkpoint {
+    pub fn batch(total: usize) -> Self {
+        Self { operation: None, completed: 0, total, in_flight: false }
+    }
+
+    pub fn require_clear(dir: &Path) -> Result<(), her_tools::ToolError> {
+        if let Some(previous) = Self::load(dir)? {
+            return Err(her_tools::ToolError::Failed(format!("{} Take a standalone browser_snapshot before another action.", previous.note())));
+        }
+        Ok(())
+    }
+
+    pub fn begin(dir: &Path, operation: &'static str) -> io::Result<()> {
+        Self { operation: Some(operation.into()), completed: 0, total: 1, in_flight: true }.save(dir)
+    }
+
     pub fn save(&self, dir: &Path) -> io::Result<()> {
         std::fs::create_dir_all(dir)?;
         let tmp = tempfile::NamedTempFile::new_in(dir)?;
@@ -34,6 +51,9 @@ impl Checkpoint {
     }
 
     pub fn note(&self) -> String {
+        if let Some(operation) = &self.operation {
+            return format!("Previous {operation} may have taken effect. Check the actual record. Do not repeat a submission or restart the whole script.");
+        }
         let mut note = format!("Previous browser batch: {} of {} steps returned successfully.", self.completed, self.total);
         if self.in_flight {
             note.push_str(&format!(" Step {} may have taken effect. Verify its outcome before retrying.", self.completed.saturating_add(1)));
@@ -47,7 +67,7 @@ impl Checkpoint {
 fn reload_after_interruption_distinguishes_dispatched_and_completed_steps() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let mut cp = Checkpoint { completed: 1, total: 3, in_flight: true };
+    let mut cp = Checkpoint { completed: 1, in_flight: true, ..Checkpoint::batch(3) };
     cp.save(dir).unwrap();
     let recovered = Checkpoint::load(dir).unwrap().unwrap();
     assert_eq!(recovered, cp);

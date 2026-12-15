@@ -37,6 +37,7 @@ use std::time::Duration;
 use url::Url;
 
 use crate::browser::BrowserHandle;
+use crate::browser::Checkpoint;
 use crate::browser::Which;
 use crate::browser::ensure;
 use crate::browser::handle;
@@ -118,24 +119,47 @@ impl TypedTool for BrowserJs {
             Some(ms) => Duration::from_millis(ms.clamp(50, MAX_REPL_TIMEOUT_MS)).min(Duration::from_millis(MAX_REPL_TIMEOUT_MS)),
             None => default_timeout,
         };
+        Checkpoint::require_clear(&ctx.output_dir)?;
         let repl = h.repl_client();
         let host = Arc::new(BrowserReplHost {
             ctx: ctx.clone(),
             handle: h.clone(),
             both: self.both,
+            deadline: crate::task::tool_deadline(),
+            steps: Default::default(),
+            action: Default::default(),
         });
-        let exec = match repl.exec(&args.code, timeout, &ctx.cancel, host).await {
+        let execution = repl.exec(&args.code, timeout, &ctx.cancel, host.clone()).await;
+        let steps = std::mem::take(&mut *host.steps.lock());
+        let action = *host.action.lock().await;
+        let incomplete = action.is_some() && (action != Some(true) || !matches!(&execution, Ok(out) if out.error.is_none()));
+        let mut details = json!({"browser_steps": steps});
+        let mut parts = Vec::new();
+        if incomplete {
+            details["write_uncertain"] = json!(true);
+            parts.push("Script stopped after an action may have run. Take a standalone browser_snapshot and check the record. Do not rerun the script.".to_string());
+        } else if action.is_some() {
+            Checkpoint::clear(&ctx.output_dir)?;
+        }
+        if steps.iter().any(|s| s.write.is_some()) {
+            parts.push("A write was sent. Verify the record before claiming success. Do not resubmit.".into());
+        }
+        if steps.last().is_some_and(|s| s.readiness != "loaded") {
+            parts.push("Page state is provisional. Check the target condition before reporting final values.".into());
+        }
+        let exec = match execution {
             Ok(out) => out,
             Err(ReplError::Cancelled) => return Err(ToolError::Cancelled),
             Err(ReplError::Timeout(ms)) => {
-                return Ok(ToolOutput::error(format!(
-                    "browser_js timed out after {ms}ms; the REPL worker was restarted and `state` was cleared."
-                )));
+                parts.push(format!("browser_js timed out after {ms}ms; the REPL worker was restarted and `state` was cleared."));
+                return Ok(ToolOutput::error(parts.join("\n")).with_details(details));
             }
-            Err(err) => return Ok(ToolOutput::error(err.to_string())),
+            Err(err) => {
+                parts.push(err.to_string());
+                return Ok(ToolOutput::error(parts.join("\n")).with_details(details));
+            }
         };
 
-        let mut parts: Vec<String> = Vec::new();
         if exec.restarted {
             parts.push("[note] The browser REPL worker was restarted; previous `state` was cleared.".into());
         }
@@ -144,7 +168,7 @@ impl TypedTool for BrowserJs {
             parts.push(val);
         }
 
-        let mut is_error = false;
+        let mut is_error = incomplete;
         if let Some(err) = exec.error {
             is_error = true;
             match err.host_error.as_ref().map(|e| &e.kind) {
@@ -152,7 +176,7 @@ impl TypedTool for BrowserJs {
                     let detail = reason.as_deref().unwrap_or("site approval is required");
                     parts.push(format!(
                         "Stopped: approval required ({summary}) — {detail}. \
-                         Call a single-step browser tool (e.g. browser_navigate or browser_act) on that site to request user approval, then rerun browser_js."
+                         Call a single-step browser tool (e.g. browser_navigate or browser_act) on that site to request user approval. Continue only unfinished work."
                     ));
                 }
                 _ => {
@@ -190,7 +214,7 @@ impl TypedTool for BrowserJs {
         Ok(ToolOutput {
             content,
             is_error,
-            details: None,
+            details: Some(details),
             ends_task: false,
         })
     }
@@ -231,6 +255,10 @@ struct BrowserReplHost {
     ctx: ToolCtx,
     handle: Arc<BrowserHandle>,
     both: bool,
+    deadline: Option<tokio::time::Instant>,
+    steps: parking_lot::Mutex<Vec<her_browser::session::Observation>>,
+    // None before the first dispatch, false while in flight or uncertain.
+    action: tokio::sync::Mutex<Option<bool>>,
 }
 
 impl BrowserReplHost {
@@ -286,6 +314,9 @@ impl BrowserReplHost {
 #[async_trait]
 impl HostHandler for BrowserReplHost {
     async fn call(&self, method: &str, params: Value) -> Result<Value, HostError> {
+        if self.deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
+            return Err(HostError::failed(crate::task::RESERVED));
+        }
         match method {
             "sleep" => {
                 let ms = params["ms"].as_u64().unwrap_or(0).min(60_000);
@@ -314,6 +345,21 @@ impl HostHandler for BrowserReplHost {
 }
 
 impl BrowserReplHost {
+    async fn begin_action(&self) -> Result<tokio::sync::MutexGuard<'_, Option<bool>>, HostError> {
+        let mut action = self.action.lock().await;
+        if self.deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
+            return Err(HostError::failed(crate::task::RESERVED));
+        }
+        if *action == Some(false) {
+            return Err(HostError::failed("Previous action outcome unknown. Stop and verify before retrying."));
+        }
+        if action.is_none() {
+            Checkpoint::begin(&self.ctx.output_dir, "browser script").map_err(|e| HostError::failed(e.to_string()))?;
+        }
+        *action = Some(false);
+        Ok(action)
+    }
+
     async fn handle_navigate(&self, params: &Value, new_tab: bool) -> Result<Value, HostError> {
         let raw_url = params["url"].as_str().unwrap_or("").trim();
         if raw_url.is_empty() {
@@ -339,7 +385,9 @@ impl BrowserReplHost {
         let report = her_browser::session::brief(session.navigate(target_tab.as_deref(), &url, private_ok))
             .await
             .map_err(Self::map_browser_err)?;
+        self.steps.lock().push(report.observation.clone());
         Ok(json!({
+            "status": report.observation,
             "tab": report.tab,
             "url": report.url,
             "title": report.title,
@@ -413,7 +461,9 @@ impl BrowserReplHost {
             })
             .await
             .map_err(Self::map_browser_err)?;
+        self.steps.lock().push(report.observation.clone());
         Ok(json!({
+            "status": report.observation,
             "tab": report.tab,
             "url": report.url,
             "title": report.title,
@@ -469,7 +519,8 @@ impl BrowserReplHost {
             .wait(tab, &condition, timeout)
             .await
             .map_err(Self::map_browser_err)?;
-        Ok(json!({ "tab": report.tab, "url": report.url, "title": report.title }))
+        self.steps.lock().push(report.observation.clone());
+        Ok(json!({ "tab": report.tab, "url": report.url, "title": report.title, "status": report.observation }))
     }
 
     async fn handle_console(&self, params: &Value) -> Result<Value, HostError> {
@@ -639,11 +690,15 @@ impl BrowserReplHost {
             permissions.push(Authority::Observe { origin: target_page.origin.clone() });
         }
         self.check(permissions).await?;
+        let mut dispatched = self.begin_action().await?;
         let run = session.act_with_settle(&action, &place, &self.ctx.cancel, settle);
         let report = if observe { run.await } else { her_browser::session::brief(run).await }
             .map_err(Self::map_browser_err)?;
+        self.steps.lock().push(report.observation.clone());
+        *dispatched = Some(report.observation.write != Some("unknown"));
         let mut result = json!({
-            "ok": true,
+            "ok": *dispatched == Some(true),
+            "status": report.observation,
             "tab": report.tab,
             "url": report.url,
             "title": report.title,
@@ -671,9 +726,12 @@ impl BrowserReplHost {
         }])
         .await?;
         let session = in_use(&self.ctx, which).await.map_err(Self::map_tool_err)?;
+        let mut dispatched = self.begin_action().await?;
         let report = her_browser::session::brief(session.eval(&page, expr))
             .await
             .map_err(Self::map_browser_err)?;
+        *dispatched = Some(report.observation.write != Some("unknown"));
+        self.steps.lock().push(report.observation.clone());
         Ok(json!({
             "tab": report.tab,
             "url": report.url,

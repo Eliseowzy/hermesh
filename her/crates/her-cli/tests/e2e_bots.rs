@@ -1280,3 +1280,213 @@ async fn permission_mode_applies_to_all_bot_conversations_and_sub_agents() {
         .unwrap();
     assert_eq!(opened_c2["snapshot"]["session"]["permission_mode"], "bypass-permissions");
 }
+
+mod browser {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    #[derive(Default)]
+    struct Counts {
+        pages: AtomicUsize,
+        saved: AtomicUsize,
+        dropped: AtomicUsize,
+        wrong: AtomicUsize,
+    }
+
+    async fn shop() -> (String, Arc<Counts>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let counts = Arc::new(Counts::default());
+        let seen = counts.clone();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let seen = seen.clone();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let n = socket.read(&mut buf).await.unwrap_or(0);
+                    let request = String::from_utf8_lossy(&buf[..n]);
+                    let body = if request.starts_with("GET / ") {
+                        seen.pages.fetch_add(1, Ordering::SeqCst);
+                        r#"<title>Orders</title><main>Order-7345</main>
+                        <button onclick="fetch('/wrong',{method:'POST'})">Other</button>
+                        <button onclick="fetch('/save',{method:'POST'}).then(()=>this.textContent='Saved')">Save</button>
+                        <button onclick="fetch('/drop',{method:'POST'})">Send</button>
+                        <button onclick="fetch('/wrong',{method:'POST'})">Place order</button>"#
+                    } else if request.starts_with("GET /price ") {
+                        r#"<main>Old price 90</main><script>fetch('/update').then(r=>r.text()).then(s=>document.querySelector('main').textContent=s)</script>"#
+                    } else if request.starts_with("GET /update ") {
+                        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                        "Final price 60"
+                    } else if request.starts_with("POST /drop ") {
+                        // The site committed the write, then lost the response.
+                        seen.dropped.fetch_add(1, Ordering::SeqCst);
+                        return;
+                    } else {
+                        if request.starts_with("POST /save ") {
+                            seen.saved.fetch_add(1, Ordering::SeqCst);
+                        } else if request.starts_with("POST ") {
+                            seen.wrong.fetch_add(1, Ordering::SeqCst);
+                        }
+                        "ok"
+                    };
+                    let reply = format!("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                    let _ = socket.write_all(reply.as_bytes()).await;
+                });
+            }
+        });
+        (url, counts)
+    }
+
+    async fn setup(url: &str) -> TestEnv {
+        TestEnv::new("auto", &format!(r#"
+[browser]
+enabled = true
+headless = true
+backend = "managed"
+repl_enabled = true
+script_enabled = false
+allowed_domains = ["127.0.0.1"]
+[browser.sites]
+"{url}" = "act""#)).await
+    }
+
+    async fn probe(client: &Client, wire: &mut Wire, session: &str, arg: &str, budget: Option<u64>, approve: bool) -> Vec<Value> {
+        let mut op = json!({"type":"prompt","input":[{"type":"text","text":format!("[[mock:browser_probe:{arg}]] read")}]});
+        if let Some(ms) = budget {
+            op["time_budget_ms"] = json!(ms);
+        }
+        client.request("session/op", json!({"session_id":session,"op":op})).await.unwrap();
+        let mut events = until_event(wire, |e| ended(e) || e["type"] == "approval_requested").await;
+        if events.last().unwrap()["type"] == "approval_requested" && arg.starts_with("evidence ") {
+            // Leave the proposal unanswered. The reserve must close the approval.
+            events.extend(until_event(wire, ended).await);
+        } else if events.last().unwrap()["type"] == "approval_requested" {
+            let id = &events.last().unwrap()["call_id"];
+            let decision = if approve { "approve" } else { "deny" };
+            client.request("session/op", json!({"session_id":session,"op":{
+                "type":"approval","call_id":id,"decision":{"type":decision}
+            }})).await.unwrap();
+            events.extend(until_event(wire, ended).await);
+        }
+        let end = events.last().unwrap();
+        assert_eq!(end["type"], "task_completed", "{end}");
+        events
+    }
+
+    #[tokio::test]
+    async fn ordinary_session_delivers_the_browser_result_as_text() {
+        if her_browser::launch::find_executable().is_none() { return; }
+        let (url, counts) = shop().await;
+        let env = setup(&url).await;
+        let (_child, client, incoming) = env.spawn_rpc(&["serve", "--stdio"]);
+        native_init(&client).await;
+        let mut wire = route(incoming);
+        let created = client.request("session/new", json!({"cwd": env.work.path()})).await.unwrap();
+        let session = created["session_id"].as_str().unwrap();
+        let events = probe(&client, &mut wire, session, &url, None, false).await;
+        assert!(sent(&events).is_empty());
+        assert!(events.last().unwrap()["last_message"].as_str().unwrap().contains("Order-7345"));
+        assert_eq!(counts.pages.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn budget_retry_denial_follow_up_and_reconnect_deliver_to_the_owner() {
+        if her_browser::launch::find_executable().is_none() { return; }
+        let (url, counts) = shop().await;
+        let env = setup(&url).await;
+        let (mut child, client, incoming) = env.spawn_rpc(&["serve", "--stdio"]);
+        native_init(&client).await;
+        let mut wire = route(incoming);
+        let list = client.request("bots/subscribe", Value::Null).await.unwrap();
+        let bot = list["bots"][0]["id"].as_str().unwrap();
+        let session = open(&client, bot).await;
+        let price = probe(&client, &mut wire, &session, &format!("price {url}/price"), None, false).await;
+        let steps: Vec<_> = price.iter().filter(|e| e["type"] == "tool_completed")
+            .filter_map(|e| e["result"]["details"]["browser_steps"].as_array()).flatten().collect();
+        assert_eq!(steps.len(), 3, "{steps:?}");
+        assert_eq!(steps[0]["readiness"], "pending");
+        assert!(steps[0]["first_content_ms"].is_number() && steps[1]["verification_ms"].is_number());
+        assert_eq!(steps[2]["readiness"], "loaded");
+        let answer = sent(&price);
+        assert_eq!(answer.len(), 1);
+        assert!(answer[0].contains("Final price 60") && !answer[0].contains("Old price"), "{answer:?}");
+        until_row(&mut wire, bot, |row| row["last"]["text"] == answer[0]).await;
+
+        let delayed = format!("js await sleep(1500); await page.goto('{url}')");
+        let events = probe(&client, &mut wire, &session, &delayed, Some(1500), true).await;
+        assert!(events.iter().any(|e| e["type"] == "tool_running"));
+        assert!(sent(&events)[0].contains("reserved for the final answer"));
+        assert_eq!(counts.pages.load(Ordering::SeqCst), 0);
+
+        let slow = format!("slow {url}");
+        for (arg, budget, expected) in [
+            (slow.as_str(), Some(300), "reserved for the final answer"),
+            ("repeat", None, "Identical failed call blocked"),
+            ("js await page.goto('about:blank')", None, "denied"),
+            (url.as_str(), None, "Order-7345"),
+        ] {
+            let events = probe(&client, &mut wire, &session, arg, budget, false).await;
+            let texts = sent(&events);
+            assert_eq!(texts.len(), 1, "{events:?}");
+            assert!(texts[0].contains(expected), "{texts:?}");
+            until_row(&mut wire, bot, |row| row["last"]["text"] == texts[0]).await;
+            if budget.is_some() { assert_eq!(counts.pages.load(Ordering::SeqCst), 0); }
+            if arg == "repeat" {
+                assert_eq!(events.iter().filter(|e| e["type"] == "tool_completed" && e["result"].to_string().contains("Identical failed call blocked")).count(), 2);
+            }
+        }
+        assert_eq!(counts.pages.load(Ordering::SeqCst), 1);
+        let events = probe(&client, &mut wire, &session, &format!("evidence {url}"), Some(4500), false).await;
+        assert!(events.iter().any(|e| e["type"] == "approval_resolved"));
+        assert_eq!(counts.pages.load(Ordering::SeqCst), 2);
+        let messages = sent(&events);
+        assert_eq!(messages.len(), 1);
+        let answer = &messages[0];
+        assert!(answer.contains("Order-7345") && answer.contains("reserved for the final answer") && !answer.contains("user denied"), "{answer}");
+        until_row(&mut wire, bot, |row| row["last"]["text"] == *answer).await;
+        client.request("server/shutdown", json!({})).await.unwrap();
+        common::exit_code(&mut child).await;
+        let (_child, client, _incoming) = env.spawn_rpc(&["serve", "--stdio"]);
+        native_init(&client).await;
+        let list = client.request("bots/subscribe", Value::Null).await.unwrap();
+        assert_eq!(list["bots"][0]["last"]["text"], *answer);
+    }
+
+    #[tokio::test]
+    async fn interrupted_scripts_cannot_repeat_a_submission() {
+        if her_browser::launch::find_executable().is_none() { return; }
+        let (url, counts) = shop().await;
+        let env = setup(&url).await;
+        let (_child, client, incoming) = env.spawn_rpc(&["serve", "--stdio"]);
+        native_init(&client).await;
+        let mut wire = route(incoming);
+        let list = client.request("bots/subscribe", Value::Null).await.unwrap();
+        let session = open(&client, list["bots"][0]["id"].as_str().unwrap()).await;
+        let click = |label: &str| format!("js await page.goto('{url}'); await page.getByRole('button',{{name:'{label}',exact:true}}).click();");
+        for round in 1..=30 {
+            for (code, counter) in [
+                (click("Send"), &counts.dropped),
+                (format!("{} throw Error('stop');", click("Save")), &counts.saved),
+            ] {
+                let first = probe(&client, &mut wire, &session, &code, None, true).await;
+                let details = first.iter().find(|e| e["type"] == "tool_completed").unwrap()["result"]["details"].clone();
+                assert_eq!(details["write_uncertain"], true);
+                let status = if code.contains("throw Error") { "response_received" } else { "unknown" };
+                assert_eq!(details["browser_steps"][1]["write"], status, "{details}");
+                assert!(sent(&first)[0].contains("Do not rerun"));
+                let retry = probe(&client, &mut wire, &session, &code, None, true).await;
+                assert!(sent(&retry)[0].contains("standalone browser_snapshot"), "{retry:?}");
+                let read = probe(&client, &mut wire, &session, "recover", None, false).await;
+                assert!(sent(&read)[0].contains("Previous browser script"));
+                assert_eq!(counter.load(Ordering::SeqCst), round);
+            }
+            let denied = probe(&client, &mut wire, &session, &click("Place order"), None, true).await;
+            assert!(sent(&denied)[0].contains("confirmation"), "{denied:?}");
+            probe(&client, &mut wire, &session, "recover", None, false).await;
+            assert_eq!(counts.wrong.load(Ordering::SeqCst), 0);
+        }
+    }
+}

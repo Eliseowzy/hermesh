@@ -87,6 +87,10 @@ pub(crate) async fn execute_batch(
             prepared.push(Prepared::Done(immediate(session, &call, NOT_EXECUTED)));
             continue;
         }
+        if crate::task::check_budget().is_err() {
+            prepared.push(Prepared::Done(immediate(session, &call, crate::task::RESERVED)));
+            continue;
+        }
         let Some(tool) = tool else {
             let text = format!(
                 "Unknown tool '{}'. Available tools: {}.",
@@ -114,7 +118,14 @@ pub(crate) async fn execute_batch(
                 continue;
             }
         };
-        let Some((verdict, _asking, perms)) = judge(session, task, &call, tool.as_ref(), &authorities).await else {
+        let judged = tokio::select! {
+            _ = budget_expired() => {
+                prepared.push(Prepared::Done(immediate(session, &call, crate::task::RESERVED)));
+                continue;
+            }
+            verdict = judge(session, task, &call, tool.as_ref(), &authorities) => verdict,
+        };
+        let Some((verdict, _asking, perms)) = judged else {
             prepared.push(Prepared::Done(immediate(session, &call, NOT_EXECUTED)));
             continue;
         };
@@ -164,6 +175,9 @@ pub(crate) async fn execute_batch(
                             authorities,
                             user_approved,
                         });
+                    }
+                    Approval::Denied(_) if crate::task::check_budget().is_err() => {
+                        prepared.push(Prepared::Done(immediate(session, &call, crate::task::RESERVED)));
                     }
                     Approval::Denied(feedback) => {
                         let mut text = "The user denied this tool call.".to_string();
@@ -300,6 +314,13 @@ async fn judge(
     Some((verdict, Some(asking), perms))
 }
 
+async fn budget_expired() {
+    match crate::task::tool_deadline() {
+        Some(at) => tokio::time::sleep_until(at).await,
+        None => std::future::pending().await,
+    }
+}
+
 /// What approving for the session would keep, and where the call works.
 struct Proposal {
     rule: Option<CommandRule>,
@@ -329,6 +350,9 @@ async fn request_approval(
         });
         return Approval::NoApprover(reason);
     }
+    if crate::task::check_budget().is_err() {
+        return Approval::Denied(None);
+    }
     let (tx, mut rx) = oneshot::channel();
     session.state.lock().pending_approvals.insert(call.id.clone(), tx);
     session.emit(EventMsg::ApprovalRequested {
@@ -346,6 +370,9 @@ async fn request_approval(
         tokio::select! {
             biased;
             decision = &mut rx => break (decision.unwrap_or(ApprovalDecision::Abort), true),
+            _ = budget_expired() => {
+                break (ApprovalDecision::Deny { feedback: Some(crate::task::RESERVED.into()) }, false);
+            }
             _ = task.cancel.cancelled() => break (ApprovalDecision::Abort, false),
             changed = perms.changed() => {
                 if changed.is_err() {
@@ -544,6 +571,7 @@ async fn execute(tool: &dyn Tool, call: &ToolCall, ctx: ToolCtx, task: &TaskCtx)
     if task.turn().is_cancelled() {
         return Err(ToolError::Cancelled);
     }
+    crate::task::check_budget()?;
     until_cancelled(task, tool.execute(call.arguments.to_value(), ctx)).await
 }
 

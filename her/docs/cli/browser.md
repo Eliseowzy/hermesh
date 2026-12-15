@@ -17,7 +17,13 @@ Site access does not authorize a detected checkout, payment, deletion or publica
 
 Never put a password, verification code or PIN in tool arguments. Ordinary input is blocked for recognized sensitive fields. Use `ask_owner` where a secure card is available or let the owner take over the page. If neither is available, stop and explain which step needs the owner.
 
-After a listbox action, compare the focused item with the selected value before pressing Enter. Following a write, two identical consecutive snapshot results on that tab trigger a text-only summary in an interactive task outside the bot. Report any remaining uncertainty about persistence.
+After a listbox action, compare the focused item with the selected value before pressing Enter. Following a write, two identical consecutive loaded snapshots on that tab can trigger a summary. Report any remaining uncertainty about persistence.
+
+## Readiness, verification and delivery
+
+The desktop step label uses observations in `result.details.browser_steps`. A page can be loading, waiting on data, past its wait timeout, loaded or closed. A loaded page may still change. For a dynamic price, wait for the expected update and read the item again. A write response still needs a business check. If the outcome is unknown, do not repeat the submission.
+
+When a prompt has a time budget, Her reserves time for a final answer. A running operation can finish. Further tool calls, batch steps and script host actions stop when the reserve begins. A regular session answers in text. A persistent bot can still make one text-only `send_to_user` call with what it learned and what remains unverified.
 
 ## Observe changes from browser_js
 
@@ -40,11 +46,11 @@ return {observation: action.observation, after, visual};
 
 While you control a tab, agent interaction with that tab is paused. Finish the interaction and hand control back before asking the agent to continue. If a connection fails during a submission, reconnect and check the page first. Closing the view does not undo input already delivered.
 
-## Recover an interrupted batch
+## Recover after an interruption
 
-Each browser batch saves completed step count, total step count and whether the current step might have run in the session's `tool-output/browser-batch.json`. This file contains no step arguments or page contents. Success removes the file. After an interruption, a new batch pauses until a standalone `browser_snapshot` returns the recovery note. Check the intended tab and the actual record before continuing. A successful step means the tool returned successfully. It does not prove a remote transaction committed.
+Each browser batch saves completed step count, total step count and whether the current step might have run in the session's `tool-output/browser-batch.json`. This file contains no step arguments or page contents. Success removes the file. After an interruption, take a standalone `browser_snapshot` on the affected tab. A provisional snapshot leaves the recovery note in place. Check the intended tab and the actual record before continuing. A successful step means the tool returned successfully. It does not prove a remote transaction committed.
 
-The checkpoint does not restore a closed page or submit anything on its own. Reopen the site if necessary, inspect the result and use fresh refs for the remaining work. Individual actions and JavaScript calls are outside this batch guard.
+The checkpoint does not restore a closed page or submit anything on its own. Reopen the site if necessary, inspect the result and use fresh refs for the remaining work. Individual browser actions that can submit data, saved tasks, `browser_eval` and scripts that dispatch actions through `browser_js` also use this guard. An interrupted script can leave earlier actions in effect. A loaded snapshot releases the guard so you can continue. Only the site's own records can confirm what persisted.
 
 ## Let a slow site wait longer
 

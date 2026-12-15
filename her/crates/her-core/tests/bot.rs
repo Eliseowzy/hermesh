@@ -178,6 +178,38 @@ fn texts(message: &Message) -> String {
 }
 
 #[tokio::test]
+async fn budget_reserve_allows_only_one_text_delivery() {
+    let late = send_last("sent", "not sent").then_tool_call("write", "write", json!({"path":"late.txt","content":"late"}));
+    let question = Script::tool_call("ask", "send_to_user", json!({"type":"question","text":"Continue?"}));
+    let final_text = Script::tool_call("final", "send_to_user", json!({"text":"partial findings","files":[],"options":[]}));
+    let retry = Script::tool_call("retry", "browser_snapshot", json!({}));
+    for (scripts, allowed) in [
+        (vec![late, send_last("report", "partial findings")], true),
+        (vec![question, retry], false),
+        (vec![final_text], true),
+    ] {
+        let turns = scripts.len();
+        let mut h = bot("研究员", PermissionMode::BypassPermissions, scripts).await;
+        let op: Op = serde_json::from_value(json!({
+            "type":"prompt", "input":[{"type":"text","text":"research"}], "time_budget_ms":0
+        })).unwrap();
+        h.kernel.submit(op).await.unwrap();
+        let events = until(&mut h.kernel, |m| m.is_task_end()).await;
+        let calls = events.iter().filter(|e| matches!(e.msg, EventMsg::ToolRunning { .. })).count();
+        assert_eq!(calls, usize::from(allowed));
+        assert_eq!(matches!(events.last().unwrap().msg, EventMsg::TaskCompleted { .. }), allowed);
+        assert!(!h.folder.join("late.txt").exists());
+        let requests = h.api.requests();
+        assert_eq!(requests.len(), turns);
+        for request in requests {
+            assert_eq!(request.tools.len(), 1);
+            assert_eq!(request.tools[0].name, "send_to_user");
+        }
+        h.kernel.shutdown().await;
+    }
+}
+
+#[tokio::test]
 async fn a_bot_talks_through_send_to_user_and_ends_its_turn() {
     let mut h = bot(
         "研究员",

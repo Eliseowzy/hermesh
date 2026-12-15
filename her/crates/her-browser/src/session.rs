@@ -204,6 +204,7 @@ pub struct SnapshotRequest {
 /// What a call reports: the page it ended on and the text for the model.
 #[derive(Clone, Debug)]
 pub struct Report {
+    pub observation: Observation,
     pub write_observed: bool,
     pub text: String,
     pub url: String,
@@ -227,6 +228,17 @@ struct Refs {
     by_ref: HashMap<String, RefEntry>,
     by_node: HashMap<(String, String, String, i64), String>,
     next: u64,
+}
+
+/// Safe to include in tool details. Timings are durations in milliseconds,
+/// not timestamps. "loaded" never asserts that a business condition holds.
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct Observation {
+    pub readiness: &'static str,
+    pub write: Option<&'static str>,
+    pub navigation_ms: Option<u64>,
+    pub first_content_ms: Option<u64>,
+    pub verification_ms: Option<u64>,
 }
 
 /// The guard, plus the origin the model was just allowed to open: an approval for one
@@ -1698,17 +1710,22 @@ impl BrowserSession {
         let done = self.navigation_feedback(&tab, "Opened the page.", Some(url.as_str()));
         let origin = origin_of(url);
         self.guard.approved.lock().insert(origin.clone(), private_ok);
+        let start = Instant::now();
         let result = self.navigate_locked(&tab, url).await;
         self.guard.approved.lock().remove(&origin);
-        result?;
-        let mut report = self.report(&tab, None, &done).await?;
+        let loaded = result?;
+        let mut report = self.navigation_report(&tab, start, &done).await?;
+        if !loaded {
+            report.observation.readiness = "timed_out";
+            report.text.insert_str(0, "Navigation wait expired. The snapshot is provisional. Wait for the requested content and read it again.\n");
+        }
         if !is_brief() {
             self.path_hint(&tab, &mut report);
         }
         Ok(report)
     }
 
-    async fn navigate_locked(&self, tab: &Arc<Tab>, url: &Url) -> Result<(), BrowserError> {
+    async fn navigate_locked(&self, tab: &Arc<Tab>, url: &Url) -> Result<bool, BrowserError> {
         let notes_before = tab.state.lock().notes.len();
         let sent = self
             .conn()
@@ -1730,13 +1747,19 @@ impl BrowserSession {
         }
         let Some(loader) = sent.get("loaderId").and_then(Value::as_str).map(str::to_string) else {
             // Same document: a fragment change.
-            return Ok(());
+            return Ok(true);
         };
-        self.wait_for(tab, self.options.navigation_timeout, |state| {
+        Ok(self.wait_for(tab, self.options.navigation_timeout, |state| {
             state.main().is_some_and(|f| f.loader == loader) && !state.loading
-        })
-        .await;
-        Ok(())
+        }).await)
+    }
+
+    async fn navigation_report(&self, tab: &Arc<Tab>, start: Instant, done: &str) -> Result<Report, BrowserError> {
+        let navigation_ms = start.elapsed().as_millis() as u64;
+        tab.state.lock().navigation_start = Some(start);
+        let mut report = self.report(tab, None, done).await?;
+        report.observation.navigation_ms = Some(navigation_ms);
+        Ok(report)
     }
 
     pub async fn history(&self, tab: Option<&str>, step: i64) -> Result<Report, BrowserError> {
@@ -1762,7 +1785,7 @@ impl BrowserSession {
             )
             .await?;
         self.settle(&tab, before, since).await;
-        self.report(&tab, None, &done).await
+        self.navigation_report(&tab, since, &done).await
     }
 
     pub async fn reload(&self, tab: Option<&str>) -> Result<Report, BrowserError> {
@@ -1774,7 +1797,7 @@ impl BrowserSession {
         let since = Instant::now();
         self.conn().send(Some(&tab.session), "Page.reload", json!({})).await?;
         self.settle(&tab, before, since).await;
-        self.report(&tab, None, &done).await
+        self.navigation_report(&tab, since, &done).await
     }
 
     fn main_loader(&self, tab: &Tab) -> Option<String> {
@@ -1933,6 +1956,9 @@ impl BrowserSession {
         }
         let text = format!("{header}\n{}", snapshot::wrap_page_content(&origin, &body));
         let mut report = self.finish(&tab, text);
+        if !body.trim().is_empty() && !body.starts_with("(nothing matches") {
+            report.observation.first_content_ms = tab.state.lock().navigation_start.take().map(|start| start.elapsed().as_millis() as u64);
+        }
         if request.query.is_none() && request.root.is_none() && request.frame.is_none() && matches!(request.mode, SnapshotMode::Tree) {
             self.path_hint(&tab, &mut report);
         }
@@ -2519,18 +2545,7 @@ impl BrowserSession {
         if guarded {
             self.hold_file_chooser(&tab, false).await;
         }
-        let mut write_observed = false;
-        if self.sensitive_active(&tab).is_none() {
-            let mut state = tab.state.lock();
-            if let Some((network, write)) = state.network_summary(since) {
-                write_observed = write;
-                summary.push('\n');
-                summary.push_str(&network);
-            }
-            if state.loading {
-                summary.push_str("\nStill loading. Verify the result before repeating this action.");
-            }
-        }
+        let write = self.write_feedback(&tab, since, &mut summary);
         let navigated = self.main_loader(&tab) != main_before;
         if !navigated && !is_brief() && matches!(action, Action::Click | Action::Press(_))
             && self.sensitive_active(&tab).is_none()
@@ -2552,7 +2567,9 @@ impl BrowserSession {
         };
         let mut result = self.report(&tab, changes, &summary).await;
         if let Ok(report) = &mut result {
-            report.write_observed = write_observed;
+            report.write_observed = write == Some("response_received");
+            report.observation.write = write;
+            report.observation.verification_ms = Some(dispatched.elapsed().as_millis() as u64);
         }
         if let (Some(transition), Ok(report)) = (transition, &mut result)
             && self.sensitive_active(&tab).is_none()
@@ -2874,12 +2891,32 @@ impl BrowserSession {
         Ok((tab, frame_id, frame, None))
     }
 
+    fn write_feedback(&self, tab: &Tab, since: Instant, summary: &mut String) -> Option<&'static str> {
+        if self.sensitive_active(tab).is_some() {
+            return None;
+        }
+        let mut state = tab.state.lock();
+        if let Some((network, observed)) = state.network_summary(since) {
+            summary.push('\n');
+            summary.push_str(&network);
+            if observed {
+                return Some("response_received");
+            }
+        }
+        if state.last_write.is_some_and(|at| at >= since) {
+            summary.push_str("\nWrite outcome unknown. Check the record before any retry. Do not resubmit.");
+            return Some("unknown");
+        }
+        None
+    }
+
     /// Runs a script in the page's own world, on the page the call was approved for (§7.6),
     /// and reports its value and what changed. The value is page content.
     pub async fn eval(&self, page: &PageTarget, expression: &str) -> Result<Report, BrowserError> {
         let (tab, _) = self.verify(page)?;
         let _busy = tab.busy.lock().await;
         let (tab, frame) = self.verify(page)?;
+        self.require_agent_control(&tab)?;
         if self.sensitive_active(&tab).is_some() || self.has_active_sensitive() {
             return Err(BrowserError::failed(
                 "Running scripts is blocked during a sensitive sign-in step until the page navigates away or the step is cancelled.",
@@ -2939,17 +2976,23 @@ impl BrowserSession {
             Some(v) => serde_json::to_string_pretty(v).unwrap_or_default(),
             None => value["description"].as_str().unwrap_or("undefined").to_string(),
         };
-        let summary = format!(
+        let mut summary = format!(
             "Ran the script. Its value:\n{}",
             snapshot::wrap_page_content(&origin, &cut(&shown, 20_000, "The value was cut."))
         );
+        let dispatched = Instant::now();
         self.settle(&tab, main_before.clone(), since).await;
+        let write = self.write_feedback(&tab, since, &mut summary);
         let changes = if self.main_loader(&tab) != main_before {
             None
         } else {
             Some((page.frame.clone(), frame, before))
         };
-        self.report(&tab, changes, &summary).await
+        let mut report = self.report(&tab, changes, &summary).await?;
+        report.write_observed = write == Some("response_received");
+        report.observation.write = write;
+        report.observation.verification_ms = Some(dispatched.elapsed().as_millis() as u64);
+        Ok(report)
     }
 
     /// While the agent acts, a file chooser the page opens goes no further than this tab: on
@@ -3825,7 +3868,12 @@ impl BrowserSession {
             _ if met => "The condition was met.".to_string(),
             _ => format!("The condition was not met within {:.1} s.", timeout.as_secs_f64()),
         };
-        Ok(self.finish(&tab, format!("{what}\n{header}")))
+        let mut report = self.finish(&tab, format!("{what}\n{header}"));
+        report.observation.verification_ms = Some(timeout.saturating_sub(deadline.saturating_duration_since(Instant::now())).as_millis() as u64);
+        if !met && !matches!(condition, WaitFor::Time) {
+            report.observation.readiness = "timed_out";
+        }
+        Ok(report)
     }
 
     async fn wait_for_text(&self, tab: &Tab, text: &str, want: bool, delay: Duration) -> Result<bool, BrowserError> {
@@ -3939,6 +3987,7 @@ impl BrowserSession {
         if tab.is_closed() {
             let why = tab.state.lock().closed.clone().unwrap_or_default();
             return Ok(Report {
+                observation: Observation { readiness: "closed", ..Default::default() },
                 write_observed: false,
                 text: format!("{done}\nThe tab closed ({why})."),
                 url: String::new(),
@@ -3949,11 +3998,12 @@ impl BrowserSession {
         // The caller holds tab.busy through the action and its resulting snapshot.
         // Brief results leave the previous snapshot for the next full result to diff against.
         let mut refreshed = false;
+        let mut first_content_ms = None;
         let body = if is_brief() {
             String::new()
         } else if same_document.is_some() {
             let before = self.main_loader(tab);
-            let body = self.report_page(tab, same_document).await;
+            let body = self.report_page(tab, same_document, &mut first_content_ms).await;
             // The renderer can commit during the snapshot, before its navigation events have
             // reached the router. Check the current loader before returning a same-document diff.
             let (document, ()) = futures::join!(
@@ -3966,19 +4016,21 @@ impl BrowserSession {
                     !state.loading && state.main().is_some_and(|frame| Some(frame.loader.as_str()) != before.as_deref())
                 })
                 .await;
-                self.report_page(tab, None).await
+                self.report_page(tab, None, &mut first_content_ms).await
             } else {
                 refreshed = true;
                 body
             }
         } else {
-            let (body, ()) = futures::join!(self.report_page(tab, None), self.refresh(tab));
+            let (body, ()) = futures::join!(self.report_page(tab, None, &mut first_content_ms), self.refresh(tab));
             refreshed = true;
             body
         };
         if !refreshed { self.refresh(tab).await; }
         let text = format!("{done}\n{}{body}", self.header(tab));
-        Ok(self.finish(tab, text))
+        let mut report = self.finish(tab, text);
+        report.observation.first_content_ms = first_content_ms;
+        Ok(report)
     }
 
     fn path_hint(&self, tab: &Tab, report: &mut Report) {
@@ -3991,7 +4043,9 @@ impl BrowserSession {
         }
     }
 
-    async fn report_page(&self, tab: &Tab, same_document: Option<(String, Frame, Arc<Vec<String>>)>) -> String {
+    async fn report_page(
+        &self, tab: &Tab, same_document: Option<(String, Frame, Arc<Vec<String>>)>, first_content_ms: &mut Option<u64>,
+    ) -> String {
         if self.sensitive_active(tab).is_some() {
             return "\nPage observation remains blocked while sensitive sign-in fields stay on this document.".into();
         }
@@ -4023,6 +4077,9 @@ impl BrowserSession {
         let Ok(lines) = self.tree(tab, &frame_id, &frame, None, 0).await else {
             return "\nCould not observe the new page. Take a fresh snapshot.".into();
         };
+        if lines.iter().any(|line| !line.trim().is_empty()) {
+            *first_content_ms = tab.state.lock().navigation_start.take().map(|start| start.elapsed().as_millis() as u64);
+        }
         let body = cut(
             &lines.join("\n"),
             NEW_PAGE_CHARS,
@@ -4065,7 +4122,13 @@ impl BrowserSession {
             text.push_str("\n\n");
             text.push_str(&side.join("\n"));
         }
+        let state = tab.state.lock();
+        let readiness = if state.loading { "loading" } else if state.pending_data() { "pending" } else { "loaded" };
+        if readiness != "loaded" {
+            text.push_str("\nStill loading. Values may change. Wait for the target state and read it again before reporting a final value.");
+        }
         Report {
+            observation: Observation { readiness, ..Default::default() },
             write_observed: false,
             text,
             url,

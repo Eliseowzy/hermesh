@@ -12,14 +12,35 @@ cargo test --locked -p her-browser --test chrome -- --test-threads=3
 cargo test --locked -p her-browser --test chrome snapshot_baseline -- --ignored --nocapture
 cargo test --locked -p her-core --test browser --test browser_recovery -- --test-threads=3
 cargo test --locked -p her-cli --test e2e_browser_repl
+cargo test --locked -p her-cli --test e2e_bots browser:: -- --test-threads=1
+cargo test --locked -p her-core --test kernel prompt_budget
+cargo test --locked -p her-core --test bot budget_reserve
 cargo test --locked -p her-cli --test e2e_browser_extension browser_paths
 ```
 
 - **选择目标**。购物车删除一件指定商品后保留其他商品。百行订单表按订单号检索后只剩一个可点目标。叠加弹窗关闭后显示下一层。
 - **操作结果**。对焦点跳转、悬停后替换、取消勾选、输入截断进行检查。工具入口的确认按钮只发出一次 POST，背景按钮收到零次点击。请求摘要不应包含测试路径、参数或正文。
-- **接管**。真实 Chrome 连续三次启动视频流、点击、断开和交还。接管期间阻止代理操作，交还后拒绝旧输入，接管时写入的控制台消息不可读，交还后的消息可读。
-- **脚本**。CLI 启动真实 QuickJS 工作进程，测试适配器转发到 Chrome。检查分页、密码保护、隐藏控件、快照重建和视口变化。生产宿主的审批交互仍需单独联调。
+- **接管**。真实 Chrome 首次接管后重连 30 次，逐轮检查用户点击、断开和交还。接管期间阻止代理操作，交还后拒绝旧输入，接管时写入的控制台消息不可读，交还后的消息可读。
+- **脚本**。CLI 启动真实 QuickJS 工作进程，测试适配器转发到 Chrome。检查分页、密码保护、隐藏控件、快照重建和视口变化。`e2e_bots` 另经生产宿主验证审批、断线和恢复。
 - **基准**。每组预热后连续采样 20 次，比较内容一致性，记录正文字符、引用数和延迟。10 组共 200 次采样，其中订单页两种查询在本机分别返回 100 和 1 个引用。计时不包含导航和模型推理，不能推算线上任务成功率。
+
+## HerBot 两项 P0 验收
+
+用临时数据目录启动 `her serve --stdio`，通过本地模拟模型驱动真实 Chrome 和 QuickJS。所有写入只发往本地测试站点。
+
+| 验收入口 | 怎样判断通过 |
+|---|---|
+| 普通会话 `session/new` | 单独检查最终文本中的订单号，确认没有调用 Bot 的发送工具。 |
+| 持久 Bot `bots/open` | 检查用户会话列表实际收到的消息。脚本执行中或审批中耗尽预算均不能再访问目标页。保留此前读到的订单号，重启服务后仍能读回相同答复。显式拒绝、重复错误与后续追问分别检查。 |
+| 页面状态 | 慢图片触发超时提示。改价时旧值标为待更新，等待条件成立后再读页面。Bot 消息只含更新后的价格。 |
+| 写入恢复 | 服务端收到提交后断开响应、脚本在保存后抛错各 30 轮。逐轮立即重试，核对两类提交各只增加一次。另测 30 次未经单独确认的下单，错误目标与未授权请求总数须为零。 |
+| 接管与重连 | 先取得页面引用和脚本权限对应的页面目标。接管期间拒绝代理点击和页面脚本，重连后拒绝旧控制权。每轮页面计数只增加一次。 |
+
+在仓库根目录运行 `node --test scripts/eval/browser-timeline.test.mjs packages/her-client/src/steps.test.ts` 可复核计时拆分和桌面状态。用 `node scripts/eval/browser-timeline.mjs < events.jsonl` 读取单个会话的事件流，逐行输入 JSON 事件或 `session/event` 通知。模型耗时按 `modelSeq` 去重，排队含执行前检查并扣除审批等待。每步另记导航、首次读到非空内容、等待条件或动作后检查的毫秒数。缺失值表示没有可用观测，部分时段有重叠。首次内容可能是暂定信息，收到写入响应也仍需核对业务记录。
+
+**2026-12-15 本地复测通过。** 普通会话和持久 Bot 分别满足上述交付条件。改价页从 90 更新到 60，用户消息中未出现旧价。两类写入各收到 30 次请求，直接重试没有新增提交。错误目标、未获授权的下单、用户接管后的代理点击和脚本写入均为 0。重连 30 次后旧控制权均失效。另行执行的工作流矩阵通过 230/230。
+
+这些用例衡量确定性流程。读取已加载的快照会解除本地重试限制，不能保证服务端幂等。真实网站、真实模型的交付质量和跨设备网络异常仍需分别评测。
 
 ## 客户端和待验项目
 

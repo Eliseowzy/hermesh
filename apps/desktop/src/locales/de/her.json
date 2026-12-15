@@ -589,6 +589,10 @@
   "steps": {
     "browser": {
       "doing": "Browser · In Arbeit",
+      "loaded": "Browser · Seite geladen",
+      "pending": "Browser · Inhalt kann sich noch ändern",
+      "verify": "Browser · Antwort erhalten, Ergebnis prüfen",
+      "uncertain": "Browser · Ergebnis unklar, nicht erneut absenden",
       "done": "Browser · Schritt beendet",
       "failed": "Browser · Schritt fehlgeschlagen",
       "navigation": "Seitennavigation",

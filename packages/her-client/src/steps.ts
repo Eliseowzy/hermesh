@@ -284,6 +284,17 @@ export function detailsOf(r: ToolResultMessage | undefined): Record<string, unkn
   return d && typeof d === "object" && !Array.isArray(d) ? (d as Record<string, unknown>) : {};
 }
 
+/** Only structured browser observations can change the label. A response alone never confirms a save. */
+export function browserOutcome(details: Record<string, unknown>, failed: boolean): string {
+  const steps = Array.isArray(details.browser_steps) ? details.browser_steps : [];
+  if (details.write_uncertain === true || steps.some(step => step?.write === "unknown")) return "uncertain";
+  if (steps.some(step => step?.write === "response_received")) return "verify";
+  if (failed) return "failed";
+  const state = steps.at(-1)?.readiness;
+  if (["pending", "loading", "timed_out"].includes(state)) return "pending";
+  return state === "loaded" ? "loaded" : "done";
+}
+
 /** A report's own words: the mail's text without the wrapper and the note after it. */
 export function reportBody(text: string): string {
   const m = /^<(?:agent|routine)_report[^>]*>\n?([\s\S]*?)\n?<\/(?:agent|routine)_report>/.exec(text.trim());

@@ -4261,5 +4261,225 @@
       ],
       "type": "object"
     }
+  },
+  {
+    "description": "Experimental: run several desktop actions in one call, in order, and return the final window state (snapshot, plus one screenshot if any step was physical). Refs must come from a cua_snapshot taken before this call and stay valid while each element remains unique. Add `expect` on a step to check locally that it took effect before continuing; the batch stops at the first failure or unmet expectation. Only the first step is approved up front; each later step runs only if its app is already approved, otherwise the batch stops so you can call cua_act on its own.",
+    "group": "cua",
+    "kind": "mutating",
+    "loaded": false,
+    "name": "cua_run",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "steps": {
+          "description": "Steps to run in order (at most 12). Stops at the first failure, unmet expectation, or unapproved app.",
+          "items": {
+            "properties": {
+              "action": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      "click",
+                      "double_click",
+                      "right_click",
+                      "clear",
+                      "toggle",
+                      "check",
+                      "uncheck",
+                      "expand",
+                      "collapse",
+                      "focus",
+                      "double_click_at",
+                      "right_click_at"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "description": "Types `text` into the element.",
+                    "enum": [
+                      "type"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "description": "Replaces the element's value with `text`.",
+                    "enum": [
+                      "set_value"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "description": "Picks the option named `text`.",
+                    "enum": [
+                      "select"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "description": "Scrolls the element; `direction` and `amount`.",
+                    "enum": [
+                      "scroll"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "description": "Presses the key combo in `text` (return, escape, cmd+s; ctrl+s where the computer is not a Mac) in the app; needs no ref.",
+                    "enum": [
+                      "press"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "description": "Clicks at `x`, `y` of screenshot `shot`.",
+                    "enum": [
+                      "click_at"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "description": "Drags from `x`, `y` to `to_x`, `to_y` of screenshot `shot`.",
+                    "enum": [
+                      "drag"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "description": "Turns the wheel at `x`, `y` of screenshot `shot` by `dx`, `dy` lines (positive: right, up).",
+                    "enum": [
+                      "wheel"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "description": "Types `text` where the app's keyboard focus is, in any language; needs no ref.",
+                    "enum": [
+                      "type_text"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "description": "Prepares a secure input card for 1 to 3 password, verification code, PIN, or sign-in refs in `refs` from `cua_snapshot`, without changing the app.",
+                    "enum": [
+                      "ask_owner"
+                    ],
+                    "type": "string"
+                  }
+                ]
+              },
+              "amount": {
+                "default": null,
+                "description": "For scroll: how many units. Default 3.",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              "app": {
+                "description": "The app the ref or screenshot is from, as named in cua_snapshot or cua_screenshot.",
+                "type": "string"
+              },
+              "direction": {
+                "default": null,
+                "description": "For scroll: up, down, left or right. Default down.",
+                "type": "string"
+              },
+              "dx": {
+                "default": null,
+                "description": "For wheel: lines to scroll; positive dx scrolls right, positive dy up.",
+                "type": "integer"
+              },
+              "dy": {
+                "default": null,
+                "type": "integer"
+              },
+              "expect": {
+                "description": "Optional condition to wait for after this step before moving on.",
+                "properties": {
+                  "app_contains": {
+                    "default": null,
+                    "description": "Wait until the app's window snapshot text contains this substring.",
+                    "type": "string"
+                  },
+                  "ref_value": {
+                    "description": "Wait until a ref's value equals the expected text.",
+                    "properties": {
+                      "ref": {
+                        "description": "Element ref from cua_snapshot.",
+                        "type": "string"
+                      },
+                      "value": {
+                        "description": "Expected value of that element.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "ref",
+                      "value"
+                    ],
+                    "type": "object"
+                  },
+                  "timeout_ms": {
+                    "default": null,
+                    "description": "How long to wait in milliseconds (default 3000, max 10000).",
+                    "minimum": 0.0,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "ref": {
+                "default": null,
+                "description": "The element, a ref from cua_snapshot. For the actions that are not at a point, nor press or type_text.",
+                "type": "string"
+              },
+              "refs": {
+                "default": null,
+                "description": "For ask_owner: 1 to 3 sensitive input refs (password, verification code, PIN, or sign-in fields) from cua_snapshot.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "shot": {
+                "default": null,
+                "description": "For the actions at a point: the screenshot's id (p1, p2, …), from cua_screenshot or the last action. For press and type_text, optional: the window to type into.",
+                "type": "string"
+              },
+              "text": {
+                "default": null,
+                "description": "Text for type, set_value and type_text, the option for select, the key combo for press.",
+                "type": "string"
+              },
+              "to_x": {
+                "default": null,
+                "description": "For drag: where to drop, in pixels of the same screenshot.",
+                "type": "number"
+              },
+              "to_y": {
+                "default": null,
+                "type": "number"
+              },
+              "x": {
+                "default": null,
+                "description": "Pixel coordinates in that screenshot.",
+                "type": "number"
+              },
+              "y": {
+                "default": null,
+                "type": "number"
+              }
+            },
+            "required": [
+              "action",
+              "app"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "type": "object"
+    }
   }
 ]

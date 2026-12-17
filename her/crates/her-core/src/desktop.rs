@@ -54,14 +54,18 @@ use std::time::Duration;
 use crate::config::DesktopSettings;
 
 /// The computer use tools, added to a session's tools while `desktop.enabled` is on (`DesktopSettings::on`).
-pub(crate) fn desktop_tools() -> Vec<Arc<dyn Tool>> {
-    vec![
+pub(crate) fn desktop_tools(run: bool) -> Vec<Arc<dyn Tool>> {
+    let mut tools: Vec<Arc<dyn Tool>> = vec![
         Arc::new(Typed::new(DesktopApps)),
         Arc::new(Typed::new(DesktopLaunch)),
         Arc::new(Typed::new(DesktopSnapshot)),
         Arc::new(Typed::new(DesktopAct)),
         Arc::new(Typed::new(DesktopScreenshot)),
-    ]
+    ];
+    if run {
+        tools.push(Arc::new(Typed::new(DesktopRun)));
+    }
+    tools
 }
 
 /// How long `cua_launch` waits for the app's window, in milliseconds.
@@ -151,6 +155,7 @@ pub(crate) struct DesktopHandle {
     label: String,
     cli: OnceLock<Result<Cli, DesktopError>>,
     shared: Arc<Shared>,
+    judge: OnceLock<crate::browser::Judge>,
 }
 
 impl DesktopHandle {
@@ -160,7 +165,16 @@ impl DesktopHandle {
             settings,
             label,
             cli: OnceLock::new(),
+            judge: OnceLock::new(),
         }
+    }
+
+    pub(crate) fn set_judge(&self, judge: crate::browser::Judge) {
+        let _ = self.judge.set(judge);
+    }
+
+    pub(crate) fn judge_fn(&self) -> Option<crate::browser::Judge> {
+        self.judge.get().cloned()
     }
 
     pub(crate) fn settings(&self) -> &DesktopSettings {
@@ -822,7 +836,7 @@ impl ActAction {
     }
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
 pub(crate) struct ActArgs {
     /// The app the ref or screenshot is from, as named in cua_snapshot or cua_screenshot.
     app: String,
@@ -954,6 +968,102 @@ impl ActArgs {
     }
 }
 
+async fn act_authorities(args: &ActArgs, ctx: &ToolCtx) -> Result<Vec<Authority>, ToolError> {
+    if let Some(problem) = args.problem() {
+        return Err(ToolError::InvalidArgs(problem));
+    }
+    if args.action == ActAction::AskOwner {
+        // Prepares a card only; changes nothing until the owner answers the card.
+        return Ok(Vec::new());
+    }
+    let handle = handle(ctx)?;
+    let app = match (&args.shot, &args.reference) {
+        (Some(shot), _) if args.action.physical() => handle.shot_of(shot, &args.app)?.key,
+        (_, Some(reference)) if !args.action.physical() => handle.ref_belongs_to(reference, &args.app)?,
+        _ => resolve(ctx, &args.app).await?,
+    };
+    let mut action = args.title();
+    if args.action.at_point() {
+        action.push_str(" (moves the pointer)");
+    }
+    Ok(vec![Authority::AppAct { app, action }])
+}
+
+async fn act(args: ActArgs, ctx: &ToolCtx, capture_after: bool) -> Result<ToolOutput, ToolError> {
+    if args.action == ActAction::AskOwner {
+        return prepare_desktop_secret(&args, ctx).await;
+    }
+    blocked_by_sensitive(ctx)?;
+    let key = approved(ctx)?;
+    if !args.action.physical() {
+        let data = run(ctx, args.action.command(), args.ref_args()).await?;
+        return Ok(ToolOutput {
+            details: Some(json!({ "app": args.app, "disposition": data.get("disposition") })),
+            ..ToolOutput::text(her_desktop::render_action(&data))
+        });
+    }
+    let handle = handle(ctx)?;
+    let shot = args.shot.as_deref().map(|id| handle.shot_of(id, &args.app)).transpose()?;
+    let window = match &shot {
+        Some(shot) => shot.window.clone(),
+        None => pick_window(&windows(ctx, &key).await?, None, false, &args.app)?.id.clone(),
+    };
+    let text = args.text.as_deref().unwrap_or("");
+    let (data, route) = match args.action {
+        ActAction::Press => press(ctx, &key, text, &window).await?,
+        ActAction::TypeText => type_focused(ctx, &key, text, &window).await?,
+        _ => {
+            // The pointer reaches the front window only: bring this one there, or fail.
+            to_front(ctx, &window).await?;
+            let shot = shot.as_ref().ok_or_else(|| ToolError::InvalidArgs("shot is required".into()))?;
+            let now = windows(ctx, &key).await?;
+            if !now.iter().any(|w| w.id == shot.window && w.bounds.same(&shot.bounds)) {
+                return Err(ToolError::Failed(format!(
+                    "The window moved, changed size or closed since screenshot {}. Take a new cua_screenshot.",
+                    args.shot.as_deref().unwrap_or("")
+                )));
+            }
+            let mut cli_args = args.point_args(shot)?;
+            cli_args.push("--headed".into());
+            (run(ctx, args.action.command(), cli_args).await?, Route::Front)
+        }
+    };
+    let mut text = format!("{}: {}", args.action.name(), delivered(&data, route));
+    if let Some(line) = her_desktop::value_line(&data) {
+        text.push('\n');
+        text.push_str(&line);
+    }
+    let mut content = Vec::new();
+    let mut details = json!({
+        "app": args.app,
+        "disposition": data.get("disposition"),
+        "front": route == Route::Front,
+    });
+    // The result to check, and the next screenshot to act on.
+    if capture_after && ctx.model_accepts_images {
+        let found = windows(ctx, &key).await?;
+        match found.iter().find(|w| w.id == window).or_else(|| found.iter().find(|w| w.focused)) {
+            Some(after) => {
+                let (id, _, image) = capture(ctx, &handle, &key, &args.app, after).await?;
+                text.push_str(&format!("\nScreenshot {id} after it, {}×{} px:", image.width, image.height));
+                details["shot"] = json!(id);
+                content.push(UserContent::Image {
+                    mime_type: "image/png".into(),
+                    data: base64::engine::general_purpose::STANDARD.encode(&image.png),
+                });
+            }
+            None => text.push_str("\nThe window is gone."),
+        }
+    }
+    content.insert(0, UserContent::Text { text });
+    Ok(ToolOutput {
+        content,
+        details: Some(details),
+        is_error: false,
+        ends_task: false,
+    })
+}
+
 struct DesktopAct;
 
 #[async_trait]
@@ -983,24 +1093,7 @@ impl TypedTool for DesktopAct {
     }
 
     async fn authorities(&self, args: &ActArgs, ctx: &ToolCtx) -> Result<Vec<Authority>, ToolError> {
-        if let Some(problem) = args.problem() {
-            return Err(ToolError::InvalidArgs(problem));
-        }
-        if args.action == ActAction::AskOwner {
-            // Prepares a card only; changes nothing until the owner answers the card.
-            return Ok(Vec::new());
-        }
-        let handle = handle(ctx)?;
-        let app = match (&args.shot, &args.reference) {
-            (Some(shot), _) if args.action.physical() => handle.shot_of(shot, &args.app)?.key,
-            (_, Some(reference)) if !args.action.physical() => handle.ref_belongs_to(reference, &args.app)?,
-            _ => resolve(ctx, &args.app).await?,
-        };
-        let mut action = args.title();
-        if args.action.at_point() {
-            action.push_str(" (moves the pointer)");
-        }
-        Ok(vec![Authority::AppAct { app, action }])
+        act_authorities(args, ctx).await
     }
 
     fn describe(&self, args: &Value, _env: &dyn Environment) -> ToolDescription {
@@ -1016,78 +1109,7 @@ impl TypedTool for DesktopAct {
     }
 
     async fn run(&self, args: ActArgs, ctx: ToolCtx) -> Result<ToolOutput, ToolError> {
-        if args.action == ActAction::AskOwner {
-            return prepare_desktop_secret(&args, &ctx).await;
-        }
-        blocked_by_sensitive(&ctx)?;
-        let key = approved(&ctx)?;
-        if !args.action.physical() {
-            let data = run(&ctx, args.action.command(), args.ref_args()).await?;
-            return Ok(ToolOutput {
-                details: Some(json!({ "app": args.app, "disposition": data.get("disposition") })),
-                ..ToolOutput::text(her_desktop::render_action(&data))
-            });
-        }
-        let handle = handle(&ctx)?;
-        let shot = args.shot.as_deref().map(|id| handle.shot_of(id, &args.app)).transpose()?;
-        let window = match &shot {
-            Some(shot) => shot.window.clone(),
-            None => pick_window(&windows(&ctx, &key).await?, None, false, &args.app)?.id.clone(),
-        };
-        let text = args.text.as_deref().unwrap_or("");
-        let (data, route) = match args.action {
-            ActAction::Press => press(&ctx, &key, text, &window).await?,
-            ActAction::TypeText => type_focused(&ctx, &key, text, &window).await?,
-            _ => {
-                // The pointer reaches the front window only: bring this one there, or fail.
-                to_front(&ctx, &window).await?;
-                let shot = shot.as_ref().ok_or_else(|| ToolError::InvalidArgs("shot is required".into()))?;
-                let now = windows(&ctx, &key).await?;
-                if !now.iter().any(|w| w.id == shot.window && w.bounds.same(&shot.bounds)) {
-                    return Err(ToolError::Failed(format!(
-                        "The window moved, changed size or closed since screenshot {}. Take a new cua_screenshot.",
-                        args.shot.as_deref().unwrap_or("")
-                    )));
-                }
-                let mut cli_args = args.point_args(shot)?;
-                cli_args.push("--headed".into());
-                (run(&ctx, args.action.command(), cli_args).await?, Route::Front)
-            }
-        };
-        let mut text = format!("{}: {}", args.action.name(), delivered(&data, route));
-        if let Some(line) = her_desktop::value_line(&data) {
-            text.push('\n');
-            text.push_str(&line);
-        }
-        let mut content = Vec::new();
-        let mut details = json!({
-            "app": args.app,
-            "disposition": data.get("disposition"),
-            "front": route == Route::Front,
-        });
-        // The result to check, and the next screenshot to act on.
-        if ctx.model_accepts_images {
-            let found = windows(&ctx, &key).await?;
-            match found.iter().find(|w| w.id == window).or_else(|| found.iter().find(|w| w.focused)) {
-                Some(after) => {
-                    let (id, _, image) = capture(&ctx, &handle, &key, &args.app, after).await?;
-                    text.push_str(&format!("\nScreenshot {id} after it, {}×{} px:", image.width, image.height));
-                    details["shot"] = json!(id);
-                    content.push(UserContent::Image {
-                        mime_type: "image/png".into(),
-                        data: base64::engine::general_purpose::STANDARD.encode(&image.png),
-                    });
-                }
-                None => text.push_str("\nThe window is gone."),
-            }
-        }
-        content.insert(0, UserContent::Text { text });
-        Ok(ToolOutput {
-            content,
-            details: Some(details),
-            is_error: false,
-            ends_task: false,
-        })
+        act(args, &ctx, true).await
     }
 }
 
@@ -1804,6 +1826,426 @@ impl TypedTool for DesktopScreenshot {
     }
 }
 
+// ---- cua_run ----
+
+/// Maximum steps allowed in a single `cua_run` call.
+const MAX_RUN_STEPS: usize = 12;
+
+/// Default and maximum wait time for a step's `expect` condition, in milliseconds.
+const DEFAULT_EXPECT_TIMEOUT_MS: u64 = 3_000;
+const MAX_EXPECT_TIMEOUT_MS: u64 = 10_000;
+const EXPECT_POLL_INTERVAL: Duration = Duration::from_millis(250);
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+pub(crate) struct RunArgs {
+    /// Steps to run in order (at most 12). Stops at the first failure, unmet expectation, or unapproved app.
+    steps: Vec<RunStep>,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+pub(crate) struct RunStep {
+    #[serde(flatten)]
+    act: ActArgs,
+    /// Optional condition to wait for after this step before moving on.
+    #[serde(default)]
+    expect: Option<Expect>,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+pub(crate) struct Expect {
+    /// Wait until the app's window snapshot text contains this substring.
+    #[serde(default)]
+    app_contains: Option<String>,
+    /// Wait until a ref's value equals the expected text.
+    #[serde(default)]
+    ref_value: Option<RefValue>,
+    /// How long to wait in milliseconds (default 3000, max 10000).
+    #[serde(default)]
+    timeout_ms: Option<u64>,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+pub(crate) struct RefValue {
+    /// Element ref from cua_snapshot.
+    #[serde(rename = "ref")]
+    reference: String,
+    /// Expected value of that element.
+    value: String,
+}
+
+impl RunArgs {
+    fn validate(&self) -> Result<(), ToolError> {
+        if self.steps.is_empty() {
+            return Err(ToolError::InvalidArgs("give at least one step".into()));
+        }
+        if self.steps.len() > MAX_RUN_STEPS {
+            return Err(ToolError::InvalidArgs(format!("at most {MAX_RUN_STEPS} steps")));
+        }
+        for (i, step) in self.steps.iter().enumerate() {
+            let n = i + 1;
+            if step.act.action == ActAction::AskOwner {
+                return Err(ToolError::InvalidArgs(format!(
+                    "step {n}: ask_owner cannot be batched; call cua_act on its own"
+                )));
+            }
+            if let Some(problem) = step.act.problem() {
+                return Err(ToolError::InvalidArgs(format!("step {n}: {problem}")));
+            }
+            if let Some(expect) = &step.expect {
+                if expect.app_contains.is_none() && expect.ref_value.is_none() {
+                    return Err(ToolError::InvalidArgs(format!(
+                        "step {n}: expect needs app_contains or ref_value"
+                    )));
+                }
+                if let Some(rv) = &expect.ref_value
+                    && rv.reference.trim().is_empty()
+                {
+                    return Err(ToolError::InvalidArgs(format!("step {n}: expect.ref_value.ref cannot be empty")));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn short_excerpt(text: &str, max_chars: usize) -> String {
+    let compact: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    match compact.char_indices().nth(max_chars) {
+        Some((at, _)) => format!("{}…", &compact[..at]),
+        None => compact,
+    }
+}
+
+async fn check_expect(ctx: &ToolCtx, key: &str, asked: &str, expect: &Expect) -> Result<(), String> {
+    let timeout_ms = expect.timeout_ms.unwrap_or(DEFAULT_EXPECT_TIMEOUT_MS).min(MAX_EXPECT_TIMEOUT_MS);
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(timeout_ms);
+    let mut last_excerpt = String::new();
+    let mut last_ref_value: Option<String> = None;
+
+    loop {
+        if ctx.cancel.is_cancelled() {
+            return Err("cancelled".into());
+        }
+
+        let mut ok = true;
+
+        if let Some(needle) = &expect.app_contains {
+            let matched = match windows(ctx, key).await {
+                Ok(found) => match pick_window(&found, None, true, asked) {
+                    Ok(window) => {
+                        let cli_args = vec![
+                            "--app".into(),
+                            key.to_string(),
+                            "--compact".into(),
+                            "--window-id".into(),
+                            window.id.clone(),
+                        ];
+                        match run(ctx, "snapshot", cli_args).await {
+                            Ok(data) => {
+                                let rendered = her_desktop::render_snapshot(&data);
+                                last_excerpt = short_excerpt(&rendered, 240);
+                                rendered.contains(needle.as_str())
+                            }
+                            Err(err) => {
+                                last_excerpt = err.to_string();
+                                false
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        last_excerpt = err.to_string();
+                        false
+                    }
+                },
+                Err(err) => {
+                    last_excerpt = err.to_string();
+                    false
+                }
+            };
+            if !matched {
+                ok = false;
+            }
+        }
+
+        if ok && let Some(rv) = &expect.ref_value {
+            let cli_args = vec![
+                "--app".into(),
+                key.to_string(),
+                "--compact".into(),
+                "--root".into(),
+                rv.reference.clone(),
+            ];
+            let matched = match run(ctx, "snapshot", cli_args).await {
+                Ok(data) => {
+                    let actual = data.pointer("/tree/value").and_then(Value::as_str).map(str::to_string);
+                    let m = actual.as_deref() == Some(rv.value.as_str());
+                    last_ref_value = actual;
+                    m
+                }
+                Err(err) => {
+                    last_excerpt = err.to_string();
+                    false
+                }
+            };
+            if !matched {
+                ok = false;
+            }
+        }
+
+        if ok {
+            return Ok(());
+        }
+
+        if tokio::time::Instant::now() >= deadline {
+            let mut parts = Vec::new();
+            if let Some(needle) = &expect.app_contains {
+                parts.push(format!("app_contains \"{needle}\""));
+            }
+            if let Some(rv) = &expect.ref_value {
+                let got = last_ref_value
+                    .as_deref()
+                    .map(|v| format!(" (got \"{v}\")"))
+                    .unwrap_or_default();
+                parts.push(format!("ref {} == \"{}\"{got}", rv.reference, rv.value));
+            }
+            let tail = if last_excerpt.is_empty() {
+                String::new()
+            } else {
+                format!("; current window: {last_excerpt}")
+            };
+            return Err(format!("expected {} not seen after {timeout_ms} ms{tail}", parts.join(" and ")));
+        }
+
+        tokio::time::sleep(EXPECT_POLL_INTERVAL).await;
+    }
+}
+
+struct DesktopRun;
+
+#[async_trait]
+impl TypedTool for DesktopRun {
+    type Args = RunArgs;
+    const NAME: &'static str = "cua_run";
+    const DESCRIPTION: &'static str = "Experimental: run several desktop actions in one call, in order, and return \
+        the final window state (snapshot, plus one screenshot if any step was physical). Refs must come from a \
+        cua_snapshot taken before this call and stay valid while each element remains unique. Add `expect` on a step \
+        to check locally that it took effect before continuing; the batch stops at the first failure or unmet \
+        expectation. Only the first step is approved up front; each later step runs only if its app is already \
+        approved, otherwise the batch stops so you can call cua_act on its own.";
+
+    fn kind(&self) -> ToolKind {
+        ToolKind::Mutating
+    }
+
+    async fn authorities(&self, args: &RunArgs, ctx: &ToolCtx) -> Result<Vec<Authority>, ToolError> {
+        args.validate()?;
+        act_authorities(&args.steps[0].act, ctx).await
+    }
+
+    fn describe(&self, args: &Value, _env: &dyn Environment) -> ToolDescription {
+        let steps = args.get("steps").and_then(Value::as_array);
+        let names: Vec<&str> = steps
+            .map(|s| s.iter().filter_map(|step| step.get("action").and_then(Value::as_str)).collect())
+            .unwrap_or_default();
+        let title = if names.is_empty() {
+            "desktop: run steps".into()
+        } else {
+            format!("desktop: {}", names.join(", "))
+        };
+        ToolDescription {
+            category: ToolCategory::Execute,
+            title,
+            locations: Vec::new(),
+        }
+    }
+
+    async fn run(&self, args: RunArgs, ctx: ToolCtx) -> Result<ToolOutput, ToolError> {
+        args.validate()?;
+        let handle = handle(&ctx)?;
+        let judge = handle.judge_fn();
+        let total = args.steps.len();
+        let mut lines = Vec::new();
+        let mut stopped: Option<String> = None;
+        let mut any_physical = false;
+        let mut last_app: Option<(String, String)> = None;
+        let mut steps_run = 0usize;
+
+        for (i, step) in args.steps.into_iter().enumerate() {
+            let n = i + 1;
+            let action_name = step.act.action.name();
+            if ctx.cancel.is_cancelled() {
+                return Err(ToolError::Cancelled);
+            }
+            let authorities: Arc<[Authority]> = if i == 0 {
+                ctx.authorities.clone()
+            } else {
+                let probe = ToolCtx {
+                    authorities: Arc::from([]),
+                    ..ctx.clone()
+                };
+                let found = match act_authorities(&step.act, &probe).await {
+                    Ok(found) => found,
+                    Err(err) => {
+                        stopped = Some(format!("Step {n} ({action_name}) failed: {err}"));
+                        break;
+                    }
+                };
+                if !found.is_empty() {
+                    let Some(judge) = &judge else {
+                        stopped = Some(format!(
+                            "Step {n} ({action_name}) was not run: it cannot be checked here."
+                        ));
+                        break;
+                    };
+                    match judge(found.clone()).await {
+                        crate::hooks::Gate::Allow => {}
+                        crate::hooks::Gate::Deny(reason) => {
+                            stopped = Some(format!("Step {n} ({action_name}) was refused: {reason}"));
+                            break;
+                        }
+                        crate::hooks::Gate::Ask { summary, .. } => {
+                            stopped = Some(format!(
+                                "Step {n} ({action_name}) needs approval ({summary}); call it with cua_act."
+                            ));
+                            break;
+                        }
+                    }
+                }
+                found.into()
+            };
+
+            let step_ctx = ToolCtx {
+                authorities,
+                ..ctx.clone()
+            };
+            let step_key = approved(&step_ctx)?;
+            let asked_app = step.act.app.clone();
+            let is_physical = step.act.action.physical();
+
+            ctx.progress.emit(&format!("Step {n} of {total} ({action_name})\n"));
+            let output = match act(step.act, &step_ctx, false).await {
+                Ok(out) => out,
+                Err(ToolError::Cancelled) => return Err(ToolError::Cancelled),
+                Err(err) => {
+                    last_app = Some((asked_app, step_key));
+                    lines.push(format!("Step {n} of {total} ({action_name}): failed: {err}"));
+                    stopped = Some(format!("Step {n} ({action_name}) failed: {err}"));
+                    break;
+                }
+            };
+
+            let summary: String = output
+                .content
+                .iter()
+                .filter_map(|c| match c {
+                    UserContent::Text { text } => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+                .replace('\n', " ");
+
+            steps_run = n;
+            if is_physical {
+                any_physical = true;
+            }
+            last_app = Some((asked_app.clone(), step_key.clone()));
+            lines.push(format!("Step {n} of {total} ({action_name}): {summary}"));
+
+            if output.is_error {
+                stopped = Some(format!("Step {n} ({action_name}) failed: {summary}"));
+                break;
+            }
+
+            if let Some(expect) = step.expect {
+                match check_expect(&step_ctx, &step_key, &asked_app, &expect).await {
+                    Ok(()) => {}
+                    Err(reason) if reason == "cancelled" => return Err(ToolError::Cancelled),
+                    Err(reason) => {
+                        stopped = Some(format!("Step {n}: {reason}"));
+                        break;
+                    }
+                }
+            }
+        }
+
+        let mut text = lines.join("\n");
+        if let Some(why) = &stopped {
+            if !text.is_empty() {
+                text.push_str("\n\n");
+            }
+            text.push_str(&format!("Stopped: {why} ({steps_run} of {total} steps ran)"));
+        }
+
+        let mut content = Vec::new();
+        let mut final_app_name = last_app.as_ref().map(|(a, _)| a.clone());
+
+        if let Some((asked, key)) = last_app
+            && let Ok(found) = windows(&ctx, &key).await
+            && let Ok(window) = pick_window(&found, None, true, &asked)
+        {
+            let cli_args = vec![
+                "--app".into(),
+                key.clone(),
+                "--compact".into(),
+                "--window-id".into(),
+                window.id.clone(),
+            ];
+            if let Ok(data) = run(&ctx, "snapshot", cli_args).await {
+                let named = data.get("app").and_then(Value::as_str).unwrap_or(&asked).to_string();
+                if let Some(id) = data.get("snapshot_id").and_then(Value::as_str) {
+                    let index = her_desktop::index_snapshot(&data);
+                    handle.remember(
+                        id,
+                        Snap {
+                            asked: asked.clone(),
+                            named: named.clone(),
+                            key: key.clone(),
+                            index,
+                        },
+                    );
+                }
+                final_app_name = Some(named.clone());
+                let header = others(&found, Some(window));
+                let snap_text = her_desktop::wrap_app_content(&named, &her_desktop::render_snapshot(&data));
+                text.push_str("\n\n");
+                if !header.is_empty() {
+                    text.push_str(header.trim());
+                    text.push('\n');
+                }
+                text.push_str(&snap_text);
+            }
+
+            if ctx.model_accepts_images
+                && any_physical
+                && let Ok((id, _, image)) = capture(&ctx, &handle, &key, &asked, window).await
+            {
+                text.push_str(&format!(
+                    "\nScreenshot {id} after batch, {}×{} px:",
+                    image.width, image.height
+                ));
+                content.push(UserContent::Image {
+                    mime_type: "image/png".into(),
+                    data: base64::engine::general_purpose::STANDARD.encode(&image.png),
+                });
+            }
+        }
+
+        content.insert(0, UserContent::Text { text });
+        Ok(ToolOutput {
+            content,
+            details: Some(json!({
+                "steps_run": steps_run,
+                "total": total,
+                "stopped": stopped.is_some(),
+                "app": final_app_name,
+            })),
+            is_error: stopped.is_some(),
+            ends_task: false,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2415,5 +2857,38 @@ esac
         // Observation is now unlocked!
         let unlocked = Typed::new(DesktopSnapshot).execute(json!({"app": "Chat"}), ctx).await.unwrap();
         assert!(text_of(&unlocked).contains("已解锁"), "{}", text_of(&unlocked));
+    }
+
+    #[test]
+    fn cua_run_registration_and_validation() {
+        let off: Vec<String> = desktop_tools(false).into_iter().map(|t| t.spec().name.clone()).collect();
+        assert!(!off.iter().any(|n| n == "cua_run"), "{off:?}");
+        let on: Vec<String> = desktop_tools(true).into_iter().map(|t| t.spec().name.clone()).collect();
+        assert!(on.iter().any(|n| n == "cua_run"), "{on:?}");
+
+        let parse = |v: Value| serde_json::from_value::<RunArgs>(v).unwrap();
+        assert!(parse(json!({"steps": []})).validate().unwrap_err().to_string().contains("at least one"));
+
+        let many: Vec<Value> = (0..13)
+            .map(|_| json!({"app": "A", "action": "press", "text": "return"}))
+            .collect();
+        assert!(parse(json!({"steps": many})).validate().unwrap_err().to_string().contains("at most 12"));
+
+        let ask = parse(json!({"steps": [{"app": "A", "action": "ask_owner", "refs": ["@s1:e1"]}]}));
+        assert!(ask.validate().unwrap_err().to_string().contains("cua_act"));
+
+        let bad_step3 = parse(json!({"steps": [
+            {"app": "A", "action": "press", "text": "return"},
+            {"app": "A", "action": "type_text", "text": "hi"},
+            {"app": "A", "action": "type", "ref": "@s1:e1"}
+        ]}));
+        let err = bad_step3.validate().unwrap_err().to_string();
+        assert!(err.contains("step 3") && err.contains("needs text"), "{err}");
+
+        let valid = parse(json!({"steps": [
+            {"app": "A", "action": "set_value", "ref": "@s1:e1", "text": "alpha"},
+            {"app": "A", "action": "type", "ref": "@s1:e1", "text": " beta", "expect": {"app_contains": "alpha beta", "timeout_ms": 500}}
+        ]}));
+        assert!(valid.validate().is_ok());
     }
 }

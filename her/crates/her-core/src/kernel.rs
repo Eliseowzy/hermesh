@@ -344,10 +344,10 @@ fn launch(launch: Launch) -> (Kernel, Arc<Session>) {
         config: launch.config,
         state: Mutex::new(launch.state),
     });
-    // A browser batch judges its later steps by the session's approval policy (§12.1).
-    if let Some(browser) = session.tool_state.get::<BrowserHandle>() {
+    // Batches judge their later steps by the session's approval policy (§12.1).
+    let make_judge = || -> crate::browser::Judge {
         let weak = Arc::downgrade(&session);
-        browser.set_judge(Arc::new(move |authorities| {
+        Arc::new(move |authorities| {
             let weak = weak.clone();
             Box::pin(async move {
                 match weak.upgrade() {
@@ -358,7 +358,13 @@ fn launch(launch: Launch) -> (Kernel, Arc<Session>) {
                     None => crate::hooks::Gate::Deny("the session has ended".into()),
                 }
             })
-        }));
+        })
+    };
+    if let Some(browser) = session.tool_state.get::<BrowserHandle>() {
+        browser.set_judge(make_judge());
+    }
+    if let Some(desktop) = session.tool_state.get::<crate::desktop::DesktopHandle>() {
+        desktop.set_judge(make_judge());
     }
     let handle = tokio::spawn(submission_loop(session.clone(), op_rx, internal_rx));
     let kernel = Kernel {

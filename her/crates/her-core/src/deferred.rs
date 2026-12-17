@@ -120,7 +120,7 @@ impl Deferred {
                 summary: CUA_SUMMARY.into(),
                 environment: None,
                 guidelines: Vec::new(),
-                tools: crate::desktop::desktop_tools(),
+                tools: crate::desktop::desktop_tools(settings.desktop.run),
             });
         }
         if docs {

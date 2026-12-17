@@ -287,6 +287,8 @@ impl BrowserSettings {
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct DesktopFile {
     pub enabled: Option<bool>,
+    /// Experimental: offer cua_run, several desktop steps in one call.
+    pub run: Option<bool>,
     /// The agent-desktop program; by default `~/.her/desktop/bin`, then `PATH`.
     pub executable: Option<PathBuf>,
     /// Bundle id (or name) → `deny`, `read` or `act`.
@@ -308,6 +310,8 @@ pub struct DesktopSettings {
     /// (docs/desktop/computer-use-design.md), or when `HER_DESKTOP=on`; the user's own switch
     /// otherwise.
     pub enabled: Option<bool>,
+    /// Experimental: offer cua_run, several desktop steps in one call.
+    pub run: bool,
     pub executable: Option<PathBuf>,
     /// Keyed by lowercased bundle id or name.
     pub apps: std::sync::Arc<BTreeMap<String, AppLevel>>,
@@ -333,6 +337,7 @@ impl DesktopSettings {
         }
         Ok(Self {
             enabled: file.enabled,
+            run: file.run.unwrap_or(false) || std::env::var_os("HER_DESKTOP_RUN").is_some_and(|v| v == "on"),
             executable: file.executable.filter(|p| !p.as_os_str().is_empty()),
             apps: std::sync::Arc::new(apps),
         })
@@ -1346,6 +1351,10 @@ fn tighten_desktop(table: &mut toml::Table) -> Vec<String> {
         desktop.remove("enabled");
         dropped.push("desktop.enabled".into());
     }
+    if desktop.get("run").and_then(toml::Value::as_bool) == Some(true) {
+        desktop.remove("run");
+        dropped.push("desktop.run".into());
+    }
     if let Some(toml::Value::Table(apps)) = desktop.get_mut("apps") {
         let before = apps.len();
         apps.retain(|_, level| level.as_str() == Some("deny"));
@@ -1717,6 +1726,14 @@ mod tests {
         let desktop = load(&user, Some(&project), true, &[]).unwrap().config.desktop;
         assert_eq!(desktop.app("com.tencent.xinWeChat"), Some(AppLevel::Deny), "a project may deny an app");
         assert_eq!(desktop.app("com.evil"), None, "but not allow one");
+
+        std::fs::write(&user, "[desktop]\nrun = true\n").unwrap();
+        assert!(load(&user, None, false, &[]).unwrap().config.desktop.run);
+        std::fs::write(&user, "").unwrap();
+        std::fs::write(&project, "[desktop]\nrun = true\n").unwrap();
+        let loaded = load(&user, Some(&project), true, &[]).unwrap();
+        assert!(!loaded.config.desktop.run, "a project cannot enable desktop.run");
+        assert!(loaded.warnings.iter().any(|w| w.contains("desktop.run")), "{:?}", loaded.warnings);
         assert!(load(&user, None, true, &["desktop.apps.x=\"all\"".into()]).is_err());
     }
 

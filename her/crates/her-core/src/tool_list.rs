@@ -93,7 +93,13 @@ pub fn builtin(config: &Config) -> Vec<ToolEntry> {
     } else {
         "macOS or Linux"
     };
-    off("cua", crate::desktop::desktop_tools(), desktop);
+    off("cua", crate::desktop::desktop_tools(false), desktop);
+    let desktop_run = if cfg!(any(target_os = "macos", target_os = "linux")) {
+        "desktop.run = true"
+    } else {
+        "macOS or Linux"
+    };
+    off("cua", crate::desktop::desktop_tools(true), desktop_run);
     list
 }
 

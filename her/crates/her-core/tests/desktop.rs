@@ -67,13 +67,21 @@ fn osascript(script: &str) -> String {
 }
 
 async fn harness(mode: PermissionMode) -> Harness {
+    harness_with_desktop(mode, "").await
+}
+
+async fn harness_with_desktop(mode: PermissionMode, extra_desktop: &str) -> Harness {
     let dir = tempfile::tempdir().unwrap();
     let work = dir.path().join("work");
     std::fs::create_dir_all(&work).unwrap();
     let home = HerHome::new(dir.path().join("home"));
     home.ensure().unwrap();
     let user = home.config_file();
-    std::fs::write(&user, "[desktop]\nenabled = true\n[desktop.apps]\n\"com.apple.finder\" = \"deny\"\n").unwrap();
+    std::fs::write(
+        &user,
+        format!("[desktop]\nenabled = true\n{extra_desktop}[desktop.apps]\n\"com.apple.finder\" = \"deny\"\n"),
+    )
+    .unwrap();
     let files = her_core::config::LayerFiles {
         user: &user,
         project: None,
@@ -345,4 +353,82 @@ async fn types_and_presses_into_textedit_in_the_background() {
     assert_eq!(clipboard(), clip, "the clipboard was not touched");
 
     osascript("tell application \"TextEdit\" to close (every document whose text contains \"你好 background\") saving no");
+}
+
+#[tokio::test]
+async fn cua_run_batches_steps_and_checks_expectations() {
+    if !enabled() {
+        return;
+    }
+    let _turn = TEXTEDIT_TURN.lock().await;
+    osascript("tell application \"TextEdit\" to make new document");
+    osascript("tell application \"TextEdit\" to activate");
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let mut h = harness_with_desktop(PermissionMode::Manual, "run = true\n").await;
+
+    // 1. Snapshot TextEdit (approve read for session).
+    h.api.push(Script::tool_call("c1", "cua_snapshot", json!({ "app": TEXTEDIT })));
+    h.api.push(Script::text("read"));
+    h.kernel.submit(Op::prompt("snapshot TextEdit")).await.unwrap();
+    let events = until(&mut h.kernel, approval_or_end).await;
+    let (call_id, _, _) = approval(&events);
+    approve_for_session(&mut h, call_id).await;
+    until(&mut h.kernel, |m| matches!(m, EventMsg::TaskCompleted { .. })).await;
+    let mut window = last_results(&h.api).pop().unwrap();
+    if window.contains("AMBIGUOUS_TARGET") {
+        let ours = format!("\"{}\"", osascript("tell application \"TextEdit\" to get name of document 1"));
+        let id = window
+            .split(", ")
+            .find(|w| w.ends_with(&ours) || w.ends_with(&format!("{ours}.")))
+            .and_then(|w| w.split_whitespace().rev().nth(1))
+            .unwrap_or_else(|| panic!("our window {ours} is not listed: {window}"))
+            .to_string();
+        h.api.push(Script::tool_call("c1b", "cua_snapshot", json!({ "app": TEXTEDIT, "window_id": id })));
+        h.api.push(Script::text("read"));
+        h.kernel.submit(Op::prompt("that window")).await.unwrap();
+        until(&mut h.kernel, |m| matches!(m, EventMsg::TaskCompleted { .. })).await;
+        window = last_results(&h.api).pop().unwrap();
+    }
+    let field = ref_of(&window, "textfield");
+
+    // 2. Batch set_value + type with a passing expect: TextEdit is already approved for the session,
+    // so both steps run without asking again.
+    h.api.push(Script::tool_call(
+        "c2",
+        "cua_run",
+        json!({
+            "steps": [
+                { "app": TEXTEDIT, "action": "set_value", "ref": field, "text": "alpha" },
+                { "app": TEXTEDIT, "action": "type", "ref": field, "text": " beta", "expect": { "app_contains": "alpha beta" } }
+            ]
+        }),
+    ));
+    h.api.push(Script::text("batched"));
+    h.kernel.submit(Op::prompt("run batch")).await.unwrap();
+    let events = until(&mut h.kernel, |m| matches!(m, EventMsg::TaskCompleted { .. })).await;
+    assert!(!asked(&events), "TextEdit is already approved for the session");
+    let res = last_results(&h.api).pop().unwrap();
+    assert!(res.contains("Step 2 of 2"), "{res}");
+    assert_eq!(osascript("tell application \"TextEdit\" to get text of document 1"), "alpha beta");
+
+    // 3. A failing expect stops the batch and reports why.
+    h.api.push(Script::tool_call(
+        "c3",
+        "cua_run",
+        json!({
+            "steps": [
+                { "app": TEXTEDIT, "action": "set_value", "ref": field, "text": "gamma", "expect": { "app_contains": "zzz", "timeout_ms": 500 } },
+                { "app": TEXTEDIT, "action": "type", "ref": field, "text": " never" }
+            ]
+        }),
+    ));
+    h.api.push(Script::text("stopped"));
+    h.kernel.submit(Op::prompt("run failing expect")).await.unwrap();
+    let events = until(&mut h.kernel, |m| matches!(m, EventMsg::TaskCompleted { .. })).await;
+    assert!(!asked(&events));
+    let res = last_results(&h.api).pop().unwrap();
+    assert!(res.contains("Stopped:") && res.contains("zzz"), "{res}");
+    assert_eq!(osascript("tell application \"TextEdit\" to get text of document 1"), "gamma");
+
+    osascript("tell application \"TextEdit\" to close document 1 saving no");
 }

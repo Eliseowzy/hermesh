@@ -16,7 +16,7 @@ her tools --json
 | web | `web_search` | Nothing: without a key, searches go to a service with a free allowance ([privacy](privacy.md)) |
 | doc | `doc_open`, `doc_read`, `doc_find`, `doc_view`, `doc_edit`, `doc_save`, `sheet_calc`, `sheet_trace` | Workbooks need nothing; PDFs need the `pdf` component |
 | browser | `browser_navigate`, `browser_snapshot`, `browser_act` and others | `browser.enabled = true`, and Chrome, Edge or Chromium, or `her install browser` |
-| cua | `cua_apps`, `cua_snapshot`, `cua_act` and others | macOS, `desktop.enabled = true`, `her install computer`, and system permissions for your terminal app |
+| cua | `cua_apps`, `cua_snapshot`, `cua_act`, `cua_screenshot`, `cua_run` | macOS, `desktop.enabled = true` (`desktop.run = true` for `cua_run`), `her install computer`, and system permissions for your terminal app |
 
 Only `read`, `write`, `edit`, `bash` and the agent tools sit in the model's tool list; the rest are found through `tool_search` and run through `call_tool`, so that they cost nothing until used.
 

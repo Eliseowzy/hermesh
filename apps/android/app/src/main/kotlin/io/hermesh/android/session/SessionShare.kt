@@ -674,6 +674,13 @@ private fun Centered(person: Local.SharePerson?, title: String, titleID: String,
 }
 
 /** For an observer: who can see the session, and who has it open now (§3.4). */
+internal fun viewerRoleTitle(viewerOwnerId: String, myOwnerId: String, myRole: ShareRole?): String =
+    if (viewerOwnerId == myOwnerId) {
+        if (collaborates(myRole)) L("Collaborator") else L("Observer")
+    } else {
+        ""
+    }
+
 @Composable
 fun ShareWhoSheet(sessionID: String) {
     val model = LocalModel.current
@@ -681,6 +688,7 @@ fun ShareWhoSheet(sessionID: String) {
     val shared = model.sharedSession(sessionID)
     val p = model.presence(sessionID)
     val online = L("Online")
+    val myOwnerId = model.status.ownerId
     Box(Modifier.testTag("share-who")) {
         Page(L("Who’s Here"), trailing = { BarTextButton(L("Done"), "done", prominent = true) { model.sheet = null } }) {
             section(
@@ -689,9 +697,9 @@ fun ShareWhoSheet(sessionID: String) {
                 footer = L("Everyone on this list sees the same session."),
             ) {
                 PersonRow(shared?.sharer, L("Owner"), status = if (p?.ownerOnline == true) online else null, live = true)
-                PersonRow(model.me, L("Observer"), me = true)
-                for (v in p?.viewersList.orEmpty().filter { it.hasPerson() && it.person.ownerId != model.status.ownerId }) {
-                    PersonRow(v.person, L("Observer"), status = if (v.online) online else null, live = true)
+                PersonRow(model.me, viewerRoleTitle(myOwnerId, myOwnerId, shared?.role), me = true)
+                for (v in p?.viewersList.orEmpty().filter { it.hasPerson() && it.person.ownerId != myOwnerId }) {
+                    PersonRow(v.person, viewerRoleTitle(v.person.ownerId, myOwnerId, shared?.role), status = if (v.online) online else null, live = true)
                 }
             }
         }

@@ -182,6 +182,7 @@
     "answers": "Beantwortet eine Frage",
     "edited": "Bearbeitet",
     "model": "Modell {{model}}",
+    "freshContext": "Neuer Kontext",
     "runsAs": "Läuft nach dem Senden im Modus „{{mode}}“",
     "decline": "Ablehnen",
     "send": "Senden",

@@ -31,15 +31,15 @@ public func dateOf(_ ts: Google_Protobuf_Timestamp, set: Bool = true) -> Date? {
 private let distantPast = Date(timeIntervalSince1970: -62_135_596_800)
 
 public extension Session {
-    /// The title, or the project for a session from an older machine; a chat place's conversation is the place's
-    /// name (docs/her-channels.md §4.6).
+    /// The title, falling back to the channel place name or project for older sessions.
     var displayTitle: String {
+        if !title.isEmpty { return title }
         if hasHerSource, !herSource.placeName.isEmpty { return herSource.placeName }
-        return title.isEmpty ? projectID : title
+        return projectID
     }
 
-    /// Her's conversation for a group or someone else's chat on one of her chat channels: named after the place, not
-    /// renamed, never unread, and cleared rather than deleted.
+    /// Her's conversation for a group or someone else's chat on one of her chat channels: never
+    /// unread, and cleared rather than deleted.
     var isChannelPlace: Bool { hasHerSource }
 
     /// Queued follow-up turns held until the owner resumes, edits or withdraws them.

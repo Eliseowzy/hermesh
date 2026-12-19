@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	relayv1 "github.com/hermeshai/hermesh/gen/go/hermesh/relay/v1"
+	"github.com/hermeshai/hermesh/pkg/identity"
 )
 
 // OwnerControlService.WatchOwner (docs/state-sync.md §3.2): an owner's
@@ -72,7 +73,7 @@ func (o *ownerControl) WatchOwner(ctx context.Context, _ *relayv1.WatchOwnerRequ
 	var sent relayv1.OwnerUpdate // as last sent
 	var sentHeads map[string]uint64
 	for {
-		u, err := s.ownerUpdate(t, &sent, &sentHeads)
+		u, err := s.ownerUpdate(t, identity.KeyID(p.subject.PublicKey), &sent, &sentHeads)
 		if err != nil {
 			return err
 		}
@@ -97,9 +98,10 @@ func (o *ownerControl) WatchOwner(ctx context.Context, _ *relayv1.WatchOwnerRequ
 	}
 }
 
-// ownerUpdate is t's lists that differ from those sent (all of them the
-// first time), which it then holds as sent; nil when none does.
-func (s *Server) ownerUpdate(t *tenant, sent *relayv1.OwnerUpdate, sentHeads *map[string]uint64) (*relayv1.OwnerUpdate, error) {
+// ownerUpdate is what a device of t's is sent: the lists that differ from
+// those sent (all of them the first time), which it then holds as sent; nil
+// when none does.
+func (s *Server) ownerUpdate(t *tenant, device string, sent *relayv1.OwnerUpdate, sentHeads *map[string]uint64) (*relayv1.OwnerUpdate, error) {
 	machines, err := s.machineEntries(t, nil, false)
 	if err != nil {
 		return nil, err
@@ -145,6 +147,9 @@ func (s *Server) ownerUpdate(t *tenant, sent *relayv1.OwnerUpdate, sentHeads *ma
 			sent.SharedWithMe, u.SharedWithMe = with, with
 		}
 	}
+	if a := s.activity(t, device); a != nil && !proto.Equal(a, sent.Activity) {
+		sent.Activity, u.Activity = a, a
+	}
 	var changedStreams []string
 	if *sentHeads == nil {
 		*sentHeads = map[string]uint64{}
@@ -164,7 +169,7 @@ func (s *Server) ownerUpdate(t *tenant, sent *relayv1.OwnerUpdate, sentHeads *ma
 	}
 	slices.Sort(changedStreams)
 	u.DeltaStreams = changedStreams
-	if u.Machines == nil && u.Clients == nil && u.Pairings == nil && u.Shares == nil && u.SharedWithMe == nil && len(u.DeltaStreams) == 0 {
+	if u.Machines == nil && u.Clients == nil && u.Pairings == nil && u.Shares == nil && u.SharedWithMe == nil && u.Activity == nil && len(u.DeltaStreams) == 0 {
 		return nil, nil
 	}
 	return u, nil

@@ -71,7 +71,7 @@ private func kind(_ it: TranscriptItem) -> String {
         #expect(at == Date(timeIntervalSince1970: 1_800_000_000))
         #expect(wake.isEmpty)
     } else { Issue.record("no time line first") }
-    if case .turnEnd(_, let end, _) = rows.last! { #expect(end.failure.kind == .interrupted) } else { Issue.record("no end") }
+    if case .turnEnd(_, let end, _, _) = rows.last! { #expect(end.failure.kind == .interrupted) } else { Issue.record("no end") }
 
     guard case .tools(_, let calls)? = groupSteps(rows).first(where: { if case .tools = $0 { true } else { false } }) else {
         Issue.record("no tools"); return

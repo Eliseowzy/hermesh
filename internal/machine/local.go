@@ -483,6 +483,9 @@ func (n *Machine) DemoteToLocal() (string, error) {
 // StopScreen ends the Computer Control session under way, if any.
 func (l *Local) StopScreen() { l.n.screen.Stop() }
 
+// LastScreenInput is when Computer Control last moved or typed here.
+func (l *Local) LastScreenInput() time.Time { return l.n.screen.LastInput() }
+
 // RefreshScreen clears cached desktop permission state on this machine.
 func (l *Local) RefreshScreen() {
 	l.n.screen.Refresh()

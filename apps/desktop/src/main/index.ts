@@ -7,6 +7,7 @@ import { forward, forwardedCalls, openUpstream } from "./gateway";
 import { registerIPC } from "./ipc";
 import { chooseLanguage } from "./language";
 import { setAppMenu } from "./menu";
+import { watchActivity } from "./activity";
 import { applyAppearance, lidSleepListeners, launchAtLoginListeners, migrateLaunchAtLogin, posted, preferences, watch } from "./notify";
 import { dataDir, socketPath } from "./paths";
 import { collectDesktopSnapshot, startPerfServer } from "./perf";
@@ -96,6 +97,7 @@ app.whenReady().then(async () => {
   lidSleepListeners.add((on) => void platform.setLidSleep(on));
   setAppMenu();
   watch();
+  watchActivity();
   const stopSigner = keepSignerRunning(socketPath());
   const stopPerf = startPerfServer();
   app.on("will-quit", () => {

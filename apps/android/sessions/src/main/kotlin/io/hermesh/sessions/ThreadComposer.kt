@@ -89,7 +89,7 @@ fun providersForRole(providers: List<ProviderInstance>, forHer: Boolean) = provi
 /** Canonical order for coding agents when rendering presence tiles (matches packages/core/src/agents.ts). */
 private val presenceCanonicalOrder = listOf(
     "claude", "codex", "gemini", "antigravity", "cursor", "copilot", "opencode",
-    "qwen", "goose", "auggie", "kimi", "kiro", "qoder", "qoder-cn", "deepseek", "codebuddy", "minimax", "grok",
+    "qwen", "goose", "omp", "auggie", "kimi", "kiro", "qoder", "qoder-cn", "deepseek", "codebuddy", "minimax", "grok",
 )
 
 private fun canonicalSortAgents(ids: List<String>): List<String> {

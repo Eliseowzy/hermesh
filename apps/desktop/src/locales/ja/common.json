@@ -93,6 +93,28 @@
     "collapse": "折りたたむ",
     "herSection": "Her"
   },
+  "projectIcon": {
+    "change": "アイコンを変更",
+    "changeOf": "{{project}} のアイコンを変更",
+    "of": "{{project}} のアイコン",
+    "icons": "アイコン",
+    "current": "現在のアイコン",
+    "colors": "カラー",
+    "letter": "頭文字を表示",
+    "auto": "自動に戻す",
+    "again": "再検出",
+    "found_other": "{{count}} 個のアイコンが見つかりました",
+    "foundNone": "アイコンが見つかりませんでした",
+    "offline": "「{{env}}」はオフラインです。オンラインになると変更できます",
+    "color0": "赤茶",
+    "color1": "黄土色",
+    "color2": "オリーブ",
+    "color3": "青緑",
+    "color4": "グレイッシュブルー",
+    "color5": "グレイッシュパープル",
+    "color6": "赤紫",
+    "color7": "グレー"
+  },
   "accountMenu": {
     "settings": "設定…"
   },

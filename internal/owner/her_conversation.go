@@ -71,12 +71,16 @@ func (f *herFollower) opened(op *herv1.Opened) {
 			}
 		case "bots/open":
 			var p struct {
-				BotID string `json:"bot_id"`
+				BotID        string `json:"bot_id"`
+				Conversation string `json:"conversation"`
 			}
 			if json.Unmarshal(r.Params, &p) != nil || p.BotID == "" {
 				continue
 			}
 			f.o.settleHerWaitingOpen(f.machine, result)
+			if p.Conversation != "" {
+				continue // another conversation of Her's; herKept caches only her main conversation
+			}
 			if p.BotID != f.o.st.herBotID(f.machine) {
 				continue // not Her's
 			}

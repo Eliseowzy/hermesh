@@ -77,6 +77,12 @@ service SessionService {
   rpc UpdateSession(UpdateSessionRequest) returns (UpdateSessionResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
   }
+  // The owner saw how these sessions' turns ended. For the owner's devices
+  // only: what an agent or a person a session is shared with reads is not
+  // read by the owner.
+  rpc MarkSessionsSeen(MarkSessionsSeenRequest) returns (MarkSessionsSeenResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
   rpc RespondRuntimeRequest(RespondRuntimeRequestRequest) returns (RespondRuntimeRequestResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
     option (hermesh.options.v1.share_access) = SHARE_ACCESS_COLLABORATOR;
@@ -139,17 +145,23 @@ service SessionService {
 
   // A session's files (docs/session-files.md §6), read when opened: as a turn
   // left them (its checkpoint), or as they are now. Only the session's folder.
+  // A person the session is shared with reads those its conversation shows,
+  // and lists none (docs/collaboration.md §4.4.6): any other is OUTSIDE or
+  // refused, and the folder's own path is left out.
   rpc ResolveFiles(ResolveFilesRequest) returns (ResolveFilesResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_OBSERVER;
   }
   rpc ListFiles(ListFilesRequest) returns (ListFilesResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
   }
   rpc ReadFile(ReadFileRequest) returns (ReadFileResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_OBSERVER;
   }
   rpc ReadFileBytes(ReadFileBytesRequest) returns (ReadFileBytesResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
+    option (hermesh.options.v1.share_access) = SHARE_ACCESS_OBSERVER;
   }
 
   // Runs an owner-initiated shell command or script in the session's workspace and
@@ -655,6 +667,10 @@ message Session {
   // at most three: for the session's row and "needs you" without opening it.
   uint32 pending_proposals = 47;
   repeated string pending_proposal_authors = 48;
+  // The last turn whose end the owner has seen, on any of their devices
+  // (MarkSessionsSeen, docs/notifications.md §4). Sent to the owner's
+  // devices only; 0 when they saw none since this is kept.
+  uint32 seen_turns = 49;
 }
 
 // Where a conversation of Her's is when it is a place on a chat channel (docs/her-channels.md):
@@ -1427,6 +1443,19 @@ message ManageQueueResponse {
   Session session = 1;
   repeated Run queued_runs = 2;
 }
+
+message MarkSessionsSeenRequest {
+  repeated SeenSession sessions = 1;
+}
+
+message SeenSession {
+  string session_id = 1;
+  // The last finished turn the owner saw. One lower than what is kept, or
+  // past the turns the session has finished, changes nothing beyond them.
+  uint32 turns = 2;
+}
+
+message MarkSessionsSeenResponse {}
 
 message UpdateSessionRequest {
   string command_id = 1;

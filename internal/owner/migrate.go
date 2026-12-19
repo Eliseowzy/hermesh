@@ -20,6 +20,7 @@ import (
 	"github.com/hermeshai/hermesh/gen/go/hermesh/session/v1/sessionv1connect"
 	"github.com/hermeshai/hermesh/internal/kernel"
 	"github.com/hermeshai/hermesh/internal/kernel/vcs"
+	"github.com/hermeshai/hermesh/internal/peer"
 )
 
 type migrationFinalizeHeal struct {
@@ -308,6 +309,7 @@ func (l *localMigrationEndpoint) SyncMigrationIgnoredFiles(ctx context.Context, 
 type remoteMigrationEndpoint struct {
 	machineID string
 	client    sessionv1connect.SessionServiceClient
+	tunnel    *peer.Machine
 }
 
 func (r *remoteMigrationEndpoint) MachineID() string { return r.machineID }
@@ -442,7 +444,17 @@ func (o *Owner) migrationEndpointFor(ctx context.Context, machineID string) (mig
 	return &remoteMigrationEndpoint{
 		machineID: machineID,
 		client:    pm.Session,
+		tunnel:    pm,
 	}, machineID, nil
+}
+
+// holdTunnel keeps an endpoint's tunnel open until release, though a faster
+// one is found meanwhile: closing it ends what is being moved.
+func holdTunnel(ep migrationEndpoint) (release func()) {
+	if r, ok := ep.(*remoteMigrationEndpoint); ok {
+		return r.tunnel.Hold()
+	}
+	return func() {}
 }
 
 func (o *Owner) machineDisplayName(ctx context.Context, machineID string) string {
@@ -629,10 +641,13 @@ func (o *Owner) MigrateSession(ctx context.Context, req *localv1.MigrateSessionR
 		}
 	}
 
+	defer holdTunnel(srcEp)()
+
 	dstEp, dstMachineID, err := o.migrationEndpointFor(mCtx, req.TargetMachineId)
 	if err != nil {
 		return fail(err)
 	}
+	defer holdTunnel(dstEp)()
 	if srcMachineID == dstMachineID {
 		return fail(errors.New("source and target environments are the same"))
 	}
@@ -1179,6 +1194,8 @@ func (o *Owner) SyncMigrationIgnoredFiles(ctx context.Context, req *sessionv1.Sy
 		}
 	}
 
+	defer holdTunnel(dstEp)()
+
 	fromSessionID := strings.TrimSpace(req.FromSessionId)
 	fromMachineID := strings.TrimSpace(req.FromMachineId)
 	paths := req.Paths
@@ -1213,6 +1230,7 @@ func (o *Owner) SyncMigrationIgnoredFiles(ctx context.Context, req *sessionv1.Sy
 	if err != nil {
 		return nil, err
 	}
+	defer holdTunnel(srcEp)()
 	exported, err := srcEp.SyncMigrationIgnoredFiles(ctx, &sessionv1.SyncMigrationIgnoredFilesRequest{
 		FromSessionId: fromSessionID,
 		Paths:         paths,

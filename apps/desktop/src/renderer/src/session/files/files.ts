@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useSyncExternalStore } from "react";
 import { FileRefKind, type ResolvedFile } from "@hermesh/proto/session";
 import { sessions } from "../../api";
 import { createKeyedEntityStore } from "../entityStore";
@@ -14,6 +14,10 @@ export type FilesHome = {
   local: boolean;
   online?: boolean;
   machineName?: string;
+  /** Another owner's, shared with this one: only the files its conversation shows open (docs/collaboration.md §4.4.6). */
+  shared?: boolean;
+  /** Its turn runs: pictures outside the folder are kept, and then open to who it is shared with, as it ends. */
+  running?: boolean;
 };
 export const FilesHomeContext = createContext<FilesHome | null>(null);
 /** The turn a reply belongs to: its links open the files as that turn left them. */
@@ -76,11 +80,17 @@ export function useFileInfo(path: string | null): FileInfo | undefined {
   const run = useContext(FilesRunContext);
   const session = home?.session ?? "";
   const key = session && path ? keyOf(session, run, path) : "";
+  const waiting = Boolean(home?.shared && home.running);
+  const waited = useRef(waiting);
   useEffect(() => {
+    // Refused while a shared session's turn ran: asked again now that it ended.
+    const had = waited.current && !waiting ? fileStore.get(key) : undefined;
+    waited.current = waiting;
+    if (had?.kind === FileRefKind.OUTSIDE) fileStore.set(key, had, 0);
     if (session && path) {
       fileStore.request(key, `${session}\0${run}`, path);
     }
-  }, [key, session, run, path]);
+  }, [key, session, run, path, waiting]);
   const subscribe = useCallback((l: () => void) => (key ? fileStore.subscribe(key, l) : () => {}), [key]);
   const snapshot = useCallback(() => (key ? fileStore.get(key) : undefined), [key]);
   return useSyncExternalStore(subscribe, snapshot);
@@ -89,6 +99,9 @@ export function useFileInfo(path: string | null): FileInfo | undefined {
 /** Whether a path that was found is something to open. */
 export const opens = (info: FileInfo | undefined) =>
   !info || info.kind === FileRefKind.FILE || info.kind === FileRefKind.FOLDER || info.kind === FileRefKind.UNSPECIFIED;
+
+/** Why a file there does not open: the text's key. */
+export const outsideText = (home: FilesHome | null) => (home?.shared ? ("files.notShared" as const) : ("files.outside" as const));
 
 /** The file's name. */
 export const baseName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? path;

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/hermeshai/hermesh/internal/channel"
 )
@@ -50,13 +49,20 @@ type turnState struct {
 }
 
 type userMsg struct {
-	text string
+	text   string
+	images []userImage
+}
+
+type userImage struct {
+	mimeType string
+	data     string
 }
 
 // effect is something the renderer asks for: an op for the outbox, buttons to keep.
 type effect struct {
 	op      *op
 	buttons map[string]*button
+	images  []userImage
 }
 
 // herEv is what the renderer reads of an event of Her's.
@@ -75,8 +81,10 @@ type herEv struct {
 	Message *struct {
 		Role    string `json:"role"`
 		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
+			Type     string `json:"type"`
+			Text     string `json:"text"`
+			MimeType string `json:"mime_type"`
+			Data     string `json:"data"`
 		} `json:"content"`
 	} `json:"message"`
 	Mail     json.RawMessage `json:"mail"`
@@ -101,8 +109,8 @@ type sendArgs struct {
 	} `json:"options"`
 }
 
-// take is one event, at now.
-func (r *renderer) take(raw json.RawMessage, now time.Time) []effect {
+// take is one event.
+func (r *renderer) take(raw json.RawMessage) []effect {
 	var ev herEv
 	if json.Unmarshal(raw, &ev) != nil {
 		return nil
@@ -118,27 +126,33 @@ func (r *renderer) take(raw json.RawMessage, now time.Time) []effect {
 		}
 		if u := r.user; u != nil {
 			r.user = nil
-			return r.userMessage(u.text, now)
+			return r.userMessage(u.text, u.images)
 		}
 	case "message_completed":
 		if ev.Message == nil || ev.Message.Role != "user" || len(ev.Mail) > 0 {
 			return nil
 		}
 		var parts []string
+		var images []userImage
 		for _, c := range ev.Message.Content {
-			if c.Type == "text" {
+			switch c.Type {
+			case "text":
 				parts = append(parts, c.Text)
+			case "image":
+				if strings.TrimSpace(c.Data) != "" {
+					images = append(images, userImage{mimeType: c.MimeType, data: c.Data})
+				}
 			}
 		}
 		text := strings.Join(parts, "\n")
 		if r.turn == nil {
-			r.user = &userMsg{text: text}
+			r.user = &userMsg{text: text, images: images}
 			return nil
 		}
-		return r.userMessage(text, now)
+		return r.userMessage(text, images)
 	case "tool_started":
 		if ev.Name == "send_to_user" {
-			return r.send(ev.Args, now)
+			return r.send(ev.Args)
 		}
 	case "approval_requested":
 		return r.approval("", ev)
@@ -161,9 +175,13 @@ func (r *renderer) take(raw json.RawMessage, now time.Time) []effect {
 	return nil
 }
 
+func (r *renderer) isOwnerDM() bool {
+	return r.place.Kind == channel.DM && r.owner.ID != "" && r.place.ID == r.owner.ID
+}
+
 // userMessage is a message that joined the conversation: one handed over from the place, or the
 // owner's from the app.
-func (r *renderer) userMessage(text string, now time.Time) []effect {
+func (r *renderer) userMessage(text string, images []userImage) []effect {
 	t := r.turn
 	w, _, num, ok := parseHeader(text)
 	var rf ref
@@ -200,14 +218,36 @@ func (r *renderer) userMessage(text string, now time.Time) []effect {
 		}
 		return nil
 	}
-	// The owner wrote from the app: the people here see it, as theirs (docs/her-channels.md §4.6).
-	key := "o:" + t.id + ":" + fmt.Sprint(now.UnixNano())
+	if r.isOwnerDM() {
+		// Owner's own private thread (e.g. Telegram DM Threaded Mode): nobody else is in the
+		// chat, and bots cannot send right-side user bubbles, so do not mirror the owner's app
+		// prompt as a left-side "主人" notice; still deliver Her's reply back to the thread.
+		t.asker, t.anchor, t.anchorKey = r.owner.ID, "", ""
+		if !t.decided {
+			t.decided, t.show = true, true
+		}
+		return nil
+	}
+	// The owner wrote from the app in a shared group or another person's DM: the people here see
+	// it, as theirs (docs/her-channels.md §4.6).
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" && len(images) == 0 {
+		t.asker, t.anchor, t.anchorKey = r.owner.ID, "", ""
+		if !t.decided {
+			t.decided, t.show = true, true
+		}
+		return nil
+	}
+	key := "o:" + r.token()
 	t.asker, t.anchor, t.anchorKey = r.owner.ID, "", key
 	title := "主人"
 	if r.owner.Name != "" {
 		title = r.owner.Name + "（主人）"
 	}
-	out := []effect{{op: &op{Kind: "send", Key: key, Out: channel.Out{Kind: channel.Notice, Title: title, Text: strings.TrimSpace(text)}}}}
+	out := []effect{{
+		op:     &op{Kind: "send", Key: key, Out: channel.Out{Kind: channel.Notice, Title: title, Text: trimmed}},
+		images: images,
+	}}
 	if !t.decided {
 		t.decided, t.show = true, true
 	}
@@ -247,7 +287,7 @@ func (r *renderer) shown() bool {
 	return !r.main
 }
 
-func (r *renderer) send(raw json.RawMessage, now time.Time) []effect {
+func (r *renderer) send(raw json.RawMessage) []effect {
 	if !r.shown() {
 		return nil
 	}
@@ -256,7 +296,9 @@ func (r *renderer) send(raw json.RawMessage, now time.Time) []effect {
 		return nil
 	}
 	text := strings.TrimSpace(a.Text)
-	key := fmt.Sprintf("s:%d", now.UnixNano())
+	// Random, not the time: two messages can fall on one tick of the clock, and the second would
+	// pass for sent already (enqueue).
+	key := "s:" + r.token()
 	o := &op{Kind: "send", Key: key}
 	var effects []effect
 	switch a.Type {
@@ -325,7 +367,7 @@ func (r *renderer) approval(agent string, ev herEv) []effect {
 	if reason := strings.TrimSpace(ev.Reason); reason != "" {
 		text += "\n\n" + reason
 	}
-	if !r.main {
+	if !r.main && !r.isOwnerDM() {
 		owner := r.owner.Name
 		if owner == "" {
 			owner = "主人"

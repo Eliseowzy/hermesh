@@ -37,6 +37,7 @@
   "Projects: %s": "プロジェクト：%s",
   "Machines: %s": "環境：%s",
   "Coding agents: %s": "エージェントプロバイダ：%s",
+  "Not before: %s": "開始日：%s",
   "Expires: %s": "有効期限：%s",
   "2006-01-02": "2006年1月2日",
   "Also sees other agents’ tasks in these projects": "対象プロジェクト内の他のエージェントのタスクも閲覧可能",

@@ -108,7 +108,7 @@ func newOwnerMacAt(t *testing.T, signer func(w *ownerMac) string, oneWay time.Du
 	if oneWay > 0 {
 		relayURL = "http://" + delayProxy(t, relayURL[len("http://"):], oneWay)
 	}
-	setup, err := w.app.client.Setup(ctx, &localv1.SetupRequest{RelayUrl: relayURL, ClaimCode: claim, RootLabel: "test-mac"})
+	setup, err := w.app.client.Setup(ctx, &localv1.SetupRequest{RelayUrl: relayURL, ClaimCode: claim, RootLabel: "test-mac", RootPlatform: "macos"})
 	if err != nil {
 		t.Fatalf("setup: %v\n%s", err, w.owner.output())
 	}

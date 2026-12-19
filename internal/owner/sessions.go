@@ -188,6 +188,245 @@ func (o *Owner) dialRemoteSessionMachine(ctx context.Context, machineID string) 
 	return pm, err
 }
 
+func (o *Owner) validateRemoteSession(machineID, expectedSessionID string, sess *sessionv1.Session) bool {
+	if sess == nil || sess.SessionId == "" || machineID == "" {
+		return false
+	}
+	if expectedSessionID != "" && sess.SessionId != expectedSessionID {
+		return false
+	}
+	if !kernel.OwnsSession(machineID, sess.SessionId) {
+		return false
+	}
+	if sess.MachineId != "" && sess.MachineId != machineID {
+		return false
+	}
+	if o.shr.wasShared(machineID) && !o.isOwnMachine(machineID) {
+		if !o.shr.holdsGrant(machineID, sess.SessionId) {
+			return false
+		}
+	}
+	sess.MachineId = machineID
+	return true
+}
+
+func (o *Owner) isAccessibleCachedSession(sessionID, machineID string) bool {
+	if sessionID == "" {
+		return false
+	}
+	if machineID != "" && o.shr.wasShared(machineID) && !o.isOwnMachine(machineID) {
+		return o.shr.holdsGrant(machineID, sessionID)
+	}
+	return true
+}
+
+func collectProjectionBlobDigests(proj *sessionv1.SessionProjection, out map[string]bool) {
+	if proj == nil || out == nil {
+		return
+	}
+	add := func(sha string) {
+		if sha != "" {
+			out[sha] = true
+		}
+	}
+	for _, r := range proj.GetRuns() {
+		for _, a := range r.GetAttachments() {
+			add(a.GetBlobSha256())
+		}
+	}
+	for _, it := range proj.GetItems() {
+		add(it.GetInputBlobSha256())
+		add(it.GetOutputBlobSha256())
+		for _, a := range it.GetAttachments() {
+			add(a.GetBlobSha256())
+		}
+	}
+	for _, p := range proj.GetProposals() {
+		for _, a := range p.GetAttachments() {
+			add(a.GetBlobSha256())
+		}
+	}
+}
+
+func projectionReferencesBlob(proj *sessionv1.SessionProjection, digest string) bool {
+	if proj == nil || digest == "" {
+		return false
+	}
+	for _, r := range proj.GetRuns() {
+		for _, a := range r.GetAttachments() {
+			if a.GetBlobSha256() == digest {
+				return true
+			}
+		}
+	}
+	for _, it := range proj.GetItems() {
+		if it.GetInputBlobSha256() == digest || it.GetOutputBlobSha256() == digest {
+			return true
+		}
+		for _, a := range it.GetAttachments() {
+			if a.GetBlobSha256() == digest {
+				return true
+			}
+		}
+	}
+	for _, p := range proj.GetProposals() {
+		for _, a := range p.GetAttachments() {
+			if a.GetBlobSha256() == digest {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (o *Owner) noteUploadedBlob(digest string) {
+	if digest == "" {
+		return
+	}
+	o.blobMu.Lock()
+	if o.uploadedBlobs == nil {
+		o.uploadedBlobs = map[string]bool{}
+	}
+	o.uploadedBlobs[digest] = true
+	o.blobMu.Unlock()
+}
+
+func (o *Owner) noteSessionBlob(sessionID, digest string) {
+	if sessionID == "" || digest == "" {
+		return
+	}
+	o.blobMu.Lock()
+	if o.sessionBlobs == nil {
+		o.sessionBlobs = map[string]map[string]bool{}
+	}
+	if o.sessionBlobs[sessionID] == nil {
+		o.sessionBlobs[sessionID] = map[string]bool{}
+	}
+	o.sessionBlobs[sessionID][digest] = true
+	o.blobMu.Unlock()
+}
+
+func (o *Owner) isBlobReferenced(digest string) bool {
+	if digest == "" {
+		return false
+	}
+	o.blobMu.Lock()
+	if o.uploadedBlobs[digest] {
+		o.blobMu.Unlock()
+		return true
+	}
+	var linkedSessions []string
+	for sid, set := range o.sessionBlobs {
+		if set[digest] {
+			linkedSessions = append(linkedSessions, sid)
+		}
+	}
+	o.blobMu.Unlock()
+
+	if eng, _ := o.localEngineFor(""); eng != nil {
+		if _, _, _, err := eng.Store().GetBlob(digest); err == nil {
+			return true
+		}
+		if _, _, _, ok := kernel.ParseTurnItemBlobKey(digest); ok {
+			if _, _, _, err := eng.ReadTurnItemBlob(context.Background(), o.ownerPrincipal(), digest); err == nil {
+				return true
+			}
+		}
+	}
+
+	type hotEntry struct {
+		sid  string
+		mid  string
+		proj *sessionv1.SessionProjection
+	}
+	var hot []hotEntry
+	o.projCacheMu.Lock()
+	for sid, p := range o.projCache {
+		if p != nil {
+			hot = append(hot, hotEntry{sid: sid, mid: p.GetSession().GetMachineId(), proj: proto.CloneOf(p)})
+		}
+	}
+	for sid, d := range o.projDirty {
+		if d.proj != nil {
+			hot = append(hot, hotEntry{sid: sid, mid: d.proj.GetSession().GetMachineId(), proj: proto.CloneOf(d.proj)})
+		}
+	}
+	o.projCacheMu.Unlock()
+	for _, h := range hot {
+		if o.isAccessibleCachedSession(h.sid, h.mid) && projectionReferencesBlob(h.proj, digest) {
+			return true
+		}
+	}
+
+	for _, sid := range linkedSessions {
+		var mid string
+		if o.st.db.QueryRow(`SELECT machine_id FROM sessions_cache WHERE session_id = ?`, sid).Scan(&mid) == nil && o.isAccessibleCachedSession(sid, mid) {
+			return true
+		}
+	}
+
+	type cachedProjRow struct {
+		sid, mid string
+		pb       []byte
+	}
+	var cachedRows []cachedProjRow
+	needle := []byte(digest)
+	if rows, err := o.st.db.Query(`SELECT session_id, machine_id, projection_payload FROM sessions_cache WHERE projection_payload IS NOT NULL`); err == nil {
+		for rows.Next() {
+			var sid, mid string
+			var pb []byte
+			if rows.Scan(&sid, &mid, &pb) == nil && bytes.Contains(pb, needle) {
+				cachedRows = append(cachedRows, cachedProjRow{sid: sid, mid: mid, pb: append([]byte(nil), pb...)})
+			}
+		}
+		rows.Close()
+	}
+	for _, r := range cachedRows {
+		if !o.isAccessibleCachedSession(r.sid, r.mid) {
+			continue
+		}
+		proj := &sessionv1.SessionProjection{}
+		if proto.Unmarshal(r.pb, proj) == nil && projectionReferencesBlob(proj, digest) {
+			return true
+		}
+	}
+
+	if rows, err := o.st.db.Query(`SELECT req_payload FROM sessions_outbox`); err == nil {
+		foundOutbox := false
+		for rows.Next() {
+			var b []byte
+			if rows.Scan(&b) == nil && bytes.Contains(b, needle) {
+				foundOutbox = true
+				break
+			}
+		}
+		rows.Close()
+		if foundOutbox {
+			return true
+		}
+	}
+	return false
+}
+
+func (o *Owner) canServeCachedBlob(sessionID, machineID, digest string) bool {
+	if machineID != "" && o.shr.wasShared(machineID) && !o.isOwnMachine(machineID) {
+		if sessionID != "" && !o.shr.holdsGrant(machineID, sessionID) {
+			return false
+		}
+	}
+	if sessionID != "" {
+		if mid := o.shr.machineOf(sessionID); mid != "" && !o.shr.holdsGrant(mid, sessionID) {
+			return false
+		}
+		var cachedMID string
+		if o.st.db.QueryRow(`SELECT machine_id FROM sessions_cache WHERE session_id = ?`, sessionID).Scan(&cachedMID) == nil &&
+			cachedMID != "" && o.shr.wasShared(cachedMID) && !o.isOwnMachine(cachedMID) && !o.shr.holdsGrant(cachedMID, sessionID) {
+			return false
+		}
+	}
+	return o.isBlobReferenced(digest)
+}
+
 func isOfflineErr(err error) bool {
 	if err == nil {
 		return false
@@ -303,6 +542,11 @@ func (o *Owner) clearHotProjections(closing bool) {
 	o.projOrder = nil
 	o.projDirty = nil
 	o.projCacheMu.Unlock()
+
+	o.blobMu.Lock()
+	clear(o.uploadedBlobs)
+	clear(o.sessionBlobs)
+	o.blobMu.Unlock()
 }
 
 func (o *Owner) flushDirtyProjections(closing bool) {
@@ -520,6 +764,11 @@ func (o *Owner) cacheSession(sess *sessionv1.Session, proj *sessionv1.SessionPro
 	if err != nil {
 		return
 	}
+	o.projWriteMu.Lock()
+	if o.projDBClosed {
+		o.projWriteMu.Unlock()
+		return
+	}
 	var pb []byte
 	if proj != nil {
 		cloned := proto.CloneOf(proj)
@@ -563,6 +812,7 @@ func (o *Owner) cacheSession(sess *sessionv1.Session, proj *sessionv1.SessionPro
 			sess.SessionId, sess.MachineId, archived, updatedMs, sb,
 		)
 	}
+	o.projWriteMu.Unlock()
 	if o.shr.isShared(sess.MachineId) {
 		return // another owner's: kept to read, never among this owner's sessions
 	}
@@ -573,15 +823,75 @@ func (o *Owner) cacheSession(sess *sessionv1.Session, proj *sessionv1.SessionPro
 	o.notifySessionSubs(&sessionv1.WatchSessionsResponse{Sessions: []*sessionv1.Session{sess}})
 }
 
-func (o *Owner) removeCachedSession(sessionID string) {
+func (o *Owner) removeCachedSharedSession(sessionID, machineID string) {
+	if sessionID == "" {
+		return
+	}
+	var on string
+	if err := o.st.db.QueryRow(`SELECT machine_id FROM sessions_cache WHERE session_id = ?`, sessionID).Scan(&on); err == nil && on != "" && on != machineID {
+		return
+	}
 	o.projCacheMu.Lock()
+	if cur := o.projCache[sessionID]; cur != nil && cur.GetSession().GetMachineId() != "" && cur.GetSession().GetMachineId() != machineID {
+		o.projCacheMu.Unlock()
+		return
+	}
+	if d, ok := o.projDirty[sessionID]; ok && d.proj != nil && d.proj.GetSession().GetMachineId() != "" && d.proj.GetSession().GetMachineId() != machineID {
+		o.projCacheMu.Unlock()
+		return
+	}
+	o.projCacheMu.Unlock()
+	o.removeCachedSession(sessionID)
+}
+
+func (o *Owner) removeCachedSession(sessionID string) {
+	candidates := map[string]bool{}
+	o.projWriteMu.Lock()
+	o.projCacheMu.Lock()
+	collectProjectionBlobDigests(o.projCache[sessionID], candidates)
+	if d, ok := o.projDirty[sessionID]; ok {
+		collectProjectionBlobDigests(d.proj, candidates)
+	}
 	delete(o.projCache, sessionID)
 	delete(o.projDirty, sessionID)
 	if idx := slices.Index(o.projOrder, sessionID); idx >= 0 {
 		o.projOrder = slices.Delete(o.projOrder, idx, idx+1)
 	}
 	o.projCacheMu.Unlock()
-	_, _ = o.st.db.Exec(`DELETE FROM sessions_cache WHERE session_id = ?`, sessionID)
+
+	o.blobMu.Lock()
+	for sha := range o.sessionBlobs[sessionID] {
+		candidates[sha] = true
+	}
+	delete(o.sessionBlobs, sessionID)
+	o.blobMu.Unlock()
+
+	if !o.projDBClosed {
+		var pb []byte
+		if o.st.db.QueryRow(`SELECT projection_payload FROM sessions_cache WHERE session_id = ?`, sessionID).Scan(&pb) == nil && len(pb) > 0 {
+			proj := &sessionv1.SessionProjection{}
+			if proto.Unmarshal(pb, proj) == nil {
+				collectProjectionBlobDigests(proj, candidates)
+			}
+		}
+		if rows, err := o.st.db.Query(`SELECT sha256 FROM sessions_blobs WHERE sha256 LIKE ?`, "turnitem:"+sessionID+":%"); err == nil {
+			for rows.Next() {
+				var sha string
+				if rows.Scan(&sha) == nil && sha != "" {
+					candidates[sha] = true
+				}
+			}
+			rows.Close()
+		}
+		_, _ = o.st.db.Exec(`DELETE FROM sessions_cache WHERE session_id = ?`, sessionID)
+	}
+	o.projWriteMu.Unlock()
+
+	for sha := range candidates {
+		if !o.isBlobReferenced(sha) {
+			_, _ = o.st.db.Exec(`DELETE FROM sessions_blobs WHERE sha256 = ?`, sha)
+		}
+	}
 	o.forgetFiles(sessionID)
 	if o.rep != nil {
 		o.rep.sessionWritten(sessionID, nil, true)
@@ -785,14 +1095,18 @@ func (o *Owner) syncBlobsToRemote(ctx context.Context, pm *peer.Machine, refs []
 // periodic timer; the retry ticker runs only while undelivered rows remain.
 func (o *Owner) flushSessionOutboxLoop(ctx context.Context) {
 	type doneMsg struct {
-		machineID string
-		remaining bool
+		machineID        string
+		remaining, retry bool
 	}
 	inFlight := map[string]bool{}
 	doneCh := make(chan doneMsg, 16)
 	var wg sync.WaitGroup
 	defer wg.Wait()
 
+	// Whether to try again soon: what the owner saw (keepSeen) waits for the
+	// machine's feed instead, which wakes this when it is back. They look at
+	// old sessions of a machine that is off, and calling it again and again
+	// would keep a phone's radio on.
 	dispatch := func() bool {
 		mOutboxPolls.Inc()
 		rows, err := o.st.db.Query(`SELECT seq, command_id, machine_id, session_id, method, req_payload FROM sessions_outbox ORDER BY seq ASC`)
@@ -801,11 +1115,13 @@ func (o *Owner) flushSessionOutboxLoop(ctx context.Context) {
 		}
 		byMachine := map[string][]outboxRow{}
 		var total int64
+		retry := false
 		for rows.Next() {
 			var r outboxRow
 			if rows.Scan(&r.seq, &r.commandID, &r.machineID, &r.sessionID, &r.method, &r.payload) == nil {
 				byMachine[r.machineID] = append(byMachine[r.machineID], r)
 				total++
+				retry = retry || r.method != methodMarkSessionsSeen
 			}
 		}
 		rows.Close()
@@ -818,15 +1134,16 @@ func (o *Owner) flushSessionOutboxLoop(ctx context.Context) {
 				continue
 			}
 			inFlight[mid] = true
+			retry := slices.ContainsFunc(items, func(r outboxRow) bool { return r.method != methodMarkSessionsSeen })
 			wg.Go(func() {
 				rem := o.flushMachineOutbox(ctx, mid, items)
 				select {
-				case doneCh <- doneMsg{machineID: mid, remaining: rem}:
+				case doneCh <- doneMsg{machineID: mid, remaining: rem, retry: retry}:
 				case <-ctx.Done():
 				}
 			})
 		}
-		return true
+		return retry
 	}
 
 	pending := dispatch()
@@ -855,7 +1172,7 @@ func (o *Owner) flushSessionOutboxLoop(ctx context.Context) {
 		case msg := <-doneCh:
 			delete(inFlight, msg.machineID)
 			if msg.remaining {
-				pending = true
+				pending = pending || msg.retry
 			} else {
 				pending = dispatch()
 			}
@@ -1029,6 +1346,14 @@ func (o *Owner) replayOutboxItem(ctx context.Context, pm *peer.Machine, item out
 		}
 		o.cacheSession(res.GetSession(), nil)
 		return nil
+
+	case methodMarkSessionsSeen:
+		req := &sessionv1.MarkSessionsSeenRequest{}
+		if err := proto.Unmarshal(item.payload, req); err != nil {
+			return err
+		}
+		_, err := pm.Session.MarkSessionsSeen(ctx, req)
+		return err
 
 	case "FinalizeSessionMigration":
 		req := &sessionv1.FinalizeSessionMigrationRequest{}
@@ -1406,7 +1731,16 @@ func (s *ownerSessionService) GetSession(ctx context.Context, req *sessionv1.Get
 		return &sessionv1.GetSessionResponse{Projection: shaped, HasEarlierItems: hasEarlier}, nil
 	}
 	if pm, dErr := o.dialRemoteSessionMachine(ctx, machineID); dErr == nil {
-		if res, gErr := pm.Session.GetSession(ctx, req); gErr == nil {
+		res, gErr := pm.Session.GetSession(ctx, req)
+		if gErr != nil && isOfflineErr(gErr) && ctx.Err() == nil {
+			if pm2, dErr2 := o.dialRemoteSessionMachine(ctx, machineID); dErr2 == nil && pm2 != pm {
+				res, gErr = pm2.Session.GetSession(ctx, req)
+			}
+		}
+		if gErr == nil {
+			if !o.validateRemoteSession(machineID, req.SessionId, res.GetProjection().GetSession()) {
+				return nil, connect.NewError(connect.CodePermissionDenied, errors.New("remote machine returned invalid session projection"))
+			}
 			var hasEarlier bool
 			if req.GetItemLimit() > 0 {
 				// Also paginate locally in case the remote hermeshd is an older version that returned all items.
@@ -1549,9 +1883,12 @@ func (s *ownerSessionService) ListSessions(ctx context.Context, req *sessionv1.L
 				if rList, lErr := pm.Session.ListSessions(ctx, req); lErr == nil {
 					mu.Lock()
 					for _, sess := range rList.Sessions {
+						if !o.validateRemoteSession(mid, "", sess) {
+							continue
+						}
 						byID[sess.SessionId] = sess
+						remoteListed = append(remoteListed, sess)
 					}
-					remoteListed = append(remoteListed, rList.Sessions...)
 					mu.Unlock()
 				}
 			}
@@ -1609,9 +1946,10 @@ func (s *ownerSessionService) SearchSessions(ctx context.Context, req *sessionv1
 				if rRes, sErr := pm.Session.SearchSessions(ctx, req); sErr == nil {
 					mu.Lock()
 					for _, h := range rRes.GetHits() {
-						if sid := h.GetSession().GetSessionId(); sid != "" {
-							byID[sid] = h
+						if !o.validateRemoteSession(mid, "", h.GetSession()) {
+							continue
 						}
+						byID[h.GetSession().GetSessionId()] = h
 					}
 					mu.Unlock()
 				}
@@ -1906,6 +2244,15 @@ func (s *ownerSessionService) SubscribeSession(ctx context.Context, req *session
 	sendEvent := func(ev *sessionv1.SessionEvent) error {
 		sendMu.Lock()
 		defer sendMu.Unlock()
+		if ev.GetSessionId() != "" && ev.GetSessionId() != req.SessionId {
+			return connect.NewError(connect.CodePermissionDenied, errors.New("remote machine sent event for wrong session"))
+		}
+		if o.shr.wasShared(machineID) && !o.isOwnMachine(machineID) && !o.shr.holdsGrant(machineID, req.SessionId) {
+			return connect.NewError(connect.CodePermissionDenied, errors.New("session share ended"))
+		}
+		if ev.GetSession() != nil && !o.validateRemoteSession(machineID, req.SessionId, ev.GetSession()) {
+			return connect.NewError(connect.CodePermissionDenied, errors.New("remote machine sent invalid session"))
+		}
 		if ev.GetType() == "session.subscribed" {
 			if sentSubscribed {
 				return nil
@@ -1971,7 +2318,7 @@ func (s *ownerSessionService) SubscribeSession(ctx context.Context, req *session
 			if gErr != nil || subCtx.Err() != nil || !sawFirst.CompareAndSwap(false, true) {
 				return
 			}
-			if p := res.GetProjection(); p != nil && p.GetSession() != nil {
+			if p := res.GetProjection(); p != nil && o.validateRemoteSession(machineID, req.SessionId, p.GetSession()) {
 				o.cacheSessionAsync(p.GetSession(), p)
 				_ = sendEvent(&sessionv1.SessionEvent{
 					Seq:       p.GetSession().GetProgress().GetLastEventSeq(),
@@ -2494,6 +2841,69 @@ func (s *ownerSessionService) UpdateSession(ctx context.Context, req *sessionv1.
 	return &sessionv1.UpdateSessionResponse{Session: sess, TransitionApplied: "queued_offline"}, nil
 }
 
+const methodMarkSessionsSeen = "MarkSessionsSeen"
+
+// MarkSessionsSeen tells each session's machine what the owner saw on this
+// device. A machine that cannot be reached hears of it once it can, of each
+// session the latest only. A session of another owner's is passed over:
+// what they have seen of it is theirs (docs/notifications.md §4.2).
+func (s *ownerSessionService) MarkSessionsSeen(ctx context.Context, req *sessionv1.MarkSessionsSeenRequest) (*sessionv1.MarkSessionsSeenResponse, error) {
+	o := s.o()
+	byMachine := map[string]*sessionv1.MarkSessionsSeenRequest{}
+	local := &sessionv1.MarkSessionsSeenRequest{}
+	var localEng *kernel.Engine
+	for _, seen := range req.Sessions {
+		eng, machineID, err := o.resolveMachineForSession(ctx, seen.SessionId)
+		switch {
+		case err != nil || o.shr.isShared(machineID):
+		case eng != nil:
+			localEng = eng
+			local.Sessions = append(local.Sessions, seen)
+		default:
+			if byMachine[machineID] == nil {
+				byMachine[machineID] = &sessionv1.MarkSessionsSeenRequest{}
+			}
+			byMachine[machineID].Sessions = append(byMachine[machineID].Sessions, seen)
+		}
+	}
+	if localEng != nil {
+		if _, err := localEng.MarkSessionsSeen(ctx, o.ownerPrincipal(), local); err != nil {
+			return nil, err
+		}
+	}
+	for machineID, r := range byMachine {
+		pm, err := o.dialRemoteSessionMachine(ctx, machineID)
+		if err == nil {
+			_, err = pm.Session.MarkSessionsSeen(ctx, r)
+		}
+		// A machine of an older version keeps none: nothing to send later.
+		if err != nil && isOfflineErr(err) {
+			if err := o.keepSeen(machineID, r); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return &sessionv1.MarkSessionsSeenResponse{}, nil
+}
+
+// keepSeen keeps r for when the machine can be reached, one row a session
+// (a later one takes its place). The row names no session: it is no change
+// of the owner's waiting to be sent, as ListOutbox and the session show.
+func (o *Owner) keepSeen(machineID string, r *sessionv1.MarkSessionsSeenRequest) error {
+	for _, seen := range r.Sessions {
+		b, err := proto.Marshal(&sessionv1.MarkSessionsSeenRequest{Sessions: []*sessionv1.SeenSession{seen}})
+		if err != nil {
+			return err
+		}
+		if _, err := o.st.db.Exec(`INSERT OR REPLACE INTO sessions_outbox(command_id, machine_id, session_id, method, req_payload, created_at) VALUES(?, ?, '', ?, ?, ?)`,
+			"seen@"+seen.SessionId, machineID, methodMarkSessionsSeen, b, time.Now().UnixMilli()); err != nil {
+			return err
+		}
+	}
+	o.wakeSessionOutbox()
+	return nil
+}
+
 func (s *ownerSessionService) RespondRuntimeRequest(ctx context.Context, req *sessionv1.RespondRuntimeRequestRequest) (*sessionv1.RespondRuntimeRequestResponse, error) {
 	if req.Decline && len(req.Answers) > 0 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("declining a question takes no answer content"))
@@ -2772,43 +3182,43 @@ func (s *ownerSessionService) DeleteSession(ctx context.Context, req *sessionv1.
 	if err != nil {
 		return nil, err
 	}
-	// A deleted session is shared with nobody.
-	defer o.revokeSharesOf(req.SessionId)
 	if eng != nil {
 		if err := eng.DeleteSession(ctx, o.ownerPrincipal(), req.SessionId); err != nil {
+			if connect.CodeOf(err) == connect.CodeNotFound {
+				o.removeCachedSession(req.SessionId)
+				o.revokeSharesOf(req.SessionId)
+			}
 			return nil, err
 		}
 		o.removeCachedSession(req.SessionId)
+		o.revokeSharesOf(req.SessionId)
 		return &sessionv1.DeleteSessionResponse{}, nil
 	}
-	// The outputs read from it go with it (from what this device keeps of it).
-	var cachedBlobs []string
-	if proj := o.cachedProjection(req.SessionId); proj != nil {
-		for _, it := range proj.GetItems() {
-			for _, sha := range []string{it.GetInputBlobSha256(), it.GetOutputBlobSha256()} {
-				if sha != "" {
-					cachedBlobs = append(cachedBlobs, sha)
-				}
-			}
-		}
+	if o.shr.wasShared(machineID) && !o.isOwnMachine(machineID) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("this session is shared with you; only its owner deletes it"))
 	}
-	if pm, dErr := o.dialRemoteSessionMachine(ctx, machineID); dErr == nil {
+	cached := o.cachedSession(req.SessionId)
+	pm, dErr := o.dialRemoteSessionMachine(ctx, machineID)
+	if dErr != nil {
+		if !cached.GetOfflineQueued() {
+			return nil, dErr
+		}
+	} else {
 		if _, err := pm.Session.DeleteSession(ctx, req); err != nil {
 			if connect.CodeOf(err) == connect.CodeUnavailable && ctx.Err() == nil {
 				if pm2, dErr2 := o.dialRemoteSessionMachine(ctx, machineID); dErr2 == nil && pm2 != pm {
 					_, err = pm2.Session.DeleteSession(ctx, req)
 				}
 			}
-			if err != nil {
+			if err != nil && connect.CodeOf(err) != connect.CodeNotFound {
 				return nil, err
 			}
 		}
 	}
 	_, _ = o.st.db.Exec(`DELETE FROM sessions_outbox WHERE session_id = ?`, req.SessionId)
-	for _, sha := range cachedBlobs {
-		_, _ = o.st.db.Exec(`DELETE FROM sessions_blobs WHERE sha256 = ?`, sha)
-	}
 	o.removeCachedSession(req.SessionId)
+	// A deleted session is shared with nobody.
+	o.revokeSharesOf(req.SessionId)
 	return &sessionv1.DeleteSessionResponse{}, nil
 }
 
@@ -2840,6 +3250,7 @@ func (s *ownerSessionService) UploadBlob(_ context.Context, req *sessionv1.Uploa
 	if err != nil {
 		return nil, err
 	}
+	o.noteUploadedBlob(digest)
 	return &sessionv1.UploadBlobResponse{
 		Attachment: &sessionv1.AttachmentRef{
 			BlobSha256: digest,
@@ -2878,20 +3289,25 @@ func (s *ownerSessionService) DownloadBlob(ctx context.Context, req *sessionv1.D
 			}
 		}
 	}
-	var name, mime string
-	var data []byte
-	if err := o.st.db.QueryRow(`SELECT name, mime_type, data FROM sessions_blobs WHERE sha256 = ?`, req.BlobSha256).Scan(&name, &mime, &data); err == nil {
-		return &sessionv1.DownloadBlobResponse{Data: data, Name: name, MimeType: mime, SizeBytes: uint64(len(data))}, nil
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
-	}
-
 	sessionID := req.SessionId
 	if sessionID == "" {
 		if parsedSID, _, _, ok := kernel.ParseTurnItemBlobKey(req.BlobSha256); ok {
 			sessionID = parsedSID
 		}
 	}
+	var name, mime string
+	var data []byte
+	if err := o.st.db.QueryRow(`SELECT name, mime_type, data FROM sessions_blobs WHERE sha256 = ?`, req.BlobSha256).Scan(&name, &mime, &data); err == nil {
+		if o.canServeCachedBlob(sessionID, req.MachineId, req.BlobSha256) {
+			return &sessionv1.DownloadBlobResponse{Data: data, Name: name, MimeType: mime, SizeBytes: uint64(len(data))}, nil
+		}
+		if !o.isBlobReferenced(req.BlobSha256) {
+			_, _ = o.st.db.Exec(`DELETE FROM sessions_blobs WHERE sha256 = ?`, req.BlobSha256)
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+
 	machineID := req.MachineId
 	if machineID == "" && sessionID != "" {
 		if eng, mid, err := o.resolveMachineForSession(ctx, sessionID); err == nil {
@@ -2916,11 +3332,17 @@ func (s *ownerSessionService) DownloadBlob(ctx context.Context, req *sessionv1.D
 			return nil, dErr
 		}
 		res, rErr := pm.Session.DownloadBlob(ctx, req)
+		if rErr != nil && isOfflineErr(rErr) && ctx.Err() == nil {
+			if pm2, dErr2 := o.dialRemoteSessionMachine(ctx, machineID); dErr2 == nil && pm2 != pm {
+				res, rErr = pm2.Session.DownloadBlob(ctx, req)
+			}
+		}
 		if rErr == nil && len(res.GetData()) > 0 && len(res.GetData()) <= 8<<20 {
 			_, _ = o.st.db.Exec(
 				`INSERT OR IGNORE INTO sessions_blobs(sha256, name, mime_type, data, created_at) VALUES(?, ?, ?, ?, ?)`,
 				req.BlobSha256, res.GetName(), res.GetMimeType(), res.GetData(), time.Now().UnixMilli(),
 			)
+			o.noteSessionBlob(sessionID, req.BlobSha256)
 		}
 		return res, rErr
 	}
@@ -2929,10 +3351,10 @@ func (s *ownerSessionService) DownloadBlob(ctx context.Context, req *sessionv1.D
 
 func (s *ownerSessionService) ListOutbox(_ context.Context, req *sessionv1.ListOutboxRequest) (*sessionv1.ListOutboxResponse, error) {
 	o := s.o()
-	q := `SELECT command_id, machine_id, session_id, method, summary, last_error, created_at FROM sessions_outbox`
-	var args []any
+	q := `SELECT command_id, machine_id, session_id, method, summary, last_error, created_at FROM sessions_outbox WHERE method != ?`
+	args := []any{methodMarkSessionsSeen}
 	if req.MachineId != "" {
-		q += ` WHERE machine_id = ?`
+		q += ` AND machine_id = ?`
 		args = append(args, req.MachineId)
 	}
 	q += ` ORDER BY seq ASC`

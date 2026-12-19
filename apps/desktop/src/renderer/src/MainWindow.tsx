@@ -6,11 +6,13 @@ import { agentName } from "@hermesh/ui";
 import { local } from "./api";
 import { useWatchPendingAgents } from "./agents";
 import { useSidebarVibrant } from "./appearance";
+import { takeDeferredMainLink } from "./FirstRun";
 import { Overview } from "./Overview";
 import { RequestCards } from "./RequestCards";
 import { StarPromptCard } from "./StarPrompt";
 import { ScreenPanel, openRemoteDesktop } from "./screen/ScreenPanel";
 import { SearchPalette } from "./Search";
+import { keepProjects } from "./session/choices";
 import { SessionPage } from "./SessionPage";
 import { ImageLightboxHost } from "./session/files/ImageLightbox";
 import { SheetHost } from "./Sheets";
@@ -50,29 +52,30 @@ export function MainWindow() {
   const sheetKind = useRef(st.sheet?.kind);
   sheetKind.current = st.sheet?.kind;
   const { show } = st;
-  useEffect(
-    () =>
-      window.hermesh?.onLink((url, another) => {
-        const l = parseAppLink(url);
-        if (!l) return;
-        if (l.kind === "share") {
-          set({ sheet: { kind: "shareAccept", url: l.url } });
-          return;
-        }
-        if (l.kind === "wake") {
-          local.openWakeLink({ code: l.code }).then((o) => {
-            const c = clients.current.find((x) => x.clientId === o.clientId);
-            set({ sheet: { kind: "wake", clientId: o.clientId, agent: c ? agentName(c.label) : o.clientId, code: l.code, name: o.name } });
-          }, (e) => show(errorText(e)));
-          return;
-        }
-        const s = status.current;
-        if (sheetKind.current !== "signIn" && !s?.machineOnly && (another || !s?.initialized || s.signedOut)) {
-          set({ sheet: { kind: "signIn", way: another ? "another" : "official", link: url } });
-        }
-      }),
-    [set, show],
-  );
+  useEffect(() => {
+    const handleLink = (url: string, another: boolean) => {
+      const l = parseAppLink(url);
+      if (!l) return;
+      if (l.kind === "share") {
+        set({ sheet: { kind: "shareAccept", url: l.url } });
+        return;
+      }
+      if (l.kind === "wake") {
+        local.openWakeLink({ code: l.code }).then((o) => {
+          const c = clients.current.find((x) => x.clientId === o.clientId);
+          set({ sheet: { kind: "wake", clientId: o.clientId, agent: c ? agentName(c.label) : o.clientId, code: l.code, name: o.name } });
+        }, (e) => show(errorText(e)));
+        return;
+      }
+      const s = status.current;
+      if (sheetKind.current !== "signIn" && !s?.machineOnly && (another || !s?.initialized || s.signedOut)) {
+        set({ sheet: { kind: "signIn", way: another ? "another" : "official", link: url } });
+      }
+    };
+    const deferred = takeDeferredMainLink();
+    if (deferred) handleLink(deferred.url, deferred.another);
+    return window.hermesh?.onLink(handleLink);
+  }, [set, show]);
   usePeekEnd(st);
   useEffect(() => {
     set({ peek: null, bgTask: null });
@@ -94,6 +97,12 @@ export function MainWindow() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [set]);
+  // Each machine's projects as last read, for when it is offline (choices.ts); a machine that
+  // answers has its own, live.
+  useEffect(() => {
+    const answered = st.machines.filter((m) => (m.online || m.local) && st.projects.some((p) => p.machineId === m.machineId));
+    keepProjects(st.projects, answered.map((m) => m.machineId));
+  }, [st.projects, st.machines]);
   const { sidebar } = layoutOf(st);
   const mainRef = useRef<HTMLDivElement>(null);
   const liveWidthRef = useRef<number | null>(null);

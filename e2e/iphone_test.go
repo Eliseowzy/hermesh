@@ -24,6 +24,9 @@ import (
 
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	localv1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
+	relayv1 "github.com/hermeshai/hermesh/gen/go/hermesh/relay/v1"
+	"github.com/hermeshai/hermesh/gen/go/hermesh/relay/v1/relayv1connect"
+	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 	"github.com/hermeshai/hermesh/internal/shellenv"
 	"github.com/hermeshai/hermesh/pkg/identity"
 	"github.com/hermeshai/hermesh/pkg/relay"
@@ -429,6 +432,11 @@ func deliverToSimulator(t *testing.T, spool, device string) {
 				continue
 			}
 			s.Payload["Simulator Target Bundle"] = "io.hermesh.ios"
+			// simctl takes no push without something to show: a background one
+			// gets a line of its own, and wakes the app all the same.
+			if aps, _ := s.Payload["aps"].(map[string]any); aps["content-available"] != nil {
+				aps["alert"], aps["interruption-level"] = "(background push)", "passive"
+			}
 			p, _ := json.Marshal(s.Payload)
 			f := n + ".apns"
 			os.WriteFile(f, p, 0o600)
@@ -885,6 +893,40 @@ func newIPhoneControl(t *testing.T, w *ownerMac, sessions map[string]string) str
 		s := w.get(id)
 		reply(rw, map[string]string{"status": s.Status, "title": s.Title}) // a deleted one: no status
 	})
+	// How many of a session's turns the owner has seen finished, as its machine knows.
+	mux.HandleFunc("GET /seen", func(rw http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		id := sessions[r.URL.Query().Get("title")]
+		mu.Unlock()
+		res, err := w.app.sessions.GetSession(r.Context(), &sessionv1.GetSessionRequest{SessionId: id})
+		if err != nil {
+			http.Error(rw, err.Error(), 500)
+			return
+		}
+		reply(rw, map[string]uint32{"seen": res.Projection.Session.SeenTurns})
+	})
+	// The question a session waits with, answered on the Mac.
+	mux.HandleFunc("POST /answer", func(rw http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		id := sessions[r.URL.Query().Get("title")]
+		mu.Unlock()
+		res, err := w.app.sessions.GetSession(r.Context(), &sessionv1.GetSessionRequest{SessionId: id})
+		if err == nil {
+			q := res.Projection.Session.GetProgress().GetPendingQuestion()
+			if q == nil {
+				http.Error(rw, "no question", 404)
+				return
+			}
+			_, err = w.app.sessions.RespondRuntimeRequest(r.Context(), &sessionv1.RespondRuntimeRequestRequest{SessionId: id, RequestId: q.QuestionId,
+				Decision: sessionv1.ApprovalDecision_APPROVAL_DECISION_ACCEPT_ONCE,
+				Answers:  map[string]*sessionv1.QuestionAnswer{q.Items[0].Id: {SelectedOptions: []string{r.URL.Query().Get("option")}}}})
+		}
+		if err != nil {
+			http.Error(rw, err.Error(), 500)
+			return
+		}
+		reply(rw, map[string]string{})
+	})
 	// A new session that says one thing (好, or say) and is done (to rename or delete).
 	mux.HandleFunc("POST /start", func(rw http.ResponseWriter, r *http.Request) {
 		title, say := r.URL.Query().Get("title"), r.URL.Query().Get("say")
@@ -1093,6 +1135,7 @@ func newIPhoneControl(t *testing.T, w *ownerMac, sessions map[string]string) str
 		defer st.Close()
 		targets, _ := st.PushTargets("")
 		var kinds []string
+		onlyInUse := false
 		for _, target := range targets {
 			var registration identityv1.PushRegistration
 			if err := identity.Unverified(target.Registration, &registration); err != nil {
@@ -1100,8 +1143,31 @@ func newIPhoneControl(t *testing.T, w *ownerMac, sessions map[string]string) str
 				return
 			}
 			kinds = append(kinds, registration.Kinds...)
+			onlyInUse = onlyInUse || registration.OnlyInUse
 		}
-		reply(rw, map[string]any{"devices": len(targets), "kinds": kinds})
+		reply(rw, map[string]any{"devices": len(targets), "kinds": kinds, "onlyInUse": onlyInUse})
+	})
+	// A second Mac of the owner's, played here (testOnlyInUse): it says whether it is in use, and hears whether
+	// another device (the iPhone) is.
+	var mac relayv1connect.OwnerControlServiceClient
+	mux.HandleFunc("POST /mac-in-use", func(rw http.ResponseWriter, r *http.Request) {
+		if mac == nil {
+			_, mac = w.relayDevice(ctx, "mac")
+		}
+		res, err := mac.ReportActivity(r.Context(), &relayv1.ReportActivityRequest{InUse: r.URL.Query().Get("on") == "1"})
+		if err != nil {
+			http.Error(rw, err.Error(), 500)
+			return
+		}
+		reply(rw, map[string]bool{"other": res.GetActivity().GetInUseElsewhere()})
+	})
+	// One more turn that ends, for a notification.
+	mux.HandleFunc("POST /turn", func(rw http.ResponseWriter, _ *http.Request) {
+		if s, r := w.startSession(time.Minute, "--agent", "gemini", "--title", "构建", "--prompt", "say 构建完成", "--wait"); s.Status != "idle" {
+			http.Error(rw, fmt.Sprintf("%+v", r), 500)
+			return
+		}
+		reply(rw, map[string]string{})
 	})
 	// How many notifications reached the Simulator.
 	mux.HandleFunc("GET /pushed", func(rw http.ResponseWriter, _ *http.Request) {

@@ -59,6 +59,7 @@ export function GitDeliveryBox({
   showHint = true,
   showDiff = true,
   showCreatePr = true,
+  headerActions,
   actions,
   renderBranch,
 }: {
@@ -66,6 +67,7 @@ export function GitDeliveryBox({
   showHint?: boolean;
   showDiff?: boolean;
   showCreatePr?: boolean;
+  headerActions?: ReactNode;
   actions?: ReactNode;
   renderBranch?: (branch: string) => ReactNode;
 }) {
@@ -82,7 +84,7 @@ export function GitDeliveryBox({
   }, [s.sessionId, gs?.branch]);
 
   if (!hasGitDeliveryBox(s)) return null;
-  if ((gs?.members.length ?? 0) > 0) return <GroupGitBox s={s} />;
+  if ((gs?.members.length ?? 0) > 0) return <GroupGitBox s={s} headerActions={headerActions} />;
 
   const gitState = gs?.state ?? GitState.UNSPECIFIED;
   const prNum = gs?.prNumber ?? 0;
@@ -211,6 +213,7 @@ export function GitDeliveryBox({
             </span>
           </span>
         )}
+        {headerActions}
       </div>
       {linkedPr && (
         <div className="shover-row shover-row-pr">
@@ -355,7 +358,7 @@ function memberState(gs: GitStatus | undefined, t: TFunction<"common">): { tone:
  * A project group session's box (docs/project-groups.md §3.6): each repository it took, on a plain ground, its
  * state (or pull request) the only coloured line; the one branch they share under the list, once.
  */
-function GroupGitBox({ s }: { s: Session }) {
+function GroupGitBox({ s, headerActions }: { s: Session; headerActions?: ReactNode }) {
   const { t } = useTranslation("common");
   const [copied, setCopied] = useState(false);
   const gs = s.gitStatus!;
@@ -388,12 +391,13 @@ function GroupGitBox({ s }: { s: Session }) {
           );
         })}
       </ul>
-      {gs.branch && (
+      {gs.branch ? (
         <div className="shover-row shover-row-branch">
           <Icon name="branch" className="sm" />
           <code className="shover-ref" title={gs.branch}>
             <RefLabel text={gs.branch} />
           </code>
+          {headerActions}
           <button
             type="button"
             className={`shover-copy ${copied ? "copied" : ""}`}
@@ -411,7 +415,9 @@ function GroupGitBox({ s }: { s: Session }) {
             <Icon name={copied ? "check" : "copy"} />
           </button>
         </div>
-      )}
+      ) : headerActions ? (
+        <div className="shover-row shover-row-branch">{headerActions}</div>
+      ) : null}
     </div>
   );
 }

@@ -15,8 +15,15 @@
 .knote.wait .wrow.still{padding-right:3px}
 .knote.wait .wdet{border-radius:10px;background:var(--fill);padding:1px 0 8px;display:flex;flex-direction:column;flex:none;margin:1px 0}
 .knote.wait .wdet button.wrow:hover{background:none}
-.knote.wait .wdet-x{padding:1px 12px 0 34px;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--l1);max-height:150px;overflow-y:auto;scrollbar-width:thin;user-select:text}
+.knote.wait .wdet-x{padding:1px 12px 0 34px;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--l1);max-height:150px;overflow-y:auto;scrollbar-width:thin;user-select:text;display:flex;flex-direction:column;gap:6px}
+.knote.wait .wdet-q{display:flex;flex-direction:column;gap:2px;padding:4px 8px 4px 10px;border:0;border-radius:8px;background:var(--fill2);box-shadow:inset 2.5px 0 0 var(--mark-bar,var(--accent));font:inherit;font-size:12.5px;line-height:1.45;text-align:left;color:var(--l1);cursor:default}
+.knote.wait button.wdet-q{cursor:pointer}
+.knote.wait button.wdet-q:hover{background:color-mix(in srgb,var(--fill2) 90%,var(--l1))}
+.knote.wait .wdet-qw{color:var(--l2);white-space:pre-wrap;overflow-wrap:anywhere}
+.knote.wait .wdet-qn{font-weight:550;color:var(--l1);white-space:pre-wrap;overflow-wrap:anywhere}
 .knote.wait .wdet-m{display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px 0 34px}
+.knote.wait button.qx-tag{cursor:pointer;border:0;font:inherit}
+.knote.wait button.qx-tag:hover{background:var(--fill3,color-mix(in srgb,var(--fill2) 88%,var(--l1)))}
 .knote.wait .wdet-f{display:flex;align-items:center;gap:6px;padding:10px 8px 0 34px}
 .knote.wait .wdet-f span{flex:1;min-width:0;font-size:11.5px;color:var(--l3)}
 .knote.wait .btn.wbtn{height:24px;padding:0 10px;font-size:12px}

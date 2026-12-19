@@ -283,9 +283,11 @@ function Bar({ home, p, tab }: { home: FilesHome; p: Panel; tab: Tab }) {
           <Icon name="code" />
         </button>
       )}
-      <button className={`tb ${tab.tree ? "on" : ""}`} aria-label={t("files.toggleTree")} title={t("files.toggleTree")} aria-pressed={tab.tree} onClick={() => setTree(p, tab, !tab.tree)}>
-        <Icon name="tree" />
-      </button>
+      {!home.shared && (
+        <button className={`tb ${tab.tree ? "on" : ""}`} aria-label={t("files.toggleTree")} title={t("files.toggleTree")} aria-pressed={tab.tree} onClick={() => setTree(p, tab, !tab.tree)}>
+          <Icon name="tree" />
+        </button>
+      )}
       {more}
     </div>
   );
@@ -311,7 +313,7 @@ function Body({ home, p, tab }: { home: FilesHome; p: Panel; tab: Tab }) {
 function FileBody({ home, tab, open, onTitle }: { home: FilesHome; tab: Tab; open: boolean; onTitle?: (title: string) => void }) {
   const st = useStore();
   if (!tab.read) return <Loading />;
-  if ("error" in tab.read) return <Card name={tab.name} text={fileError(tab.read.error, machineName(st, home.machine))} />;
+  if ("error" in tab.read) return <Card name={tab.name} text={fileError(tab.read.error, machineName(st, home.machine), home)} />;
   const view = fileView(tab.file.path);
   if (officeFormat(tab.name) || view === "pdf") return <BinaryBody key={`${tab.file.run}\0${tab.file.path}\0${tab.reload}`} file={tab.file} name={tab.name} />;
   if (view === "page") return <PageBody key={tab.reload} file={tab.file} open={open} onTitle={onTitle} />;

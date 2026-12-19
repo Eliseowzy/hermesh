@@ -7,9 +7,9 @@ import { PersonAvatar } from "../share/Share";
 import { sharedSession } from "../share/model";
 import { FailureKind, FileRefKind, QuestionResolution, type AttachmentRef, type Checkpoint, type Failure, type MessageQuote, type ProviderInstance, type Session, type ToolCall, type ToolResult } from "@hermesh/proto/session";
 import {
-  agoText, codingAgentTitle, dateOf, failureAdvice, failureHeadline, failureTitle, isArchivable,
-  interrupter, isInterruption, settledQuestionRows, stepSummary, switchEndpointLabel, toolObject, toolSummary, toolVerb,
-  turnTimeLine, workspaceDetails, workspaceSwitchFailureCopy, workspaceTitle, type FailedWorkspaceSwitch, type MigrationRow, type ModelSwitchRow, type Step, type WorkspaceRow,
+  agoText, codingAgentTitle, dateOf, failureAdvice, failureHeadline, failureTitle, interruptAttribution, isArchivable,
+  isInterruption, settledQuestionRows, stepSummary, switchEndpointLabel, toolObject, toolSummary, toolVerb,
+  turnTimeLine, workspaceDetails, workspaceSwitchFailureCopy, workspaceTitle, type FailedWorkspaceSwitch, type MigrationRow, type ModelSwitchRow, type Step, type TranscriptActorKind, type WorkspaceRow,
 } from "@hermesh/core";
 import { deliverableLabel, sameImagePath, scanReplyDeliverables, type ReplyDeliverable } from "@hermesh/her-client";
 import { AgentLogo, Mark, agentName } from "@hermesh/ui";
@@ -509,6 +509,10 @@ function sameStep(a: Step, b: Step): boolean {
     }
     case "question":
       return a.resolution === (b as typeof a).resolution;
+    case "turnEnd": {
+      const e = b as typeof a;
+      return a.actorKind === e.actorKind && a.actorId === e.actorId && a.actorLabel === e.actorLabel && a.end.failure?.message === e.end.failure?.message;
+    }
     case "workspace":
       return a.state === (b as typeof a).state && a.step === (b as typeof a).step && a.failure === (b as typeof a).failure;
     case "modelSwitch": {
@@ -618,7 +622,9 @@ function RowView({ it, rowKey, end, copyText, live, sessionId, machineId, provid
     }
     case "turnEnd": {
       const end = it.end;
-      if (end.isError && isInterruption(end.failure)) return <InterruptNote failure={end.failure} clients={clients} />;
+      if (end.isError && isInterruption(end.failure)) {
+        return <InterruptNote failure={end.failure} actorKind={it.actorKind} actorId={it.actorId} actorLabel={it.actorLabel} clients={clients} />;
+      }
       // The session's current failure is told once, at the end (rowsOf leaves it out); an earlier one (a later turn went on) in one quiet line.
       if (end.isError) return <FailLine id={rowKey} title={t("chat.turnFailed", { turn: end.turn, title: failureTitle(end.failure?.kind ?? 0, end.failure) })} message={end.failure?.message ?? ""} />;
       // A turn that went well needs no line: the next message shows it went on.
@@ -1004,17 +1010,38 @@ function DeliverableRow({
 }
 
 /** A turn stopped on purpose: by you, by one of your agents, or by Hermesh. That it can go on, the box under it shows. */
-function InterruptNote({ failure, clients }: { failure: Failure | undefined; clients: Client[] }) {
+function InterruptNote({
+  failure,
+  actorKind,
+  actorId,
+  actorLabel,
+  clients,
+}: {
+  failure: Failure | undefined;
+  actorKind?: TranscriptActorKind;
+  actorId?: string;
+  actorLabel?: string;
+  clients: Client[];
+}) {
   const { t } = useTranslation("session");
   const people = useContext(People);
-  const by = interrupter(failure);
-  // In a shared session "owner" is the person who shared it, and a person's id names them (docs/collaboration-collaborator.md §3.4).
-  if (by === "owner") return <div className="tnote">{people.owner ? t("chat.interruptedBy", { name: people.owner }) : t("chat.interruptedByYou")}</div>;
-  if (by && by === people.me) return <div className="tnote">{t("chat.interruptedByYou")}</div>;
-  const label = clients.find((c) => c.clientId === by)?.label;
-  if (label) return <div className="tnote">{t("chat.interruptedBy", { name: agentName(label) })}</div>;
-  const person = by && people.person ? people.person(by, "").name : "";
-  return <div className="tnote">{person ? t("chat.interruptedBy", { name: person }) : t("chat.interrupted")}</div>;
+  // In a shared session "owner" is the person who shared it, and a person's id/label names them (docs/collaboration-collaborator.md §3.4).
+  const attribution = interruptAttribution({
+    failure,
+    actorKind,
+    actorId,
+    actorLabel,
+    myOwnerId: people.me,
+    sharedOwnerName: people.owner,
+    clientName: (id) => {
+      const label = clients.find((c) => c.clientId === id)?.label;
+      return label ? agentName(label) : undefined;
+    },
+    personName: (id, label) => people.person?.(id, label).name || undefined,
+  });
+  if (attribution.kind === "you") return <div className="tnote">{t("chat.interruptedByYou")}</div>;
+  if (attribution.kind === "named") return <div className="tnote">{t("chat.interruptedBy", { name: attribution.name })}</div>;
+  return <div className="tnote">{t("chat.interrupted")}</div>;
 }
 
 /** A minimalist hairline divider between records where the session switched models or providers. */

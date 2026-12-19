@@ -234,9 +234,13 @@ private fun Live(
 
 /** The nodes of the map a need is about, and its session's line. */
 private fun about(need: Need?, team: TeamState, model: io.hermesh.android.AppModel): Pair<Set<String>, String?> = when (need) {
-    is Need.Question, is Need.Failed -> {
-        val id = if (need is Need.Question) need.sessionId else (need as Need.Failed).sessionId
-        val s = (team.waiting + team.failed).firstOrNull { it.sessionId == id }
+    is Need.Question, is Need.Proposals, is Need.Failed -> {
+        val id = when (need) {
+            is Need.Question -> need.sessionId
+            is Need.Proposals -> need.sessionId
+            else -> (need as Need.Failed).sessionId
+        }
+        val s = (team.waiting + team.running + team.failed + team.finished).firstOrNull { it.sessionId == id }
         if (s == null) emptySet<String>() to null
         else {
             val a = LinkMap.sender(s.createdBy)

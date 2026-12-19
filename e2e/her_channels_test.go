@@ -203,6 +203,71 @@ func TestHerChannelsTelegram(t *testing.T) {
 		t.Fatalf("the member's chat: %v", dm.GetHerSource())
 	}
 
+	// 9b. Owner's private-chat topic ("新聊天"): auto-titles from the first message, syncs to
+	// Telegram via editForumTopic, supports manual rename in Hermesh, and follows Telegram edits.
+	const dmThread int64 = 77
+	tg.SayInThread(ownerChat, owner, dmThread, "新聊天", "帮我排查昨天线上支付网关报错的原因")
+	wait("reply in owner private thread", func() bool {
+		for _, s := range tg.SentTo(owner.ID) {
+			if s.Thread == dmThread && strings.HasPrefix(s.Text, "回复：") {
+				return true
+			}
+		}
+		return false
+	})
+	var threadSess *sessionv1.Session
+	wait("private thread auto-titled and synced to Telegram", func() bool {
+		res, err := env.c.ListSessions(ctx, &localv1.ListSessionsRequest{})
+		if err != nil {
+			return false
+		}
+		for _, s := range res.Sessions {
+			if s.MachineId != env.machine || s.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
+				continue
+			}
+			src := s.GetHerSource()
+			if src != nil && src.Channel == "telegram" && src.PlaceKind == "dm" && src.PlaceId == fmt.Sprint(owner.ID) {
+				if !s.TitleGenerating && s.Title != "" && s.Title != "新聊天" {
+					for _, ed := range tg.TopicEdits() {
+						if ed.Chat == owner.ID && ed.Thread == dmThread && ed.Name == s.Title {
+							threadSess = s
+							return true
+						}
+					}
+				}
+			}
+		}
+		return false
+	})
+	if strings.Contains(threadSess.Title, "Telegram单聊") || strings.Contains(threadSess.Title, "消息号") {
+		t.Fatalf("auto-generated topic title leaked channel header: %q", threadSess.Title)
+	}
+
+	// Renaming the topic session in Hermesh pushes editForumTopic to Telegram.
+	if _, err := env.w.app.sessions.UpdateSession(ctx, &sessionv1.UpdateSessionRequest{
+		MachineId: env.machine,
+		SessionId: threadSess.SessionId,
+		CommandId: "rename-tg-topic-1",
+		Title:     "支付网关故障复盘",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	wait("Hermesh rename synced to Telegram editForumTopic", func() bool {
+		for _, ed := range tg.TopicEdits() {
+			if ed.Chat == owner.ID && ed.Thread == dmThread && ed.Name == "支付网关故障复盘" {
+				return true
+			}
+		}
+		return false
+	})
+
+	// Renaming the topic in Telegram (forum_topic_edited) updates the Hermesh session title.
+	tg.EditTopic(ownerChat, owner, dmThread, "支付链路优化")
+	wait("Telegram forum_topic_edited synced to Hermesh session", func() bool {
+		s := placeSessionOrNil(t, env, "支付链路优化")
+		return s != nil && s.SessionId == threadSess.SessionId && s.Title == "支付链路优化"
+	})
+
 	// 7. What was said in the group is found from the owner's chat.
 	tg.Say(ownerChat, owner, "[[mock:search:值班]]", false, 0)
 	wait("the search's answer", found(owner.ID, "查到："))
@@ -239,8 +304,8 @@ func TestHerChannelsTelegram(t *testing.T) {
 		} `json:"places"`
 	}
 	json.Unmarshal(ch("channels/places", map[string]any{"account_id": acct}), &places)
-	// The owner's chat, the group, and the member who wrote privately; not the stranger refused.
-	if len(places.Places) != 3 || !places.Places[0].Main || places.Places[0].Key != fmt.Sprint("dm:", owner.ID) {
+	// The owner's chat, the owner's private thread, the group, and the member who wrote privately; not the stranger refused.
+	if len(places.Places) != 4 || !places.Places[0].Main || places.Places[0].Key != fmt.Sprint("dm:", owner.ID) {
 		t.Fatalf("places: %+v", places)
 	}
 	ch("channels/remove", map[string]any{"account_id": acct})

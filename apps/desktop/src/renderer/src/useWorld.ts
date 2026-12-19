@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { applyWatch, emptyWorld, mergeSessions, type World } from "@hermesh/core";
+import { applyWatch, emptyWorld, mergeSessions, removedSharedSessionIds, type World } from "@hermesh/core";
 import { SessionView, type Session } from "@hermesh/proto/session";
 import { local } from "./api";
+import { forgetKeptProjection } from "./SessionPage";
 import { forgetSessionDraft } from "./session/draftMemory";
 
 // What the window knows of the owner's world, as hermeshd pushes it
@@ -35,9 +36,15 @@ export function useWorld(): WorldState & {
       while (!signal.aborted) {
         try {
           for await (const m of local.watch({}, { signal })) {
-            for (const id of m.deletedSessionIds) forgetSessionDraft(id);
+            const prev = current.current;
+            const preview = applyWatch(prev, m);
+            const evictedShared = m.sharing ? removedSharedSessionIds(prev.sharing, preview.sharing, preview.machines) : [];
+            for (const id of [...m.deletedSessionIds, ...evictedShared]) {
+              forgetSessionDraft(id);
+              forgetKeptProjection(id);
+            }
             setState((s) => {
-              const w = applyWatch(s, m);
+              const w = s === prev ? preview : applyWatch(s, m);
               return w === s && !s.down ? s : { ...s, ...w, down: false };
             });
           }

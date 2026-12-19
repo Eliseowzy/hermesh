@@ -163,6 +163,14 @@ type Machine struct {
 	path    string
 	addr    string
 	srtt    atomic.Int64 // smoothed tunnel RTT in nanoseconds
+	held    atomic.Int32 // work under way that keeps the tunnel open (Hold)
+}
+
+// Hold keeps the tunnel open, when a faster one takes its place, until
+// release: for work of many calls that cannot go on over another.
+func (n *Machine) Hold() (release func()) {
+	n.held.Add(1)
+	return sync.OnceFunc(func() { n.held.Add(-1) })
 }
 
 // Path returns how this tunnel reaches the machine: "local", "quic_lan",
@@ -788,6 +796,10 @@ const (
 // long-lived followers migrate onto the replacement direct tunnel.
 var RetireGrace = 600 * time.Millisecond
 
+// heldCheck: how often a replaced tunnel past its grace is looked at again
+// while work holds it (Machine.Hold).
+const heldCheck = 100 * time.Millisecond
+
 func isPrivateIPv4(ip net.IP) bool {
 	v4 := ip.To4()
 	if v4 == nil {
@@ -1241,8 +1253,21 @@ func (c *Client) retireMachineLocked(old *Machine) {
 	}
 	c.retired = append(c.retired, old)
 	go func() {
-		rctx, cancel := context.WithTimeout(baseCtx, grace)
+		rctx, cancel := context.WithCancel(baseCtx)
 		defer cancel()
+		go func() {
+			for wait := grace; ; wait = heldCheck {
+				select {
+				case <-rctx.Done():
+					return
+				case <-time.After(wait):
+				}
+				if old.held.Load() == 0 {
+					cancel()
+					return
+				}
+			}
+		}()
 		_ = old.h2.Retire(rctx)
 		c.mu.Lock()
 		for i, r := range c.retired {

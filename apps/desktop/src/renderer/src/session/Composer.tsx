@@ -22,6 +22,7 @@ import { AgentLogo } from "@hermesh/ui";
 import { i18n } from "../../../shared/i18n";
 import { sessions as sessionApi } from "../api";
 import { EnvironmentBadge, Icon } from "../icons";
+import { ProjectMark } from "../ProjectMark";
 import { MenuButton, menuKeys } from "../her/menus";
 import { Tile, useFileDrop } from "../her/Composer";
 import { ComposerInput } from "../her/ComposerInput";
@@ -519,6 +520,7 @@ export function LaunchAsk({ machines, projects, projectsStale, choice, onMachine
       title={t("launch.project")}
       label={
         <>
+          <ProjectMark name={choice.projectId} size={26} />
           <span className="lbl" data-testid="launch-project-chip">{projectName}</span>
           <Icon name="chevD" />
         </>
@@ -534,13 +536,14 @@ export function LaunchAsk({ machines, projects, projectsStale, choice, onMachine
             <Item
               key={p.projectId}
               checked={p.projectId === choice.projectId}
+              icon={<ProjectMark name={p.projectId} size={18} />}
               label={p.projectId}
               desc={p.members.length > 0 ? t("launch.groupOf", { count: p.members.length }) : p.path}
               testId={`project-item-${p.projectId}`}
               onClick={() => (close(), onProject(p.projectId))}
             />
           ))}
-          <Item checked={choice.projectId === SCRATCH_PROJECT} label={t("launch.scratch")} testId="project-item-scratch" onClick={() => (close(), onProject(SCRATCH_PROJECT))} />
+          <Item checked={choice.projectId === SCRATCH_PROJECT} icon={<ProjectMark name={SCRATCH_PROJECT} size={18} />} label={t("launch.scratch")} testId="project-item-scratch" onClick={() => (close(), onProject(SCRATCH_PROJECT))} />
           <div className="msep" role="separator" />
           <Item icon={<Icon name="plus" />} label={t("launch.addProject")} disabled={!canAdd} testId="project-add" onClick={() => (close(), onAddProject())} />
           {importFrom && (

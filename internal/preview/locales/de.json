@@ -37,6 +37,7 @@
   "Projects: %s": "Projekte: %s",
   "Machines: %s": "Umgebungen: %s",
   "Coding agents: %s": "Agent-Anbieter: %s",
+  "Not before: %s": "Gültig ab: %s",
   "Expires: %s": "Läuft ab: %s",
   "2006-01-02": "02.01.2006",
   "Also sees other agents’ tasks in these projects": "Kann in diesen Projekten auch Aufgaben anderer Agenten einsehen",

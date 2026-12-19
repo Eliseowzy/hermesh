@@ -128,6 +128,9 @@ const (
 	// OwnerControlServiceRegisterPushProcedure is the fully-qualified name of the OwnerControlService's
 	// RegisterPush RPC.
 	OwnerControlServiceRegisterPushProcedure = "/hermesh.relay.v1.OwnerControlService/RegisterPush"
+	// OwnerControlServiceReportActivityProcedure is the fully-qualified name of the
+	// OwnerControlService's ReportActivity RPC.
+	OwnerControlServiceReportActivityProcedure = "/hermesh.relay.v1.OwnerControlService/ReportActivity"
 	// OwnerControlServicePublishCardsProcedure is the fully-qualified name of the OwnerControlService's
 	// PublishCards RPC.
 	OwnerControlServicePublishCardsProcedure = "/hermesh.relay.v1.OwnerControlService/PublishCards"
@@ -819,6 +822,11 @@ type OwnerControlServiceClient interface {
 	// This device's push registration, signed by its device key: replaces
 	// its earlier one. An empty token stops its notices.
 	RegisterPush(context.Context, *v1.RegisterPushRequest) (*v1.RegisterPushResponse, error)
+	// Whether this device is in use: told when it changes, and again every
+	// Activity.every_seconds while it is. The relay keeps it for under two
+	// minutes, and only to choose which device a notification goes to
+	// (docs/notifications-presence.md).
+	ReportActivity(context.Context, *v1.ReportActivityRequest) (*v1.ReportActivityResponse, error)
 	// Contact cards for the owner's agents, signed by this device's device
 	// key (docs/agent-messages.md §4): each replaces the agent's earlier one.
 	PublishCards(context.Context, *v1.PublishCardsRequest) (*v1.PublishCardsResponse, error)
@@ -977,6 +985,12 @@ func NewOwnerControlServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(ownerControlServiceMethods.ByName("RegisterPush")),
 			connect.WithClientOptions(opts...),
 		),
+		reportActivity: connect.NewClient[v1.ReportActivityRequest, v1.ReportActivityResponse](
+			httpClient,
+			baseURL+OwnerControlServiceReportActivityProcedure,
+			connect.WithSchema(ownerControlServiceMethods.ByName("ReportActivity")),
+			connect.WithClientOptions(opts...),
+		),
 		publishCards: connect.NewClient[v1.PublishCardsRequest, v1.PublishCardsResponse](
 			httpClient,
 			baseURL+OwnerControlServicePublishCardsProcedure,
@@ -1111,6 +1125,7 @@ type ownerControlServiceClient struct {
 	getAccount          *connect.Client[v1.GetAccountRequest, v1.GetAccountResponse]
 	getMCP              *connect.Client[v1.GetMCPRequest, v1.GetMCPResponse]
 	registerPush        *connect.Client[v1.RegisterPushRequest, v1.RegisterPushResponse]
+	reportActivity      *connect.Client[v1.ReportActivityRequest, v1.ReportActivityResponse]
 	publishCards        *connect.Client[v1.PublishCardsRequest, v1.PublishCardsResponse]
 	listWakes           *connect.Client[v1.ListWakesRequest, v1.ListWakesResponse]
 	setWake             *connect.Client[v1.SetWakeRequest, v1.SetWakeResponse]
@@ -1257,6 +1272,15 @@ func (c *ownerControlServiceClient) GetMCP(ctx context.Context, req *v1.GetMCPRe
 // RegisterPush calls hermesh.relay.v1.OwnerControlService.RegisterPush.
 func (c *ownerControlServiceClient) RegisterPush(ctx context.Context, req *v1.RegisterPushRequest) (*v1.RegisterPushResponse, error) {
 	response, err := c.registerPush.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ReportActivity calls hermesh.relay.v1.OwnerControlService.ReportActivity.
+func (c *ownerControlServiceClient) ReportActivity(ctx context.Context, req *v1.ReportActivityRequest) (*v1.ReportActivityResponse, error) {
+	response, err := c.reportActivity.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1474,6 +1498,11 @@ type OwnerControlServiceHandler interface {
 	// This device's push registration, signed by its device key: replaces
 	// its earlier one. An empty token stops its notices.
 	RegisterPush(context.Context, *v1.RegisterPushRequest) (*v1.RegisterPushResponse, error)
+	// Whether this device is in use: told when it changes, and again every
+	// Activity.every_seconds while it is. The relay keeps it for under two
+	// minutes, and only to choose which device a notification goes to
+	// (docs/notifications-presence.md).
+	ReportActivity(context.Context, *v1.ReportActivityRequest) (*v1.ReportActivityResponse, error)
 	// Contact cards for the owner's agents, signed by this device's device
 	// key (docs/agent-messages.md §4): each replaces the agent's earlier one.
 	PublishCards(context.Context, *v1.PublishCardsRequest) (*v1.PublishCardsResponse, error)
@@ -1628,6 +1657,12 @@ func NewOwnerControlServiceHandler(svc OwnerControlServiceHandler, opts ...conne
 		connect.WithSchema(ownerControlServiceMethods.ByName("RegisterPush")),
 		connect.WithHandlerOptions(opts...),
 	)
+	ownerControlServiceReportActivityHandler := connect.NewUnaryHandlerSimple(
+		OwnerControlServiceReportActivityProcedure,
+		svc.ReportActivity,
+		connect.WithSchema(ownerControlServiceMethods.ByName("ReportActivity")),
+		connect.WithHandlerOptions(opts...),
+	)
 	ownerControlServicePublishCardsHandler := connect.NewUnaryHandlerSimple(
 		OwnerControlServicePublishCardsProcedure,
 		svc.PublishCards,
@@ -1774,6 +1809,8 @@ func NewOwnerControlServiceHandler(svc OwnerControlServiceHandler, opts ...conne
 			ownerControlServiceGetMCPHandler.ServeHTTP(w, r)
 		case OwnerControlServiceRegisterPushProcedure:
 			ownerControlServiceRegisterPushHandler.ServeHTTP(w, r)
+		case OwnerControlServiceReportActivityProcedure:
+			ownerControlServiceReportActivityHandler.ServeHTTP(w, r)
 		case OwnerControlServicePublishCardsProcedure:
 			ownerControlServicePublishCardsHandler.ServeHTTP(w, r)
 		case OwnerControlServiceListWakesProcedure:
@@ -1879,6 +1916,10 @@ func (UnimplementedOwnerControlServiceHandler) GetMCP(context.Context, *v1.GetMC
 
 func (UnimplementedOwnerControlServiceHandler) RegisterPush(context.Context, *v1.RegisterPushRequest) (*v1.RegisterPushResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.relay.v1.OwnerControlService.RegisterPush is not implemented"))
+}
+
+func (UnimplementedOwnerControlServiceHandler) ReportActivity(context.Context, *v1.ReportActivityRequest) (*v1.ReportActivityResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.relay.v1.OwnerControlService.ReportActivity is not implemented"))
 }
 
 func (UnimplementedOwnerControlServiceHandler) PublishCards(context.Context, *v1.PublishCardsRequest) (*v1.PublishCardsResponse, error) {

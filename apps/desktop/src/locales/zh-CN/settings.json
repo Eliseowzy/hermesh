@@ -90,6 +90,13 @@
     "sessionResults": "会话结果",
     "resultsDesc": "一轮结束时，显示回复摘要或失败原因。",
     "quietWhileViewing": "设置仅对本机生效。正在查看对应对话时，消息直接显示在对话里。",
+    "iphone": "iPhone",
+    "onlyInUse": "只提醒正在用的设备",
+    "onlyInUseOff": "未开启。可在 iPhone 的通知设置里开启。",
+    "notOn": "未开启",
+    "onlyInUseOn": "已在 iPhone 上开启。这台 Mac 会上报是否正在使用，使用期间 iPhone 先不响。",
+    "onlyInUseNotHere": "已在 iPhone 上开启，但这台 Mac 不上报，iPhone 会照常提醒。",
+    "onlyInUseAlertsOff": "这台 Mac 的部分通知没有打开，所以 iPhone 会照常提醒。",
     "menuBadgeTitle": "菜单栏图标显示圆点",
     "menuBadgeTitle_win": "通知区域图标显示圆点",
     "menuBadgeTitle_linux": "系统托盘图标显示圆点"

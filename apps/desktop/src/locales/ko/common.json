@@ -93,6 +93,28 @@
     "collapse": "접기",
     "herSection": "Her"
   },
+  "projectIcon": {
+    "change": "아이콘 변경",
+    "changeOf": "{{project}} 아이콘 변경",
+    "of": "{{project}} 아이콘",
+    "icons": "아이콘",
+    "current": "현재 아이콘",
+    "colors": "색상",
+    "letter": "첫 글자 표시",
+    "auto": "자동으로 되돌리기",
+    "again": "다시 찾기",
+    "found_other": "아이콘 {{count}}개를 찾았습니다",
+    "foundNone": "아이콘을 찾지 못했습니다",
+    "offline": "‘{{env}}’이(가) 오프라인입니다. 온라인 상태가 되면 변경할 수 있습니다",
+    "color0": "적갈색",
+    "color1": "황토색",
+    "color2": "올리브색",
+    "color3": "청록색",
+    "color4": "회청색",
+    "color5": "회보라색",
+    "color6": "자주색",
+    "color7": "회색"
+  },
   "accountMenu": {
     "settings": "설정…"
   },

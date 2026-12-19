@@ -99,6 +99,29 @@
     "collapse": "Einklappen",
     "herSection": "Her"
   },
+  "projectIcon": {
+    "change": "Symbol ändern",
+    "changeOf": "Symbol von {{project}} ändern",
+    "of": "Symbol von {{project}}",
+    "icons": "Symbole",
+    "current": "Aktuelles Symbol",
+    "colors": "Farben",
+    "letter": "Anfangsbuchstaben zeigen",
+    "auto": "Auf Automatik zurücksetzen",
+    "again": "Erneut suchen",
+    "found_one": "{{count}} Symbol gefunden",
+    "found_other": "{{count}} Symbole gefunden",
+    "foundNone": "Kein Symbol gefunden",
+    "offline": "„{{env}}“ ist offline. Das Symbol lässt sich ändern, sobald es online ist.",
+    "color0": "Rotbraun",
+    "color1": "Ocker",
+    "color2": "Olivgrün",
+    "color3": "Blaugrün",
+    "color4": "Graublau",
+    "color5": "Grauviolett",
+    "color6": "Pflaume",
+    "color7": "Grau"
+  },
   "accountMenu": {
     "settings": "Einstellungen…"
   },

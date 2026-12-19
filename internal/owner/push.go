@@ -28,7 +28,7 @@ func (o *Owner) RegisterPush(ctx context.Context, req *localv1.RegisterPushReque
 	device, ownerID := o.device, o.ownerID
 	o.mu.Unlock()
 	reg := &identityv1.PushRegistration{OwnerId: ownerID, DevicePublicKey: identity.MarshalPublicKey(device.Public()), Token: req.Token,
-		Environment: req.Environment, NoticePublicKey: req.NoticePublicKey, Kinds: req.Kinds, IssuedAt: timestamppb.Now()}
+		Environment: req.Environment, NoticePublicKey: req.NoticePublicKey, Kinds: req.Kinds, IssuedAt: timestamppb.Now(), OnlyInUse: req.OnlyInUse}
 	signed, err := identity.Sign(reg, device)
 	if err != nil {
 		return err

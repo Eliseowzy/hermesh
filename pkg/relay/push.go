@@ -7,6 +7,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,16 +35,32 @@ type Push struct {
 	Environment string
 	// The APNs JSON payload.
 	Payload []byte
-	// Urgent notices (a question, a request to connect, Her's messages,
-	// which the owner waits for) are sent at once; others may wait.
+	// Urgent notices are sent at once; others (a new session) may wait for
+	// a moment that saves the device's power.
 	Urgent bool
-	// Groups one session's notifications.
+	// Groups one session's notifications: a newer one takes the place of
+	// the one the device shows.
 	Thread string
+	// Background: nothing to show. It has the app clear what it shows.
+	Background bool
 }
 
 // Pusher delivers notifications (APNs, or a spool directory in tests).
 type Pusher interface {
 	Push(ctx context.Context, p Push) error
+}
+
+// PushRefused is the push service's answer to a notification it will not
+// take however often it is sent.
+type PushRefused struct{ Status, Reason string }
+
+func (e PushRefused) Error() string { return "apns: " + e.Status + " " + e.Reason }
+
+// deadToken: no app answers to the token any more (it was deleted, or the
+// token was never one of this environment's). Other refusals may be about
+// the notification or this relay.
+func (e PushRefused) deadToken() bool {
+	return strings.HasPrefix(e.Status, "410") || strings.Contains(e.Reason, "BadDeviceToken")
 }
 
 // PushStore keeps push registrations across restarts. A Backend may
@@ -165,8 +183,7 @@ func (o *ownerControl) RegisterPush(ctx context.Context, req *relayv1.RegisterPu
 	if err != nil {
 		return nil, err
 	}
-	o.s.broadcastPushTargets(t)
-	o.s.publish(t.ownerID, Event{Kind: EventPush})
+	o.s.pushTargetsChanged(t)
 	return &relayv1.RegisterPushResponse{}, nil
 }
 
@@ -176,22 +193,31 @@ const noticesPerMinute = 60
 func (n *machineControl) Notify(ctx context.Context, req *relayv1.NotifyRequest) (*relayv1.NotifyResponse, error) {
 	s := n.s
 	p := peerFrom(ctx)
-	if s.cfg.Pusher == nil || len(req.Notices) == 0 {
+	if s.cfg.Pusher == nil || len(req.Notices)+len(req.Settled) == 0 {
 		return &relayv1.NotifyResponse{}, nil
 	}
-	if len(req.Notices) > 16 {
+	if len(req.Notices) > 16 || len(req.Settled) > 16 {
 		return nil, errf(connect.CodeInvalidArgument, "too many notices at once")
 	}
 	if !s.noticeLimit.Allow("m:" + p.subject.ID) {
 		return nil, errf(connect.CodeResourceExhausted, "too many notices")
 	}
+	for _, st := range req.Settled {
+		if len(st.Thread) <= 64 {
+			s.settleNotices(p.t.ownerID, st.Thread, st.Seq)
+		}
+	}
 	targets := s.pushTargets(p.t)
 	for _, sn := range req.Notices {
 		pt := targets[sn.DeviceKeyId]
-		if pt == nil || len(sn.Sealed) == 0 || len(sn.Sealed) > 3000 || len(sn.Thread) > 64 {
+		if pt == nil || len(sn.Sealed) == 0 || len(sn.Sealed) > 3000 || len(sn.Thread) > 64 || len(sn.Kind) > 64 {
 			continue
 		}
-		s.deliver(pt, sn.Sealed, sn.Kind, sn.Thread)
+		reg := &identityv1.PushRegistration{}
+		identity.Unverified(pt.Registration, reg) // verified by pushTargets
+		if !s.hold(p.t.ownerID, reg, sn) {
+			s.deliver(p.t.ownerID, sn.DeviceKeyId, reg, sn.Sealed, sn.Kind, sn.Thread, sn.Seq)
+		}
 	}
 	return &relayv1.NotifyResponse{}, nil
 }
@@ -209,8 +235,12 @@ func (s *Server) notifyPairing(ownerID, code string, pr *identityv1.PairingReque
 	}
 	notice := &sessionv1.Notice{Kind: "pairing", At: timestamppb.Now(), PairingKind: pr.Kind, PairingLabel: pr.Label,
 		VerificationCode: identity.VerificationCode(pr.Kind, pr.SubjectPublicKey, ownerID), PairingCode: code}
-	s.pushNotice(t, notice, "pairing")
+	s.pushNotice(t, notice, pairingThread(code))
 }
+
+// The threads of the relay's own notices: one a request to connect, one a share.
+func pairingThread(code string) string             { return "pairing:" + code }
+func shareThread(offerID, sessionID string) string { return "share:" + offerID + sessionID }
 
 // notifyShare tells ownerID's trusted devices about a share
 // (docs/collaboration.md): someone accepted their invite and waits for them
@@ -225,55 +255,110 @@ func (s *Server) notifyShare(ownerID string, notice *sessionv1.Notice) {
 		return
 	}
 	notice.At = timestamppb.Now()
-	s.pushNotice(t, notice, "share:"+notice.OfferId+notice.SessionId)
+	s.pushNotice(t, notice, shareThread(notice.OfferId, notice.SessionId))
 }
 
 // pushNotice seals notice to each of t's push targets and delivers it.
 func (s *Server) pushNotice(t *tenant, notice *sessionv1.Notice, thread string) {
-	for _, pt := range s.pushTargets(t) {
+	seq := uint64(time.Now().UnixMicro())
+	for key, pt := range s.pushTargets(t) {
 		reg := &identityv1.PushRegistration{}
 		identity.Unverified(pt.Registration, reg) // verified by pushTargets
 		sealed, err := identity.SealNotice(reg.NoticePublicKey, notice)
 		if err != nil {
 			continue
 		}
-		s.deliver(pt, sealed, notice.Kind, thread)
+		s.deliver(t.ownerID, key, reg, sealed, notice.Kind, thread, seq)
 	}
 }
 
-// deliver hands one sealed notice to the push service. What the person
-// sees before their phone opens it says nothing ("Hermesh: something needs
-// you"); the app's notification extension replaces it with the content.
-func (s *Server) deliver(pt *relayv1.PushTarget, sealed []byte, kind, thread string) {
-	reg := &identityv1.PushRegistration{}
-	identity.Unverified(pt.Registration, reg)
-	// A question, a request to connect, or someone waiting for the owner to
-	// confirm a share also breaks through Focus as time-sensitive; Her says
-	// too much for that.
-	timeSensitive := kind == "question" || kind == "session_request" || kind == "pairing" || kind == "share_request"
-	urgent := timeSensitive || kind == "her"
-	level := "active"
-	if timeSensitive {
-		level = "time-sensitive"
+// deliver hands one sealed notice to the push service.
+func (s *Server) deliver(ownerID, device string, reg *identityv1.PushRegistration, sealed []byte, kind, thread string, seq uint64) {
+	thread = threadID(thread)
+	if !s.notices.send(ownerID, device, thread, seq, time.Now()) {
+		return
 	}
-	payload, _ := json.Marshal(map[string]any{
-		"aps": map[string]any{
-			"alert":              map[string]string{"title-loc-key": "notice.title", "loc-key": "notice.body"},
-			"mutable-content":    1,
-			"sound":              "default",
-			"thread-id":          threadID(thread),
-			"interruption-level": level,
-		},
-		"hermesh": map[string]string{"n": base64.StdEncoding.EncodeToString(sealed), "k": kind},
-	})
-	p := Push{Token: reg.Token, Environment: reg.Environment, Payload: payload, Urgent: urgent, Thread: threadID(thread)}
+	p := noticePush(reg, sealed, kind, thread, seq, false)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := s.cfg.Pusher.Push(ctx, p); err != nil {
-			s.log.Warn("push failed", "owner", reg.OwnerId, "err", err)
+			s.pushFailed(ownerID, device, reg, err)
 		}
 	}()
+}
+
+// pushFailed notes why a push to reg's device did not go out, and forgets
+// the registration once its token is dead: the app registers again whenever
+// it is opened.
+func (s *Server) pushFailed(ownerID, device string, reg *identityv1.PushRegistration, err error) {
+	s.log.Warn("push failed", "owner", ownerID, "err", err)
+	var refused PushRefused
+	if !errors.As(err, &refused) || !refused.deadToken() {
+		return
+	}
+	t, err := s.loadTenant(ownerID)
+	if err != nil || t == nil {
+		return
+	}
+	pt := s.pushTargets(t)[device]
+	if pt == nil {
+		return
+	}
+	now := &identityv1.PushRegistration{}
+	identity.Unverified(pt.Registration, now) // verified by pushTargets
+	if now.Token != reg.Token || now.Environment != reg.Environment {
+		return // it registered anew meanwhile
+	}
+	if err := s.pushStore().DeletePushTarget(ownerID, device); err != nil {
+		s.log.Warn("forgetting a dead push token", "owner", ownerID, "err", err)
+		return
+	}
+	s.pushTargetsChanged(t)
+}
+
+// pushTargetsChanged has the owner's machines and devices, and the other
+// nodes, hear of it.
+func (s *Server) pushTargetsChanged(t *tenant) {
+	s.broadcastPushTargets(t)
+	s.publish(t.ownerID, Event{Kind: EventPush})
+	s.consentChanged(t)
+}
+
+// noticePush is a sealed notice for the push service; thread is its
+// threadID. What the person sees before their phone opens it says nothing
+// ("Hermesh: something needs you"); the app's notification extension
+// replaces it with the content. quiet: it comes along with another one, and
+// makes no sound of its own.
+func noticePush(reg *identityv1.PushRegistration, sealed []byte, kind, thread string, seq uint64, quiet bool) Push {
+	// A question, a request to connect, or someone waiting for the owner to
+	// confirm a share also breaks through Focus as time-sensitive; Her says
+	// too much for that.
+	timeSensitive := kind == "question" || kind == "session_request" || kind == "pairing" || kind == "share_request"
+	aps := map[string]any{
+		"alert":              map[string]string{"title-loc-key": "notice.title", "loc-key": "notice.body"},
+		"mutable-content":    1,
+		"sound":              "default",
+		"thread-id":          thread,
+		"interruption-level": "active",
+	}
+	if timeSensitive {
+		aps["interruption-level"] = "time-sensitive"
+	}
+	// A new session is for the list, not worth a sound.
+	started := kind == "session_started"
+	if started {
+		aps["interruption-level"] = "passive"
+	}
+	if started || quiet {
+		delete(aps, "sound")
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"aps": aps,
+		// t and s are what a later push names to take this one back (retract.go).
+		"hermesh": map[string]any{"n": base64.StdEncoding.EncodeToString(sealed), "k": kind, "t": thread, "s": seq},
+	})
+	return Push{Token: reg.Token, Environment: reg.Environment, Payload: payload, Urgent: !started, Thread: thread}
 }
 
 // threadID is an opaque, stable name for a thread (the push service sees it).

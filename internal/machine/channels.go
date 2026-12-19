@@ -231,6 +231,7 @@ func (c *channelRuntime) secret(id string) (channelSecret, error) {
 type channelHer struct{ n *Machine }
 
 var _ hub.Her = channelHer{}
+var _ hub.PlaceRenamer = channelHer{}
 
 var owner = kernel.OwnerPrincipal("owner", "Owner")
 
@@ -250,11 +251,62 @@ func (c channelHer) Start(ctx context.Context, p hub.NewPlace) (string, error) {
 	if p.Place.Kind == channel.Group {
 		kind = "group"
 	}
-	src := &sessionv1.HerSource{Channel: p.Channel, PlaceKind: kind, PlaceName: p.Place.Name, AccountId: p.Account, PlaceId: p.Place.ID}
-	if _, err := c.n.sessions.StartHerPlace(ctx, "channel-place:"+p.Key, p.Title, conv, src); err != nil {
+	placeName := p.Place.Name
+	if p.Place.Thread != "" {
+		placeName = p.Title
+	}
+	src := &sessionv1.HerSource{Channel: p.Channel, PlaceKind: kind, PlaceName: placeName, AccountId: p.Account, PlaceId: p.Place.ID}
+	if _, err := c.n.sessions.StartHerPlace(ctx, "channel-place:"+p.Key, p.Title, conv, src, p.AutoTitle); err != nil {
 		return "", err
 	}
 	return conv, nil
+}
+
+func (c channelHer) RenamePlace(ctx context.Context, conv, title string, lock bool) error {
+	sid := c.session(conv)
+	if sid == "" {
+		return nil
+	}
+	return c.n.sessions.UpdateHerPlaceTitle(ctx, sid, title, lock)
+}
+
+// syncChannelSessionTitle pushes an auto-generated or owner-renamed channel topic title back to
+// the hub (and, for DM topics on channels implementing TopicRenamer, to Telegram's editForumTopic)
+// and keeps HerSource.PlaceName aligned with the topic's name.
+func (n *Machine) syncChannelSessionTitle(sess *sessionv1.Session) {
+	if sess == nil {
+		return
+	}
+	src := sess.GetHerSource()
+	if src == nil || src.AccountId == "" || sess.ProviderSessionRef == "" || sess.TitleGenerating {
+		return
+	}
+	if sess.TitleState == sessionv1.TitleState_TITLE_STATE_SEED || sess.TitleState == sessionv1.TitleState_TITLE_STATE_UNSPECIFIED {
+		return
+	}
+	title := strings.TrimSpace(sess.Title)
+	if title == "" {
+		return
+	}
+	n.mu.Lock()
+	c := n.channels
+	sessions := n.sessions
+	n.mu.Unlock()
+	if c == nil || sessions == nil {
+		return
+	}
+	accountID, conv, sessionID, prevPlaceName, locked := src.AccountId, sess.ProviderSessionRef, sess.SessionId, src.PlaceName, sess.TitleRenamed
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		placeName, _, err := c.hub.SyncTopicTitle(ctx, accountID, conv, title, locked)
+		if err != nil {
+			n.log.Debug("syncing channel topic title", "session", sessionID, "err", err)
+		}
+		if placeName != "" && placeName != prevPlaceName {
+			_ = sessions.UpdateHerPlaceName(ctx, sessionID, placeName)
+		}
+	}()
 }
 
 // session is the machine's session that is Her's conversation conv; "" for none.

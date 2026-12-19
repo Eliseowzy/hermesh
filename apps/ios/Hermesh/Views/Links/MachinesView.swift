@@ -18,6 +18,7 @@ let installPage: [String: URL] = [
     "cursor": URL(string: "https://cursor.com/docs/cli/installation")!,
     "qwenpaw": URL(string: "https://github.com/agentscope-ai/QwenPaw")!,
     "goose": URL(string: "https://github.com/aaif-goose/goose")!,
+    "omp": URL(string: "https://omp.sh/docs/install")!,
     "kiro": URL(string: "https://kiro.dev/docs/getting-started/installation/")!,
     "deepseek": URL(string: "https://github.com/deepseek-ai/deepseek-harness")!,
     "minimax": URL(string: "https://code.minimax.io")!,

@@ -81,12 +81,13 @@ type Recorder struct {
 	// Note is what Click answers with.
 	Note string
 
-	mu       sync.Mutex
-	Messages []channel.Message
-	Clicks   []channel.Click
-	Joins    []channel.Joined
-	Leaves   []channel.Left
-	States   []channel.Status
+	mu           sync.Mutex
+	Messages     []channel.Message
+	Clicks       []channel.Click
+	Joins        []channel.Joined
+	Leaves       []channel.Left
+	PlaceUpdates []channel.PlaceUpdate
+	States       []channel.Status
 }
 
 func (r *Recorder) Message(m channel.Message) {
@@ -114,6 +115,12 @@ func (r *Recorder) Left(l channel.Left) {
 	r.Leaves = append(r.Leaves, l)
 }
 
+func (r *Recorder) PlaceUpdated(u channel.PlaceUpdate) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.PlaceUpdates = append(r.PlaceUpdates, u)
+}
+
 func (r *Recorder) Status(s channel.Status) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -125,11 +132,12 @@ func (r *Recorder) Snapshot() Recorder {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return Recorder{
-		Messages: append([]channel.Message(nil), r.Messages...),
-		Clicks:   append([]channel.Click(nil), r.Clicks...),
-		Joins:    append([]channel.Joined(nil), r.Joins...),
-		Leaves:   append([]channel.Left(nil), r.Leaves...),
-		States:   append([]channel.Status(nil), r.States...),
+		Messages:     append([]channel.Message(nil), r.Messages...),
+		Clicks:       append([]channel.Click(nil), r.Clicks...),
+		Joins:        append([]channel.Joined(nil), r.Joins...),
+		Leaves:       append([]channel.Left(nil), r.Leaves...),
+		PlaceUpdates: append([]channel.PlaceUpdate(nil), r.PlaceUpdates...),
+		States:       append([]channel.Status(nil), r.States...),
 	}
 }
 

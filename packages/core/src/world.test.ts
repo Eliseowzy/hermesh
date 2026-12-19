@@ -1,9 +1,9 @@
 import { create } from "@bufbuild/protobuf";
-import { ClientSchema, MachineSchema, ProjectRefSchema, ProjectSchema, WatchResponseSchema, type WatchResponse } from "@hermesh/proto/local";
+import { ClientSchema, MachineSchema, ProjectRefSchema, ProjectSchema, SharingSchema, WatchResponseSchema, type WatchResponse } from "@hermesh/proto/local";
 import { SessionStatus } from "@hermesh/proto/session";
 import { describe, expect, test } from "vitest";
 import { isActive, needsAttention } from "./sessions";
-import { applyWatch, emptyWorld, stateKnown, unreachableMachines, withKnownState } from "./world";
+import { applyWatch, emptyWorld, removedSharedSessionIds, stateKnown, unreachableMachines, withKnownState } from "./world";
 import { session } from "./testing";
 
 const msg = (m: Partial<WatchResponse>) => create(WatchResponseSchema, m as never);
@@ -60,5 +60,33 @@ describe("following Watch", () => {
     expect([r.status, q.status]).toEqual([SessionStatus.UNSPECIFIED, SessionStatus.UNSPECIFIED]);
     expect([isActive(r), needsAttention(q)]).toEqual([false, false]);
     expect(a).toBe(archived); // archived stays archived
+  });
+
+  test("evicts revoked shared sessions from world.sessions while preserving own-machine sessions", () => {
+    const own = session("s_own", SessionStatus.IDLE);
+    own.machineId = "m_a";
+    const shared = session("s_revoked", SessionStatus.IDLE);
+    shared.machineId = "m_alice";
+
+    const initialSharing = create(SharingSchema, {
+      available: true,
+      sharedWithMe: [{ shareId: "sh1", sessionId: "s_revoked", machineId: "m_alice", online: true }],
+    });
+    let w = applyWatch(
+      emptyWorld,
+      msg({
+        reset: true,
+        machines: [machine("m_a", "mac")],
+        sessions: [own, shared],
+        sharing: initialSharing,
+      }),
+    );
+    expect(w.sessions.map((s) => s.sessionId).sort()).toEqual(["s_own", "s_revoked"]);
+
+    const revokedSharing = create(SharingSchema, { available: true, sharedWithMe: [] });
+    expect(removedSharedSessionIds(w.sharing, revokedSharing, w.machines)).toEqual(["s_revoked"]);
+
+    w = applyWatch(w, msg({ sharing: revokedSharing }));
+    expect(w.sessions.map((s) => s.sessionId)).toEqual(["s_own"]);
   });
 });

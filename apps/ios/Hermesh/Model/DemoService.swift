@@ -255,7 +255,8 @@ final class DemoService {
         if Self.selectionRegression {
             seedSelectionRegression()
         }
-        if ProcessInfo.processInfo.arguments.contains("-DemoReplayPaginationRegression") {
+        if ProcessInfo.processInfo.arguments.contains("-DemoReplayPaginationRegression")
+            || ProcessInfo.processInfo.arguments.contains("-DemoBackgroundDisjointTail") {
             seedReplayPaginationRegression()
         }
         if Self.manyTools {
@@ -1664,6 +1665,12 @@ final class DemoService {
         var dec = JSONDecodingOptions(); dec.ignoreUnknownFields = true
         let token = UUID()
         if rpc == "Watch" {
+            #if targetEnvironment(simulator)
+            watchOpenCount += 1
+            if watchOpenCount >= 2 {
+                triggerBackgroundDisjointTailAdvance()
+            }
+            #endif
             return AsyncThrowingStream { c in
                 watchers[token] = c
                 do { c.yield(try world.jsonUTF8Data()) } catch { c.finish(throwing: error) }
@@ -2077,6 +2084,8 @@ final class DemoService {
     }
 
     private var didAdvanceBackgroundCatchup = false
+    private var didAdvanceDisjointTail = false
+    private var watchOpenCount = 0
 
     private func seedReplayPaginationRegression() {
         let now = Date.now
@@ -2197,6 +2206,33 @@ final class DemoService {
             if let encoded = try? update.jsonUTF8Data() {
                 for (_, c) in watchers { c.yield(encoded) }
             }
+        }
+    }
+
+    private func triggerBackgroundDisjointTailAdvance() {
+        guard ProcessInfo.processInfo.arguments.contains("-DemoBackgroundDisjointTail"),
+              !didAdvanceDisjointTail else { return }
+        didAdvanceDisjointTail = true
+        let id = "demo-paged-60"
+        let now = Date.now
+        // Append 45 new turns (90 items > pageItemLimit=80) while backgrounded so GetSession returns a disjoint tail.
+        for t in 61 ... 105 {
+            let rid = "pr\(t)"
+            beginRun(id, runID: rid, ordinal: UInt32(t), asker: "owner", status: .completed, startedAt: now.addingTimeInterval(Double(t)))
+            appendItem(id, runID: rid, kind: .userMessage) {
+                $0.actor = .with { $0.kind = .owner; $0.id = "owner" }
+                $0.text = "Paged burst prompt #\(t): run background check \(t)."
+            }
+            let marker = t == 105 ? "Paged burst latest #105" : "Paged burst item #\(t)"
+            appendItem(id, runID: rid, kind: .assistantMessage) {
+                $0.text = "\(marker): completed while app was backgrounded."
+            }
+        }
+        if let sIdx = world.sessions.firstIndex(where: { $0.sessionID == id }) {
+            world.sessions[sIdx].status = .idle
+            world.sessions[sIdx].activeRunID = ""
+            world.sessions[sIdx].progress.turnCount = 105
+            world.sessions[sIdx].updatedAt = .init(date: now.addingTimeInterval(120))
         }
     }
 

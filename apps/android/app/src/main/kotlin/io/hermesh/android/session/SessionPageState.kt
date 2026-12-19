@@ -188,16 +188,18 @@ class SessionPageState(val model: AppModel, val sessionID: String, val isRoot: B
     /** Saved as the next version of the same waiting message, where it was (§3.3). */
     fun saveProposal(p: MessageProposal, text: String, files: List<Attached>) {
         val key = draftKey
+        val sentQuotes = quotes.map { it.messageQuote }
         proposalCall(p) { api ->
             api.updateProposal(
                 UpdateProposalRequest.newBuilder().setCommandId(UUID.randomUUID().toString()).setSessionId(sessionID).setProposalId(p.proposalId)
                     .setRevision(p.revision)
-                    .setEdit(MessageEdit.newBuilder().setText(text).addAllAttachments(files.map { it.ref }).addAllQuotes(p.quotesList))
+                    .setEdit(MessageEdit.newBuilder().setText(text).addAllAttachments(files.map { it.ref }).addAllQuotes(sentQuotes))
                     .build(),
             )
             model.drafts.clear(key)
             draft = ""
             attached = emptyList()
+            quotes = emptyList()
             editingProposal = null
         }
     }
@@ -218,6 +220,10 @@ class SessionPageState(val model: AppModel, val sessionID: String, val isRoot: B
     // What the page reads off the model and its projection.
 
     val listedSession: Session? get() = if (isNew) null else model.session(sessionID)
+
+    val canKeepConversation: Boolean
+        get() = !isNew && sharerGone == null &&
+            (model.sessions.any { it.sessionId == sessionID } || model.sharing.sharedWithMeList.any { it.sessionId == sessionID })
 
     val activeProjection: SessionProjection?
         get() {
@@ -451,7 +457,7 @@ class SessionPageState(val model: AppModel, val sessionID: String, val isRoot: B
                         val changed = p == null || curSeq != next.session.progress.lastEventSeq || staleStream || p.itemsCount != next.itemsCount ||
                             p.hasEarlierItems != next.hasEarlierItems || p.session != next.session
                         if (changed) projection = next
-                        if (next.itemsCount > 0 || next.hasSession()) model.conversations.keep(sessionID, next)
+                        if (canKeepConversation && (next.itemsCount > 0 || next.hasSession())) model.conversations.keep(sessionID, next)
                         following = true
                         failures = 0
                     } else {
@@ -759,6 +765,35 @@ class SessionPageState(val model: AppModel, val sessionID: String, val isRoot: B
         if (run != null && next.runsList.none { it.runId == run.runId }) next.addRuns(run)
         projection = next.build()
         spoken += 1
+    }
+
+    /** The branch card's delivery actions: the agent gets the text as an ordinary message; the draft stays as it is. */
+    fun askAgent(text: String) {
+        val api = model.api ?: return
+        val cur = currentSession
+        if (isNew || cur?.status == SessionStatus.SESSION_STATUS_ARCHIVED) return
+        val sid = sessionID
+        spoken += 1
+        io.hermesh.android.Haptic.SENT.play()
+        val queueByDefault = !online || (running && cur?.status != SessionStatus.SESSION_STATUS_WAITING_INPUT && !canLiveSteer)
+        val r = DispatchMessageRequest.newBuilder()
+            .setCommandId(UUID.randomUUID().toString()).setSessionId(sid).setText(text).setLocale(io.hermesh.android.AppLocale.current)
+            .setIntent(if (queueByDefault) DispatchIntent.DISPATCH_INTENT_QUEUE else DispatchIntent.DISPATCH_INTENT_AUTO)
+            .setRuntimeMode(if (model.sharedSession(sid) != null) RuntimeMode.RUNTIME_MODE_UNSPECIFIED else clamped)
+            .setInteractionMode(if (plan) InteractionMode.INTERACTION_MODE_PLAN else InteractionMode.INTERACTION_MODE_CODE)
+        if (selection.instanceId.isNotEmpty()) r.setModelSelection(selection)
+        val before = lastSend
+        lastSend = scope.launch {
+            before?.join()
+            try {
+                val res = api.dispatchMessage(r.build())
+                if (sid == sessionID) noteQueued(res.queuedOffline, if (res.hasRun()) res.run else null, if (res.hasSession()) res.session else null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                model.report(e)
+            }
+        }
     }
 
     /** A turn's command output, sent to the agent as the next message. */

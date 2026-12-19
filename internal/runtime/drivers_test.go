@@ -592,6 +592,14 @@ func runMockCodex() {
 			}
 			finish()
 		case "turn/start":
+			if recFile := os.Getenv("MOCK_CODEX_TITLES_FILE"); recFile != "" && os.Getenv("MOCK_CODEX_RECORD_TURN_ORDER") == "1" {
+				titlesMu.Lock()
+				if f, err := os.OpenFile(recFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+					_, _ = fmt.Fprintln(f, "@turn/start")
+					_ = f.Close()
+				}
+				titlesMu.Unlock()
+			}
 			var p struct {
 				Model  string `json:"model"`
 				Effort string `json:"effort"`
@@ -4405,6 +4413,57 @@ func TestCodexStartSessionPipelinesInitialTitleAndSerializesRename(t *testing.T)
 		}
 		if string(got) != "Seed Title\nFinal Title\n" {
 			t.Fatalf("titles applied in wrong order: %q, want %q", string(got), "Seed Title\nFinal Title\n")
+		}
+	})
+
+	t.Run("defers_initial_title_after_first_turn_start", func(t *testing.T) {
+		titlesFile := filepath.Join(t.TempDir(), "order.txt")
+		drv := codex.NewDriver("")
+		sess, err := drv.StartSession(ctx, runtime.StartSpec{
+			SessionID: "s_cx_pipe_3",
+			Title:     "Seed Title",
+			Workdir:   t.TempDir(),
+			Instance: &sessionv1.ProviderInstanceConfig{
+				InstanceId: "codex",
+				Driver:     "codex",
+				BinaryPath: exe,
+				LaunchArgs: []string{"-test.run=TestHelperMockCLI", "--", "app-server"},
+				Env: map[string]string{
+					"HERMESH_MOCK_DRIVER":          "codex",
+					"MOCK_CODEX_TITLES_FILE":       titlesFile,
+					"MOCK_CODEX_RECORD_TURN_ORDER": "1",
+				},
+			},
+			Selection: &sessionv1.ModelSelection{InstanceId: "codex", Model: "gpt-5.4"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer sess.Close()
+		if err := sess.StartTurn(ctx, runtime.TurnInput{RunID: "r_order", Prompt: "think_then_reply"}); err != nil {
+			t.Fatal(err)
+		}
+		timeout := time.After(5 * time.Second)
+		for done := false; !done; {
+			select {
+			case <-timeout:
+				t.Fatal("timed out waiting for first turn")
+			case ev := <-sess.Events():
+				if ev.Kind == runtime.EventTurnCompleted {
+					done = true
+				}
+			}
+		}
+		deadline := time.Now().Add(2 * time.Second)
+		for {
+			got, _ := os.ReadFile(titlesFile)
+			if string(got) == "@turn/start\nSeed Title\n" {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("RPC order = %q, want %q", string(got), "@turn/start\nSeed Title\n")
+			}
+			time.Sleep(10 * time.Millisecond)
 		}
 	})
 }

@@ -8,7 +8,7 @@ import { fixture, launch, sessionList, snap } from "./app";
 // pages show the account, its places, one place with its switch and the people who asked; adding a channel by
 // token refuses a wrong one, Feishu's QR makes an app that waits for an administrator, and Lark's form says why its
 // app does not work. In the session list a place's conversation has the channel's mark, the place's name, the
-// channel and kind, no rename, and deleting it is clearing the place; its conversation shows who asked, the
+// channel and kind, rename, and deleting it is clearing the place; its conversation shows who asked, the
 // group's talk before it folded away, and where the composer's words go.
 
 test("Her's chat channels: the card, the pages, adding one, and the places' conversations", async () => {
@@ -185,7 +185,7 @@ test("Her's chat channels: the card, the pages, adding one, and the places' conv
   await front.getByRole("button", { name: "更多操作" }).click();
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitem", { name: "删除" })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "重命名" })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: "重命名" })).toBeVisible();
   await menu.getByRole("menuitem", { name: "删除" }).click();
   await expect(sheet).toContainText("清空「前端组」的对话？");
   await sheet.getByRole("button", { name: "取消" }).click();

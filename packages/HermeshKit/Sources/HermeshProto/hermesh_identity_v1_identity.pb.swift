@@ -603,6 +603,11 @@ public nonisolated struct Hermesh_Identity_V1_PushRegistration: Sendable {
   /// Clears the value of `issuedAt`. Subsequent reads from it will return its default value.
   public mutating func clearIssuedAt() {self._issuedAt = nil}
 
+  /// The owner chose on this device, having read what it takes, that it stays
+  /// quiet while they use another one, and so that their devices tell the
+  /// relay whether they are in use (docs/notifications-presence.md).
+  public var onlyInUse: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -828,6 +833,15 @@ public nonisolated struct Hermesh_Identity_V1_Grant: @unchecked Sendable {
 /// seen (and never below min_share_versions). A machine refuses a share
 /// whose grantee, resource or role it does not support, so that a later
 /// kind of share is never let in by an older machine as something else.
+///
+/// Wire-ordering invariant for hardware-signed messages with oneofs:
+/// Go's proto.MarshalOptions{Deterministic: true} marshals all non-oneof
+/// fields before any oneof fields, whereas SwiftProtobuf and Protobuf-Java
+/// marshal fields strictly in ascending tag-number order. Any new field on
+/// Share (or any other hardware-signed message with oneofs) MUST either live
+/// inside a oneof or have a field number smaller than every oneof field
+/// (and pass TestHardwareSignedMessagesFieldOrderMatchesTagOrder), so that
+/// every platform's SigningPreview.strict re-serializes identical wire bytes.
 public nonisolated struct Hermesh_Identity_V1_Share: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -2242,7 +2256,7 @@ nonisolated extension Hermesh_Identity_V1_OwnerDeviceCert: SwiftProtobuf.Message
 
 nonisolated extension Hermesh_Identity_V1_PushRegistration: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".PushRegistration"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}owner_id\0\u{3}device_public_key\0\u{1}token\0\u{1}environment\0\u{3}notice_public_key\0\u{1}kinds\0\u{3}issued_at\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}owner_id\0\u{3}device_public_key\0\u{1}token\0\u{1}environment\0\u{3}notice_public_key\0\u{1}kinds\0\u{3}issued_at\0\u{3}only_in_use\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2257,6 +2271,7 @@ nonisolated extension Hermesh_Identity_V1_PushRegistration: SwiftProtobuf.Messag
       case 5: try { try decoder.decodeSingularBytesField(value: &self.noticePublicKey) }()
       case 6: try { try decoder.decodeRepeatedStringField(value: &self.kinds) }()
       case 7: try { try decoder.decodeSingularMessageField(value: &self._issuedAt) }()
+      case 8: try { try decoder.decodeSingularBoolField(value: &self.onlyInUse) }()
       default: break
       }
     }
@@ -2288,6 +2303,9 @@ nonisolated extension Hermesh_Identity_V1_PushRegistration: SwiftProtobuf.Messag
     try { if let v = self._issuedAt {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
     } }()
+    if self.onlyInUse != false {
+      try visitor.visitSingularBoolField(value: self.onlyInUse, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2299,6 +2317,7 @@ nonisolated extension Hermesh_Identity_V1_PushRegistration: SwiftProtobuf.Messag
     if lhs.noticePublicKey != rhs.noticePublicKey {return false}
     if lhs.kinds != rhs.kinds {return false}
     if lhs._issuedAt != rhs._issuedAt {return false}
+    if lhs.onlyInUse != rhs.onlyInUse {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

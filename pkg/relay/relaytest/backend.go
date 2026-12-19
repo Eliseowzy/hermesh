@@ -327,7 +327,7 @@ func (b *Backend) CloseShareOffer(sharerID, offerID, why string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if o := b.offers[sharerID+"/"+offerID]; o != nil {
-		o.Closed, o.Key = why, nil
+		o.Closed, o.Key, o.RequesterID, o.Request = why, nil, "", nil
 	}
 	return nil
 }

@@ -74,6 +74,10 @@ type filesScope struct {
 	tree  string
 	turn  uint32
 	owner bool
+	// A person the session is shared with: reads only what shown has and, of files outside the
+	// folder or ignored, only what a turn's end kept (pinTurnImages).
+	person bool
+	shown  *shownFiles
 	// A group session's: each member's own scope, by its folder in the session's
 	// (docs/project-groups.md §4.5); copies of the root folder's files, by path.
 	members []memberScope
@@ -146,7 +150,20 @@ func (s *filesScope) route(asked string) (sub *filesScope, rel, mount string) {
 	return s, asked, ""
 }
 
+// filesScope is the scope p reads a session's files in: a person it is shared with, only
+// those the conversation shows (files_shown.go).
 func (e *Engine) filesScope(ctx context.Context, p *Principal, sessionID, runID string) (*filesScope, error) {
+	s, err := e.sessionFilesScope(ctx, p, sessionID, runID)
+	if err == nil && p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_PERSON {
+		err = e.showTo(p, s)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+func (e *Engine) sessionFilesScope(ctx context.Context, p *Principal, sessionID, runID string) (*filesScope, error) {
 	if p == nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
 	}
@@ -296,19 +313,26 @@ func (s *filesScope) now(ctx context.Context, rel string) (string, os.FileInfo, 
 	if err != nil {
 		return "", nil, errFileMissing
 	}
-	if r, err := filepath.Rel(s.real, real); err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) || slices.Contains(strings.Split(filepath.ToSlash(r), "/"), ".git") {
+	r, err := filepath.Rel(s.real, real)
+	if err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) || slices.Contains(strings.Split(filepath.ToSlash(r), "/"), ".git") {
 		return "", nil, errFileOutside
 	}
 	st, err := os.Stat(real)
 	if err != nil {
 		return "", nil, errFileMissing
 	}
-	// What Git ignores (a .env) is the owner's to read, not a grant's.
-	if !s.owner && !st.IsDir() && s.gitDir == s.folder && vcs.Ignored(ctx, s.folder, rel) {
+	// What Git ignores (a .env) is the owner's to read, not a grant's or a person's.
+	if !s.owner && !st.IsDir() && s.hides(ctx, rel, filepath.ToSlash(r)) {
+		if s.person {
+			return "", nil, errFileNotShown
+		}
 		return "", nil, connect.NewError(connect.CodePermissionDenied, errors.New("an ignored file"))
 	}
 	return real, st, nil
 }
+
+// readsKept: whether the scope reads what a turn's end kept (pinTurnImages).
+func (s *filesScope) readsKept() bool { return s.person || s.owner && (s.runID != "" || s.gone) }
 
 // inTree looks rel up in the scope's tree; nil when there is no tree or it is not there.
 func (s *filesScope) inTree(ctx context.Context, rel string) *vcs.TreeEntry {
@@ -331,6 +355,14 @@ func (e *Engine) ResolveFiles(ctx context.Context, p *Principal, req *sessionv1.
 	if len(paths) > 200 {
 		paths = paths[:200]
 	}
+	if s.shown != nil {
+		return e.resolveShown(ctx, s, paths)
+	}
+	return e.resolveFiles(ctx, s, paths)
+}
+
+// resolveFiles resolves paths in a session's scope.
+func (e *Engine) resolveFiles(ctx context.Context, s *filesScope, paths []string) (*sessionv1.ResolveFilesResponse, error) {
 	if s.members == nil {
 		return e.resolveFilesIn(ctx, s, paths)
 	}
@@ -397,10 +429,7 @@ func (e *Engine) resolveFilesIn(ctx context.Context, s *filesScope, paths []stri
 	}
 	for i, f := range out.Files {
 		if !inside[i] {
-			if !s.owner {
-				continue
-			}
-			if s.runID != "" || s.gone {
+			if s.readsKept() {
 				if tib, ok := e.st.TurnImageBlob(s.sessionID, s.runID, f.Path); ok {
 					blobPath := e.st.BlobPath(tib.BlobSHA256)
 					if _, err := os.Stat(blobPath); err == nil {
@@ -411,6 +440,9 @@ func (e *Engine) resolveFilesIn(ctx context.Context, s *filesScope, paths []stri
 						continue
 					}
 				}
+			}
+			if !s.owner {
+				continue
 			}
 			if real, size, ok := outsideReadable(f.Path); ok {
 				f.Kind, f.Size = sessionv1.FileRefKind_FILE_REF_KIND_FILE, uint64(size)
@@ -441,7 +473,7 @@ func (e *Engine) resolveFilesIn(ctx context.Context, s *filesScope, paths []stri
 			}
 			continue
 		}
-		if s.owner && (s.runID != "" || s.gone) {
+		if s.readsKept() {
 			if tib, ok := e.st.TurnImageBlob(s.sessionID, s.runID, abs); ok {
 				blobPath := e.st.BlobPath(tib.BlobSHA256)
 				if _, err := os.Stat(blobPath); err == nil {
@@ -462,7 +494,7 @@ func (e *Engine) resolveFilesIn(ctx context.Context, s *filesScope, paths []stri
 			if isHTMLExt(f.Path) && st.Mode().IsRegular() {
 				f.Title = extractHTMLTitle(readHeadBytes(real, maxHTMLTitleRead))
 			}
-		case errors.Is(err, errFileOutside):
+		case errors.Is(err, errFileOutside), errors.Is(err, errFileNotShown):
 			f.Kind = sessionv1.FileRefKind_FILE_REF_KIND_OUTSIDE
 		default:
 			f.Kind = sessionv1.FileRefKind_FILE_REF_KIND_MISSING
@@ -475,6 +507,9 @@ func (e *Engine) resolveFilesIn(ctx context.Context, s *filesScope, paths []stri
 }
 
 func (e *Engine) ListFiles(ctx context.Context, p *Principal, req *sessionv1.ListFilesRequest) (*sessionv1.ListFilesResponse, error) {
+	if err := denyPersonPrincipal(p); err != nil {
+		return nil, err
+	}
 	s, err := e.filesScope(ctx, p, req.GetSessionId(), req.GetRunId())
 	if err != nil {
 		return nil, err
@@ -811,15 +846,15 @@ func validOutsideBytes(real string, data []byte) bool {
 func (e *Engine) fileSource(ctx context.Context, s *filesScope, asked string) (*fileSource, error) {
 	rel, abs, ok := s.rel(asked)
 	if !ok {
-		if !s.owner {
-			return nil, errFileOutside
-		}
-		if s.runID != "" || s.gone {
+		if s.readsKept() {
 			if tib, ok := e.st.TurnImageBlob(s.sessionID, s.runID, abs); ok {
 				if _, err := os.Stat(e.st.BlobPath(tib.BlobSHA256)); err == nil {
 					return &fileSource{path: abs, size: tib.Size, storeBlob: tib.BlobSHA256, turn: tib.Turn}, nil
 				}
 			}
+		}
+		if !s.owner {
+			return nil, errFileOutside
 		}
 		if real, size, ok := outsideReadable(abs); ok {
 			return &fileSource{path: abs, size: size, real: real}, nil
@@ -835,7 +870,7 @@ func (e *Engine) fileSource(ctx context.Context, s *filesScope, asked string) (*
 		}
 		return &fileSource{path: rel, inside: true, size: x.Size, blob: x.OID, turn: s.turn}, nil
 	}
-	if s.owner && (s.runID != "" || s.gone) {
+	if s.readsKept() {
 		if tib, ok := e.st.TurnImageBlob(s.sessionID, s.runID, abs); ok {
 			if _, err := os.Stat(e.st.BlobPath(tib.BlobSHA256)); err == nil {
 				return &fileSource{path: rel, inside: true, size: tib.Size, storeBlob: tib.BlobSHA256, turn: tib.Turn}, nil
@@ -881,10 +916,14 @@ func (e *Engine) ReadFile(ctx context.Context, p *Principal, req *sessionv1.Read
 	if err != nil {
 		return nil, err
 	}
-	s, asked, _ := s.route(req.GetPath())
+	top := s
+	if !top.shown.shows(ctx, req.GetPath()) {
+		return nil, errFileNotShown
+	}
+	s, asked, mount := s.route(req.GetPath())
 	f, err := e.fileSource(ctx, s, asked)
 	if err != nil {
-		return nil, err
+		return nil, top.told(err)
 	}
 	out := &sessionv1.ReadFileResponse{Path: f.path, Size: uint64(f.size), Kind: sessionv1.FileContentKind_FILE_CONTENT_KIND_TOO_LARGE, MimeType: mimeOf(f.path, nil), Folder: s.folder}
 	if f.turn > 0 {
@@ -893,7 +932,7 @@ func (e *Engine) ReadFile(ctx context.Context, p *Principal, req *sessionv1.Read
 	if f.size <= maxFileImage {
 		data, err := f.bytes(ctx, e, s)
 		if err != nil {
-			return nil, err
+			return nil, top.told(err)
 		}
 		describe(out, data)
 		if f.turn > 0 {
@@ -905,6 +944,12 @@ func (e *Engine) ReadFile(ctx context.Context, p *Principal, req *sessionv1.Read
 		}
 	} else if f.turn > 0 && f.inside {
 		out.Now = compareNow(ctx, s, f.path, nil)
+	}
+	if top.shown != nil { // not the folder's place on this machine
+		out.Folder, out.Path = "", req.GetPath()
+		if f.inside {
+			out.Path = path.Join(mount, f.path)
+		}
 	}
 	return out, nil
 }
@@ -973,10 +1018,14 @@ func (e *Engine) ReadFileBytes(ctx context.Context, p *Principal, req *sessionv1
 	if err != nil {
 		return nil, err
 	}
+	top := s
+	if !top.shown.shows(ctx, req.GetPath()) {
+		return nil, errFileNotShown
+	}
 	s, asked, _ := s.route(req.GetPath())
 	f, err := e.fileSource(ctx, s, asked)
 	if err != nil {
-		return nil, err
+		return nil, top.told(err)
 	}
 	n := int64(req.GetLength())
 	if n <= 0 || n > maxFileChunk {
@@ -992,7 +1041,7 @@ func (e *Engine) ReadFileBytes(ctx context.Context, p *Principal, req *sessionv1
 		if f.blob != "" || f.storeBlob != "" || !f.inside {
 			data, err := f.bytes(ctx, e, s)
 			if err != nil {
-				return nil, err
+				return nil, top.told(err)
 			}
 			if off < int64(len(data)) {
 				out.Data = data[off:min(off+n, int64(len(data)))]
@@ -1006,7 +1055,7 @@ func (e *Engine) ReadFileBytes(ctx context.Context, p *Principal, req *sessionv1
 			buf := make([]byte, n)
 			got, err := fh.ReadAt(buf, off)
 			if err != nil && !errors.Is(err, io.EOF) {
-				return nil, err
+				return nil, top.told(err)
 			}
 			out.Data = buf[:got]
 		}
@@ -1113,7 +1162,7 @@ func (e *Engine) pinTurnImages(ctx context.Context, sessionID, runID string, ord
 // Markdown links, images, and single-line inline code spans in an assistant reply.
 func replyImageCandidates(text string) []string {
 	var out []string
-	add := func(raw string) {
+	scanReply(text, func(raw string, _ bool) {
 		t := strings.TrimSpace(raw)
 		if t == "" || strings.HasPrefix(t, "#") {
 			return
@@ -1144,7 +1193,13 @@ func replyImageCandidates(text string) []string {
 		if isRasterImageExt(t) || isOutsideArtifactDocExt(t) {
 			out = append(out, t)
 		}
-	}
+	})
+	return out
+}
+
+// scanReply gives add each link's and picture's target in a reply, and each single-line span
+// of inline code (link false).
+func scanReply(text string, add func(raw string, link bool)) {
 	for i := 0; i < len(text); i++ {
 		switch text[i] {
 		case ']':
@@ -1158,7 +1213,7 @@ func replyImageCandidates(text string) []string {
 			if j < len(text) && text[j] == '<' {
 				end := strings.IndexByte(text[j+1:], '>')
 				if end >= 0 {
-					add(text[j+1 : j+1+end])
+					add(text[j+1:j+1+end], true)
 					if close := strings.IndexByte(text[j+1+end:], ')'); close >= 0 {
 						i = j + 1 + end + close
 					}
@@ -1184,7 +1239,7 @@ func replyImageCandidates(text string) []string {
 				if sp := strings.IndexAny(target, " \t"); sp > 0 && (strings.HasPrefix(target[sp+1:], `"`) || strings.HasPrefix(target[sp+1:], `'`)) {
 					target = strings.TrimSpace(target[:sp])
 				}
-				add(target)
+				add(target, true)
 				i = k
 			}
 		case '`':
@@ -1196,12 +1251,11 @@ func replyImageCandidates(text string) []string {
 			}
 			end := strings.IndexByte(text[i+1:], '`')
 			if end > 0 && end <= 300 && !strings.ContainsRune(text[i+1:i+1+end], '\n') {
-				add(text[i+1 : i+1+end])
+				add(text[i+1:i+1+end], false)
 				i += end + 1
 			}
 		}
 	}
-	return out
 }
 
 // mimeOf is a file's type by its name, else by its first bytes.

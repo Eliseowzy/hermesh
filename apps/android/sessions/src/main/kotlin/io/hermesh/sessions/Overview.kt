@@ -30,6 +30,11 @@ sealed class Need {
         override val id get() = "sr:$offerId"
     }
 
+    /** A session has collaborator messages waiting for the owner (docs/collaboration-collaborator.md §3.5). */
+    data class Proposals(val sessionId: String) : Need() {
+        override val id get() = "pr:$sessionId"
+    }
+
     /** An invite to someone's session, sent to this account's email address (§4.10), by the offer's id. */
     data class ShareInvite(val offerId: String) : Need() {
         override val id get() = "si:$offerId"
@@ -76,13 +81,19 @@ fun needs(
     secondDevice: Boolean,
     shareRequests: List<String> = emptyList(),
     shareInvites: List<String> = emptyList(),
-): List<Need> =
-    team.waiting.map { Need.Question(it.sessionId) } + pairings.map { Need.Pairing(it) } + shareRequests.map { Need.ShareRequest(it) } +
-        shareInvites.map { Need.ShareInvite(it) } + team.failed.map { Need.Failed(it.sessionId) } +
+): List<Need> {
+    val seenProposals = HashSet<String>()
+    val proposed = (team.waiting + team.running + team.failed + team.finished)
+        .filter { it.pendingProposals > 0 && seenProposals.add(it.sessionId) }
+        .sortedByDescending { it.updatedDate }
+        .map { Need.Proposals(it.sessionId) }
+    return team.waiting.map { Need.Question(it.sessionId) } + pairings.map { Need.Pairing(it) } + shareRequests.map { Need.ShareRequest(it) } +
+        proposed + shareInvites.map { Need.ShareInvite(it) } + team.failed.map { Need.Failed(it.sessionId) } +
         expiring.map { Need.Expiring(it) } + listOfNotNull(
             Need.Guide.takeIf { guide }, Need.HerOff.takeIf { herOff },
             Need.NotificationsOff.takeIf { notificationsOff }, Need.SecondDevice.takeIf { secondDevice },
         )
+}
 
 /**
  * Which of the needs is in front of the deck: the one that was, while it is still there; else the one that took its
@@ -95,7 +106,9 @@ fun deckFront(needs: List<Need>, was: String?, at: Int): Int {
 
 /** What just came that waits on the owner (a question, a request to connect or to share): it goes in front of the deck. */
 fun arrived(needs: List<Need>, before: List<String>): Need? =
-    needs.firstOrNull { (it is Need.Question || it is Need.Pairing || it is Need.ShareRequest || it is Need.ShareInvite) && it.id !in before }
+    needs.firstOrNull {
+        (it is Need.Question || it is Need.Pairing || it is Need.ShareRequest || it is Need.Proposals || it is Need.ShareInvite) && it.id !in before
+    }
 
 /**
  * Who may use the owner's environments, the environments, and one line per (sender, environment) pair that has

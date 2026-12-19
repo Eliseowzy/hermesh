@@ -131,7 +131,6 @@ import {
   clearBranchBase,
   clearPendingCheckoutBranch,
   forgetHer,
-  keepProjects,
   keepProviders,
   lastProjects,
   lastProviders,
@@ -168,6 +167,7 @@ import { Faces, modeName, ObserverBar, SharedGone, useFaces } from "./share/Shar
 import { ProposalCards } from "./session/Proposals";
 import type { PermissionMode } from "@hermesh/her-protocol";
 import { environments } from "./her/environments";
+import { SessionLogo } from "./her/ChannelMark";
 import { noteHerMode, peekHerMode } from "./her/connection";
 import { keptFrom } from "./her/kept";
 import { AgentEmptyAsk, Aurora, BothEmptyAsk, hasRememberedWho, HerAsk, herMachine, nextWhoForKey, Presence, rememberedWho, rememberHerMachine, rememberWho, type Who } from "./session/Presence";
@@ -289,8 +289,16 @@ function workspaceFor(place: Place | undefined, branches: Branches | undefined, 
  * at once (also while its machine cannot be reached).
  */
 const keptProjections = new Map<string, SessionProjection>();
-const keepAtMost = 6;
+const keepAtMost = 20;
 const PAGE_ITEM_LIMIT = 80;
+const purgedSessions = new Set<(id: string) => void>();
+
+export function forgetKeptProjection(id: string) {
+  if (!id) return;
+  keptProjections.delete(id);
+  setPanelOpen(panelOf(id), false, false);
+  for (const cb of purgedSessions) cb(id);
+}
 
 /** A new session's first message, from Send until its machine answers: what was asked, when, and why it was refused. */
 type Starting = { req: MessageInitShape<typeof StartSessionRequestSchema>; files: AttachmentRef[]; at: Date; refused?: string };
@@ -307,7 +315,11 @@ function startedProjection(res: StartSessionResponse, st: Starting): SessionProj
 
 const firstLine = (text: string) => text.split("\n").map((l) => l.trim()).find((l) => l) ?? "";
 
-function rememberProjection(id: string, proj: SessionProjection) {
+export function hasKeptProjection(id: string): boolean {
+  return keptProjections.has(id);
+}
+
+export function rememberProjection(id: string, proj: SessionProjection) {
   if (!id || proj.items.length === 0) return;
   keptProjections.delete(id);
   keptProjections.set(id, proj);
@@ -353,6 +365,8 @@ export function SessionPage() {
     if (shared && activeSessionId) openShared.current = { id: activeSessionId, name: sharerName };
     else if (was && was.id === activeSessionId && st.sharing && dropping.current !== was.id) {
       openShared.current = null;
+      forgetKeptProjection(was.id);
+      forgetSessionDraft(was.id);
       setGoneShare(was);
     } else openShared.current = null;
   }, [shared, activeSessionId, sharerName, st.sharing]);
@@ -361,6 +375,24 @@ export function SessionPage() {
   const [projection, setProjection] = useState<SessionProjection | null>(() =>
     activeSessionId ? keptProjections.get(activeSessionId) ?? null : null,
   );
+  useEffect(() => {
+    const onPurge = (id: string) => {
+      if (projectionRef.current?.session?.sessionId === id || activeSessionId === id) {
+        projectionRef.current = null;
+        setProjection((cur) => (!cur || !cur.session || cur.session.sessionId === id ? null : cur));
+      }
+      setQuotesBy((m) => {
+        if (!(id in m)) return m;
+        const next = { ...m };
+        delete next[id];
+        return next;
+      });
+    };
+    purgedSessions.add(onPurge);
+    return () => {
+      purgedSessions.delete(onPurge);
+    };
+  }, [activeSessionId]);
   /** The session's events are followed: its subscription has been open a moment (the effect that follows it). */
   const [following, setFollowing] = useState(false);
   const [providers, setProviders] = useState<ProviderInstance[]>([]);
@@ -369,12 +401,6 @@ export function SessionPage() {
   const [providersStale, setProvidersStale] = useState(false);
   const [maxCeiling, setMaxCeiling] = useState<RuntimeMode>(RuntimeMode.FULL_ACCESS);
 
-  // Each machine's projects as last read, for when it is offline (choices.ts); a machine that
-  // answers has its own, live.
-  useEffect(() => {
-    const answered = st.machines.filter((m) => (m.online || m.local) && st.projects.some((p) => p.machineId === m.machineId));
-    keepProjects(st.projects, answered.map((m) => m.machineId));
-  }, [st.projects, st.machines]);
   const projectsOn = (mid: string): { list: Project[]; stale: boolean } => {
     const live = st.projects.filter((p) => p.machineId === mid);
     const m = st.machines.find((x) => x.machineId === mid);
@@ -1301,14 +1327,18 @@ export function SessionPage() {
           sessionId: activeSessionId,
           proposalId: p.proposalId,
           revision: p.revision,
-          change: { case: "edit", value: {
-            text: withPdf(text, pdf.parts, undefined, attachments.filter(isImageAttachment).length),
-            attachments: await withRegions(attachments, pdf.parts),
-            quotes: p.quotes,
-          } },
+          change: {
+            case: "edit",
+            value: {
+              text: withPdf(text, pdf.parts, undefined, attachments.filter(isImageAttachment).length),
+              attachments: await withRegions(attachments, pdf.parts),
+              quotes: sentQuotes.map((q) => ({ itemId: q.ref, own: q.own, text: q.text, partial: q.partial, note: q.note ?? "", mark: q.mark === true })),
+            },
+          },
         });
         pdf.update([]);
         clearDraft(key);
+        setQuotesBy((m) => ({ ...m, [activeSessionId]: [] }));
         setEditingProposal(null);
       } catch (e) {
         st.show(errorText(e));
@@ -1907,6 +1937,10 @@ export function SessionPage() {
       ownerName={sharerName}
       mode={modeName(currentSession?.effectiveRuntimeMode)}
       model={currentSession?.modelSelection}
+      agent={currentSession?.agent}
+      interactionMode={currentSession?.interactionMode === InteractionMode.PLAN ? InteractionMode.PLAN : InteractionMode.CODE}
+      sessionId={activeSessionId}
+      machineId={currentSession?.machineId}
       person={(id, label) => personById(st.sharing, id, label)}
       busy={proposalBusy}
       act={{
@@ -1914,6 +1948,16 @@ export function SessionPage() {
         decline: (p) => onProposal(p, () => sessionApi.resolveProposal({ sessionId: activeSessionId, proposalId: p.proposalId, revision: p.revision, send: false })),
         edit: (p) => {
           restoreDraft(sessionDraftKey(activeSessionId), { text: p.text, attachments: p.attachments });
+          setQuotes(
+            p.quotes.map((q) => ({
+              ref: q.itemId,
+              own: q.own,
+              text: q.text,
+              partial: q.partial,
+              ...(q.note ? { note: q.note } : {}),
+              ...(q.mark ? { mark: true } : {}),
+            })),
+          );
           setEditingProposal(p);
         },
         withdraw: (p) =>
@@ -2223,9 +2267,11 @@ export function SessionPage() {
             local: sessionMachineLocal,
             online: sessionMachineOnline,
             machineName: sessionMachineLabel,
+            shared: observing,
+            running: observing && running,
           }
         : null,
-    [activeSessionId, sessionMachine, sessionMachineLocal, sessionMachineOnline, sessionMachineLabel],
+    [activeSessionId, sessionMachine, sessionMachineLocal, sessionMachineOnline, sessionMachineLabel, observing, running],
   );
   seedSessionGitStatus(currentSession?.gitStatus);
   const sessionRepoUrl = currentSession?.gitStatus?.repoUrl ?? "";
@@ -2526,6 +2572,15 @@ export function SessionPage() {
   const header = (
     <>
       <div className="ctitle">
+        {activeSessionId && currentSession && (currentSession.herSource || currentSession.agent) && (
+          <span
+            className="ctitle-logo no-drag"
+            data-testid="session-agent-logo"
+            title={agentLabel || undefined}
+          >
+            <SessionLogo s={currentSession} size={16} />
+          </span>
+        )}
         {renamingHeaderTitle && currentSession ? (
           <TitleInput
             key={currentSession.sessionId}
@@ -2666,6 +2721,8 @@ export function SessionPage() {
                         dropping.current = "";
                         throw e;
                       }
+                      forgetKeptProjection(activeSessionId);
+                      forgetSessionDraft(activeSessionId);
                       st.set({ selection: { kind: "overview" } });
                     },
                   },

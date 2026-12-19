@@ -505,7 +505,7 @@ func (n *Machine) mountMeshReadHandlers(mux *http.ServeMux) {
 	})
 	svcPath, svcHandler := sessionv1connect.NewSessionServiceHandler(
 		&sessionToolsSessionSvc{n: n},
-		connect.WithInterceptors(readOnlyInterceptor),
+		connect.WithInterceptors(readOnlyInterceptor, hideSeenFrom{hide: func(context.Context) bool { return true }}),
 	)
 	mux.Handle(svcPath, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth := strings.TrimSpace(r.Header.Get("Authorization"))

@@ -673,6 +673,26 @@ public nonisolated struct Hermesh_Relay_V1_NotifyRequest: Sendable {
 
   public var notices: [Hermesh_Relay_V1_SealedNotice] = []
 
+  /// Threads whose notices the owner has dealt with: the relay takes back
+  /// what it sent of them.
+  public var settled: [Hermesh_Relay_V1_SettledThread] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// The notices of thread up to seq are dealt with: seen, answered, or no
+/// longer waiting.
+public nonisolated struct Hermesh_Relay_V1_SettledThread: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var thread: String = String()
+
+  public var seq: UInt64 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -706,6 +726,17 @@ public nonisolated struct Hermesh_Relay_V1_SealedNotice: Sendable {
 
   /// Groups one session's notices (a hash, not the session id).
   public var thread: String = String()
+
+  /// Grows with each notice and SettledThread of a thread, so that the two
+  /// may arrive in either order. 0 from a machine that settles none.
+  public var seq: UInt64 = 0
+
+  /// What it is, for how long it may wait while the owner uses another device:
+  /// "question", "session_request" and "her_request" ask for something,
+  /// "turn_done", "failure" and "her_reply" tell of a result. Set only for a
+  /// device whose registration says only_in_use; a notice without it never
+  /// waits.
+  public var alert: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1370,6 +1401,70 @@ public nonisolated struct Hermesh_Relay_V1_RegisterPushResponse: Sendable {
   public init() {}
 }
 
+/// Nothing else is ever added here without asking the owner again: what they
+/// agreed to says that this one state is all that is sent
+/// (docs/notifications-presence.md §1.1).
+public nonisolated struct Hermesh_Relay_V1_ReportActivityRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The device is in use, and shows the owner's notifications.
+  public var inUse: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hermesh_Relay_V1_ReportActivityResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var activity: Hermesh_Relay_V1_Activity {
+    get {_activity ?? Hermesh_Relay_V1_Activity()}
+    set {_activity = newValue}
+  }
+  /// Returns true if `activity` has been explicitly set.
+  public var hasActivity: Bool {self._activity != nil}
+  /// Clears the value of `activity`. Subsequent reads from it will return its default value.
+  public mutating func clearActivity() {self._activity = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _activity: Hermesh_Relay_V1_Activity? = nil
+}
+
+/// What a device needs to know to report whether it is in use, and to keep
+/// quiet while another one is.
+public nonisolated struct Hermesh_Relay_V1_Activity: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The owner's consent: the registrations that say only_in_use, each signed
+  /// by its device. A device reports only once one of them verifies; with none
+  /// nobody reports.
+  public var consents: [Hermesh_Relay_V1_PushTarget] = []
+
+  /// Another device of the owner's is in use: one that is not need not show
+  /// a notification.
+  public var inUseElsewhere: Bool = false
+
+  /// How often a device in use says so again, and after how long without
+  /// input a computer no longer is.
+  public var everySeconds: UInt32 = 0
+
+  public var idleSeconds: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public nonisolated struct Hermesh_Relay_V1_GetPairingRequestRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1612,6 +1707,16 @@ public nonisolated struct Hermesh_Relay_V1_OwnerUpdate: Sendable {
   /// Clears the value of `sharedWithMe`. Subsequent reads from it will return its default value.
   public mutating func clearSharedWithMe() {self._sharedWithMe = nil}
 
+  /// Unset where the relay sends no notifications.
+  public var activity: Hermesh_Relay_V1_Activity {
+    get {_activity ?? Hermesh_Relay_V1_Activity()}
+    set {_activity = newValue}
+  }
+  /// Returns true if `activity` has been explicitly set.
+  public var hasActivity: Bool {self._activity != nil}
+  /// Clears the value of `activity`. Subsequent reads from it will return its default value.
+  public mutating func clearActivity() {self._activity = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1621,6 +1726,7 @@ public nonisolated struct Hermesh_Relay_V1_OwnerUpdate: Sendable {
   fileprivate var _pairings: Hermesh_Relay_V1_ListPairingRequestsResponse? = nil
   fileprivate var _shares: Hermesh_Relay_V1_ListSharesResponse? = nil
   fileprivate var _sharedWithMe: Hermesh_Relay_V1_ListSharedWithMeResponse? = nil
+  fileprivate var _activity: Hermesh_Relay_V1_Activity? = nil
 }
 
 /// Person is how the relay's operator knows another owner: by the account
@@ -3937,7 +4043,7 @@ nonisolated extension Hermesh_Relay_V1_LeaveRequest: SwiftProtobuf.Message, Swif
 
 nonisolated extension Hermesh_Relay_V1_NotifyRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".NotifyRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}notices\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}notices\0\u{1}settled\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3946,6 +4052,7 @@ nonisolated extension Hermesh_Relay_V1_NotifyRequest: SwiftProtobuf.Message, Swi
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeRepeatedMessageField(value: &self.notices) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.settled) }()
       default: break
       }
     }
@@ -3955,11 +4062,50 @@ nonisolated extension Hermesh_Relay_V1_NotifyRequest: SwiftProtobuf.Message, Swi
     if !self.notices.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.notices, fieldNumber: 1)
     }
+    if !self.settled.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.settled, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hermesh_Relay_V1_NotifyRequest, rhs: Hermesh_Relay_V1_NotifyRequest) -> Bool {
     if lhs.notices != rhs.notices {return false}
+    if lhs.settled != rhs.settled {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_SettledThread: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SettledThread"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}thread\0\u{1}seq\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.thread) }()
+      case 2: try { try decoder.decodeSingularUInt64Field(value: &self.seq) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.thread.isEmpty {
+      try visitor.visitSingularStringField(value: self.thread, fieldNumber: 1)
+    }
+    if self.seq != 0 {
+      try visitor.visitSingularUInt64Field(value: self.seq, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_SettledThread, rhs: Hermesh_Relay_V1_SettledThread) -> Bool {
+    if lhs.thread != rhs.thread {return false}
+    if lhs.seq != rhs.seq {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -3986,7 +4132,7 @@ nonisolated extension Hermesh_Relay_V1_NotifyResponse: SwiftProtobuf.Message, Sw
 
 nonisolated extension Hermesh_Relay_V1_SealedNotice: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SealedNotice"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}device_key_id\0\u{1}sealed\0\u{1}kind\0\u{1}thread\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}device_key_id\0\u{1}sealed\0\u{1}kind\0\u{1}thread\0\u{1}seq\0\u{1}alert\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3998,6 +4144,8 @@ nonisolated extension Hermesh_Relay_V1_SealedNotice: SwiftProtobuf.Message, Swif
       case 2: try { try decoder.decodeSingularBytesField(value: &self.sealed) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.kind) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.thread) }()
+      case 5: try { try decoder.decodeSingularUInt64Field(value: &self.seq) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.alert) }()
       default: break
       }
     }
@@ -4016,6 +4164,12 @@ nonisolated extension Hermesh_Relay_V1_SealedNotice: SwiftProtobuf.Message, Swif
     if !self.thread.isEmpty {
       try visitor.visitSingularStringField(value: self.thread, fieldNumber: 4)
     }
+    if self.seq != 0 {
+      try visitor.visitSingularUInt64Field(value: self.seq, fieldNumber: 5)
+    }
+    if !self.alert.isEmpty {
+      try visitor.visitSingularStringField(value: self.alert, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -4024,6 +4178,8 @@ nonisolated extension Hermesh_Relay_V1_SealedNotice: SwiftProtobuf.Message, Swif
     if lhs.sealed != rhs.sealed {return false}
     if lhs.kind != rhs.kind {return false}
     if lhs.thread != rhs.thread {return false}
+    if lhs.seq != rhs.seq {return false}
+    if lhs.alert != rhs.alert {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -5229,6 +5385,115 @@ nonisolated extension Hermesh_Relay_V1_RegisterPushResponse: SwiftProtobuf.Messa
   }
 }
 
+nonisolated extension Hermesh_Relay_V1_ReportActivityRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReportActivityRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}in_use\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.inUse) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.inUse != false {
+      try visitor.visitSingularBoolField(value: self.inUse, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_ReportActivityRequest, rhs: Hermesh_Relay_V1_ReportActivityRequest) -> Bool {
+    if lhs.inUse != rhs.inUse {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_ReportActivityResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReportActivityResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}activity\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._activity) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._activity {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_ReportActivityResponse, rhs: Hermesh_Relay_V1_ReportActivityResponse) -> Bool {
+    if lhs._activity != rhs._activity {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hermesh_Relay_V1_Activity: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".Activity"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}consents\0\u{3}in_use_elsewhere\0\u{3}every_seconds\0\u{3}idle_seconds\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.consents) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.inUseElsewhere) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.everySeconds) }()
+      case 4: try { try decoder.decodeSingularUInt32Field(value: &self.idleSeconds) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.consents.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.consents, fieldNumber: 1)
+    }
+    if self.inUseElsewhere != false {
+      try visitor.visitSingularBoolField(value: self.inUseElsewhere, fieldNumber: 2)
+    }
+    if self.everySeconds != 0 {
+      try visitor.visitSingularUInt32Field(value: self.everySeconds, fieldNumber: 3)
+    }
+    if self.idleSeconds != 0 {
+      try visitor.visitSingularUInt32Field(value: self.idleSeconds, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Relay_V1_Activity, rhs: Hermesh_Relay_V1_Activity) -> Bool {
+    if lhs.consents != rhs.consents {return false}
+    if lhs.inUseElsewhere != rhs.inUseElsewhere {return false}
+    if lhs.everySeconds != rhs.everySeconds {return false}
+    if lhs.idleSeconds != rhs.idleSeconds {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension Hermesh_Relay_V1_GetPairingRequestRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetPairingRequestRequest"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}code\0")
@@ -5539,7 +5804,7 @@ nonisolated extension Hermesh_Relay_V1_WatchOwnerRequest: SwiftProtobuf.Message,
 
 nonisolated extension Hermesh_Relay_V1_OwnerUpdate: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OwnerUpdate"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}machines\0\u{1}clients\0\u{1}pairings\0\u{3}delta_streams\0\u{1}shares\0\u{3}shared_with_me\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}machines\0\u{1}clients\0\u{1}pairings\0\u{3}delta_streams\0\u{1}shares\0\u{3}shared_with_me\0\u{1}activity\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -5553,6 +5818,7 @@ nonisolated extension Hermesh_Relay_V1_OwnerUpdate: SwiftProtobuf.Message, Swift
       case 4: try { try decoder.decodeRepeatedStringField(value: &self.deltaStreams) }()
       case 5: try { try decoder.decodeSingularMessageField(value: &self._shares) }()
       case 6: try { try decoder.decodeSingularMessageField(value: &self._sharedWithMe) }()
+      case 7: try { try decoder.decodeSingularMessageField(value: &self._activity) }()
       default: break
       }
     }
@@ -5581,6 +5847,9 @@ nonisolated extension Hermesh_Relay_V1_OwnerUpdate: SwiftProtobuf.Message, Swift
     try { if let v = self._sharedWithMe {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
     } }()
+    try { if let v = self._activity {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -5591,6 +5860,7 @@ nonisolated extension Hermesh_Relay_V1_OwnerUpdate: SwiftProtobuf.Message, Swift
     if lhs.deltaStreams != rhs.deltaStreams {return false}
     if lhs._shares != rhs._shares {return false}
     if lhs._sharedWithMe != rhs._sharedWithMe {return false}
+    if lhs._activity != rhs._activity {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

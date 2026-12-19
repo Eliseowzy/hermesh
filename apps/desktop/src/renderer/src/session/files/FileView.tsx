@@ -12,7 +12,7 @@ import { useStore } from "../../store";
 import { sessions } from "../../api";
 import { Markdown } from "../Markdown";
 import { refersToOwnFiles } from "../attachments";
-import { readAll, sizeText, type SessionFile } from "./files";
+import { outsideText, readAll, sizeText, type FilesHome, type SessionFile } from "./files";
 import "../../her/preview/preview.css";
 import "./files.css";
 
@@ -48,11 +48,11 @@ function CodeBlock(props: CodeViewProps) {
 // the lines a reply pointed at; the bar at its foot says when a reply's file is different now.
 
 /** Why a file could not be read, as the owner reads it. */
-export function fileError(e: unknown, machine: string): string {
+export function fileError(e: unknown, machine: string, home: FilesHome | null = null): string {
   const t = i18n.getFixedT(null, "session");
   const err = ConnectError.from(e);
   if (err.code === Code.NotFound) return t("files.notFound");
-  if (err.code === Code.PermissionDenied) return t("files.outside");
+  if (err.code === Code.PermissionDenied) return t(outsideText(home));
   if (err.code === Code.Unavailable || err.code === Code.DeadlineExceeded) return t("files.offline", { machine });
   return t("files.failed", { message: err.rawMessage });
 }

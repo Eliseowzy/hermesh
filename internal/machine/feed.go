@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -159,6 +160,9 @@ func (n *Machine) Watch(ctx context.Context, p *Principal, req *machinev1.WatchR
 	if p.Kind != PrincipalVisitor {
 		n.CheckAgents(false, AgentsOnce)
 	}
+	if p.Kind == PrincipalOwner {
+		n.icons().checkAll(false)
+	}
 	status := n.statusFor(p)
 	first.Status = status
 	work := n.workSeqFor(p)
@@ -178,6 +182,11 @@ func (n *Machine) Watch(ctx context.Context, p *Principal, req *machinev1.WatchR
 			mMachineWatchKick.Inc()
 		case <-tick.C:
 			mMachineWatchTick.Inc()
+		}
+		if p.Kind == PrincipalVisitor {
+			if err := n.liveShare(p.Share); err != nil {
+				return connect.NewError(connect.CodePermissionDenied, err)
+			}
 		}
 		m, now, err := n.changesSince(ctx, p, req.View, at)
 		if err != nil {

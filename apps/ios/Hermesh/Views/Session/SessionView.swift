@@ -237,9 +237,9 @@ struct StepView: View, Equatable {
             }
         case .planReview(_, let title, let approved, let by):
             SettledPlanReviewCard(title: title, approved: approved, by: by)
-        case .turnEnd(_, let end, _):
+        case .turnEnd(_, let end, _, let interruptedBy):
             if end.isError, isInterruption(end.hasFailure ? end.failure : nil) {
-                interruptNote(end.failure)
+                interruptNote(end.failure, actor: interruptedBy)
             } else if end.isError, !(session.isFailed && sameFailure(session.progress.lastFailure, end.failure)) {
                 FailLine(title: String(localized: "Turn \(end.turn) failed: \(failureTitle(end.failure.kind, failure: end.failure))"), message: end.failure.message)
             }
@@ -255,11 +255,24 @@ struct StepView: View, Equatable {
     }
 
     /// A turn stopped on purpose: by you, by one of your agents, or by Hermesh. That it can go on, the box under it shows.
-    private func interruptNote(_ f: Failure) -> some View {
-        let by = interrupter(f)
-        let label = model.clients.first { $0.clientID == by }?.label
-        let text = by == "owner" ? String(localized: "You interrupted this turn")
-            : label.map { String(localized: "\(AgentLogo.name($0)) interrupted this turn") } ?? String(localized: "This turn was interrupted")
+    private func interruptNote(_ f: Failure, actor: Hermesh_Session_V1_Actor? = nil) -> some View {
+        let shared = model.sharedSession(session.sessionID)
+        let attribution = interruptAttribution(
+            failure: f,
+            actor: actor,
+            myOwnerID: model.status.ownerID,
+            sharedOwnerName: shared.map { personName($0.sharer) },
+            clientName: { id in model.clients.first { $0.clientID == id }.map { AgentLogo.name($0.label) } },
+            personName: { id, label in
+                let name = model.person(id, label: label).name
+                return name.isEmpty ? nil : name
+            }
+        )
+        let text = switch attribution {
+        case .you: String(localized: "You interrupted this turn")
+        case .named(let name): String(localized: "\(name) interrupted this turn")
+        case .unknown: String(localized: "This turn was interrupted")
+        }
         return TurnNote(text: text)
     }
 }

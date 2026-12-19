@@ -56,6 +56,11 @@ type Place struct {
 	// Name is the group's name, or the person's for a direct chat; empty when the channel did not
 	// say.
 	Name string `json:"name"`
+	// Thread is an optional thread or topic id inside the chat (e.g. a Telegram private-chat
+	// thread or supergroup forum topic); empty for the chat's main stream.
+	Thread string `json:"thread,omitempty"`
+	// ThreadName is the thread or topic's title when the channel gave one; empty otherwise.
+	ThreadName string `json:"thread_name,omitempty"`
 }
 
 // Person is someone on the channel, by the channel's id of them.
@@ -120,6 +125,14 @@ type Left struct {
 	Place Place
 }
 
+// PlaceUpdate is metadata learned about a place outside a regular chat message (e.g. a
+// Telegram forum topic created or renamed). Renamed is true when a user explicitly edited the
+// topic's name.
+type PlaceUpdate struct {
+	Place   Place
+	Renamed bool
+}
+
 // State is how an adapter's connection is.
 type State int
 
@@ -156,6 +169,7 @@ type Sink interface {
 	Click(Click) string
 	Joined(Joined)
 	Left(Left)
+	PlaceUpdated(PlaceUpdate)
 	Status(Status)
 }
 
@@ -288,6 +302,12 @@ type HistoryReader interface {
 // MemberLister is an optional capability for channels whose API can list a group's members.
 type MemberLister interface {
 	Members(ctx context.Context, group Place) ([]Person, error)
+}
+
+// TopicRenamer is an optional capability for channels whose API can rename a thread/topic
+// (e.g. Telegram's editForumTopic).
+type TopicRenamer interface {
+	RenameTopic(ctx context.Context, place Place, name string) error
 }
 
 // ErrUnauthorized is the channel refusing the credentials.

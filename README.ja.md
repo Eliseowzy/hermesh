@@ -279,7 +279,7 @@ hermesh message hook claude --install                      # または codex：�
 
 **オーケストレーション側エージェント（タスク依頼元）：** Her、MCP 対応のすべてのアシスタント（ChatGPT、Claude.ai、Grok Bot、Muse、Cursor）、および `hermesh` CLI を呼び出せるあらゆるエージェント。
 
-**コーディングエージェント（タスク実行側）：** Claude Code と Codex にネイティブ対応するほか、[Agent Client Protocol (ACP)](https://agentclientprotocol.com) 経由で Google Antigravity、Cursor、GitHub Copilot CLI、OpenCode、Qwen Code、QwenPaw、Goose、Augment、Kimi、Kiro、Qoder、Grok、DeepSeek Harness、CodeBuddy Code、MiniMax Code に対応しています。
+**コーディングエージェント（タスク実行側）：** Claude Code と Codex にネイティブ対応するほか、[Agent Client Protocol (ACP)](https://agentclientprotocol.com) 経由で Google Antigravity、Cursor、GitHub Copilot CLI、OpenCode、Qwen Code、QwenPaw、Goose、OMP、Augment、Kimi、Kiro、Qoder、Grok、DeepSeek Harness、CodeBuddy Code、MiniMax Code に対応しています。
 
 <details>
 <summary>各コーディングエージェントとの連携方式</summary>
@@ -295,6 +295,7 @@ hermesh message hook claude --install                      # または codex：�
 | `qwen` | Qwen Code | `qwen --acp` |
 | `qwenpaw` | QwenPaw | `qwenpaw acp`（モデルの設定が必要、通常対話モードのみ対応） |
 | `goose` | Goose | `goose acp` |
+| `omp` | OMP | `omp acp` |
 | `auggie` | Augment | `auggie --acp` |
 | `kimi` / `kiro` / `qoder` / `grok` | Kimi CLI / Kiro CLI / Qoder CLI / Grok | 各ツールのネイティブ ACP エントリポイント |
 | `deepseek` | DeepSeek Harness | `dsh --profile acp`、または DSH デスクトップアプリ同梱バイナリ |

@@ -80,6 +80,15 @@ const (
 	// MachineAdminServiceReleaseWorkspacesProcedure is the fully-qualified name of the
 	// MachineAdminService's ReleaseWorkspaces RPC.
 	MachineAdminServiceReleaseWorkspacesProcedure = "/hermesh.machine.v1.MachineAdminService/ReleaseWorkspaces"
+	// MachineAdminServiceListProjectPicturesProcedure is the fully-qualified name of the
+	// MachineAdminService's ListProjectPictures RPC.
+	MachineAdminServiceListProjectPicturesProcedure = "/hermesh.machine.v1.MachineAdminService/ListProjectPictures"
+	// MachineAdminServiceGetProjectPictureProcedure is the fully-qualified name of the
+	// MachineAdminService's GetProjectPicture RPC.
+	MachineAdminServiceGetProjectPictureProcedure = "/hermesh.machine.v1.MachineAdminService/GetProjectPicture"
+	// MachineAdminServiceSetProjectIconProcedure is the fully-qualified name of the
+	// MachineAdminService's SetProjectIcon RPC.
+	MachineAdminServiceSetProjectIconProcedure = "/hermesh.machine.v1.MachineAdminService/SetProjectIcon"
 )
 
 // MachineServiceClient is a client for the hermesh.machine.v1.MachineService service.
@@ -362,6 +371,14 @@ type MachineAdminServiceClient interface {
 	// next message checks it out again. One that cannot be released is kept
 	// and says why; the others go on.
 	ReleaseWorkspaces(context.Context, *v1.ReleaseWorkspacesRequest) (*v1.ReleaseWorkspacesResponse, error)
+	// The icons in a project's files, for the owner to choose one
+	// (docs/project-icons.md §6.2): looked for when the panel opens.
+	ListProjectPictures(context.Context, *v1.ListProjectPicturesRequest) (*v1.ListProjectPicturesResponse, error)
+	// The picture a project's icon names: its content never changes, so a
+	// device reads it once.
+	GetProjectPicture(context.Context, *v1.GetProjectPictureRequest) (*v1.ProjectPicture, error)
+	// Sets what is shown for a project, or lets it be found again.
+	SetProjectIcon(context.Context, *v1.SetProjectIconRequest) (*v1.SetProjectIconResponse, error)
 }
 
 // NewMachineAdminServiceClient constructs a client for the hermesh.machine.v1.MachineAdminService
@@ -435,21 +452,42 @@ func NewMachineAdminServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(machineAdminServiceMethods.ByName("ReleaseWorkspaces")),
 			connect.WithClientOptions(opts...),
 		),
+		listProjectPictures: connect.NewClient[v1.ListProjectPicturesRequest, v1.ListProjectPicturesResponse](
+			httpClient,
+			baseURL+MachineAdminServiceListProjectPicturesProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("ListProjectPictures")),
+			connect.WithClientOptions(opts...),
+		),
+		getProjectPicture: connect.NewClient[v1.GetProjectPictureRequest, v1.ProjectPicture](
+			httpClient,
+			baseURL+MachineAdminServiceGetProjectPictureProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("GetProjectPicture")),
+			connect.WithClientOptions(opts...),
+		),
+		setProjectIcon: connect.NewClient[v1.SetProjectIconRequest, v1.SetProjectIconResponse](
+			httpClient,
+			baseURL+MachineAdminServiceSetProjectIconProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("SetProjectIcon")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // machineAdminServiceClient implements MachineAdminServiceClient.
 type machineAdminServiceClient struct {
-	applyAdminCommand *connect.Client[v1.ApplyAdminCommandRequest, v1.ApplyAdminCommandResponse]
-	pushRevocations   *connect.Client[v1.PushRevocationsRequest, v1.PushRevocationsResponse]
-	pushShares        *connect.Client[v1.PushSharesRequest, v1.PushSharesResponse]
-	listRepos         *connect.Client[v1.ListReposRequest, v1.ListReposResponse]
-	listFolders       *connect.Client[v1.ListFoldersRequest, v1.ListFoldersResponse]
-	testAgent         *connect.Client[v1.TestAgentRequest, v1.TestAgentResponse]
-	testNetworkProxy  *connect.Client[v1.TestNetworkProxyRequest, v1.TestNetworkProxyResponse]
-	setHerGrant       *connect.Client[v1.SetHerGrantRequest, v1.SetHerGrantResponse]
-	listWorkspaces    *connect.Client[v1.ListWorkspacesRequest, v1.ListWorkspacesResponse]
-	releaseWorkspaces *connect.Client[v1.ReleaseWorkspacesRequest, v1.ReleaseWorkspacesResponse]
+	applyAdminCommand   *connect.Client[v1.ApplyAdminCommandRequest, v1.ApplyAdminCommandResponse]
+	pushRevocations     *connect.Client[v1.PushRevocationsRequest, v1.PushRevocationsResponse]
+	pushShares          *connect.Client[v1.PushSharesRequest, v1.PushSharesResponse]
+	listRepos           *connect.Client[v1.ListReposRequest, v1.ListReposResponse]
+	listFolders         *connect.Client[v1.ListFoldersRequest, v1.ListFoldersResponse]
+	testAgent           *connect.Client[v1.TestAgentRequest, v1.TestAgentResponse]
+	testNetworkProxy    *connect.Client[v1.TestNetworkProxyRequest, v1.TestNetworkProxyResponse]
+	setHerGrant         *connect.Client[v1.SetHerGrantRequest, v1.SetHerGrantResponse]
+	listWorkspaces      *connect.Client[v1.ListWorkspacesRequest, v1.ListWorkspacesResponse]
+	releaseWorkspaces   *connect.Client[v1.ReleaseWorkspacesRequest, v1.ReleaseWorkspacesResponse]
+	listProjectPictures *connect.Client[v1.ListProjectPicturesRequest, v1.ListProjectPicturesResponse]
+	getProjectPicture   *connect.Client[v1.GetProjectPictureRequest, v1.ProjectPicture]
+	setProjectIcon      *connect.Client[v1.SetProjectIconRequest, v1.SetProjectIconResponse]
 }
 
 // ApplyAdminCommand calls hermesh.machine.v1.MachineAdminService.ApplyAdminCommand.
@@ -542,6 +580,33 @@ func (c *machineAdminServiceClient) ReleaseWorkspaces(ctx context.Context, req *
 	return nil, err
 }
 
+// ListProjectPictures calls hermesh.machine.v1.MachineAdminService.ListProjectPictures.
+func (c *machineAdminServiceClient) ListProjectPictures(ctx context.Context, req *v1.ListProjectPicturesRequest) (*v1.ListProjectPicturesResponse, error) {
+	response, err := c.listProjectPictures.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// GetProjectPicture calls hermesh.machine.v1.MachineAdminService.GetProjectPicture.
+func (c *machineAdminServiceClient) GetProjectPicture(ctx context.Context, req *v1.GetProjectPictureRequest) (*v1.ProjectPicture, error) {
+	response, err := c.getProjectPicture.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetProjectIcon calls hermesh.machine.v1.MachineAdminService.SetProjectIcon.
+func (c *machineAdminServiceClient) SetProjectIcon(ctx context.Context, req *v1.SetProjectIconRequest) (*v1.SetProjectIconResponse, error) {
+	response, err := c.setProjectIcon.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // MachineAdminServiceHandler is an implementation of the hermesh.machine.v1.MachineAdminService
 // service.
 type MachineAdminServiceHandler interface {
@@ -575,6 +640,14 @@ type MachineAdminServiceHandler interface {
 	// next message checks it out again. One that cannot be released is kept
 	// and says why; the others go on.
 	ReleaseWorkspaces(context.Context, *v1.ReleaseWorkspacesRequest) (*v1.ReleaseWorkspacesResponse, error)
+	// The icons in a project's files, for the owner to choose one
+	// (docs/project-icons.md §6.2): looked for when the panel opens.
+	ListProjectPictures(context.Context, *v1.ListProjectPicturesRequest) (*v1.ListProjectPicturesResponse, error)
+	// The picture a project's icon names: its content never changes, so a
+	// device reads it once.
+	GetProjectPicture(context.Context, *v1.GetProjectPictureRequest) (*v1.ProjectPicture, error)
+	// Sets what is shown for a project, or lets it be found again.
+	SetProjectIcon(context.Context, *v1.SetProjectIconRequest) (*v1.SetProjectIconResponse, error)
 }
 
 // NewMachineAdminServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -644,6 +717,24 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 		connect.WithSchema(machineAdminServiceMethods.ByName("ReleaseWorkspaces")),
 		connect.WithHandlerOptions(opts...),
 	)
+	machineAdminServiceListProjectPicturesHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceListProjectPicturesProcedure,
+		svc.ListProjectPictures,
+		connect.WithSchema(machineAdminServiceMethods.ByName("ListProjectPictures")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceGetProjectPictureHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceGetProjectPictureProcedure,
+		svc.GetProjectPicture,
+		connect.WithSchema(machineAdminServiceMethods.ByName("GetProjectPicture")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceSetProjectIconHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceSetProjectIconProcedure,
+		svc.SetProjectIcon,
+		connect.WithSchema(machineAdminServiceMethods.ByName("SetProjectIcon")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/hermesh.machine.v1.MachineAdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case MachineAdminServiceApplyAdminCommandProcedure:
@@ -666,6 +757,12 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 			machineAdminServiceListWorkspacesHandler.ServeHTTP(w, r)
 		case MachineAdminServiceReleaseWorkspacesProcedure:
 			machineAdminServiceReleaseWorkspacesHandler.ServeHTTP(w, r)
+		case MachineAdminServiceListProjectPicturesProcedure:
+			machineAdminServiceListProjectPicturesHandler.ServeHTTP(w, r)
+		case MachineAdminServiceGetProjectPictureProcedure:
+			machineAdminServiceGetProjectPictureHandler.ServeHTTP(w, r)
+		case MachineAdminServiceSetProjectIconProcedure:
+			machineAdminServiceSetProjectIconHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -713,4 +810,16 @@ func (UnimplementedMachineAdminServiceHandler) ListWorkspaces(context.Context, *
 
 func (UnimplementedMachineAdminServiceHandler) ReleaseWorkspaces(context.Context, *v1.ReleaseWorkspacesRequest) (*v1.ReleaseWorkspacesResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.machine.v1.MachineAdminService.ReleaseWorkspaces is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) ListProjectPictures(context.Context, *v1.ListProjectPicturesRequest) (*v1.ListProjectPicturesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.machine.v1.MachineAdminService.ListProjectPictures is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) GetProjectPicture(context.Context, *v1.GetProjectPictureRequest) (*v1.ProjectPicture, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.machine.v1.MachineAdminService.GetProjectPicture is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) SetProjectIcon(context.Context, *v1.SetProjectIconRequest) (*v1.SetProjectIconResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.machine.v1.MachineAdminService.SetProjectIcon is not implemented"))
 }

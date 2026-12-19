@@ -78,8 +78,13 @@ sealed class TranscriptItem {
     /** A resolved plan review request rendered as a quiet inline receipt. */
     data class PlanReview(override val seq: Long, val title: String, val approved: Boolean, val by: String) : TranscriptItem()
 
-    /** took: seconds since the turn started, when known. */
-    data class TurnEnd(override val seq: Long, val end: TurnCompleted, val took: Double?) : TranscriptItem()
+    /** took: seconds since the turn started, when known. interruptedBy: structured Actor when recorded by Run. */
+    data class TurnEnd(
+        override val seq: Long,
+        val end: TurnCompleted,
+        val took: Double?,
+        val interruptedBy: SessionOuterClass.Actor? = null,
+    ) : TranscriptItem()
 
     data class Error(override val seq: Long, val error: ErrorEvent) : TranscriptItem()
 
@@ -450,14 +455,27 @@ fun sessionTranscript(proj: SessionProjection?): List<TranscriptItem> {
         }
         // A run stopped on purpose ends with a line that says so.
         if (run?.status == RunStatus.RUN_STATUS_INTERRUPTED && (i == items.size - 1 || items[i + 1].runId != it.runId)) {
+            val actor = if (run.hasInterruptedBy() && run.interruptedBy.kind != ActorKind.ACTOR_KIND_UNSPECIFIED) run.interruptedBy else null
             val end = TurnCompleted.newBuilder().setTurn(run.ordinal).setIsError(true)
-            end.failure = if (run.hasFailure()) run.failure else {
+            val baseFailure = if (run.hasFailure()) {
+                run.failure
+            } else {
                 Failure.newBuilder().setKind(FailureKind.FAILURE_KIND_INTERRUPTED).setMessage(run.errorMessage).build()
+            }
+            end.failure = if (baseFailure.message.isEmpty() && actor != null) {
+                val fallback = when {
+                    actor.kind == ActorKind.ACTOR_KIND_OWNER -> "interrupted by owner"
+                    actor.id.isNotEmpty() -> "interrupted by ${actor.id}"
+                    else -> ""
+                }
+                baseFailure.toBuilder().setMessage(fallback).build()
+            } else {
+                baseFailure
             }
             val start = dateOf(run.startedAt, run.hasStartedAt())
             val done = dateOf(run.completedAt, run.hasCompletedAt())
             val took = if (start != null && done != null) done.secondsSince(start) else null
-            out += TranscriptItem.TurnEnd(seq + 1, end.build(), took)
+            out += TranscriptItem.TurnEnd(seq + 1, end.build(), took, actor)
         }
     }
     return out
@@ -795,6 +813,58 @@ fun interrupter(f: Failure?): String? {
     if (f == null || !isInterruption(f)) return null
     for (prefix in listOf("interrupted by ", "steered by ")) if (f.message.startsWith(prefix)) return f.message.drop(prefix.length)
     return null
+}
+
+sealed class InterrupterAttribution {
+    data object You : InterrupterAttribution()
+    data class Named(val name: String) : InterrupterAttribution()
+    data object Unknown : InterrupterAttribution()
+}
+
+/** Resolves who interrupted a turn, preferring structured `Run.interruptedBy` Actor metadata over legacy failure strings. */
+fun interruptAttribution(
+    failure: Failure?,
+    actor: SessionOuterClass.Actor? = null,
+    myOwnerId: String = "",
+    sharedOwnerName: String? = null,
+    clientName: (String) -> String? = { null },
+    personName: (String, String) -> String? = { _, label -> label.ifEmpty { null } },
+): InterrupterAttribution {
+    val structured = actor?.takeIf { it.kind != ActorKind.ACTOR_KIND_UNSPECIFIED }
+    val by: String? = when {
+        structured?.kind == ActorKind.ACTOR_KIND_OWNER -> "owner"
+        !structured?.id.isNullOrEmpty() -> structured?.id
+        else -> interrupter(failure)
+    }
+    if (structured?.kind == ActorKind.ACTOR_KIND_OWNER || (structured == null && by == "owner")) {
+        if (sharedOwnerName != null) {
+            val name = sharedOwnerName.trim().ifEmpty { structured?.label?.trim().orEmpty() }
+            return if (name.isEmpty()) InterrupterAttribution.Unknown else InterrupterAttribution.Named(name)
+        }
+        return InterrupterAttribution.You
+    }
+    if (!by.isNullOrEmpty() && myOwnerId.isNotEmpty() && by == myOwnerId) {
+        return InterrupterAttribution.You
+    }
+    if (structured?.kind == ActorKind.ACTOR_KIND_HER) {
+        val label = structured.label.trim()
+        return InterrupterAttribution.Named(label.ifEmpty { "Her" })
+    }
+    if (!by.isNullOrEmpty()) {
+        val cName = clientName(by)?.trim()
+        if (!cName.isNullOrEmpty()) return InterrupterAttribution.Named(cName)
+    }
+    if (structured?.kind == ActorKind.ACTOR_KIND_EXTERNAL_AGENT) {
+        val label = structured.label.trim()
+        if (label.isNotEmpty()) return InterrupterAttribution.Named(label)
+    }
+    val rawLabel = structured?.label?.trim().orEmpty()
+    if (!by.isNullOrEmpty()) {
+        val pName = personName(by, rawLabel)?.trim()
+        if (!pName.isNullOrEmpty()) return InterrupterAttribution.Named(pName)
+    }
+    if (rawLabel.isNotEmpty()) return InterrupterAttribution.Named(rawLabel)
+    return InterrupterAttribution.Unknown
 }
 
 /** How a question was settled. name: who answered, by the id the machine recorded (the owner is "You"). */

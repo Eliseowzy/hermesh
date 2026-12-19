@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,6 +40,7 @@ import io.hermesh.android.ui.colors
 import io.hermesh.android.ui.monospaced
 import io.hermesh.android.ui.monospacedDigits
 import io.hermesh.android.ui.semibold
+import io.hermesh.android.ui.tap
 import io.hermesh.kit.L
 import io.hermesh.sessions.DiffBlock
 import io.hermesh.sessions.SessionExcerpt
@@ -124,10 +126,23 @@ private class GitBoxSpec(val tone: Color, val background: Color, val border: Col
 
 /** Shared Git delivery summary card used by both `SessionGitPreviewCard` and `SessionGitCapsule`. */
 @Composable
-fun SessionGitDeliveryBox(s: Session, fallbackBranch: String = "") {
+fun SessionGitDeliveryBox(
+    s: Session,
+    fallbackBranch: String = "",
+    showDiff: Boolean = true,
+    showHint: Boolean = true,
+    embedded: Boolean = false,
+    onCopyBranch: (() -> Unit)? = null,
+    onOpenGitHub: (() -> Unit)? = null,
+    openGitHubLabel: String? = null,
+) {
+    val gs = s.gitStatus
+    if (s.hasGitStatus() && gs.membersCount > 0) {
+        GroupGitBox(s, gs, embedded = embedded, onCopyBranch = onCopyBranch)
+        return
+    }
     val p = colors
     val dark = p.dark
-    val gs = s.gitStatus
     val state = if (s.hasGitStatus()) gs.state else GitState.GIT_STATE_UNSPECIFIED
     val branch = gs.branch.ifEmpty { fallbackBranch }
     val hasRepo = branch.isNotEmpty() || gs.prNumber > 0
@@ -135,11 +150,19 @@ fun SessionGitDeliveryBox(s: Session, fallbackBranch: String = "") {
     val diff = s.progress.diffStat
     val ins = diff.insertions
     val del = diff.deletions
+    val diffShown = showDiff && (ins > 0 || del > 0)
     val glyph = gitGlyph(gs, state)
+    val linkedPrLabel = linkedPullRequestLabel(gs, state)
+    val hasHeaderTools = onCopyBranch != null || onOpenGitHub != null
     val shape = Rounded(9.dp)
+    val containerModifier = if (embedded) {
+        Modifier.fillMaxWidth()
+    } else {
+        Modifier.fillMaxWidth().background(spec.background, shape).border(0.5.dp, spec.border, shape).padding(horizontal = 10.dp, vertical = 9.dp)
+    }
     Column(
-        Modifier.fillMaxWidth().background(spec.background, shape).border(0.5.dp, spec.border, shape).padding(horizontal = 10.dp, vertical = 9.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        containerModifier,
+        verticalArrangement = Arrangement.spacedBy(if (embedded) 7.dp else 6.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!hasRepo && state == GitState.GIT_STATE_UNSPECIFIED) {
@@ -147,8 +170,14 @@ fun SessionGitDeliveryBox(s: Session, fallbackBranch: String = "") {
             } else {
                 GitIcon(glyph, spec.tone, 14.dp, 1.4f)
             }
-            T(spec.label, Modifier.weight(1f).testTag("session-git-preview-state"), style = Type.caption.semibold, color = spec.tone, maxLines = 1)
-            if (ins > 0 || del > 0) {
+            T(
+                spec.label,
+                Modifier.weight(1f).testTag("session-git-preview-state"),
+                style = if (embedded) Type.footnote.semibold else Type.caption.semibold,
+                color = spec.tone,
+                maxLines = 1,
+            )
+            if (diffShown) {
                 val mono = Type.caption.monospaced.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     T("+$ins", style = mono, color = GitPalette.pushed(dark))
@@ -169,6 +198,15 @@ fun SessionGitDeliveryBox(s: Session, fallbackBranch: String = "") {
                     }
                 }
             }
+            if (hasHeaderTools) {
+                HeaderTools(onOpenGitHub = onOpenGitHub, openGitHubLabel = openGitHubLabel, onCopyBranch = onCopyBranch)
+            }
+        }
+        if (linkedPrLabel != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                GitIcon(if (gs.prState == PullRequestState.PULL_REQUEST_STATE_MERGED) GitGlyph.MERGED else GitGlyph.PUSHED, p.secondaryLabel, 12.5.dp, 1.3f)
+                T(linkedPrLabel, style = Type.caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = p.label, maxLines = 1)
+            }
         }
         if (branch.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -181,13 +219,54 @@ fun SessionGitDeliveryBox(s: Session, fallbackBranch: String = "") {
             }
         }
         if (gs.headCommit.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                GitIcon(GitGlyph.COMMIT, p.tertiaryLabel, 12.5.dp, 1.3f)
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Top) {
+                GitIcon(GitGlyph.COMMIT, p.tertiaryLabel, 12.5.dp, 1.3f, Modifier.padding(top = 2.dp))
                 T(gs.headCommit, style = Type.caption.monospaced.copy(fontSize = 11.sp), color = p.secondaryLabel, maxLines = 1)
-                if (gs.headSubject.isNotEmpty()) T(gs.headSubject, style = Type.caption, color = p.label, maxLines = 1)
+                if (gs.headSubject.isNotEmpty()) T(gs.headSubject, Modifier.weight(1f), style = Type.caption, color = p.label, maxLines = if (embedded) 2 else 1)
             }
         }
-        if (spec.hint.isNotEmpty()) T(spec.hint, style = Type.caption2, color = p.secondaryLabel)
+        if (showHint && spec.hint.isNotEmpty()) T(spec.hint, style = Type.caption2, color = p.secondaryLabel)
+    }
+}
+
+@Composable
+private fun HeaderTools(onOpenGitHub: (() -> Unit)?, openGitHubLabel: String?, onCopyBranch: (() -> Unit)?) {
+    val p = colors
+    val btnShape = Rounded(8.dp)
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onOpenGitHub != null) {
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .background(p.fill, btnShape)
+                    .tap(id = "session-git-open-github", label = openGitHubLabel ?: L("Open Branch on GitHub"), onClick = onOpenGitHub),
+                contentAlignment = Alignment.Center,
+            ) {
+                Sym("arrow.up.right", 13.dp, color = p.secondaryLabel)
+            }
+        }
+        if (onCopyBranch != null) {
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .background(p.fill, btnShape)
+                    .tap(id = "session-git-copy-branch", label = L("Copy Branch Name"), onClick = onCopyBranch),
+                contentAlignment = Alignment.Center,
+            ) {
+                Sym("doc.on.doc", 13.dp, color = p.secondaryLabel)
+            }
+        }
+    }
+}
+
+private fun linkedPullRequestLabel(gs: GitStatus, state: GitState): String? {
+    val pr = gs.prNumber
+    if (pr <= 0 || (state != GitState.GIT_STATE_DIRTY && state != GitState.GIT_STATE_UNPUSHED)) return null
+    return when (gs.prState) {
+        PullRequestState.PULL_REQUEST_STATE_CLOSED -> L("PR #%lld · Closed", pr)
+        PullRequestState.PULL_REQUEST_STATE_MERGED -> L("PR #%lld · Merged into %@", pr, gs.targetRef.ifEmpty { "main" })
+        PullRequestState.PULL_REQUEST_STATE_DRAFT -> L("PR #%lld · Draft", pr)
+        else -> L("PR #%lld · Open", pr)
     }
 }
 
@@ -200,11 +279,16 @@ private fun gitGlyph(gs: GitStatus, state: GitState) = when {
 }
 
 @Composable
-private fun GroupGitBox(s: Session, gs: GitStatus) {
+private fun GroupGitBox(s: Session, gs: GitStatus, embedded: Boolean = false, onCopyBranch: (() -> Unit)? = null) {
     val p = colors
-    Column(
+    val containerModifier = if (embedded) {
+        Modifier.fillMaxWidth().testTag("session-git-preview-group")
+    } else {
         Modifier.fillMaxWidth().background(p.label.copy(alpha = if (p.dark) 0.06f else 0.045f), Rounded(9.dp)).padding(horizontal = 10.dp, vertical = 9.dp)
-            .testTag("session-git-preview-group"),
+            .testTag("session-git-preview-group")
+    }
+    Column(
+        containerModifier,
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         for (m in gs.membersList) {
@@ -223,6 +307,10 @@ private fun GroupGitBox(s: Session, gs: GitStatus) {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 GitIcon(GitGlyph.BRANCH, p.tertiaryLabel, 12.5.dp, 1.3f)
                 RefPill(gs.branch, Modifier.weight(1f, fill = false))
+                if (onCopyBranch != null) {
+                    Spacer(Modifier.weight(1f))
+                    HeaderTools(onOpenGitHub = null, openGitHubLabel = null, onCopyBranch = onCopyBranch)
+                }
             }
         }
     }

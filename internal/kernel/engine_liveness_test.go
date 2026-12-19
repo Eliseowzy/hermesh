@@ -2,7 +2,9 @@ package kernel
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -350,30 +352,64 @@ func TestDirectSteerOnNonLiveSteerAndWaitingInputUnblock(t *testing.T) {
 func TestSubThresholdCPUNoiseStallsWhileAdvancingRetriesExtendWatchdog(t *testing.T) {
 	ctx := context.Background()
 	var (
-		mu     sync.Mutex
-		stderr string
-		cpu    atomic.Uint64
+		eng   *Engine
+		owner *Principal
+		cpu   atomic.Uint64
+
+		mu       sync.Mutex
+		retrying bool                                           // 5b: stderr has a new retry line at every look the watchdog takes
+		lines    = strings.Fields("l1 l2 l3 l4 l5 l6 l7 l8 l9") // what the agent wrote to stderr
+		attempts int
+		sawQuiet bool
+		settled  bool   // output ended the first quiet wait
+		hint     string // the retry shown in the first quiet wait
+		leaked   string // a retry shown in the second
 	)
 	cpu.Store(10)
 	drv := scripted.NewDriver()
-	drv.DiagnoseFunc = func(_ string) runtime.Diagnosis {
-		mu.Lock()
-		se := stderr
-		mu.Unlock()
+	// The engine looks from one goroutine, the one that also handles the agent's output. Writing
+	// stderr here, and not on a clock of the test's own, keeps the order on a slow machine.
+	drv.DiagnoseFunc = func(sessionID string) runtime.Diagnosis {
 		// +1 tick (10ms) per sample simulates idle GC / background timer noise (< minActiveCPUTicks=5).
-		return runtime.Diagnosis{
-			Stderr:   se,
-			CPUTicks: cpu.Add(1),
-			HasCPU:   true,
+		d := runtime.Diagnosis{CPUTicks: cpu.Add(1), HasCPU: true}
+		mu.Lock()
+		defer mu.Unlock()
+		if !retrying {
+			return d
 		}
+		got, err := eng.GetSession(ctx, owner, sessionID)
+		if err != nil {
+			t.Errorf("GetSession(%q): %v", sessionID, err)
+			return d
+		}
+		progress := got.GetSession().GetProgress()
+		quiet, tool := progress.GetQuietSince() != nil, progress.GetCurrentTool()
+		switch {
+		case settled:
+			if quiet && tool != "" {
+				leaked = tool
+			}
+		case sawQuiet && !quiet:
+			settled = true
+			lines = append(lines, "benign debug log")
+		default:
+			if quiet {
+				sawQuiet, hint = true, tool
+			}
+			attempts++
+			lines = append(lines, fmt.Sprintf("attempt %d failed (EOF), retrying in 2.0s", attempts))
+		}
+		// As Proc.Diagnose: the last 10 lines, so each new one drops the oldest.
+		d.Stderr = strings.Join(lines[max(0, len(lines)-10):], " | ")
+		return d
 	}
 
-	eng, owner, _ := openLivenessTestEngine(t, Config{
+	eng, owner, _ = openLivenessTestEngine(t, Config{
 		Drivers:          map[string]runtime.Driver{"scripted": drv},
 		IncludeScripted:  true,
 		StreamIdleSettle: 25 * time.Millisecond,
 		QuietThreshold:   40 * time.Millisecond,
-		StallTimeout:     160 * time.Millisecond,
+		StallTimeout:     300 * time.Millisecond,
 		WatchdogInterval: 20 * time.Millisecond,
 	})
 	defer eng.Close()
@@ -395,96 +431,31 @@ func TestSubThresholdCPUNoiseStallsWhileAdvancingRetriesExtendWatchdog(t *testin
 	// 5b. Advancing retry notices keep the turn alive past StallTimeout, and once settled by output,
 	// older retry lines (even after 10-line sliding-window eviction) do not reappear on a later quiet step.
 	mu.Lock()
-	stderr = "l1 | l2 | l3 | l4 | l5 | l6 | l7 | l8 | l9"
+	retrying = true
 	mu.Unlock()
-
-	retrying, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+	res, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
 		ProjectId:     "repo",
 		RuntimeMode:   identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS,
-		InitialPrompt: "sleep 260ms\nthink step_one_recovered\nsleep 110ms\nsay done_after_retries",
+		InitialPrompt: "sleep 400ms\nthink step_one_recovered\nsleep 110ms\nsay done_after_retries",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	sidRetry := retrying.Session.SessionId
-
-	// Wait until the run has started and entered its initial quiet state before emitting attempt 1.
-	quietDeadline := time.Now().Add(2 * time.Second)
-	sawQuiet := false
-	for time.Now().Before(quietDeadline) {
-		p, _ := eng.GetSession(ctx, owner, sidRetry)
-		if p.GetSession().GetProgress().GetQuietSince() != nil {
-			sawQuiet = true
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if !sawQuiet {
-		t.Fatalf("expected session to enter initial quiet wait")
-	}
-
-	mu.Lock()
-	stderr = "l1 | l2 | l3 | l4 | l5 | l6 | l7 | l8 | l9 | attempt 1 failed (EOF), retrying in 2.0s"
-	mu.Unlock()
-
-	deadline1 := time.Now().Add(150 * time.Millisecond)
-	sawAttempt1 := false
-	for time.Now().Before(deadline1) {
-		p1, _ := eng.GetSession(ctx, owner, sidRetry)
-		if p1.GetSession().GetProgress().GetCurrentTool() != "" {
-			sawAttempt1 = true
-			break
-		}
-		time.Sleep(15 * time.Millisecond)
-	}
-	if !sawAttempt1 {
-		t.Fatalf("expected attempt 1 retry hint in CurrentTool during quiet wait")
-	}
-	mu.Lock()
-	stderr = "l2 | l3 | l4 | l5 | l6 | l7 | l8 | l9 | attempt 1 failed (EOF), retrying in 2.0s | attempt 2 failed (EOF), retrying in 4.0s"
-	mu.Unlock()
-
-	time.Sleep(85 * time.Millisecond)
-	mu.Lock()
-	stderr = "l3 | l4 | l5 | l6 | l7 | l8 | l9 | attempt 1 failed (EOF), retrying in 2.0s | attempt 2 failed (EOF), retrying in 4.0s | attempt 3 failed (EOF), retrying in 8.0s"
-	mu.Unlock()
-
-	// Wait until `think step_one_recovered` settles the first quiet period, then push a benign line
-	// that evicts `l3` from the front of the 10-line stderr window during the second 110ms quiet wait.
-	deadline := time.Now().Add(2 * time.Second)
-	sawReasoning := false
-	for time.Now().Before(deadline) {
-		p, _ := eng.GetSession(ctx, owner, sidRetry)
-		for _, it := range p.GetItems() {
-			if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_REASONING {
-				sawReasoning = true
-				break
-			}
-		}
-		if sawReasoning {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if !sawReasoning {
-		t.Fatalf("expected reasoning item after first sleep")
-	}
-	mu.Lock()
-	stderr = "l4 | l5 | l6 | l7 | l8 | l9 | attempt 1 failed (EOF), retrying in 2.0s | attempt 2 failed (EOF), retrying in 4.0s | attempt 3 failed (EOF), retrying in 8.0s | benign debug log"
-	mu.Unlock()
-
-	time.Sleep(65 * time.Millisecond)
-	p2, _ := eng.GetSession(ctx, owner, sidRetry)
-	if p2.GetSession().GetStatus() == sessionv1.SessionStatus_SESSION_STATUS_RUNNING &&
-		p2.GetSession().GetProgress().GetQuietSince() != nil &&
-		p2.GetSession().GetProgress().GetCurrentTool() != "" {
-		t.Fatalf("stale retry leaked into second quiet step after sliding-window eviction: %q", p2.GetSession().GetProgress().GetCurrentTool())
-	}
-
-	settledRetry := waitForSessionStatus(t, eng, owner, sidRetry, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	settledRetry := waitForSessionStatus(t, eng, owner, res.Session.SessionId, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 	if settledRetry.GetSession().GetResult() != "done_after_retries" {
 		t.Fatalf("expected retrying session to complete without stalling, got result=%q failure=%+v",
 			settledRetry.GetSession().GetResult(), settledRetry.GetSession().GetProgress().GetLastFailure())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !strings.Contains(hint, "attempt ") {
+		t.Errorf("expected the retry hint in CurrentTool during the first quiet wait, got %q", hint)
+	}
+	if !settled {
+		t.Errorf("the first quiet wait never ended")
+	}
+	if leaked != "" {
+		t.Errorf("stale retry leaked into second quiet step after sliding-window eviction: %q", leaked)
 	}
 }
 

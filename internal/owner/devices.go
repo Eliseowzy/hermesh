@@ -733,6 +733,14 @@ func (o *Owner) RemoveDevice(ctx context.Context, keyID string, eraseHer bool) (
 	if err != nil {
 		return nil, err
 	}
+	var shareList *relayv1.ListSharesResponse
+	if ctl != nil {
+		if ls, sErr := ctl.ListShares(ctx, &relayv1.ListSharesRequest{}); sErr == nil {
+			shareList = ls
+		} else if connect.CodeOf(sErr) != connect.CodeUnimplemented {
+			return nil, sErr
+		}
+	}
 	var msgs []proto.Message
 	var gone []string
 	for _, e := range machines.Machines {
@@ -758,6 +766,22 @@ func (o *Owner) RemoveDevice(ctx context.Context, keyID string, eraseHer bool) (
 		msgs = append(msgs, g)
 	}
 	nCerts := len(msgs)
+	now := time.Now()
+	var reissuedShares []*identityv1.Share
+	for _, e := range shareList.GetShares() {
+		if e.Share.GetSignerKeyId() != keyID {
+			continue
+		}
+		sh, sErr := o.verifyOwnShare(e.Share, now)
+		if sErr != nil || slices.Contains(gone, sh.MachineId) {
+			continue
+		}
+		next := proto.Clone(sh).(*identityv1.Share)
+		next.Version++
+		msgs = append(msgs, next)
+		reissuedShares = append(reissuedShares, next)
+	}
+	nShares := len(reissuedShares)
 	var herMachine *peer.Machine
 	if eraseHer {
 		if len(gone) == 0 {
@@ -788,6 +812,17 @@ func (o *Owner) RemoveDevice(ctx context.Context, keyID string, eraseHer bool) (
 		if err != nil {
 			return nil, err
 		}
+	}
+	pushedByMachine := map[string][]*identityv1.Signed{}
+	for i, s := range signed[1+nCerts : 1+nCerts+nShares] {
+		if _, err := ctl.PublishShare(ctx, &relayv1.PublishShareRequest{Share: s}); err != nil {
+			return nil, err
+		}
+		mid := reissuedShares[i].MachineId
+		pushedByMachine[mid] = append(pushedByMachine[mid], s)
+	}
+	for mid, batch := range pushedByMachine {
+		o.pushSharesToMachine(ctx, mid, batch)
 	}
 	// Her's data goes while the machine is still the owner's.
 	var herErr error
@@ -1035,6 +1070,7 @@ func (o *Owner) SignOut(ctx context.Context) error {
 	if err := o.RegisterPush(pctx, &localv1.RegisterPushRequest{}); err != nil {
 		o.log.Debug("signing out: notifications not stopped", "err", err)
 	}
+	o.act.stop(pctx)
 	cancel()
 	if err := o.st.set(kSignedOut, []byte("1")); err != nil {
 		return err

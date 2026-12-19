@@ -28,7 +28,50 @@ var (
 	vagueDERE          = regexp.MustCompile(`(?i)^(bitte\s+)?(behebe|repariere|prüfe|pruefe|schau(\s+dir)?|untersuche|löse|loese)\s+(das|dies|diesen|diese|dieses|hier)(\s+(fehler|bug|problem|test|absturz|seite))?(\s+an|\s+mal)?[?!.]*$`)
 	conversationalZHRE = regexp.MustCompile(`(帮我|请你|麻烦你?|需要你|你看看|研究看看|看看吧|怎么回事|不对劲|你觉得)`)
 	conversationalENRE = regexp.MustCompile(`(?i)\b(please|can you|could you|help me|take a look|look into|what do you think)\b`)
+	channelHeaderRE    = regexp.MustCompile(`^\[[^\]\n]+? ?· 来自 [^\]\n]+ · 消息号 m\d+\]\r?\n?`)
+	channelBgRE        = regexp.MustCompile(`(?s)\r?\n\r?\n<background>\r?\n.*?</background>\s*$`)
 )
+
+// StripChannelPromptHeader removes the routing header and trailing <background> block that
+// internal/channel/hub prepends/appends to inbound chat-channel messages so title derivation
+// sees only what the user actually wrote.
+func StripChannelPromptHeader(prompt string) string {
+	s := strings.TrimSpace(prompt)
+	s = channelHeaderRE.ReplaceAllString(s, "")
+	s = channelBgRE.ReplaceAllString(s, "")
+	return strings.TrimSpace(s)
+}
+
+// InferLocaleFromPrompt guesses a normalized locale from the script of a user message when no
+// UI locale was supplied (e.g. inbound chat-channel messages). Returns "" when inconclusive.
+func InferLocaleFromPrompt(prompt string) string {
+	s := StripChannelPromptHeader(prompt)
+	var hasHan, hasKana, hasHangul, hasLatin bool
+	for _, r := range s {
+		switch {
+		case unicode.In(r, unicode.Hiragana, unicode.Katakana):
+			hasKana = true
+		case unicode.In(r, unicode.Hangul):
+			hasHangul = true
+		case unicode.In(r, unicode.Han):
+			hasHan = true
+		case (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z'):
+			hasLatin = true
+		}
+	}
+	switch {
+	case hasKana:
+		return "ja"
+	case hasHangul:
+		return "ko"
+	case hasHan:
+		return "zh-CN"
+	case hasLatin:
+		return "en"
+	default:
+		return ""
+	}
+}
 
 // NormalizeLocale canonicalizes a BCP 47 or POSIX locale string (such as
 // "zh_CN.UTF-8", "zh-Hans-CN", "en-US", "ja_JP") into a clean BCP 47 tag.
@@ -312,9 +355,10 @@ func compactPromptForSeed(prompt string) string {
 // title that needs no LLM pass (isFinal == true).
 func DeriveSeedTitle(prompt string, attachments []*sessionv1.AttachmentRef, locale string) (title string, isFinal bool) {
 	loc := ResolveLocale(locale)
-	seed := compactPromptForSeed(prompt)
+	cleanPrompt := StripChannelPromptHeader(prompt)
+	seed := compactPromptForSeed(cleanPrompt)
 	if seed != "" {
-		return seed, canShortCircuitTitle(seed, prompt, attachments, loc)
+		return seed, canShortCircuitTitle(seed, cleanPrompt, attachments, loc)
 	}
 	for _, a := range attachments {
 		if strings.HasPrefix(strings.ToLower(a.GetMimeType()), "image/") {

@@ -151,7 +151,7 @@ func (d *Device) kickAfterWrites(next connect.UnaryFunc) connect.UnaryFunc {
 func writes(procedure string) bool {
 	name := procedure[strings.LastIndex(procedure, "/")+1:]
 	switch name {
-	case "HerCall", "HerSend", "HerUpload", "HerDownload", "DeleteHerWaiting", "OpenScreenTicket":
+	case "HerCall", "HerSend", "HerUpload", "HerDownload", "DeleteHerWaiting", "OpenScreenTicket", "ReportActivity":
 		return false
 	}
 	return !strings.HasPrefix(name, "Get") && !strings.HasPrefix(name, "List") && !strings.HasPrefix(name, "Lookup")
@@ -164,6 +164,10 @@ func (l *localService) o() *Owner { return l.d.owner() }
 
 func (l *localService) RegisterPush(ctx context.Context, req *localv1.RegisterPushRequest) (*localv1.RegisterPushResponse, error) {
 	return &localv1.RegisterPushResponse{}, l.o().RegisterPush(ctx, req)
+}
+
+func (l *localService) ReportActivity(_ context.Context, req *localv1.ReportActivityRequest) (*localv1.ReportActivityResponse, error) {
+	return &localv1.ReportActivityResponse{InUse: l.o().act.report(req)}, nil
 }
 
 type callerKey struct{}
@@ -539,6 +543,20 @@ func (l *localService) CheckAgents(ctx context.Context, req *localv1.CheckAgents
 func (l *localService) ListMachineRepos(ctx context.Context, req *localv1.ListMachineReposRequest) (*localv1.ListMachineReposResponse, error) {
 	repos, err := l.o().MachineRepos(ctx, req.MachineId, req.Under)
 	return &localv1.ListMachineReposResponse{Repos: repos}, err
+}
+
+func (l *localService) ListProjectPictures(ctx context.Context, req *localv1.ListProjectPicturesRequest) (*machinev1.ListProjectPicturesResponse, error) {
+	return l.o().ProjectPictures(ctx, req)
+}
+
+func (l *localService) GetProjectPicture(ctx context.Context, req *localv1.GetProjectPictureRequest) (*machinev1.ProjectPicture, error) {
+	return l.o().ProjectPicture(ctx, req)
+}
+
+func (l *localService) SetProjectIcon(ctx context.Context, req *localv1.SetProjectIconRequest) (*machinev1.SetProjectIconResponse, error) {
+	res, err := l.o().SetProjectIcon(ctx, req)
+	l.o().wrote(ctx, err, false, req.MachineId)
+	return res, err
 }
 
 func (l *localService) ListMachineFolders(ctx context.Context, req *localv1.ListMachineFoldersRequest) (*machinev1.ListFoldersResponse, error) {

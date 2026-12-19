@@ -188,6 +188,17 @@ func (c *Channel) Leave(p channel.Place) {
 	c.sinkNow().Left(channel.Left{Place: p})
 }
 
+// UpdatePlace simulates a channel place/topic metadata update (e.g. forum_topic_edited).
+func (c *Channel) UpdatePlace(u channel.PlaceUpdate) {
+	c.sinkNow().PlaceUpdated(u)
+}
+
+// RenameTopic records an outbound topic rename on the fake channel (channel.TopicRenamer).
+func (c *Channel) RenameTopic(_ context.Context, p channel.Place, name string) error {
+	_, err := c.record(Sent{Op: "rename_topic", Place: p, Out: channel.Out{Title: name}})
+	return err
+}
+
 // All is a copy of what the hub did.
 func (c *Channel) All() []Sent {
 	c.mu.Lock()
@@ -219,10 +230,18 @@ type Her struct {
 	keys    map[string]string // the conversation each NewPlace.Key made
 	n       int
 	Starts  []hub.NewPlace
+	Renames []PlaceRename
 	Prompts []Got
 	Answers []string
 	Cleared []string
 	offline bool
+}
+
+// PlaceRename is a RenamePlace call handed to the fake Her.
+type PlaceRename struct {
+	Conv  string
+	Title string
+	Lock  bool
 }
 
 // Got is a message Her was handed.
@@ -494,4 +513,20 @@ func Approval(call, summary string) any {
 	return map[string]any{"type": "approval_requested", "call_id": call, "name": "bash", "summary": summary}
 }
 
+func (h *Her) RenamePlace(_ context.Context, conv, title string, lock bool) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.Renames = append(h.Renames, PlaceRename{Conv: conv, Title: title, Lock: lock})
+	return nil
+}
+
+// SnapshotRenames returns a copy of Renames under the lock.
+func (h *Her) SnapshotRenames() []PlaceRename {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]PlaceRename(nil), h.Renames...)
+}
+
 var _ hub.Her = (*Her)(nil)
+var _ hub.PlaceRenamer = (*Her)(nil)
+var _ channel.TopicRenamer = (*Channel)(nil)

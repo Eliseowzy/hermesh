@@ -3,6 +3,8 @@ package kernel
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -23,7 +25,81 @@ import (
 
 // maxPendingProposals is how many messages one person may have waiting in a
 // session at once.
-const maxPendingProposals = 20
+const (
+	maxPendingProposals    = 20
+	maxMessageAttachments  = 32
+	proposalNoticeCooldown = time.Minute
+)
+
+func collectAnswerAttachments(answers map[string]*sessionv1.QuestionAnswer) []*sessionv1.AttachmentRef {
+	var all []*sessionv1.AttachmentRef
+	for _, ans := range answers {
+		if ans != nil {
+			all = append(all, ans.Attachments...)
+		}
+	}
+	return all
+}
+
+// checkAttachments validates incoming AttachmentRefs (64-char lowercase hex SHA-256,
+// count <= maxMessageAttachments) and, for ACTOR_KIND_PERSON callers, verifies that
+// each blob either already belongs to sessionID or was uploaded by that person.
+func (e *Engine) checkAttachments(ctx context.Context, p *Principal, sessionID string, atts []*sessionv1.AttachmentRef) error {
+	if len(atts) > maxMessageAttachments {
+		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("too many attachments (%d > %d)", len(atts), maxMessageAttachments))
+	}
+	for _, a := range atts {
+		if a == nil || !store.IsValidBlobDigest(a.GetBlobSha256()) {
+			return connect.NewError(connect.CodeInvalidArgument, errors.New("invalid attachment blob_sha256"))
+		}
+	}
+	if len(atts) == 0 || p == nil || p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_PERSON || ctx.Value(sendingKey{}) != nil {
+		return nil
+	}
+	personID := p.Actor.GetId()
+	var inSession []string
+	for _, a := range atts {
+		d := a.GetBlobSha256()
+		if e.personUploaded(personID, d) {
+			continue
+		}
+		if inSession == nil {
+			if sessionID != "" {
+				if proj, err := e.st.Projection(sessionID); err == nil && proj != nil {
+					inSession = e.sessionBlobDigests(proj)
+				}
+			}
+			if inSession == nil {
+				inSession = []string{}
+			}
+		}
+		if !slices.Contains(inSession, d) {
+			return connect.NewError(connect.CodePermissionDenied, errors.New("attachment does not belong to this session"))
+		}
+	}
+	return nil
+}
+
+func (e *Engine) checkModelSelectionAllowed(p *Principal, sess *sessionv1.Session, sel *sessionv1.ModelSelection) error {
+	if sel == nil || sel.InstanceId == "" {
+		return nil
+	}
+	if p == nil || p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_OWNER {
+		if sess == nil || !isHerConversation(sess) {
+			if sel.InstanceId == "her" {
+				return connect.NewError(connect.CodePermissionDenied, errors.New("only the owner talks with Her"))
+			}
+			if cfgs, err := e.st.ProviderInstances(); err == nil {
+				for _, c := range cfgs {
+					if c.InstanceId == sel.InstanceId && c.Driver == "her" {
+						return connect.NewError(connect.CodePermissionDenied, errors.New("only the owner talks with Her"))
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
 
 // proposalSend is the owner sending a proposal: DispatchMessage or
 // RespondRuntimeRequest carry it out as its author, and mark it sent in the
@@ -154,7 +230,19 @@ func newProposal(p *Principal, sessionID string) *sessionv1.MessageProposal {
 
 // proposeMessage keeps a message from a collaborator whose messages wait for
 // the owner, under the session's lock, which it releases.
-func (e *Engine) proposeMessage(p *Principal, sess *sessionv1.Session, req *sessionv1.DispatchMessageRequest, quotes []*sessionv1.MessageQuote, intent sessionv1.DispatchIntent, unlock func()) (*sessionv1.DispatchMessageResponse, error) {
+func (e *Engine) proposeMessage(ctx context.Context, p *Principal, sess *sessionv1.Session, req *sessionv1.DispatchMessageRequest, quotes []*sessionv1.MessageQuote, intent sessionv1.DispatchIntent, unlock func()) (*sessionv1.DispatchMessageResponse, error) {
+	if !p.mayWorkIn(sess) {
+		unlock()
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("this session is shared with you to observe"))
+	}
+	if err := e.checkModelSelectionAllowed(p, sess, req.ModelSelection); err != nil {
+		unlock()
+		return nil, err
+	}
+	if err := e.checkAttachments(ctx, p, sess.SessionId, req.Attachments); err != nil {
+		unlock()
+		return nil, err
+	}
 	prop := newProposal(p, sess.SessionId)
 	prop.Text = req.Text
 	prop.Attachments = req.Attachments
@@ -162,6 +250,8 @@ func (e *Engine) proposeMessage(p *Principal, sess *sessionv1.Session, req *sess
 	prop.Intent = intent
 	prop.ModelSelection = req.ModelSelection
 	prop.InteractionMode = req.InteractionMode
+	rKey := receiptKey(p, req.CommandId)
+	rMethod := receiptMethod("DispatchMessage", sess.SessionId)
 	var res *sessionv1.DispatchMessageResponse
 	var ev *sessionv1.SessionEvent
 	var first bool
@@ -171,7 +261,7 @@ func (e *Engine) proposeMessage(p *Principal, sess *sessionv1.Session, req *sess
 			return err
 		}
 		res = &sessionv1.DispatchMessageResponse{Session: proto.Clone(ev.Session).(*sessionv1.Session), Proposal: proto.Clone(prop).(*sessionv1.MessageProposal)}
-		return tx.PutReceipt(req.CommandId, "DispatchMessage", res)
+		return tx.PutReceipt(rKey, rMethod, res)
 	})
 	unlock()
 	if err != nil {
@@ -185,18 +275,30 @@ func (e *Engine) proposeMessage(p *Principal, sess *sessionv1.Session, req *sess
 // proposeAnswer keeps a waiting collaborator's answer to the agent's
 // question or plan for the owner to send (D11), under the session's lock,
 // which it releases.
-func (e *Engine) proposeAnswer(p *Principal, target *sessionv1.RuntimeRequest, req *sessionv1.RespondRuntimeRequestRequest, unlock func()) (*sessionv1.RespondRuntimeRequestResponse, error) {
+func (e *Engine) proposeAnswer(ctx context.Context, p *Principal, sess *sessionv1.Session, target *sessionv1.RuntimeRequest, req *sessionv1.RespondRuntimeRequestRequest, unlock func()) (*sessionv1.RespondRuntimeRequestResponse, error) {
+	if !p.mayWorkIn(sess) {
+		unlock()
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("this session is shared with you to observe"))
+	}
+	prop := newProposal(p, target.SessionId)
+	prop.RequestId = target.RequestId
 	switch {
 	case target.Kind == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_USER_INPUT && !req.Decline && len(req.Answers) > 0:
+		prop.Answers = req.Answers
+		prop.ApprovePlan = false
 	case target.Kind == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_PLAN_REVIEW && req.ApprovePlan:
+		prop.ApprovePlan = true
+		prop.Answers = nil
 	default:
 		unlock()
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only the session's owner can do this"))
 	}
-	prop := newProposal(p, target.SessionId)
-	prop.RequestId = target.RequestId
-	prop.Answers = req.Answers
-	prop.ApprovePlan = req.ApprovePlan
+	if err := e.checkAttachments(ctx, p, target.SessionId, collectAnswerAttachments(prop.Answers)); err != nil {
+		unlock()
+		return nil, err
+	}
+	rKey := receiptKey(p, req.CommandId)
+	rMethod := receiptMethod("RespondRuntimeRequest", target.SessionId)
 	var res *sessionv1.RespondRuntimeRequestResponse
 	var ev *sessionv1.SessionEvent
 	var first bool
@@ -206,7 +308,7 @@ func (e *Engine) proposeAnswer(p *Principal, target *sessionv1.RuntimeRequest, r
 			return err
 		}
 		res = &sessionv1.RespondRuntimeRequestResponse{Session: proto.Clone(ev.Session).(*sessionv1.Session), Request: target, Proposal: proto.Clone(prop).(*sessionv1.MessageProposal)}
-		return tx.PutReceipt(req.CommandId, "RespondRuntimeRequest", res)
+		return tx.PutReceipt(rKey, rMethod, res)
 	})
 	unlock()
 	if err != nil {
@@ -218,9 +320,31 @@ func (e *Engine) proposeAnswer(p *Principal, target *sessionv1.RuntimeRequest, r
 }
 
 func (e *Engine) noticeProposal(ev *sessionv1.SessionEvent, first bool) {
-	if first && e.cfg.OnNotice != nil {
-		e.cfg.OnNotice(ev.Session, ev)
+	if !first || e.cfg.OnNotice == nil || ev == nil {
+		return
 	}
+	key := [2]string{ev.GetSessionId(), ev.GetProposal().GetAuthor().GetId()}
+	now := time.Now()
+	e.proposalNoticeMu.Lock()
+	if e.proposalNoticeAt == nil {
+		e.proposalNoticeAt = map[[2]string]time.Time{}
+	}
+	if last, ok := e.proposalNoticeAt[key]; ok && now.Sub(last) < proposalNoticeCooldown {
+		e.proposalNoticeMu.Unlock()
+		return
+	}
+	e.proposalNoticeAt[key] = now
+	e.proposalNoticeMu.Unlock()
+	e.cfg.OnNotice(ev.Session, ev)
+}
+
+func (e *Engine) clearProposalNoticeCooldown(sessionID, personID string) {
+	if sessionID == "" || personID == "" {
+		return
+	}
+	e.proposalNoticeMu.Lock()
+	delete(e.proposalNoticeAt, [2]string{sessionID, personID})
+	e.proposalNoticeMu.Unlock()
 }
 
 // UpdateProposal is a collaborator editing or withdrawing their message
@@ -229,9 +353,21 @@ func (e *Engine) UpdateProposal(ctx context.Context, p *Principal, req *sessionv
 	if p == nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
 	}
+	preSess, err := e.st.Session(req.SessionId)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("session not found"))
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !p.canViewSession(preSess) || !p.mayWorkIn(preSess) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
+	}
+	rKey := receiptKey(p, req.CommandId)
+	rMethod := receiptMethod("UpdateProposal", req.SessionId)
 	var cached sessionv1.UpdateProposalResponse
-	defer e.lockCommand(req.CommandId)()
-	if ok, err := e.st.GetReceipt(req.CommandId, "UpdateProposal", &cached); err != nil {
+	defer e.lockCommand(rKey)()
+	if ok, err := e.st.GetReceipt(rKey, rMethod, &cached); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	} else if ok {
 		return &cached, nil
@@ -239,8 +375,14 @@ func (e *Engine) UpdateProposal(ctx context.Context, p *Principal, req *sessionv
 	unlock := sync.OnceFunc(e.lockSession(req.SessionId))
 	defer unlock()
 	sess, err := e.st.Session(req.SessionId)
-	if err != nil || !p.canViewSession(sess) {
+	if errors.Is(err, store.ErrNotFound) {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("session not found"))
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !p.canViewSession(sess) || !p.mayWorkIn(sess) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
 	}
 	prop, err := e.st.Proposal(req.ProposalId)
 	if err != nil || prop.SessionId != req.SessionId {
@@ -257,6 +399,12 @@ func (e *Engine) UpdateProposal(ctx context.Context, p *Principal, req *sessionv
 		}
 		if prop.RequestId != "" {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("an answer cannot be edited; withdraw it and answer again"))
+		}
+		if err := e.checkModelSelectionAllowed(p, sess, prop.ModelSelection); err != nil {
+			return nil, err
+		}
+		if err := e.checkAttachments(ctx, p, req.SessionId, c.Edit.GetAttachments()); err != nil {
+			return nil, err
 		}
 		quotes, err := e.checkQuotes(req.SessionId, c.Edit.GetQuotes())
 		if err != nil {
@@ -286,7 +434,7 @@ func (e *Engine) UpdateProposal(ctx context.Context, p *Principal, req *sessionv
 	}
 	prop.UpdatedAt = now
 	res, events, err := e.writeProposal(prop, func(tx *store.Tx, res *sessionv1.UpdateProposalResponse) error {
-		return tx.PutReceipt(req.CommandId, "UpdateProposal", res)
+		return tx.PutReceipt(rKey, rMethod, res)
 	})
 	if err != nil {
 		return nil, err
@@ -333,9 +481,11 @@ func (e *Engine) ResolveProposal(ctx context.Context, p *Principal, req *session
 	if p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_OWNER {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only the session's owner sends or declines its collaborators' messages"))
 	}
+	rKey := receiptKey(p, req.CommandId)
+	rMethod := receiptMethod("ResolveProposal", req.SessionId)
 	var cached sessionv1.ResolveProposalResponse
-	defer e.lockCommand(req.CommandId)()
-	if ok, err := e.st.GetReceipt(req.CommandId, "ResolveProposal", &cached); err != nil {
+	defer e.lockCommand(rKey)()
+	if ok, err := e.st.GetReceipt(rKey, rMethod, &cached); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	} else if ok {
 		return &cached, nil
@@ -364,12 +514,13 @@ func (e *Engine) ResolveProposal(ctx context.Context, p *Principal, req *session
 				return err
 			}
 			res = &sessionv1.ResolveProposalResponse{Session: sess, Proposal: proto.Clone(prop).(*sessionv1.MessageProposal)}
-			return tx.PutReceipt(req.CommandId, "ResolveProposal", res)
+			return tx.PutReceipt(rKey, rMethod, res)
 		})
 		if err != nil {
 			return nil, err
 		}
 		unlock()
+		e.clearProposalNoticeCooldown(req.SessionId, prop.GetAuthor().GetId())
 		e.publish(events, nil)
 		return res, nil
 	}
@@ -379,8 +530,17 @@ func (e *Engine) ResolveProposal(ctx context.Context, p *Principal, req *session
 		e.voidProposals(req.SessionId, func(q *sessionv1.MessageProposal) bool { return q.ProposalId == prop.ProposalId })
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("its sender may no longer work in this session"))
 	}
+	preSess, err := e.st.Session(req.SessionId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("session not found"))
+	}
 	as := VisitorPrincipal(author.GetId(), author.GetLabel(), map[string]identityv1.ShareRole{req.SessionId: identityv1.ShareRole_SHARE_ROLE_COLLABORATOR_DIRECT})
 	as.Actor = proto.Clone(author).(*sessionv1.Actor)
+	if prop.RequestId == "" {
+		if err := e.checkModelSelectionAllowed(as, preSess, prop.ModelSelection); err != nil {
+			return nil, err
+		}
+	}
 	sctx := withSending(ctx, &proposalSend{id: prop.ProposalId, revision: req.Revision, by: p.Actor})
 	var run *sessionv1.Run
 	if prop.RequestId != "" {
@@ -407,6 +567,7 @@ func (e *Engine) ResolveProposal(ctx context.Context, p *Principal, req *session
 		}
 		run = dres.GetRun()
 	}
+	e.clearProposalNoticeCooldown(req.SessionId, author.GetId())
 	sent, err := e.st.Proposal(prop.ProposalId)
 	if err != nil {
 		return nil, err
@@ -416,7 +577,7 @@ func (e *Engine) ResolveProposal(ctx context.Context, p *Principal, req *session
 		return nil, err
 	}
 	res := &sessionv1.ResolveProposalResponse{Session: sess, Proposal: sent, Run: run}
-	if _, err := e.st.Mutate(func(tx *store.Tx) error { return tx.PutReceipt(req.CommandId, "ResolveProposal", res) }); err != nil {
+	if _, err := e.st.Mutate(func(tx *store.Tx) error { return tx.PutReceipt(rKey, rMethod, res) }); err != nil {
 		return nil, err
 	}
 	return res, nil
@@ -568,9 +729,100 @@ const (
 )
 
 type personUploadRec struct {
-	digest string
-	size   int
-	at     time.Time
+	id      uint64
+	digest  string
+	size    int
+	at      time.Time
+	pending bool
+}
+
+func (e *Engine) seedPersonUploads() {
+	sessions, err := e.st.ListSessions("", true, 0)
+	if err != nil {
+		return
+	}
+	e.uploadsMu.Lock()
+	defer e.uploadsMu.Unlock()
+	if e.personUploads == nil {
+		e.personUploads = map[string][]personUploadRec{}
+	}
+	seen := map[[2]string]bool{}
+	for _, s := range sessions {
+		proj, err := e.st.Projection(s.SessionId)
+		if err != nil || proj == nil {
+			continue
+		}
+		committed := map[string]bool{}
+		for _, d := range e.sessionBlobDigests(proj) {
+			committed[d] = true
+		}
+		for _, q := range proj.Proposals {
+			if q.GetAuthor().GetKind() != sessionv1.ActorKind_ACTOR_KIND_PERSON {
+				continue
+			}
+			pid := q.GetAuthor().GetId()
+			if pid == "" {
+				continue
+			}
+			at := time.Now()
+			if q.GetCreatedAt() != nil {
+				at = q.GetCreatedAt().AsTime()
+			}
+			add := func(d string) {
+				if d == "" || committed[d] || seen[[2]string{pid, d}] {
+					return
+				}
+				_, _, sz, bErr := e.st.BlobInfo(d)
+				if bErr != nil {
+					return
+				}
+				seen[[2]string{pid, d}] = true
+				e.personUploads[pid] = append(e.personUploads[pid], personUploadRec{
+					digest: d,
+					size:   int(sz),
+					at:     at,
+				})
+			}
+			for _, a := range q.Attachments {
+				add(a.GetBlobSha256())
+			}
+			for _, ans := range q.Answers {
+				for _, a := range ans.GetAttachments() {
+					add(a.GetBlobSha256())
+				}
+			}
+		}
+	}
+}
+
+func (e *Engine) personUploaded(personID, digest string) bool {
+	if personID == "" || digest == "" {
+		return false
+	}
+	e.uploadsMu.Lock()
+	defer e.uploadsMu.Unlock()
+	for _, u := range e.personUploads[personID] {
+		if !u.pending && u.digest == digest {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *Engine) hasPersonUpload(digest string) bool {
+	if digest == "" {
+		return false
+	}
+	e.uploadsMu.Lock()
+	defer e.uploadsMu.Unlock()
+	for _, list := range e.personUploads {
+		for _, u := range list {
+			if !u.pending && u.digest == digest {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // personUpload checks that a person who collaborates somewhere may upload
@@ -581,16 +833,17 @@ func (e *Engine) personUpload(p *Principal, size int) (done func(digest string, 
 		return noop, nil
 	}
 	collaborates := false
-	for _, r := range p.SessionRoles {
+	for _, r := range p.sessionRoles() {
 		collaborates = collaborates || Collaborates(r)
 	}
 	if !collaborates {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("read only"))
 	}
 	used := map[string]bool{}
-	for _, id := range p.AllowedSessions {
+	inProposal := map[string]bool{}
+	for _, id := range p.allowedSessionIDs() {
 		proj, err := e.st.Projection(id)
-		if err != nil {
+		if err != nil || proj == nil {
 			continue
 		}
 		for _, d := range e.sessionBlobDigests(proj) {
@@ -598,38 +851,69 @@ func (e *Engine) personUpload(p *Principal, size int) (done func(digest string, 
 		}
 		for _, q := range proj.Proposals {
 			for _, a := range q.Attachments {
-				used[a.GetBlobSha256()] = true
+				inProposal[a.GetBlobSha256()] = true
+			}
+			for _, ans := range q.Answers {
+				for _, a := range ans.GetAttachments() {
+					inProposal[a.GetBlobSha256()] = true
+				}
 			}
 		}
 	}
 	person := p.Actor.GetId()
 	e.uploadsMu.Lock()
-	defer e.uploadsMu.Unlock()
 	if e.personUploads == nil {
 		e.personUploads = map[string][]personUploadRec{}
 	}
-	cutoff := time.Now().Add(-personUploadWindow)
+	now := time.Now()
+	cutoff := now.Add(-personUploadWindow)
 	recent := e.personUploads[person][:0]
 	unused := size
 	for _, u := range e.personUploads[person] {
-		if u.at.Before(cutoff) {
+		if !u.pending && u.at.Before(cutoff) && !inProposal[u.digest] {
 			continue
 		}
 		recent = append(recent, u)
-		if !used[u.digest] {
+		if u.pending || !used[u.digest] {
 			unused += u.size
 		}
 	}
 	e.personUploads[person] = recent
 	if unused > personUploadLimit {
+		e.uploadsMu.Unlock()
 		return nil, connect.NewError(connect.CodeResourceExhausted, errors.New("you have uploaded 100 MB that no message uses yet; send or remove some first"))
 	}
+	e.nextUploadID++
+	resID := e.nextUploadID
+	e.personUploads[person] = append(e.personUploads[person], personUploadRec{
+		id:      resID,
+		size:    size,
+		at:      now,
+		pending: true,
+	})
+	e.uploadsMu.Unlock()
+
 	return func(digest string, err error) {
-		if err != nil || digest == "" {
+		e.uploadsMu.Lock()
+		defer e.uploadsMu.Unlock()
+		list := e.personUploads[person]
+		idx := slices.IndexFunc(list, func(u personUploadRec) bool { return u.pending && u.id == resID })
+		if idx < 0 {
 			return
 		}
-		e.uploadsMu.Lock()
-		e.personUploads[person] = append(e.personUploads[person], personUploadRec{digest: digest, size: size, at: time.Now()})
-		e.uploadsMu.Unlock()
+		if err != nil || digest == "" {
+			e.personUploads[person] = slices.Delete(list, idx, idx+1)
+			return
+		}
+		dup := slices.IndexFunc(list, func(u personUploadRec) bool { return !u.pending && u.digest == digest })
+		if dup >= 0 {
+			list[dup].at = time.Now()
+			e.personUploads[person] = slices.Delete(list, idx, idx+1)
+			return
+		}
+		list[idx].digest = digest
+		list[idx].at = time.Now()
+		list[idx].pending = false
+		list[idx].id = 0
 	}, nil
 }

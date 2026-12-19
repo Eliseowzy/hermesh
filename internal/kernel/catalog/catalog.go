@@ -162,6 +162,7 @@ func DefaultInstances(includeScripted bool) []*sessionv1.ProviderInstanceConfig 
 		"qwen":        "Qwen Code",
 		"qwenpaw":     "QwenPaw",
 		"goose":       "Goose",
+		"omp":         "OMP",
 		"auggie":      "Auggie",
 		"kimi":        "Kimi",
 		"kiro":        "Kiro",

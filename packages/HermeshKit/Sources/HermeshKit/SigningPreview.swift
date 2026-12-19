@@ -339,8 +339,26 @@ public enum SigningPreview {
     /// here from hermeshd's list when the machine is already known.
     /// A session shared with another person (docs/collaboration.md §4.3).
     /// The person's name is the one signed.
+    internal static func sanitizeSigningLabel(_ raw: String, fallback: String) -> String {
+        var cleaned = String.UnicodeScalarView()
+        for u in raw.unicodeScalars {
+            let v = u.value
+            if v == 0x09 || v == 0x0A || v == 0x0B || v == 0x0C || v == 0x0D || v == 0x85 || v == 0x2028 || v == 0x2029 {
+                cleaned.append(" ")
+                continue
+            }
+            let isBidi = v == 0x061C || v == 0x200E || v == 0x200F || (0x202A...0x202E).contains(v) || (0x2066...0x2069).contains(v) || v == 0xFEFF
+            if isBidi || u.properties.generalCategory == .control {
+                continue
+            }
+            cleaned.append(u)
+        }
+        let collapsed = String(cleaned).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return collapsed.isEmpty ? fallback : collapsed
+    }
+
     private static func describeShare(_ s: Hermesh_Identity_V1_Share, person: String, session: String, _ hints: Hints) -> Card {
-        let name = s.granteeLabel.isEmpty ? person : s.granteeLabel
+        let name = sanitizeSigningLabel(s.granteeLabel, fallback: person)
         var lines: [String]
         let why: String
         switch s.role {
@@ -353,6 +371,9 @@ public enum SigningPreview {
         default:
             lines = [String(localized: "Role: observer (read only)", bundle: .hermeshKit)]
             why = String(localized: "Once approved, they can read this session in full, as it goes: the conversation, command output and code changes. They can’t send messages or change anything. You can stop sharing at any time.", bundle: .hermeshKit)
+        }
+        if s.hasNotBefore {
+            lines.append(String(localized: "Not before: \(s.notBefore.date.formatted(date: .abbreviated, time: .shortened))", bundle: .hermeshKit))
         }
         if s.hasExpiresAt {
             lines.append(String(localized: "Expires: \(s.expiresAt.date.formatted(date: .abbreviated, time: .shortened))", bundle: .hermeshKit))
@@ -771,6 +792,7 @@ public func codingAgentTitle(_ name: String) -> String {
     case "qwen": return "Qwen Code"
     case "qwenpaw": return "QwenPaw"
     case "goose": return "Goose"
+    case "omp": return "OMP"
     case "auggie": return "Augment"
     case "kimi": return "Kimi"
     case "kiro": return "Kiro"

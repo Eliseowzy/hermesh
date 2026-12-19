@@ -39,14 +39,32 @@ class UnreadTest {
     @Test fun aChannelPlacesConversationIsNamedAfterThePlaceAndNeverUnread() {
         val boot = reconcileSessionReadState(null, emptyList(), NOW, foreground = true).state
         val place = session("place", IDLE, 10.0, agent = HER_AGENT) {
-            title = "Telegram 群「前端组」"
+            title = ""
             progress = progress.toBuilder().setTurnCount(1).build()
             herSource = HerSource.newBuilder().setChannel("telegram").setPlaceKind("group").setPlaceName("前端组").build()
         }
         val done = unreadSession("done", IDLE, 10.0, 1)
         assertTrue(place.isChannelPlace && !done.isChannelPlace)
         assertEquals("前端组", place.displayTitle)
+        assertEquals("排查昨日报错日志", place.toBuilder().setTitle("排查昨日报错日志").build().displayTitle)
         assertEquals(setOf("done"), unreadCompletedSessionIds(listOf(place, done), boot))
+    }
+
+    @Test fun whatTheOwnerSawOnAnotherDeviceIsReadHere() {
+        val base = SessionReadState(ms(NOW), mapOf("s1" to 1))
+        fun unread(seen: Int): Set<String> {
+            val s = unreadSession("s1", IDLE, 5.0, 3).toBuilder().setSeenTurns(seen).build()
+            return unreadCompletedSessionIds(listOf(s), reconcileSessionReadState(base, listOf(s), at(5.0)).state)
+        }
+        assertEquals(setOf("s1"), unread(0))
+        assertEquals(setOf("s1"), unread(2))
+        assertTrue(unread(3).isEmpty())
+    }
+
+    @Test fun aTurnStoppedOnAQuestionItGoesOnFromIsNotFinished() {
+        val s = unreadSession("s1", SessionStatus.SESSION_STATUS_WAITING_INPUT, turns = 2)
+        assertEquals(2, s.finishedTurns)
+        assertEquals(1, s.toBuilder().setActiveRunId("r2").build().finishedTurns)
     }
 
     @Test fun respectsForegroundViewingAndClearsOnReturn() {

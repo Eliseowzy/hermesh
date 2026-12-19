@@ -6,18 +6,27 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	herv1 "github.com/hermeshai/hermesh/gen/go/hermesh/her/v1"
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	localv1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
+	relayv1 "github.com/hermeshai/hermesh/gen/go/hermesh/relay/v1"
+	"github.com/hermeshai/hermesh/gen/go/hermesh/relay/v1/relayv1connect"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 	"github.com/hermeshai/hermesh/pkg/identity"
+	"github.com/hermeshai/hermesh/pkg/transport"
 )
 
 // spooled is one notification the relay handed to the push service (its
@@ -26,6 +35,7 @@ type spooled struct {
 	Token       string `json:"token"`
 	Environment string `json:"environment"`
 	Urgent      bool   `json:"urgent"`
+	Background  bool   `json:"background"`
 	Payload     struct {
 		Aps struct {
 			Alert             map[string]string `json:"alert"`
@@ -36,12 +46,23 @@ type spooled struct {
 		Hermesh struct {
 			N string `json:"n"`
 			K string `json:"k"`
+			T string `json:"t"`
+			S uint64 `json:"s"`
+			// In a background push: the threads to clear, up to which seq.
+			R map[string]uint64 `json:"r"`
 		} `json:"hermesh"`
 	} `json:"payload"`
 }
 
-// readSpool returns the notifications in dir not seen yet, oldest first.
+// readSpool returns the notifications in dir not seen yet, oldest first,
+// without the background pushes that only clear some.
 func readSpool(t *testing.T, dir string, seen map[string]bool) []spooled {
+	t.Helper()
+	return slices.DeleteFunc(readPushes(t, dir, seen), func(s spooled) bool { return s.Background })
+}
+
+// readPushes returns all that went to the push service since, oldest first.
+func readPushes(t *testing.T, dir string, seen map[string]bool) []spooled {
 	t.Helper()
 	names, _ := filepath.Glob(filepath.Join(dir, "*.json"))
 	sort.Strings(names)
@@ -471,4 +492,309 @@ func TestPushNoticeWaitsForRelay(t *testing.T) {
 	if len(got) != 1 || got[0].Kind != "question" || got[0].SessionId != kept.SessionID || got[0].Title != "留着问" {
 		t.Fatalf("notices after the relay came back: %+v", got)
 	}
+}
+
+// TestPushTakenBack: a queue of messages is one finished turn for the phone
+// too; and once the owner has seen it, or answered a question, on another
+// device, the phone is told to clear that very notice and no later one.
+func TestPushTakenBack(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	fake := filepath.Join(binaries(t), "fakeacp")
+	w := newOwnerMac(t, []string{"HERMESH_GEMINI_BIN=" + fake, "FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp")},
+		&localv1.GrantSpec{Agents: []string{"gemini"}})
+	spool := filepath.Join(t.TempDir(), "push")
+	w.relayArgs = append(w.relayArgs, "--push-spool", spool)
+	ctx := context.Background()
+	key, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	// A relay that starts anew has sent no background push yet: the first goes at once.
+	restart := func() {
+		t.Helper()
+		w.restartRelay()
+		eventually(t, 30*time.Second, "the machine is back on the relay", func() bool {
+			r := w.cli(30*time.Second, "project", "list")
+			return r.code == 0 && strings.Contains(r.stdout, "owner-mac/demo")
+		})
+		eventually(t, 15*time.Second, "the device registered", func() bool {
+			_, err := w.app.client.RegisterPush(ctx, &localv1.RegisterPushRequest{Token: "abc123", Environment: "development",
+				NoticePublicKey: key.PublicKey().Bytes(), Kinds: []string{"question", "turn_done"}})
+			return err == nil
+		})
+		time.Sleep(time.Second) // the machine hears of the registration over its update stream
+	}
+	session := func(id string) *sessionv1.Session {
+		res, _ := w.app.sessions.GetSession(ctx, &sessionv1.GetSessionRequest{SessionId: id})
+		return res.GetProjection().GetSession()
+	}
+	start := func(prompt string) string {
+		t.Helper()
+		res, err := w.app.sessions.StartSession(ctx, &sessionv1.StartSessionRequest{ProjectId: "demo",
+			ModelSelection: &sessionv1.ModelSelection{InstanceId: "gemini"}, InitialPrompt: prompt})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Session.SessionId
+	}
+	idle := func(id string, turns uint32) {
+		t.Helper()
+		eventually(t, 40*time.Second, "the session is done", func() bool {
+			s := session(id)
+			return s.GetStatus() == sessionv1.SessionStatus_SESSION_STATUS_IDLE && s.GetProgress().GetTurnCount() == turns
+		})
+	}
+	seen := map[string]bool{}
+	pushes := func() (shown, cleared []spooled) {
+		t.Helper()
+		time.Sleep(3 * time.Second) // what comes has come
+		for _, p := range readPushes(t, spool, seen) {
+			if p.Background {
+				cleared = append(cleared, p)
+			} else {
+				shown = append(shown, p)
+			}
+		}
+		return shown, cleared
+	}
+
+	restart()
+	id := start("sleep 3s\nsay one")
+	for _, p := range []string{"say two", "say three"} {
+		if _, err := w.app.sessions.DispatchMessage(ctx, &sessionv1.DispatchMessageRequest{SessionId: id, Text: p, Intent: sessionv1.DispatchIntent_DISPATCH_INTENT_QUEUE}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	idle(id, 3)
+	shown, cleared := pushes()
+	if len(shown) != 1 || shown[0].Payload.Hermesh.K != "turn_done" || !shown[0].Urgent || len(cleared) != 0 {
+		t.Fatalf("three messages in a row: shown %+v, cleared %+v; want one finished turn", shown, cleared)
+	}
+	done := shown[0].Payload.Hermesh
+	updated := session(id).UpdatedAt.AsTime()
+	see := func(turns uint32) {
+		t.Helper()
+		if _, err := w.app.sessions.MarkSessionsSeen(ctx, &sessionv1.MarkSessionsSeenRequest{Sessions: []*sessionv1.SeenSession{{SessionId: id, Turns: turns}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	see(2)
+	if _, cleared := pushes(); len(cleared) != 0 {
+		t.Fatalf("cleared before its last turn was seen: %+v", cleared)
+	}
+	see(3)
+	_, cleared = pushes()
+	if len(cleared) != 1 || len(cleared[0].Payload.Hermesh.R) != 1 || cleared[0].Payload.Hermesh.R[done.T] != done.S {
+		t.Fatalf("seen on the Mac: cleared %+v; want %s up to %d", cleared, done.T, done.S)
+	}
+	if s := session(id); s.SeenTurns != 3 || !s.UpdatedAt.AsTime().Equal(updated) {
+		t.Fatalf("seen %d, updated %v then %v", s.SeenTurns, updated, s.UpdatedAt.AsTime())
+	}
+
+	restart()
+	id = start("ask 选哪个|红,蓝")
+	eventually(t, 20*time.Second, "it asks", func() bool { return session(id).GetProgress().GetPendingQuestion() != nil })
+	shown, cleared = pushes()
+	if len(shown) != 1 || shown[0].Payload.Hermesh.K != "question" || len(cleared) != 0 {
+		t.Fatalf("a question: shown %+v, cleared %+v", shown, cleared)
+	}
+	asked := shown[0].Payload.Hermesh
+	q := session(id).GetProgress().GetPendingQuestion()
+	if _, err := w.app.sessions.RespondRuntimeRequest(ctx, &sessionv1.RespondRuntimeRequestRequest{SessionId: id, RequestId: q.QuestionId,
+		Decision: sessionv1.ApprovalDecision_APPROVAL_DECISION_ACCEPT_ONCE,
+		Answers:  map[string]*sessionv1.QuestionAnswer{q.Items[0].Id: {SelectedOptions: []string{"红"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	idle(id, 1)
+	shown, cleared = pushes()
+	if len(shown) != 1 || shown[0].Payload.Hermesh.K != "turn_done" || shown[0].Payload.Hermesh.T != asked.T {
+		t.Fatalf("after the answer: shown %+v; want the finished turn in the question's place", shown)
+	}
+	if len(cleared) != 1 || cleared[0].Payload.Hermesh.R[asked.T] != asked.S || shown[0].Payload.Hermesh.S <= asked.S {
+		t.Fatalf("answered on the Mac: cleared %+v; want %s up to %d, before the finished turn's %d", cleared, asked.T, asked.S, shown[0].Payload.Hermesh.S)
+	}
+}
+
+// TestPushWaitsForTheDeviceInUse: on a phone whose owner chose that it stays
+// quiet while another device is in use, a finished turn does not ring while
+// the Mac says it is in use; seen there, it never does; and once the Mac is
+// left, what is still unseen does, at once. A phone without that choice
+// rings as ever, and no device is asked to report before one made it.
+func TestPushWaitsForTheDeviceInUse(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	fake := filepath.Join(binaries(t), "fakeacp")
+	w := newOwnerMac(t, []string{"HERMESH_GEMINI_BIN=" + fake, "FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp")},
+		&localv1.GrantSpec{Agents: []string{"gemini"}})
+	spool := filepath.Join(t.TempDir(), "push")
+	w.relayArgs = append(w.relayArgs, "--push-spool", spool)
+	w.restartRelay()
+	eventually(t, 30*time.Second, "the machine is back on the relay", func() bool {
+		r := w.cli(30*time.Second, "project", "list")
+		return r.code == 0 && strings.Contains(r.stdout, "owner-mac/demo")
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	ph := w.newPhone(ctx)
+	phone, notices := ph.relay, ph.notices
+	_, mac := w.relayDevice(ctx, "mac")
+	register := func(onlyInUse bool) {
+		t.Helper()
+		if err := ph.register(ctx, onlyInUse); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report := func(c relayv1connect.OwnerControlServiceClient, inUse bool) *relayv1.Activity {
+		t.Helper()
+		res, err := c.ReportActivity(ctx, &relayv1.ReportActivityRequest{InUse: inUse})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Activity
+	}
+	// What the phone is told over its update stream.
+	var elsewhere, consents atomic.Int32
+	updates, err := phone.WatchOwner(ctx, &relayv1.WatchOwnerRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		for updates.Receive() {
+			if a := updates.Msg().GetActivity(); a != nil {
+				consents.Store(int32(len(a.Consents)))
+				elsewhere.Store(0)
+				if a.InUseElsewhere {
+					elsewhere.Store(1)
+				}
+			}
+		}
+	}()
+	seen := map[string]bool{}
+	shown := func() []spooled {
+		t.Helper()
+		time.Sleep(3 * time.Second) // what comes has come
+		return readSpool(t, spool, seen)
+	}
+	turn := func() string {
+		t.Helper()
+		res, err := w.app.sessions.StartSession(ctx, &sessionv1.StartSessionRequest{ProjectId: "demo",
+			ModelSelection: &sessionv1.ModelSelection{InstanceId: "gemini"}, InitialPrompt: "say hi"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := res.Session.SessionId
+		eventually(t, 40*time.Second, "the session is done", func() bool {
+			res, _ := w.app.sessions.GetSession(ctx, &sessionv1.GetSessionRequest{SessionId: id})
+			return res.GetProjection().GetSession().GetStatus() == sessionv1.SessionStatus_SESSION_STATUS_IDLE
+		})
+		return id
+	}
+
+	register(false)
+	if a := report(mac, true); len(a.Consents) != 0 || a.EverySeconds == 0 {
+		t.Fatalf("nobody chose it, and the Mac is told %v", a)
+	}
+	turn()
+	if got := shown(); len(got) != 1 {
+		t.Fatalf("without the choice: %+v; want it at once", got)
+	}
+
+	register(true)
+	eventually(t, 10*time.Second, "the phone hears of the choice", func() bool { return consents.Load() == 1 })
+	if a := report(mac, true); len(a.Consents) != 1 || a.InUseElsewhere {
+		t.Fatalf("the Mac is told %v", a)
+	}
+	eventually(t, 10*time.Second, "the phone hears that another device is in use", func() bool { return elsewhere.Load() == 1 })
+	id := turn()
+	left := turn()
+	if got := shown(); len(got) != 0 {
+		t.Fatalf("while the Mac is in use: %+v", got)
+	}
+	if _, err := w.app.sessions.MarkSessionsSeen(ctx, &sessionv1.MarkSessionsSeenRequest{Sessions: []*sessionv1.SeenSession{{SessionId: id, Turns: 1}}}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	report(mac, false)
+	got := shown()
+	if len(got) != 1 || got[0].Payload.Hermesh.K != "turn_done" {
+		t.Fatalf("the Mac left, one of two seen: %+v", got)
+	}
+	sealed, _ := base64.StdEncoding.DecodeString(got[0].Payload.Hermesh.N)
+	nt := &sessionv1.Notice{}
+	if err := identity.OpenNotice(notices.Bytes(), sealed, nt); err != nil || nt.SessionId != left {
+		t.Fatalf("rang for %s (%v); want %s, the one not seen", nt.SessionId, err, left)
+	}
+	eventually(t, 10*time.Second, "the phone hears that none is", func() bool { return elsewhere.Load() == 0 })
+}
+
+// testPhone is a phone of the owner's as the relay and the machines know
+// it: registered for finished turns and questions.
+type testPhone struct {
+	ownerID string
+	key     *identity.SoftwareKey
+	relay   relayv1connect.OwnerControlServiceClient
+	notices *ecdh.PrivateKey
+}
+
+func (w *ownerMac) newPhone(ctx context.Context) *testPhone {
+	w.t.Helper()
+	p := &testPhone{ownerID: identity.OwnerID(rootPub(w.root))}
+	p.key, p.relay = w.relayDevice(ctx, "phone")
+	p.notices, _ = ecdh.X25519().GenerateKey(rand.Reader)
+	return p
+}
+
+// register registers the phone anew. onlyInUse is the owner's choice on it
+// that it stays quiet while another device is in use.
+func (p *testPhone) register(ctx context.Context, onlyInUse bool) error {
+	reg, err := identity.Sign(&identityv1.PushRegistration{OwnerId: p.ownerID, DevicePublicKey: identity.MarshalPublicKey(p.key.Public()),
+		Token: "abc123", Environment: "development", NoticePublicKey: p.notices.PublicKey().Bytes(), Kinds: []string{"question", "turn_done"},
+		IssuedAt: timestamppb.Now(), OnlyInUse: onlyInUse}, p.key)
+	if err != nil {
+		return err
+	}
+	_, err = p.relay.RegisterPush(ctx, &relayv1.RegisterPushRequest{Registration: reg})
+	time.Sleep(time.Second) // the machine hears of it over its update stream
+	return err
+}
+
+// relayDevice connects one more of the owner's devices to the relay: its
+// key, and the relay as it reaches it.
+func (w *ownerMac) relayDevice(ctx context.Context, label string) (*identity.SoftwareKey, relayv1connect.OwnerControlServiceClient) {
+	w.t.Helper()
+	var st struct {
+		RelayURL  string `json:"relay_url"`
+		RootChain []byte `json:"root_chain"`
+	}
+	b, err := os.ReadFile(filepath.Join(w.tmp, "agent", "state.json")) // the paired CLI has the owner's chain
+	if err == nil {
+		err = json.Unmarshal(b, &st)
+	}
+	chain := &identityv1.RootChain{}
+	if err == nil {
+		err = proto.Unmarshal(st.RootChain, chain)
+	}
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	key, _ := identity.GenerateKey()
+	cert, err := identity.Sign(&identityv1.OwnerDeviceCert{OwnerId: identity.OwnerID(rootPub(w.root)), DevicePublicKey: identity.MarshalPublicKey(key.Public()),
+		Label: label, IssuedAt: timestamppb.Now()}, w.root)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	conn, err := (&transport.Dialer{RelayURL: st.RelayURL, Role: relayv1.Role_ROLE_OWNER, Key: key, HTTPClient: http.DefaultClient,
+		Credentials: func() *identityv1.Credentials {
+			return &identityv1.Credentials{RootChain: chain, Subject: &identityv1.Credentials_DeviceCert{DeviceCert: cert}}
+		}}).Dial(ctx)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.t.Cleanup(func() { conn.Close() })
+	hc, err := conn.Control()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return key, relayv1connect.NewOwnerControlServiceClient(hc, "http://relay", transport.ClientNoCompression)
 }

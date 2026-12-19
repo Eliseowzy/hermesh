@@ -23,15 +23,22 @@ type fakeTelegram struct {
 	srv *httptest.Server
 	bot tgUser
 
-	mu      sync.Mutex
-	updates []map[string]any
-	nextUpd int64
-	nextMsg int64
-	wake    chan struct{}
-	sent    []tgSent
-	answers []string          // answerCallbackQuery texts, in order
-	members map[string]bool   // "<chat>:<user>" in a group
-	files   map[string][]byte // file_id → content
+	mu         sync.Mutex
+	updates    []map[string]any
+	nextUpd    int64
+	nextMsg    int64
+	wake       chan struct{}
+	sent       []tgSent
+	answers    []string          // answerCallbackQuery texts, in order
+	topicEdits []tgTopicEdit     // editForumTopic calls, in order
+	members    map[string]bool   // "<chat>:<user>" in a group
+	files      map[string][]byte // file_id → content
+}
+
+type tgTopicEdit struct {
+	Chat   int64
+	Thread int64
+	Name   string
 }
 
 type tgUser struct {
@@ -55,6 +62,7 @@ type tgSent struct {
 	ID      int64
 	Text    string // without the HTML
 	HTML    string
+	Thread  int64
 	ReplyTo int64
 	Buttons []tgButton
 	Edits   int
@@ -124,6 +132,15 @@ func (f *fakeTelegram) serve(w http.ResponseWriter, r *http.Request) {
 		ok(f.send(m[2], p, r))
 	case "editMessageText", "editMessageReplyMarkup":
 		ok(f.edit(p))
+	case "editForumTopic":
+		f.mu.Lock()
+		f.topicEdits = append(f.topicEdits, tgTopicEdit{
+			Chat:   num(p["chat_id"]),
+			Thread: num(p["message_thread_id"]),
+			Name:   str(p["name"]),
+		})
+		f.mu.Unlock()
+		ok(true)
 	case "answerCallbackQuery":
 		f.mu.Lock()
 		f.answers = append(f.answers, str(p["text"]))
@@ -275,7 +292,7 @@ func (f *fakeTelegram) send(method string, p map[string]any, r *http.Request) ma
 	if method != "sendMessage" {
 		html = str(p["caption"])
 	}
-	s := &tgSent{Method: method, Chat: chat, ID: f.nextMsg, HTML: html, Text: plain(html), Buttons: buttons(p["reply_markup"])}
+	s := &tgSent{Method: method, Chat: chat, ID: f.nextMsg, HTML: html, Text: plain(html), Thread: num(p["message_thread_id"]), Buttons: buttons(p["reply_markup"])}
 	if rp, ok := p["reply_parameters"].(map[string]any); ok {
 		s.ReplyTo = num(rp["message_id"])
 	} else if p["reply_to_message_id"] != nil {
@@ -379,6 +396,57 @@ func (f *fakeTelegram) Say(chat tgChat, from tgUser, text string, mention bool, 
 	}
 	f.push(map[string]any{"message": msg})
 	return id
+}
+
+func (f *fakeTelegram) TopicEdits() []tgTopicEdit {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]tgTopicEdit(nil), f.topicEdits...)
+}
+
+// SayInThread is someone writing in a private-chat thread or forum topic.
+func (f *fakeTelegram) SayInThread(chat tgChat, from tgUser, thread int64, topicName, text string) int64 {
+	f.mu.Lock()
+	f.nextMsg++
+	id := f.nextMsg
+	f.mu.Unlock()
+	msg := map[string]any{
+		"message_id":        id,
+		"message_thread_id": thread,
+		"is_topic_message":  true,
+		"date":              time.Now().Unix(),
+		"chat":              chat,
+		"from":              from,
+		"text":              text,
+	}
+	if topicName != "" {
+		msg["reply_to_message"] = map[string]any{
+			"message_id":          thread,
+			"date":                time.Now().Unix(),
+			"chat":                chat,
+			"from":                from,
+			"forum_topic_created": map[string]any{"name": topicName},
+		}
+	}
+	f.push(map[string]any{"message": msg})
+	return id
+}
+
+// EditTopic simulates a user renaming a topic in Telegram (forum_topic_edited).
+func (f *fakeTelegram) EditTopic(chat tgChat, from tgUser, thread int64, name string) {
+	f.mu.Lock()
+	f.nextMsg++
+	id := f.nextMsg
+	f.mu.Unlock()
+	f.push(map[string]any{"message": map[string]any{
+		"message_id":         id,
+		"message_thread_id":  thread,
+		"is_topic_message":   true,
+		"date":               time.Now().Unix(),
+		"chat":               chat,
+		"from":               from,
+		"forum_topic_edited": map[string]any{"name": name},
+	}})
 }
 
 // AddBot is the bot added to a group by someone.

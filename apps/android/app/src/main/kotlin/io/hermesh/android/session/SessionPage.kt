@@ -231,7 +231,7 @@ private fun SessionPageHost(sessionID: String, isRoot: Boolean, askedTarget: Sec
     DisposableEffect(st, lifecycle) {
         fun keep() {
             val p = st.projection
-            if (!st.isNew && p != null && p.session.sessionId == st.sessionID) model.conversations.keep(st.sessionID, p)
+            if (st.canKeepConversation && p != null && p.session.sessionId == st.sessionID) model.conversations.keep(st.sessionID, p)
         }
         val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) keep() }
         lifecycle.addObserver(obs)
@@ -249,6 +249,10 @@ private fun SessionPageHost(sessionID: String, isRoot: Boolean, askedTarget: Sec
             st.sharer = sharerNow
         } else if (was != null && model.droppingShare != sessionID) {
             // Its owner stopped sharing it while it was open; leaving it here is no news (SharedGoneView).
+            st.projection = null
+            model.conversations.forget(sessionID)
+            model.drafts.forget(sessionID)
+            model.sessionFiles.forget(sessionID)
             st.sharerGone = was
         }
     }
@@ -563,7 +567,7 @@ private fun SessionConversation(st: SessionPageState, s: Session) {
     val files = model.sessionFiles.model(s.sessionId, model.api)
     val archived = s.status == SessionStatus.SESSION_STATUS_ARCHIVED
     val pendingReq = if (archived) null else pendingRequest(activeProj)
-    // Another owner's session shared with this one: watched only, its files not readable (docs/collaboration.md §3.2).
+    // Another owner's session shared with this one: watched only, of its files those it shows (docs/collaboration.md §4.4.6).
     val shared = model.sharedSession(s.sessionId)
     val observing = shared != null
     val owner = io.hermesh.android.personName(shared?.sharer)
@@ -615,10 +619,8 @@ private fun SessionConversation(st: SessionPageState, s: Session) {
         val busy = setOf(SessionStatus.SESSION_STATUS_QUEUED, SessionStatus.SESSION_STATUS_PREPARING, SessionStatus.SESSION_STATUS_RUNNING, SessionStatus.SESSION_STATUS_WAITING_INPUT)
         if (was in busy && (s.status == SessionStatus.SESSION_STATUS_IDLE || s.status == SessionStatus.SESSION_STATUS_CRASHED)) {
             val cur = st.currentSession ?: return@LaunchedEffect
-            if (model.sharedSession(s.sessionId) == null) {
-                files.refreshLive()
-                model.inspectSessionsGit(listOf(s.sessionId), force = true)
-            }
+            files.refreshLive()
+            if (model.sharedSession(s.sessionId) == null) model.inspectSessionsGit(listOf(s.sessionId), force = true)
             if (cur.isFailed) Haptic.ERROR.play() else if (!cur.progress.hasLastFailure()) Haptic.SUCCESS.play()
         }
     }
@@ -786,7 +788,7 @@ private fun SessionConversation(st: SessionPageState, s: Session) {
                     enter = fadeIn(tween(160)) + slideInVertically(tween(160)) { it / 4 },
                     exit = fadeOut(tween(140)) + slideOutVertically(tween(140)) { it / 4 },
                 ) {
-                    SessionGitCapsule(s, projectPath, files)
+                    SessionGitCapsule(s, projectPath, files, onAsk = if (archived) null else { text -> st.askAgent(text) })
                 }
                 SessionComposer(st)
                 val note = when {
@@ -878,12 +880,23 @@ private fun SessionProposalCards(st: SessionPageState, s: Session, proposals: Li
             edit = { p ->
                 st.draft = p.text
                 st.attached = p.attachmentsList.map { Attached(it, SessionAttachmentStore.pictures[it.blobSha256]) }
+                st.quotes = p.quotesList.map { io.hermesh.android.QuoteDraft(it) }
                 st.editingProposal = p
                 st.focusAsked += 1
             },
             withdraw = { p -> change(p) { it.setWithdraw(true) } },
             acknowledge = { p -> change(p) { it.setAcknowledge(true) } },
         ),
+        sessionID = s.sessionId,
+        machineID = s.machineId,
+        sessionAgent = s.agent,
+        sessionModel = if (s.hasModelSelection()) s.modelSelection else null,
+        sessionInteractionMode = if (s.interactionMode == hermesh.session.v1.SessionOuterClass.InteractionMode.INTERACTION_MODE_PLAN) {
+            hermesh.session.v1.SessionOuterClass.InteractionMode.INTERACTION_MODE_PLAN
+        } else {
+            hermesh.session.v1.SessionOuterClass.InteractionMode.INTERACTION_MODE_CODE
+        },
+        quoting = st.quoting,
     )
 }
 
@@ -1301,6 +1314,7 @@ fun SessionPageState.openAttached(a: Attached) {
 private fun sessionLinks(model: AppModel, files: SessionFilesModel, sessionID: String, machineID: String, system: UriHandler) = object : UriHandler {
     override fun openUri(uri: String) {
         val route = FileRefLink.route(uri, sessionID) ?: return system.openUri(uri)
+        if (route is Route.SessionFolder && model.sharedSession(sessionID) != null) return
         if (route is Route.SessionFile && isSessionImage(route.path, route.line.takeIf { it > 0 })) {
             files.openLightbox(route.turn, route.path, machineID)
             return

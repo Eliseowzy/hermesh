@@ -53,8 +53,8 @@ type ShareStore interface {
 	ShareOffers(sharerID string, now time.Time) ([]*ShareOffer, error)
 	DeleteShareOffer(sharerID, offerID string) error
 	// CloseShareOffer keeps an offer until it expires, but nobody may ask
-	// with it any more, and forgets its key; why is ShareOfferWithdrawn or
-	// ShareOfferRefused.
+	// with it any more, and forgets its key and any pending request; why is
+	// ShareOfferWithdrawn or ShareOfferRefused.
 	CloseShareOffer(sharerID, offerID, why string) error
 	// ShareInvitesTo is the unexpired email invites to an address that are
 	// neither closed nor asked with, oldest first.
@@ -118,11 +118,11 @@ const (
 	maxShareOffers = 50
 	// shareCallsPerMinute bounds the lookups and requests one owner makes.
 	shareCallsPerMinute = 10
-	// An owner's email invites that nobody took yet are bounded, not how
-	// many it sends (docs/collaboration.md §4.10.2): first emailInvitesFirst,
-	// emailInviteCredit more for each it approved, up to emailInvitesMost.
-	// One that is taken stops counting; one withdrawn or refused counts
-	// until it expires.
+	// An owner's email invites that have not been approved yet are bounded,
+	// not how many it sends (docs/collaboration.md §4.10.2): first
+	// emailInvitesFirst, emailInviteCredit more for each it approved, up to
+	// emailInvitesMost. One that is approved stops counting; one pending,
+	// withdrawn or refused counts until it is approved or expires.
 	emailInvitesFirst = 10
 	emailInviteCredit = 2
 	emailInvitesMost  = 50
@@ -164,7 +164,7 @@ func (s *Server) sharesBy(t *tenant) ([]*identityv1.Share, []*identityv1.Signed,
 	var signed []*identityv1.Signed
 	for _, st := range all {
 		sh := &identityv1.Share{}
-		if identity.Unverified(st.Share, sh) != nil || sh.OwnerId != t.ownerID || identity.ShareRevoked(rev, sh) != nil {
+		if identity.Unverified(st.Share, sh) != nil || sh.OwnerId != t.ownerID || identity.ShareSupported(sh) != nil || identity.ShareRevoked(rev, sh) != nil {
 			continue
 		}
 		if sh.ExpiresAt != nil && time.Now().After(sh.ExpiresAt.AsTime()) {
@@ -214,6 +214,27 @@ func (s *Server) machineShares(t *tenant, machineID string) *relayv1.MachineShar
 	return out
 }
 
+func (s *Server) visitorVersionsFor(with map[string]bool) map[string]uint64 {
+	vs, ok := s.store.(OwnerVersions)
+	if !ok || len(with) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(with))
+	for id := range with {
+		if id != "" {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	m, err := vs.OwnerVersions(ids)
+	if err != nil {
+		return nil
+	}
+	return m
+}
+
 // sharesChanged acts, on this node, on a change to what t's owner shares
 // or to a visitor's root chain: its machines here are told, the tunnels of
 // shares that are gone close, and its devices' lists are sent again.
@@ -230,8 +251,10 @@ func (s *Server) sharesChanged(t *tenant) {
 	for _, sh := range shares {
 		with[sh.GetPersonOwnerId()] = true
 	}
+	vvers := s.visitorVersionsFor(with)
 	s.mu.Lock()
 	t.sharedWith = with
+	t.visitorVersions = vvers
 	var ids []string
 	for id, set := range t.watchers {
 		if len(set) > 0 {
@@ -272,32 +295,72 @@ func (s *Server) sharesChangedEverywhere(t *tenant) {
 	s.publish(t.ownerID, Event{Kind: EventShares})
 }
 
+func (s *Server) sharersWithVisitor(visitorID string) ([]string, []*tenant) {
+	seenID := map[string]bool{}
+	seenTenant := map[*tenant]bool{}
+	var sharerIDs []string
+	var localTenants []*tenant
+	if ss := s.shareStore(); ss != nil {
+		if with, err := ss.SharesWith(visitorID); err != nil {
+			s.log.Warn("reading what is shared with an owner", "owner", visitorID, "err", err)
+		} else {
+			for _, st := range with {
+				sh := &identityv1.Share{}
+				if identity.Unverified(st.Share, sh) != nil || seenID[sh.OwnerId] {
+					continue
+				}
+				seenID[sh.OwnerId] = true
+				sharerIDs = append(sharerIDs, sh.OwnerId)
+			}
+		}
+	}
+	s.mu.Lock()
+	for _, id := range sharerIDs {
+		if t := s.tenants[id]; t != nil && !seenTenant[t] {
+			seenTenant[t] = true
+			localTenants = append(localTenants, t)
+		}
+	}
+	for id, t := range s.tenants {
+		if t.sharedWith[visitorID] {
+			if !seenID[id] {
+				seenID[id] = true
+				sharerIDs = append(sharerIDs, id)
+			}
+			if !seenTenant[t] {
+				seenTenant[t] = true
+				localTenants = append(localTenants, t)
+			}
+		}
+	}
+	s.mu.Unlock()
+	return sharerIDs, localTenants
+}
+
+// visitorChangedLocal pushes updated visitor chains to any sharer cached on
+// this node without re-publishing EventShares across the cluster.
+func (s *Server) visitorChangedLocal(visitorID string) {
+	if s.shareStore() == nil {
+		return
+	}
+	_, localTenants := s.sharersWithVisitor(visitorID)
+	for _, t := range localTenants {
+		s.sharesChanged(t)
+	}
+}
+
 // visitorChanged tells the machines shared with an owner of that owner's
 // longer root chain: a device it removed is no visitor any more.
 func (s *Server) visitorChanged(visitorID string) {
-	ss := s.shareStore()
-	if ss == nil {
+	if s.shareStore() == nil {
 		return
 	}
-	with, err := ss.SharesWith(visitorID)
-	if err != nil {
-		s.log.Warn("reading what is shared with an owner", "owner", visitorID, "err", err)
-		return
+	sharerIDs, localTenants := s.sharersWithVisitor(visitorID)
+	for _, t := range localTenants {
+		s.sharesChanged(t)
 	}
-	done := map[string]bool{}
-	for _, st := range with {
-		sh := &identityv1.Share{}
-		if identity.Unverified(st.Share, sh) != nil || done[sh.OwnerId] {
-			continue
-		}
-		done[sh.OwnerId] = true
-		s.mu.Lock()
-		t := s.tenants[sh.OwnerId]
-		s.mu.Unlock()
-		if t != nil {
-			s.sharesChanged(t)
-		}
-		s.publish(sh.OwnerId, Event{Kind: EventShares})
+	for _, id := range sharerIDs {
+		s.publish(id, Event{Kind: EventShares})
 	}
 }
 
@@ -576,6 +639,7 @@ func (o *ownerControl) RequestShare(ctx context.Context, req *relayv1.RequestSha
 	}
 	s.wakeOwnerID(r.SharerOwnerId)
 	s.wakeOwnerID(p.t.ownerID) // it waits now
+	s.settleOwn(p.t.ownerID, shareThread(r.OfferId, ""))
 	go s.notifyShare(r.SharerOwnerId, &sessionv1.Notice{Kind: "share_request", Person: s.person(p.t.ownerID, false).Name, OfferId: r.OfferId})
 	return &relayv1.RequestShareResponse{}, nil
 }
@@ -586,8 +650,14 @@ func (o *ownerControl) PublishShare(ctx context.Context, req *relayv1.PublishSha
 	if ss == nil {
 		return nil, errNoSharing
 	}
+	if !s.shareLimit.Allow(t.ownerID) {
+		return nil, errf(connect.CodeResourceExhausted, "too many share requests; try again in a minute")
+	}
 	sh, err := t.trust.VerifyShare(req.Share, time.Now())
 	if err != nil {
+		return nil, errf(connect.CodeInvalidArgument, err.Error())
+	}
+	if err := identity.ShareSupported(sh); err != nil {
 		return nil, errf(connect.CodeInvalidArgument, err.Error())
 	}
 	s.mu.Lock()
@@ -607,17 +677,17 @@ func (o *ownerControl) PublishShare(ctx context.Context, req *relayv1.PublishSha
 	if with == "" {
 		return nil, errf(connect.CodeInvalidArgument, "share: not with a person")
 	}
-	if other, err := s.loadTenant(with); err != nil {
-		return nil, err
-	} else if other == nil {
-		return nil, errf(connect.CodeFailedPrecondition, "share: that person is not at this center any more")
-	}
 	// A newer version of a share that stands, say with another role
 	// (docs/collaboration-collaborator.md §5.2): with the same person, on
 	// the same session, answering no request; the one it answered stays.
 	if req.OfferId == "" {
 		if err := s.changesShare(ss, t.ownerID, sh); err != nil {
 			return nil, err
+		}
+		if other, err := s.loadTenant(with); err != nil {
+			return nil, err
+		} else if other == nil {
+			return nil, errf(connect.CodeFailedPrecondition, "share: that person is not at this center any more")
 		}
 		if err := ss.PutShare(sh, req.Share, nil); err != nil {
 			return nil, err
@@ -637,7 +707,7 @@ func (o *ownerControl) PublishShare(ctx context.Context, req *relayv1.PublishSha
 	var asked *identityv1.Signed
 	emailed := false
 	for _, o := range offers {
-		if o.OfferID == req.OfferId && o.Request != nil {
+		if o.OfferID == req.OfferId && o.Closed == "" && o.Request != nil {
 			if o.RequesterID != with {
 				return nil, errf(connect.CodeInvalidArgument, "share: not with the person who asked")
 			}
@@ -647,12 +717,39 @@ func (o *ownerControl) PublishShare(ctx context.Context, req *relayv1.PublishSha
 	if asked == nil {
 		return nil, errf(connect.CodeFailedPrecondition, "share: answers no request waiting")
 	}
+	existingShares, err := ss.SharesBy(t.ownerID)
+	if err != nil {
+		return nil, err
+	}
+	foundExisting := false
+	for _, st := range existingShares {
+		held := &identityv1.Share{}
+		if identity.Unverified(st.Share, held) != nil || held.ShareId != sh.ShareId {
+			continue
+		}
+		foundExisting = true
+		if held.GetPersonOwnerId() != with || held.MachineId != sh.MachineId || held.GetSessionId() != sh.GetSessionId() {
+			return nil, errf(connect.CodeInvalidArgument, "share: id already used for another share")
+		}
+		if sh.Version <= held.Version {
+			return nil, errf(connect.CodeInvalidArgument, "share: not newer than the one that stands")
+		}
+	}
+	if !foundExisting && sh.Version != 1 {
+		return nil, errf(connect.CodeInvalidArgument, "share: a new share begins at version 1")
+	}
+	if other, err := s.loadTenant(with); err != nil {
+		return nil, err
+	} else if other == nil {
+		return nil, errf(connect.CodeFailedPrecondition, "share: that person is not at this center any more")
+	}
 	if err := ss.PutShare(sh, req.Share, asked); err != nil {
 		return nil, err
 	}
 	if err := ss.DeleteShareOffer(t.ownerID, req.OfferId); err != nil {
 		return nil, err
 	}
+	s.settleOwn(t.ownerID, shareThread(req.OfferId, ""))
 	if emailed {
 		if err := ss.AddShareInviteCredit(t.ownerID); err != nil {
 			s.log.Warn("counting an approved email invite", "owner", t.ownerID, "err", err)
@@ -702,12 +799,17 @@ func (o *ownerControl) DeclineShareRequest(ctx context.Context, req *relayv1.Dec
 		return nil, err
 	}
 	i := slices.IndexFunc(offers, func(o *ShareOffer) bool { return o.OfferID == req.OfferId })
-	if i >= 0 && offers[i].Email != "" && offers[i].RequesterID == "" {
+	if i >= 0 && offers[i].Email != "" {
 		err = ss.CloseShareOffer(t.ownerID, req.OfferId, ShareOfferWithdrawn)
+		var wakeEmail string
 		if s.cfg.OwnerByEmail != nil {
-			if id := s.cfg.OwnerByEmail(offers[i].Email); id != "" {
-				defer s.wakeOwnerID(id) // it leaves their list
-			}
+			wakeEmail = s.cfg.OwnerByEmail(offers[i].Email)
+		}
+		if wakeEmail != "" {
+			defer s.wakeOwnerID(wakeEmail) // it leaves their list
+		}
+		if offers[i].RequesterID != "" && offers[i].RequesterID != wakeEmail {
+			defer s.wakeOwnerID(offers[i].RequesterID) // it waits no more
 		}
 	} else {
 		err = ss.DeleteShareOffer(t.ownerID, req.OfferId)
@@ -719,6 +821,7 @@ func (o *ownerControl) DeclineShareRequest(ctx context.Context, req *relayv1.Dec
 		return nil, err
 	}
 	s.wakeOwnerID(t.ownerID)
+	s.settleOwn(t.ownerID, shareThread(req.OfferId, ""))
 	return &relayv1.DeclineShareRequestResponse{}, nil
 }
 
@@ -748,7 +851,7 @@ func (s *Server) listShares(t *tenant) (*relayv1.ListSharesResponse, error) {
 			// Refused ones too: the sharer is not told that the address refuses.
 			out.EmailInvites = append(out.EmailInvites, &relayv1.EmailShareInvite{OfferId: w.OfferID, Email: w.Email, ExpiresAt: timestamppb.New(w.ExpiresAt)})
 		}
-		if w.Request == nil {
+		if w.Request == nil || w.Closed != "" {
 			continue
 		}
 		out.Requests = append(out.Requests, &relayv1.PendingShareRequest{Request: w.Request, Requester: s.person(w.RequesterID, true), ExpiresAt: timestamppb.New(w.ExpiresAt), Email: w.Email})
@@ -901,7 +1004,7 @@ func (o *ownerControl) InviteShareByEmail(ctx context.Context, req *relayv1.Invi
 	}
 	waiting := 0
 	for _, off := range offers {
-		if off.Email == "" || off.RequesterID != "" {
+		if off.Email == "" {
 			continue
 		}
 		waiting++

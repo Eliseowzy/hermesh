@@ -731,10 +731,12 @@ extension HermeshUITests {
         let modelRow = app.buttons["her-model"]
         XCTAssertFalse(app.buttons["her-thinking"].exists, "no thinking row: the first model offers no levels")
         let first = shown(modelRow)
-        // Hy3 on the Token Plan offers no thinking and high (her's catalog).
+        // Hy3 on the Token Plan offers no thinking and high (her's catalog). Stay on the picker past HerChat's 1 s
+        // letGo grace period to verify the model-choice page keeps Her's connections open.
         modelRow.tap()
         let hy3 = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@", "Hy3", "her-model")).firstMatch
         XCTAssertTrue(hy3.waitForExistence(timeout: 10), "Hy3 in the model menu")
+        sleep(2)
         hy3.tap()
         let thinking = app.buttons["her-thinking"]
         XCTAssertTrue(thinking.waitForExistence(timeout: 30), "the thinking row, Hy3 offering levels")

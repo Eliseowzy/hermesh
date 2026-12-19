@@ -37,6 +37,7 @@
   "Projects: %s": "프로젝트: %s",
   "Machines: %s": "환경: %s",
   "Coding agents: %s": "에이전트 프로바이더: %s",
+  "Not before: %s": "시작일: %s",
   "Expires: %s": "만료일: %s",
   "2006-01-02": "2006년 1월 2일",
   "Also sees other agents’ tasks in these projects": "선택한 프로젝트 내 다른 에이전트의 작업도 볼 수 있음",

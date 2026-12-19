@@ -99,6 +99,29 @@
     "collapse": "Collapse",
     "herSection": "Her"
   },
+  "projectIcon": {
+    "change": "Change icon",
+    "changeOf": "Change the icon of {{project}}",
+    "of": "Icon of {{project}}",
+    "icons": "Icons",
+    "current": "Current icon",
+    "colors": "Colors",
+    "letter": "Show first letter",
+    "auto": "Reset to automatic",
+    "again": "Detect again",
+    "found_one": "Found {{count}} icon",
+    "found_other": "Found {{count}} icons",
+    "foundNone": "No icon found",
+    "offline": "“{{env}}” is offline. You can change the icon once it’s online.",
+    "color0": "Reddish brown",
+    "color1": "Ochre",
+    "color2": "Olive green",
+    "color3": "Teal",
+    "color4": "Slate blue",
+    "color5": "Muted violet",
+    "color6": "Plum",
+    "color7": "Gray"
+  },
   "accountMenu": {
     "settings": "Settings…"
   },

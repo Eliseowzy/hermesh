@@ -990,3 +990,42 @@ func TestSharingUnavailableOnASelfHostedRelay(t *testing.T) {
 		t.Fatalf("sharing on a self-hosted relay: %v", sh)
 	}
 }
+
+// A machine may send a session before its share reaches the device it is shared with, and sends it
+// again only when it changes: the device has it all the same once it holds the share.
+func TestSessionSentBeforeItsShare(t *testing.T) {
+	l := newShareLab(t)
+	an, bo := l.newOwner("An"), l.newOwner("Bo")
+	a, b := an.newDevice(), bo.newDevice()
+	h := &customMachineHandlers{}
+	var one, two string
+	h.sessions = func() []*sessionv1.Session {
+		return []*sessionv1.Session{{SessionId: one, MachineId: h.machineID, Title: "First"}, {SessionId: two, MachineId: h.machineID, Title: "Second"}}
+	}
+	key, err := identity.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefix := "s_" + kernel.SessionPrefix(identity.MachineID(identity.MarshalPublicKey(key.Public())))
+	one, two = prefix+"_01jfirst000000000000001", prefix+"_01jsecond00000000000001"
+	machineID := an.attachCustomMachineWithKey(key, h)
+	titles := func() map[string]string {
+		out := map[string]string{}
+		for _, x := range b.state().SharedWithMe {
+			out[x.SessionId] = x.Session.GetTitle()
+		}
+		return out
+	}
+
+	// Bo's device follows the machine, which sends both sessions: only the one shared shows.
+	l.share(a, b, machineID, one)
+	l.eventually("the first session", func() bool { return titles()[one] == "First" })
+	if got := titles(); len(got) != 1 {
+		t.Fatalf("not shared, yet there: %v", got)
+	}
+	l.share(a, b, machineID, two)
+	l.eventually("the second session, sent before its share", func() bool { return titles()[two] == "Second" })
+	if got := titles(); got[one] != "First" {
+		t.Fatalf("the first went: %v", got)
+	}
+}

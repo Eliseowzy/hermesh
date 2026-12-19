@@ -162,6 +162,24 @@ fun NeedCard(need: Need, team: TeamState, step: GuideStep?) {
                     }
                 }
             }
+            is Need.Proposals -> (team.waiting + team.running + team.failed + team.finished).firstOrNull { it.sessionId == need.sessionId }?.let { s ->
+                val authors = s.pendingProposalAuthorsList.joinToString(", ")
+                val detail = if (authors.isEmpty()) s.displayTitle else "$authors · ${s.displayTitle}"
+                Box(Modifier.testTag("need-proposals")) {
+                    NeedParts(
+                        dot = colors.orange,
+                        label = L("Waiting for You"),
+                        trailing = listTime(s.updatedDate, model.now),
+                        title = L("%lld messages wait for you", s.pendingProposals.toLong()),
+                        detail = detail,
+                        open = { model.openSession(s.sessionId) },
+                        openID = "session-${s.displayTitle}",
+                        icon = { io.hermesh.android.her.SessionLogo(s, 30.dp) },
+                    ) {
+                        Act(L("Review"), prominent = true, id = "proposals-review") { model.openSession(s.sessionId) }
+                    }
+                }
+            }
             is Need.ShareInvite -> model.sharing.invitesForMeList.firstOrNull { it.offerId == need.offerId }?.let { i ->
                 Box(Modifier.testTag("need-share-invite")) {
                     NeedParts(

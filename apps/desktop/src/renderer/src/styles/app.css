@@ -29,6 +29,7 @@
   --menu:rgba(248,248,250,.80);--menu-solid:#f8f8fa;--menu-bd:rgba(0,0,0,.10);
   /* The owner's messages: the brand blue, white words, as on the iPhone. */
   --bub:var(--accent);--bub-fg:#fff;--msg:var(--l1);
+  --picon-fg:#fff;--picon-hair:rgba(0,0,0,.10);--picon-plate:#2b2c31;
   --glass:rgba(255,255,255,.72);--glass-sh:0 0 0 .5px rgba(0,0,0,.10),0 2px 8px rgba(0,0,0,.08);
   --bar-tint:rgba(255,255,255,.7);
   /* The box one writes in (her.css .cmp): the light along its top, its shadows at rest and while written in. */
@@ -94,6 +95,7 @@ html[data-light-style="soft"] :is(.srename,.crename){background:var(--field)}}
   --menu:rgba(44,44,48,.80);--menu-solid:#2c2c30;--menu-bd:rgba(255,255,255,.12);
   /* The owner's messages: the brand blue in the dark too (--accent turns brighter there). */
   --bub:var(--accent);--bub-fg:#fff;
+  --picon-fg:#fff;--picon-hair:rgba(255,255,255,.17);--picon-plate:#e9e9ee;
   /* The agent's words: near white, a step brighter than other text. */
   --msg:rgba(255,255,255,.95);
   --glass:rgba(60,60,66,.62);--glass-sh:0 0 0 .5px rgba(255,255,255,.10),0 2px 10px rgba(0,0,0,.3);
@@ -605,11 +607,14 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .content{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--win)}
 .ctool{height:44px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px 0 22px}
 .ctitle{flex:1;min-width:0;display:flex;align-items:center;gap:10px}
+.ctitle-logo{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none;margin-right:-2px;color:var(--l1)}
+.ctitle-logo>*{border-radius:4.1px}
 .ctitle h2{margin:0;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .crename{field-sizing:content;flex:0 1 auto;min-width:44px;max-width:min(520px,100%);height:24px;line-height:20px;margin:-2px -6px;padding:2px 6px;border:0;border-radius:var(--r-sm);outline:none;font-family:var(--font);font-size:14px;font-weight:500;font-variation-settings:"ROND" 20,"slnt" 0,"wdth" 100;color:var(--l1);caret-color:var(--accent);background:var(--fill);box-shadow:inset 0 0 0 .5px var(--field-bd)}
 @media (prefers-color-scheme:dark){.crename{background:var(--fill2)}:root[data-dark-style="black"] .crename{background:var(--win2)}}
 /* As macOS titles: grey while another window has the focus. */
 html.blurred .ctitle h2,html.blurred .set-top h1,html.blurred .update-title{color:var(--l2)}
+html.blurred .ctitle-logo{opacity:.65}
 .cscroll{flex:1;overflow-y:auto;min-height:0}
 /* overview */
 .ov{padding:0 var(--sp-4) var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-4);max-width:980px;margin:0 auto}

@@ -39,6 +39,9 @@ const screenTick = time.Second
 var errNewRound = errors.New("new round")
 
 func (l *localService) Watch(ctx context.Context, _ *localv1.WatchRequest, stream *connect.ServerStream[localv1.WatchResponse]) error {
+	if m := l.o().local(); m != nil {
+		m.CheckProjectIcons()
+	}
 	for {
 		if err := l.watchRound(ctx, stream.Send); !errors.Is(err, errNewRound) {
 			return err
@@ -309,7 +312,8 @@ func watchResponseEmpty(r *localv1.WatchResponse) bool {
 		len(r.RemovedProjects) == 0 &&
 		len(r.Pairings) == 0 &&
 		len(r.RemovedPairingCodes) == 0 &&
-		r.Sharing == nil)
+		r.Sharing == nil &&
+		r.Activity == nil)
 }
 
 // shown is what a screen was last sent, but its sessions.
@@ -321,6 +325,7 @@ type shown struct {
 	projects kept[*localv1.Project]
 	pairings kept[*localv1.PairingDetails]
 	sharing  *localv1.Sharing
+	activity *localv1.Activity
 	work     uint64
 	herKept  uint64
 }
@@ -425,6 +430,9 @@ func (w *shown) diff(ctx context.Context, l *localService, o *Owner, mode string
 		}
 		if sh := o.shr.state(); !proto.Equal(sh, w.sharing) {
 			w.sharing, out.Sharing = sh, sh
+		}
+		if a := o.act.state(); !proto.Equal(a, w.activity) {
+			w.activity, out.Activity = a, a
 		}
 	}
 	return out

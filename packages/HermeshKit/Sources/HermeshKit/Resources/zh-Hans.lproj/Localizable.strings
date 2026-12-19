@@ -233,3 +233,4 @@
 "Session: %@" = "会话：%@";
 "Once approved, they can read this session in full, as it goes: the conversation, command output and code changes. They can’t send messages or change anything. You can stop sharing at any time." = "批准后，对方能实时看到这个会话的全部内容：对话、命令输出和代码改动。对方不能发消息，也不能改动任何东西。你可以随时停止共享。";
 "Approve only if you know this person." = "只有认识对方才批准。";
+"Not before: %@" = "生效时间：%@";

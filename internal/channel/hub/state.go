@@ -82,6 +82,9 @@ type placeRec struct {
 	Paused bool `json:"paused,omitempty"`
 	// Gone: the bot is no longer in the group.
 	Gone bool `json:"gone,omitempty"`
+	// TopicRenamed: the topic/thread has an explicit user-chosen name (either edited in the
+	// channel or manually renamed in Hermesh), so auto-titling must not overwrite it.
+	TopicRenamed bool `json:"topic_renamed,omitempty"`
 	// Askers are the people who asked here, by id: when they last did.
 	Askers map[string]time.Time `json:"askers,omitempty"`
 	// NextRef numbers the messages handed to Her; Refs are the latest of them, by number.

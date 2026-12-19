@@ -251,6 +251,7 @@
     "lines": "Zeilen {{line}}–{{end}}",
     "notFound": "Datei nicht gefunden",
     "outside": "Diese Datei liegt außerhalb des Projektordners und kann hier nicht geöffnet werden",
+    "notShared": "Diese Datei gehört nicht zur geteilten Sitzung und kann hier nicht geöffnet werden",
     "binary": "Diese Datei ist keine Textdatei und wird hier nicht angezeigt",
     "tooLarge": "Diese Datei ist {{size}} groß und kann hier nicht angezeigt werden",
     "offline": "{{machine}} ist gerade nicht erreichbar",

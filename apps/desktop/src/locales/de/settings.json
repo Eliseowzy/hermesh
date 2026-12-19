@@ -90,6 +90,13 @@
     "sessionResults": "Aufgabenergebnisse",
     "resultsDesc": "Zeigt nach Ende eines Durchlaufs die Antwort oder den Fehlergrund.",
     "quietWhileViewing": "Diese Einstellungen gelten für dieses Gerät. Solange du eine Unterhaltung geöffnet hast, bleiben Mitteilungen dafür stumm.",
+    "iphone": "iPhone",
+    "onlyInUse": "Nur das genutzte Gerät benachrichtigen",
+    "onlyInUseOff": "Aus. Aktiviere es in den Mitteilungseinstellungen auf deinem iPhone.",
+    "notOn": "Aus",
+    "onlyInUseOn": "Auf deinem iPhone aktiviert. Dieser Mac meldet, ob er gerade genutzt wird; solange bleibt dein iPhone stumm.",
+    "onlyInUseNotHere": "Auf deinem iPhone aktiviert, aber dieser Mac meldet nichts. Dein iPhone benachrichtigt dich wie gewohnt.",
+    "onlyInUseAlertsOff": "Auf diesem Mac sind einige Mitteilungen aus. Dein iPhone benachrichtigt dich deshalb wie gewohnt.",
     "menuBadgeTitle": "Punkt auf dem Menüleisten-Symbol anzeigen",
     "menuBadgeTitle_win": "Punkt auf dem Infobereich-Symbol anzeigen",
     "menuBadgeTitle_linux": "Punkt auf dem Systemabschnitt-Symbol anzeigen"

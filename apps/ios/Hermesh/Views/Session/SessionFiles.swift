@@ -316,6 +316,7 @@ struct SessionTreeRow: Identifiable {
             retry[parts[0], default: []].append(parts[1])
         }
         for (run, paths) in retry { want(run: run, paths: paths) }
+        SessionImageStore.shared.forgetMissing(sessionID: sessionID)
     }
 
     private func flush() {
@@ -604,7 +605,10 @@ struct SessionFileContent: View {
     private func errorText(_ e: Error) -> String {
         switch (e as? APIError)?.code {
         case "not_found": String(localized: "File not found")
-        case "permission_denied": String(localized: "This file is outside the session’s folder and can’t be opened here")
+        case "permission_denied":
+            model.sharedSession(sessionID) == nil
+                ? String(localized: "This file is outside the session’s folder and can’t be opened here")
+                : String(localized: "This file isn’t part of the shared session and can’t be opened here")
         case "unavailable", "deadline_exceeded":
             String(localized: "\(model.machineName(model.session(sessionID)?.machineID ?? "")) can’t be reached right now")
         default: e.localizedDescription
@@ -709,7 +713,7 @@ struct SessionFilePage: View {
             .onChange(of: run) { _, _ in pageTitle = "" }
             .onChange(of: path) { _, _ in pageTitle = "" }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if view != .page {
+                if view != .page, model.sharedSession(sessionID) == nil {
                     SessionFileDrawerBar(project: model.session(sessionID)?.projectID ?? "", dir: dir) { drawer = true }
                 }
             }

@@ -92,8 +92,8 @@ type Seen struct {
 // Event says what changed for an owner.
 type Event struct {
 	Kind EventKind
-	// ID is the machine (EventCert, EventPresence) or the inbox (EventInbox)
-	// the event is about.
+	// ID is the machine (EventCert, EventPresence), the inbox (EventInbox) or
+	// the thread (EventSettled) the event is about.
 	ID string
 	// Epoch is the connection that made a machine's presence change.
 	Epoch string
@@ -110,8 +110,11 @@ const (
 	EventPresence    EventKind = "presence"
 	// EventLists: what WatchOwner sends changed otherwise (pairing
 	// requests, agents' cards).
-	EventLists     EventKind = "lists"
-	EventInbox     EventKind = "inbox"
+	EventLists EventKind = "lists"
+	EventInbox EventKind = "inbox"
+	// EventSettled: a thread's notices are dealt with (settledID). The node
+	// that sent them takes them back.
+	EventSettled   EventKind = "settled"
 	EventForgotten EventKind = "forgotten"
 )
 
@@ -193,6 +196,11 @@ func (s *Server) onEvent(ownerID string, e Event) {
 		s.superseded(t, e.ID, e.Epoch)
 	case EventInbox:
 		s.wakeInbox(t, e.ID)
+	case EventSettled:
+		if thread, seq, ok := parseSettledID(e.ID); ok {
+			s.takeBack(ownerID, thread, seq)
+		}
+		return
 	case EventForgotten:
 		s.forget(ownerID)
 		s.cluster.Unsubscribe(ownerID)
@@ -246,6 +254,7 @@ func (s *Server) reload(t *tenant) {
 		s.log.Warn("reloading an owner's root chain", "owner", t.ownerID, "err", err)
 	} else if changed {
 		s.chainChanged(t)
+		s.visitorChangedLocal(t.ownerID)
 	}
 	s.revocationsChanged(t, rev)
 }
@@ -344,7 +353,8 @@ func (s *Server) clusterLoop() {
 
 func (s *Server) checkTenants(now time.Time) {
 	s.mu.Lock()
-	var ids, idle []string
+	var ids, idle, allIDs []string
+	seenID := map[string]bool{}
 	for id, t := range s.tenants {
 		if len(t.peers) == 0 && now.Sub(t.used) > tenantIdle {
 			delete(s.tenants, id)
@@ -352,6 +362,16 @@ func (s *Server) checkTenants(now time.Time) {
 			continue
 		}
 		ids = append(ids, id)
+		if !seenID[id] {
+			seenID[id] = true
+			allIDs = append(allIDs, id)
+		}
+		for vid := range t.sharedWith {
+			if vid != "" && !seenID[vid] {
+				seenID[vid] = true
+				allIDs = append(allIDs, vid)
+			}
+		}
 	}
 	s.mu.Unlock()
 	for _, id := range idle {
@@ -367,22 +387,43 @@ func (s *Server) checkTenants(now time.Time) {
 	if !ok {
 		return
 	}
-	for len(ids) > 0 {
-		batch := ids[:min(len(ids), 1000)]
-		ids = ids[len(batch):]
-		versions, err := vs.OwnerVersions(batch)
+	versions := make(map[string]uint64, len(allIDs))
+	for rem := allIDs; len(rem) > 0; {
+		batch := rem[:min(len(rem), 1000)]
+		rem = rem[len(batch):]
+		m, err := vs.OwnerVersions(batch)
 		if err != nil {
 			s.log.Warn("checking cached owners", "err", err)
 			return
 		}
-		for _, id := range batch {
-			s.mu.Lock()
-			t := s.tenants[id]
-			stale := t != nil && t.version != versions[id]
-			s.mu.Unlock()
-			if _, known := versions[id]; t != nil && (stale || !known) {
-				s.reload(t)
+		for k, v := range m {
+			versions[k] = v
+		}
+	}
+	for _, id := range ids {
+		s.mu.Lock()
+		t := s.tenants[id]
+		stale := t != nil && t.version != versions[id]
+		s.mu.Unlock()
+		if _, known := versions[id]; t != nil && (stale || !known) {
+			s.reload(t)
+		}
+		s.mu.Lock()
+		t = s.tenants[id]
+		visitorStale := false
+		if t != nil {
+			for vid := range t.sharedWith {
+				curV, had := t.visitorVersions[vid]
+				dbV, exists := versions[vid]
+				if had != exists || (exists && curV != dbV) {
+					visitorStale = true
+					break
+				}
 			}
+		}
+		s.mu.Unlock()
+		if visitorStale {
+			s.sharesChanged(t)
 		}
 	}
 }

@@ -177,6 +177,7 @@
     "answers": "回答提问",
     "edited": "已编辑",
     "model": "模型 {{model}}",
+    "freshContext": "新上下文",
     "runsAs": "发送后按「{{mode}}」执行",
     "decline": "拒绝",
     "send": "发送",

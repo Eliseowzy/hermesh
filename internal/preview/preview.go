@@ -297,15 +297,42 @@ func root(c *identityv1.RootCert, h Hints, confirmed bool, w words) Card {
 	return Card{Title: w.f("Update your list of trusted devices"), Lines: lines, Why: w.f("The list above becomes your trusted devices.")}
 }
 
+func isBiDiControl(r rune) bool {
+	return r == '\u061c' || r == '\u200e' || r == '\u200f' || (r >= '\u202a' && r <= '\u202e') || (r >= '\u2066' && r <= '\u2069')
+}
+
+func sanitizePreviewText(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	lastSpace := true
+	for _, r := range s {
+		switch {
+		case r == '\n' || r == '\r' || r == '\t' || r == '\v' || r == '\f' || r == '\u2028' || r == '\u2029' || unicode.IsSpace(r):
+			if !lastSpace {
+				b.WriteByte(' ')
+				lastSpace = true
+			}
+		case unicode.IsControl(r) || isBiDiControl(r):
+			continue
+		default:
+			b.WriteRune(r)
+			lastSpace = false
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
 // shareCard tells a share of one session with another person
 // (docs/collaboration.md §4.3). The person's name is the one signed.
 func shareCard(s *identityv1.Share, h Hints, w words) Card {
-	lines := []string{w.f("Person: %s", s.GetPersonOwnerId()), w.f("Session: %s", s.GetSessionId())}
+	personID := sanitizePreviewText(s.GetPersonOwnerId())
+	lines := []string{w.f("Person: %s", personID), w.f("Session: %s", sanitizePreviewText(s.GetSessionId()))}
 	if name, ok := h.MachineNames[s.MachineId]; ok {
-		lines = append(lines, w.f("Machines: %s", name))
-	} else {
-		lines = append(lines, w.f("Machine ID: %s", s.MachineId))
+		if cleanName := sanitizePreviewText(name); cleanName != "" {
+			lines = append(lines, w.f("Machines: %s", cleanName))
+		}
 	}
+	lines = append(lines, w.f("Machine ID: %s", sanitizePreviewText(s.MachineId)))
 	why := w.f("They can read this session in full, as it goes: the conversation, command output and code changes. They can't send messages or change anything. You can stop sharing at any time.")
 	switch s.Role {
 	case identityv1.ShareRole_SHARE_ROLE_COLLABORATOR:
@@ -317,10 +344,13 @@ func shareCard(s *identityv1.Share, h Hints, w words) Card {
 	default:
 		lines = append(lines, w.f("Role: observer (read only)"))
 	}
+	if s.NotBefore != nil {
+		lines = append(lines, w.f("Not before: %s", s.NotBefore.AsTime().Local().Format(w.f(time.DateOnly))))
+	}
 	if s.ExpiresAt != nil {
 		lines = append(lines, w.f("Expires: %s", s.ExpiresAt.AsTime().Local().Format(w.f(time.DateOnly))))
 	}
-	who := cmpOr(s.GranteeLabel, s.GetPersonOwnerId())
+	who := cmpOr(sanitizePreviewText(s.GranteeLabel), personID)
 	title := w.f("Share a session with “%s”", who)
 	if s.Version > 1 {
 		title = w.f("Change sharing with “%s”", who)
@@ -646,6 +676,8 @@ func agentTitle(id string) string {
 		return "QwenPaw"
 	case "goose":
 		return "Goose"
+	case "omp":
+		return "OMP"
 	case "auggie":
 		return "Augment"
 	case "kimi":

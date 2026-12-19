@@ -90,6 +90,13 @@
     "sessionResults": "セッションの結果",
     "resultsDesc": "ターン終了時に返信内容または失敗理由を表示します。",
     "quietWhileViewing": "この設定はこのデバイスにのみ適用されます。該当する会話を開いている間は通知されません。",
+    "iphone": "iPhone",
+    "onlyInUse": "使用中のデバイスにのみ通知",
+    "onlyInUseOff": "オフです。iPhone の通知設定でオンにできます。",
+    "notOn": "オフ",
+    "onlyInUseOn": "iPhone でオンになっています。この Mac は使用中かどうかを報告し、その間 iPhone は鳴りません。",
+    "onlyInUseNotHere": "iPhone でオンになっていますが、この Mac は報告しないため、iPhone は通常どおり通知します。",
+    "onlyInUseAlertsOff": "この Mac で一部の通知がオフになっているため、iPhone は通常どおり通知します。",
     "menuBadgeTitle": "メニューバーアイコンにドットを表示",
     "menuBadgeTitle_win": "通知領域アイコンにドットを表示",
     "menuBadgeTitle_linux": "システムトレイアイコンにドットを表示"

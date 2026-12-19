@@ -233,3 +233,4 @@
 "Session: %@" = "セッション：%@";
 "Once approved, they can read this session in full, as it goes: the conversation, command output and code changes. They can’t send messages or change anything. You can stop sharing at any time." = "承認すると、相手はこのセッションのすべて（会話、コマンドの出力、コードの変更）をリアルタイムで閲覧できます。メッセージの送信や変更はできません。共有はいつでも停止できます。";
 "Approve only if you know this person." = "相手を知っている場合にのみ承認してください。";
+"Not before: %@" = "開始日時: %@";

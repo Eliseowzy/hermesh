@@ -338,6 +338,15 @@ func (a *acct) placeRec(p channel.Place) *placeRec {
 	if p.Name != "" {
 		rec.Place.Name = p.Name
 	}
+	if p.Thread != "" {
+		rec.Place.Thread = p.Thread
+	}
+	// Only seed ThreadName when not yet known: Telegram attaches the original
+	// forum_topic_created name to every later message's reply_to_message, which would
+	// overwrite a later rename from forum_topic_edited or Hermesh.
+	if p.ThreadName != "" && rec.Place.ThreadName == "" {
+		rec.Place.ThreadName = p.ThreadName
+	}
 	if rec.Askers == nil {
 		rec.Askers = map[string]time.Time{}
 	}
@@ -362,8 +371,8 @@ func (a *acct) placeRun(key string) *place {
 	var pl channel.Place
 	if rec != nil {
 		pl = rec.Place
-	} else if id, ok := strings.CutPrefix(key, "dm:"); ok {
-		pl = channel.Place{ID: id, Kind: channel.DM}
+	} else if parsed, ok := parsePlaceKey(key); ok {
+		pl = parsed
 	}
 	p.r = &renderer{
 		kind:      a.ad.Kind(),
@@ -463,7 +472,7 @@ func (a *acct) follow(p *place, conv string) {
 					return
 				}
 				a.mu.Lock()
-				effects := p.r.take(ev, a.now())
+				effects := p.r.take(ev)
 				a.mu.Unlock()
 				a.apply(p, effects)
 			case <-ctx.Done():
@@ -513,9 +522,13 @@ func (a *acct) refollow(p *place, conv string) {
 // apply does what the renderer asks: files resolved, a long text turned into a file, buttons
 // kept, ops queued.
 func (a *acct) apply(p *place, effects []effect) {
-	for _, e := range effects {
-		if o := e.op; o != nil && o.Kind == "send" {
+	for i := range effects {
+		if o := effects[i].op; o != nil && o.Kind == "send" {
+			a.materializeImages(o, effects[i].images)
 			a.prepare(o)
+			if strings.TrimSpace(o.Out.Text) == "" && len(o.Out.Files) == 0 && len(o.Out.Buttons) == 0 {
+				effects[i].op = nil
+			}
 		}
 	}
 	a.mu.Lock()
@@ -564,6 +577,49 @@ func (a *acct) noteTurn(p *place) {
 			p.typing = on
 			ty.Typing(p.ctx, p.r.place, on)
 		}
+	}
+}
+
+// materializeImages decodes inline base64 images from a mirrored user message into files so
+// channel adapters can upload them alongside (or instead of) text.
+func (a *acct) materializeImages(o *op, images []userImage) {
+	if len(images) == 0 {
+		return
+	}
+	dir := a.h.cfg.Files
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		a.log().Warn("preparing folder for channel images", "err", err)
+		return
+	}
+	for i, img := range images {
+		raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(img.data))
+		if err != nil || len(raw) == 0 {
+			continue
+		}
+		ext := imageExt(img.mimeType)
+		name := fmt.Sprintf("image-%d%s", i+1, ext)
+		path := filepath.Join(dir, fmt.Sprintf("%s-%d%s", shortHash(o.Key), i+1, ext))
+		if err := os.WriteFile(path, raw, 0o600); err != nil {
+			a.log().Warn("keeping image for channel", "err", err)
+			continue
+		}
+		o.Out.Files = append(o.Out.Files, channel.OutFile{Path: path, Name: name, Image: true})
+	}
+}
+
+func imageExt(mimeType string) string {
+	switch strings.ToLower(strings.TrimSpace(strings.Split(mimeType, ";")[0])) {
+	case "image/jpeg", "image/jpg":
+		return ".jpg"
+	case "image/webp":
+		return ".webp"
+	case "image/gif":
+		return ".gif"
+	default:
+		return ".png"
 	}
 }
 
@@ -658,8 +714,8 @@ func (a *acct) sender(p *place) {
 		var place channel.Place
 		if rec := a.st.Places[p.key]; rec != nil {
 			place = rec.Place
-		} else if id, ok := strings.CutPrefix(p.key, "dm:"); ok {
-			place = channel.Place{ID: id, Kind: channel.DM}
+		} else if parsed, ok := parsePlaceKey(p.key); ok {
+			place = parsed
 		}
 		var target string
 		out := channel.Out{}
@@ -812,7 +868,8 @@ func (a *acct) take(p *place, m channel.Message) {
 	rec := a.placeRec(m.Place)
 	p.r.place = rec.Place
 	owner := a.account.Owner
-	main := m.Place.Kind == channel.DM && m.From.ID == owner.ID
+	ownerDM := m.Place.Kind == channel.DM && m.From.ID == owner.ID
+	main := p.key == "dm:"+owner.ID
 	person := a.st.People[m.From.ID]
 	if person == nil {
 		person = &personRec{}
@@ -848,7 +905,7 @@ func (a *acct) take(p *place, m channel.Message) {
 	rec.Last = num
 	rec.Askers[m.From.ID] = a.now()
 	rec.Updated = a.now()
-	if m.Place.Kind == channel.DM && !main && !person.Told {
+	if m.Place.Kind == channel.DM && !ownerDM && !person.Told {
 		person.Told = true
 		name := owner.Name
 		if name == "" {
@@ -944,17 +1001,21 @@ func (a *acct) take(p *place, m channel.Message) {
 
 	if !main {
 		if conv == "" || !a.h.cfg.Her.Exists(a.ctx, conv) {
+			a.mu.Lock()
+			place = rec.Place
+			autoTitle := place.Kind == channel.DM && place.Thread != "" && !rec.TopicRenamed && isDefaultTopicName(place.ThreadName)
+			a.mu.Unlock()
 			var err error
 			conv, err = a.h.cfg.Her.Start(a.ctx, NewPlace{
-				Account: a.account.ID,
-				Channel: kind,
-				Place:   place,
-				Title:   placeTitle(place),
-				Label:   label(kind, place),
-				Note:    placeNote(kind, place, ownerName(owner)),
-				Scopes:  placeScopes(a.ad, place),
-				// The message's own id: the numbers start again when a place is cleared.
-				Key: a.account.ID + "/" + p.key + "/" + m.ID,
+				Account:   a.account.ID,
+				Channel:   kind,
+				Place:     place,
+				Title:     placeTitle(place, ownerDM),
+				Label:     label(kind, place),
+				Note:      placeNote(kind, place, ownerName(owner), ownerDM),
+				Scopes:    placeScopes(a.ad, place),
+				Key:       a.account.ID + "/" + p.key + "/" + m.ID,
+				AutoTitle: autoTitle,
 			})
 			if err != nil {
 				a.log().Warn("starting Her's conversation for a place", "place", p.key, "err", err)
@@ -983,14 +1044,49 @@ func ownerName(o channel.Person) string {
 	return "主人"
 }
 
-func placeTitle(p channel.Place) string {
-	if p.Name != "" {
-		return p.Name
+func placeTitle(p channel.Place, ownerDM bool) string {
+	if p.Kind == channel.DM && p.Thread != "" && ownerDM {
+		if p.ThreadName != "" {
+			return p.ThreadName
+		}
+		return "#" + p.Thread
 	}
-	if p.Kind == channel.Group {
-		return "未命名的群"
+	base := p.Name
+	if base == "" {
+		if p.Kind == channel.Group {
+			base = "未命名的群"
+		} else {
+			base = p.ID
+		}
 	}
-	return p.ID
+	if p.Thread == "" {
+		return base
+	}
+	if p.ThreadName != "" {
+		return base + " · " + p.ThreadName
+	}
+	return base + " #" + p.Thread
+}
+
+// isDefaultTopicName reports whether name is empty or a known Telegram client default
+// placeholder title for a newly created private-chat topic.
+func isDefaultTopicName(name string) bool {
+	s := strings.ToLower(strings.TrimSpace(name))
+	if s == "" {
+		return true
+	}
+	switch s {
+	case "new chat", "new thread", "new topic",
+		"新聊天", "新对话", "新對話", "新话题", "新話題",
+		"新しいチャット", "新規チャット",
+		"새 채팅",
+		"новый чат",
+		"neuer chat",
+		"nouvelle discussion", "nouveau chat",
+		"nuevo chat", "novo chat", "nuova chat":
+		return true
+	}
+	return false
 }
 
 // offline tells the place Her could not take the message.
@@ -1061,8 +1157,8 @@ func (a *acct) isMember(person string) bool {
 	var groups []channel.Place
 	seen := map[string]bool{}
 	for _, rec := range a.st.Places {
-		if rec.Place.Kind == channel.Group && !rec.Gone {
-			groups = append(groups, rec.Place)
+		if rec.Place.Kind == channel.Group && !rec.Gone && !seen[rec.Place.ID] {
+			groups = append(groups, channel.Place{ID: rec.Place.ID, Kind: rec.Place.Kind, Name: rec.Place.Name})
 			seen[rec.Place.ID] = true
 		}
 	}
@@ -1160,8 +1256,8 @@ func (a *acct) Click(c channel.Click) string {
 		place := channel.Place{}
 		if rec != nil {
 			place = rec.Place
-		} else if id, ok := strings.CutPrefix(b.Place, "dm:"); ok {
-			place = channel.Place{ID: id, Kind: channel.DM}
+		} else if parsed, ok := parsePlaceKey(b.Place); ok {
+			place = parsed
 		}
 		a.mu.Unlock()
 		if p == nil {
@@ -1180,13 +1276,25 @@ func (a *acct) Click(c channel.Click) string {
 func (a *acct) Joined(j channel.Joined) {
 	a.mu.Lock()
 	if j.Was != "" {
-		old := placeKey(channel.Place{ID: j.Was, Kind: channel.Group})
-		if rec := a.st.Places[old]; rec != nil && a.st.Places[placeKey(j.Place)] == nil {
+		var oldKeys []string
+		for k, rec := range a.st.Places {
+			if rec.Place.Kind == channel.Group && rec.Place.ID == j.Was {
+				oldKeys = append(oldKeys, k)
+			}
+		}
+		for _, old := range oldKeys {
+			rec := a.st.Places[old]
+			migrated := rec.Place
+			migrated.ID = j.Place.ID
+			newKey := placeKey(migrated)
+			if a.st.Places[newKey] != nil {
+				continue
+			}
 			delete(a.st.Places, old)
 			rec.Place.ID = j.Place.ID
-			a.st.Places[placeKey(j.Place)] = rec
+			a.st.Places[newKey] = rec
 			if q := a.st.Outbox[old]; len(q) > 0 {
-				a.st.Outbox[placeKey(j.Place)] = q
+				a.st.Outbox[newKey] = q
 				delete(a.st.Outbox, old)
 			}
 			if p := a.places[old]; p != nil {
@@ -1198,6 +1306,13 @@ func (a *acct) Joined(j channel.Joined) {
 	rec := a.placeRec(j.Place)
 	rec.Gone = false
 	rec.Updated = a.now()
+	if j.Place.Kind == channel.Group && j.Place.Thread == "" {
+		for _, r := range a.st.Places {
+			if r.Place.Kind == channel.Group && r.Place.ID == j.Place.ID {
+				r.Gone = false
+			}
+		}
+	}
 	a.groupAt = time.Time{}
 	a.members = map[string]memberCheck{}
 	a.save()
@@ -1208,15 +1323,135 @@ func (a *acct) Joined(j channel.Joined) {
 // Left takes the bot leaving a group: the place stays, and says so, until the owner clears it.
 func (a *acct) Left(l channel.Left) {
 	a.mu.Lock()
-	if rec := a.st.Places[placeKey(l.Place)]; rec != nil {
+	now := a.now()
+	if l.Place.Kind == channel.Group && l.Place.Thread == "" {
+		for _, rec := range a.st.Places {
+			if rec.Place.Kind == channel.Group && rec.Place.ID == l.Place.ID {
+				rec.Gone = true
+				rec.Updated = now
+			}
+		}
+	} else if rec := a.st.Places[placeKey(l.Place)]; rec != nil {
 		rec.Gone = true
-		rec.Updated = a.now()
+		rec.Updated = now
 	}
 	a.groupAt = time.Time{}
 	a.members = map[string]memberCheck{}
 	a.save()
 	a.mu.Unlock()
 	a.h.changed()
+}
+
+// PlaceUpdated records place/topic metadata learned outside a normal chat message (e.g.
+// Telegram forum_topic_created / forum_topic_edited) and propagates explicit renames to Her.
+func (a *acct) PlaceUpdated(u channel.PlaceUpdate) {
+	if u.Place.ID == "" {
+		return
+	}
+	key := placeKey(u.Place)
+	a.mu.Lock()
+	rec := a.placeRec(u.Place)
+	if !u.Renamed {
+		a.save()
+		a.mu.Unlock()
+		return
+	}
+	name := strings.TrimSpace(u.Place.ThreadName)
+	if name == "" || (rec.Place.ThreadName == name && rec.TopicRenamed) {
+		a.mu.Unlock()
+		return
+	}
+	rec.Place.ThreadName = name
+	rec.TopicRenamed = true
+	rec.Updated = a.now()
+	a.save()
+	a.mu.Unlock()
+	a.h.changed()
+
+	p := a.placeRun(key)
+	a.do(p, func() {
+		a.mu.Lock()
+		r := a.st.Places[key]
+		if r == nil {
+			a.mu.Unlock()
+			return
+		}
+		place := r.Place
+		conv := r.Conv
+		ownerDM := place.Kind == channel.DM && place.ID == a.account.Owner.ID
+		a.mu.Unlock()
+		p.r.place = place
+		if conv == "" {
+			return
+		}
+		if pr, ok := a.h.cfg.Her.(PlaceRenamer); ok {
+			if err := pr.RenamePlace(a.ctx, conv, placeTitle(place, ownerDM), true); err != nil {
+				a.log().Warn("syncing renamed topic to Her session", "place", key, "err", err)
+			}
+		}
+	})
+}
+
+// SyncTopicTitle pushes a DM topic's title (auto-generated or manually renamed in Hermesh) back
+// to the hub's place record and, when supported, to the channel via TopicRenamer (Telegram's
+// editForumTopic). Group chats and non-threaded DMs are left untouched on the channel.
+func (h *Hub) SyncTopicTitle(ctx context.Context, accountID, conv, title string, locked bool) (placeName string, updated bool, err error) {
+	title = strings.TrimSpace(title)
+	if accountID == "" || conv == "" || title == "" {
+		return "", false, nil
+	}
+	a, err := h.account(accountID)
+	if err != nil {
+		return "", false, nil
+	}
+	a.mu.Lock()
+	var key string
+	var rec *placeRec
+	for k, r := range a.st.Places {
+		if r.Conv == conv {
+			key, rec = k, r
+			break
+		}
+	}
+	if rec == nil || rec.Place.Kind != channel.DM || rec.Place.Thread == "" {
+		a.mu.Unlock()
+		return "", false, nil
+	}
+	ownerDM := rec.Place.ID == a.account.Owner.ID
+	topicName := title
+	if !ownerDM && rec.Place.Name != "" {
+		topicName = strings.TrimPrefix(topicName, rec.Place.Name+" · ")
+	}
+	topicName = strings.TrimSpace(topicName)
+	if topicName == "" {
+		out := placeTitle(rec.Place, ownerDM)
+		a.mu.Unlock()
+		return out, false, nil
+	}
+	if rec.Place.ThreadName == topicName && (!locked || rec.TopicRenamed) {
+		out := placeTitle(rec.Place, ownerDM)
+		a.mu.Unlock()
+		return out, false, nil
+	}
+	rec.Place.ThreadName = topicName
+	if locked {
+		rec.TopicRenamed = true
+	}
+	rec.Updated = a.now()
+	place := rec.Place
+	ad := a.ad
+	out := placeTitle(place, ownerDM)
+	a.save()
+	pl := a.places[key]
+	a.mu.Unlock()
+	if pl != nil {
+		a.do(pl, func() { pl.r.place = place })
+	}
+	h.changed()
+	if tr, ok := ad.(channel.TopicRenamer); ok {
+		err = tr.RenameTopic(ctx, place, topicName)
+	}
+	return out, true, err
 }
 
 // Status takes the connection's state.
@@ -1227,7 +1462,7 @@ func (a *acct) Status(s channel.Status) {
 	a.h.changed()
 }
 
-// newToken is a button's token: random, short.
+// newToken is a button's token or a message's key: random, short.
 func newToken() string {
 	var b [9]byte
 	_, _ = rand.Read(b[:])

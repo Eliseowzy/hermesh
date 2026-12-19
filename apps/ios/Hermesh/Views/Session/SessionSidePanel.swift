@@ -256,6 +256,8 @@ struct SessionSidePanel: View {
 
     private var machineID: String { model.session(files.sessionID)?.machineID ?? "" }
     private var projectID: String { model.session(files.sessionID)?.projectID ?? "" }
+    /// Another owner's session: its folder is not browsed (docs/collaboration.md §4.4.6).
+    private var shared: Bool { model.sharedSession(files.sessionID) != nil }
 
     var body: some View {
         let activeIndex = files.tabs.firstIndex { $0.id == files.activeTab }
@@ -296,7 +298,7 @@ struct SessionSidePanel: View {
             HStack(spacing: 2) {
                 Menu {
                     Button("Changes", systemImage: "plus.forwardslash.minus") { files.openChanges() }
-                    Button("Project Files", systemImage: "list.bullet.indent") { files.openProject() }
+                    if !shared { Button("Project Files", systemImage: "list.bullet.indent") { files.openProject() } }
                 } label: {
                     Image(systemName: "plus").font(.subheadline.weight(.medium)).frame(width: 36, height: 36)
                 }
@@ -519,7 +521,7 @@ struct SessionSidePanel: View {
                         if tab.kind == .page { t.wrappedValue.pageTitle = "" }
                     }
                     .safeAreaInset(edge: .bottom, spacing: 0) {
-                        if tab.kind == .files {
+                        if tab.kind == .files, !shared {
                             SessionFileDrawerBar(project: projectID, dir: dir) {
                                 files.reveal(tab.path)
                                 withAnimation(.snappy(duration: 0.24)) { files.panelDrawer = true }

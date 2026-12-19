@@ -177,6 +177,7 @@
     "answers": "質問への回答",
     "edited": "編集済み",
     "model": "モデル {{model}}",
+    "freshContext": "新しいコンテキスト",
     "runsAs": "送信後は「{{mode}}」で実行",
     "decline": "拒否",
     "send": "送信",

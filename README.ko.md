@@ -279,7 +279,7 @@ Mac이나 Windows PC 한 대가 신뢰할 수 있는 기기이자 실행 환경 
 
 **오케스트레이션 에이전트(작업 지시자):** Her를 비롯해 MCP를 지원하는 모든 어시스턴트(ChatGPT, Claude.ai, Grok Bot, Muse, Cursor) 및 `hermesh` CLI를 호출할 수 있는 모든 에이전트.
 
-**코딩 에이전트(작업 실행자):** Claude Code와 Codex를 기본 지원하며, [Agent Client Protocol (ACP)](https://agentclientprotocol.com)을 통해 Google Antigravity, Cursor, GitHub Copilot CLI, OpenCode, Qwen Code, QwenPaw, Goose, Augment, Kimi, Kiro, Qoder, Grok, DeepSeek Harness, CodeBuddy Code, MiniMax Code를 지원합니다.
+**코딩 에이전트(작업 실행자):** Claude Code와 Codex를 기본 지원하며, [Agent Client Protocol (ACP)](https://agentclientprotocol.com)을 통해 Google Antigravity, Cursor, GitHub Copilot CLI, OpenCode, Qwen Code, QwenPaw, Goose, OMP, Augment, Kimi, Kiro, Qoder, Grok, DeepSeek Harness, CodeBuddy Code, MiniMax Code를 지원합니다.
 
 <details>
 <summary>각 코딩 에이전트 연동 방식</summary>
@@ -295,6 +295,7 @@ Mac이나 Windows PC 한 대가 신뢰할 수 있는 기기이자 실행 환경 
 | `qwen` | Qwen Code | `qwen --acp` |
 | `qwenpaw` | QwenPaw | `qwenpaw acp` (모델 사전 설정 필요, 기본 상호작용 모드만 지원) |
 | `goose` | Goose | `goose acp` |
+| `omp` | OMP | `omp acp` |
 | `auggie` | Augment | `auggie --acp` |
 | `kimi` / `kiro` / `qoder` / `grok` | Kimi CLI / Kiro CLI / Qoder CLI / Grok | 각 도구의 기본 ACP 진입점 |
 | `deepseek` | DeepSeek Harness | `dsh --profile acp` 또는 DSH 데스크톱 앱 내장 바이너리 |

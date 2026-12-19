@@ -1,7 +1,8 @@
 import Foundation
 import HermeshProto
 
-/// Local per-client read watermark for completed sessions (port of `@hermesh/core/unread.ts`).
+/// Local per-client read watermark for completed sessions (port of `@hermesh/core/unread.ts`),
+/// which goes up with what the owner saw on their other devices (`Session.seenTurns`).
 ///
 /// Historical sessions settled on or before `baselineMs` are seeded as seen on first load
 /// so upgrading or signing in never floods the sidebar with unread dots. Thereafter, any
@@ -32,11 +33,13 @@ public extension Session {
     }
 
     /// The turns it has finished: `turnCount` counts a turn from its start, so one
-    /// still running is not yet seen and lights up unread when it ends.
+    /// still running, or stopped on a question it goes on from, is not yet seen and
+    /// lights up unread when it ends.
     var finishedTurns: UInt32 {
         let turns = progress.turnCount
         switch status {
         case .running, .preparing, .queued: return turns > 0 ? turns - 1 : 0
+        case .waitingInput where !activeRunID.isEmpty: return turns > 0 ? turns - 1 : 0
         default: return turns
         }
     }
@@ -90,6 +93,7 @@ public func reconcileSessionReadState(
         let id = s.sessionID
         let turns = s.finishedTurns
         let known = nextSeen[id]
+        if s.seenTurns > 0 { markSeen(id, s.seenTurns) }
 
         if viewed == id {
             markSeen(id, turns)

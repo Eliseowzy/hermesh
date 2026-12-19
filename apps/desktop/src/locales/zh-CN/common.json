@@ -93,6 +93,28 @@
     "collapse": "收起",
     "herSection": "Her"
   },
+  "projectIcon": {
+    "change": "更换图标",
+    "changeOf": "更换 {{project}} 的图标",
+    "of": "{{project}} 的图标",
+    "icons": "图标",
+    "current": "当前图标",
+    "colors": "颜色",
+    "letter": "显示首字母",
+    "auto": "恢复自动",
+    "again": "重新识别",
+    "found_other": "找到 {{count}} 个图标",
+    "foundNone": "没有找到图标",
+    "offline": "「{{env}}」离线，上线后才能更换",
+    "color0": "红棕",
+    "color1": "土黄",
+    "color2": "橄榄绿",
+    "color3": "青绿",
+    "color4": "灰蓝",
+    "color5": "灰紫",
+    "color6": "紫红",
+    "color7": "灰"
+  },
   "accountMenu": {
     "settings": "设置…"
   },

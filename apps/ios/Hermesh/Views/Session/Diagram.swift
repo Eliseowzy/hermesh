@@ -145,7 +145,7 @@ struct DiagramBlock: View {
     let style: MarkdownStyle
     @Environment(\.colorScheme) private var scheme
     /// What was last drawn, and for which source and appearance.
-    @State private var drawn: (key: String, drawing: DiagramRenderer.Drawing?)?
+    @State private var drawn: (key: String, source: String, drawing: DiagramRenderer.Drawing?)?
     @State private var showsSource = false
     @State private var opened = false
     @State private var copied = false
@@ -158,16 +158,21 @@ struct DiagramBlock: View {
         self.style = style
         // Drawn before: shown at once, in the appearance it is first laid out in.
         let dark = UITraitCollection.current.userInterfaceStyle == .dark
-        _drawn = State(initialValue: DiagramRenderer.shared.cached(source, dark: dark).map { ("\(dark)\u{0}\(source)", $0) })
+        _drawn = State(initialValue: DiagramRenderer.shared.cached(source, dark: dark).map { ("\(dark)\u{0}\(source)", source, $0) })
     }
 
     private var key: String { "\(scheme == .dark)\u{0}\(source)" }
 
     var body: some View {
-        let current = drawn?.key == key ? drawn : nil
+        let cached = DiagramRenderer.shared.cached(source, dark: scheme == .dark)
+        let hasExact = cached != nil || drawn?.key == key
+        let exactDrawing = cached ?? (drawn?.key == key ? drawn?.drawing : nil)
+        // While switching appearance (e.g. iOS background dark/light snapshots), keep showing the previous scheme's
+        // drawing at its settled height instead of collapsing to a 120pt ProgressView and shifting scroll offset.
+        let displayDrawing = exactDrawing ?? (drawn?.source == source ? drawn?.drawing : nil)
         VStack(alignment: .leading, spacing: 0) {
-            bar(drawn: current?.drawing != nil)
-            if showsSource || (current != nil && current?.drawing == nil) {
+            bar(drawn: displayDrawing != nil)
+            if showsSource || (hasExact && exactDrawing == nil) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     CodeText(text: source, lang: "mermaid").font(style.code).lineSpacing(4).fixedSize()
                         .padding(.horizontal, 12).padding(.vertical, 10)
@@ -177,7 +182,7 @@ struct DiagramBlock: View {
                     Text("This diagram could not be drawn.").font(.footnote).foregroundStyle(.secondary)
                         .padding(.horizontal, 12).padding(.bottom, 10)
                 }
-            } else if let drawing = current?.drawing {
+            } else if let drawing = displayDrawing {
                 Button { opened = true } label: {
                     Image(uiImage: drawing.image).resizable().scaledToFit()
                         .frame(maxWidth: drawing.image.size.width, maxHeight: drawing.image.size.height)
@@ -197,9 +202,13 @@ struct DiagramBlock: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.separator, lineWidth: 0.5))
         .task(id: key) {
             let key = key
+            if let hit = DiagramRenderer.shared.cached(source, dark: scheme == .dark) {
+                drawn = (key, source, hit)
+                return
+            }
             if drawn?.key == key { return }
             let drawing = try? await DiagramRenderer.shared.drawing(source, dark: scheme == .dark)
-            if !Task.isCancelled { drawn = (key, drawing) }
+            if !Task.isCancelled { drawn = (key, source, drawing) }
         }
         .task(id: copied) {
             guard copied else { return }
@@ -207,7 +216,7 @@ struct DiagramBlock: View {
             copied = false
         }
         .sheet(isPresented: $opened) {
-            if let drawing = current?.drawing { DiagramPage(pdf: drawing.pdf) }
+            if let drawing = displayDrawing { DiagramPage(pdf: drawing.pdf) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("diagram-block")

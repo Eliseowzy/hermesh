@@ -37,8 +37,8 @@ function createWindowsMockEnv() {
     };
     created.push(record);
     return {
-      on(_event, listener) {
-        onClick = listener;
+      on(event, listener) {
+        if (event === "click") onClick = listener;
       },
       show() {
         record.shown++;

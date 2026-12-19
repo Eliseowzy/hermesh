@@ -37,6 +37,7 @@
   "Projects: %s": "项目：%s",
   "Machines: %s": "环境：%s",
   "Coding agents: %s": "Agent 提供方：%s",
+  "Not before: %s": "生效日期：%s",
   "Expires: %s": "到期：%s",
   "2006-01-02": "2006年1月2日",
   "Also sees other agents’ tasks in these projects": "还能看到这些项目里其他 agent 的任务",

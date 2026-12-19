@@ -257,13 +257,13 @@ export interface NoticePrefs {
 
 /**
  * The notices the owner wants. A preference not set yet counts as on for
- * new sessions, questions and failures, and finished turns.
+ * questions and failures, and finished turns, and as off for new sessions.
  */
 export function filterNotices(items: NoticeItem[], prefs: Partial<NoticePrefs>): NoticeItem[] {
   return items.filter((item) => {
     switch (item.kind) {
       case "started":
-        return prefs.notifyStarted ?? true;
+        return prefs.notifyStarted ?? false;
       case "question":
         return prefs.notifyQuestion ?? true;
       case "failed":

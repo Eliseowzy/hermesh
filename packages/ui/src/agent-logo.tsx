@@ -1,8 +1,10 @@
+import { useId } from "react";
 import { agentLogos } from "./agent-logo-data";
 import { agentLogoImages } from "./agent-logo-images";
 
 /** A coding agent's logo in a size×size box; a monogram tile for agents without one. */
 export function AgentLogo({ agent, size = 16 }: { agent: string; size?: number }) {
+  const id = useId();
   const picture = agentLogoImages[agent];
   if (picture) {
     return <img src={picture} width={size} height={size} alt="" aria-hidden="true" style={{ flex: "none", display: "block" }} />;
@@ -23,11 +25,20 @@ export function AgentLogo({ agent, size = 16 }: { agent: string; size?: number }
   }
   return (
     <svg width={size} height={size} viewBox={logo.viewBox} aria-hidden="true" style={{ flex: "none", display: "block" }}>
+      {logo.gradients && (
+        <defs>
+          {logo.gradients.map((g) => (
+            <linearGradient key={g.id} id={`${id}-${g.id}`} x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2}>
+              {g.stops.map((stop) => <stop key={stop.offset} offset={stop.offset} stopColor={stop.color} />)}
+            </linearGradient>
+          ))}
+        </defs>
+      )}
       {logo.layers.map((l, i) => (
         <path
           key={i}
           d={l.d}
-          fill={l.fill}
+          fill={l.fill.startsWith("url(#") ? `url(#${id}-${l.fill.slice(5)}` : l.fill}
           fillOpacity={l.opacity}
           fillRule={logo.evenOdd ? "evenodd" : undefined}
           stroke={logo.stroke ? l.fill : undefined}

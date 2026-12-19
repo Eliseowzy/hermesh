@@ -1,6 +1,7 @@
 package owner
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/hmac"
@@ -169,6 +170,9 @@ type sharing struct {
 	// forMe is the email invites to this account's address, as the relay
 	// lists them.
 	forMe []*relayv1.EmailInviteForMe
+	// everShared remembers machines seen as shared with this owner so a
+	// response arriving after revocation is never mistaken for an own machine.
+	everShared map[string]bool
 }
 
 // sharedMachine is a machine of another owner with sessions shared with this one.
@@ -195,8 +199,11 @@ type sharedShare struct {
 // for under the store's own reads (cachedSessions), which hold the one
 // connection the store has.
 func newSharing(o *Owner) *sharing {
-	s := &sharing{o: o, with: map[string]*sharedMachine{}, held: map[string][]string{}, trusts: map[string]*identity.Trust{}, presence: map[string]*machinev1.SessionPresenceList{}, declining: map[string]bool{}}
+	s := &sharing{o: o, with: map[string]*sharedMachine{}, held: map[string][]string{}, trusts: map[string]*identity.Trust{}, presence: map[string]*machinev1.SessionPresenceList{}, declining: map[string]bool{}, everShared: map[string]bool{}}
 	s.loadJSON(kShareHeld, &s.held)
+	for id := range s.held {
+		s.everShared[id] = true
+	}
 	return s
 }
 
@@ -210,6 +217,7 @@ func (s *sharing) forget() {
 	clear(s.trusts)
 	clear(s.presence)
 	clear(s.declining)
+	clear(s.everShared)
 }
 
 func (s *sharing) loadJSON(key string, v any) {
@@ -325,6 +333,43 @@ func (s *sharing) refuseForged(l *relayv1.ListSharesResponse) {
 	}
 }
 
+func isRootChainPrefix(prefix, full *identityv1.RootChain) bool {
+	pc, fc := prefix.GetCerts(), full.GetCerts()
+	if len(pc) == 0 || len(pc) > len(fc) {
+		return false
+	}
+	for i := range pc {
+		if !bytes.Equal(pc[i].GetBody(), fc[i].GetBody()) {
+			return false
+		}
+	}
+	return true
+}
+
+func verifyOwnShareWith(trust *identity.Trust, env *identityv1.Signed, now time.Time) (*identityv1.Share, error) {
+	if trust == nil || env == nil {
+		return nil, errors.New("share: missing trust or envelope")
+	}
+	sh, err := trust.VerifyShare(env, now)
+	if err != nil {
+		return nil, err
+	}
+	if sh.GetOwnerId() != trust.OwnerID() {
+		return nil, errors.New("share: wrong owner")
+	}
+	if err := identity.ShareSupported(sh); err != nil {
+		return nil, err
+	}
+	return sh, nil
+}
+
+func (o *Owner) verifyOwnShare(env *identityv1.Signed, now time.Time) (*identityv1.Share, error) {
+	o.mu.Lock()
+	trust := o.trust
+	o.mu.Unlock()
+	return verifyOwnShareWith(trust, env, now)
+}
+
 // verifyShared checks one share the relay says was made with this owner,
 // and returns it with the trust in its sharer.
 func (s *sharing) verifyShared(e *relayv1.SharedWithMe, me string, trust *identity.Trust) (*sharedShare, *identity.Trust, error) {
@@ -336,7 +381,7 @@ func (s *sharing) verifyShared(e *relayv1.SharedWithMe, me string, trust *identi
 	if req.RequesterOwnerId != me {
 		return nil, nil, errors.New("the request is not this owner's")
 	}
-	if _, _, err := trust.VerifyDeviceCert(req.RequesterDeviceCert); err != nil {
+	if _, _, err := trust.VerifyDeviceCert(req.RequesterDeviceCert); err != nil && !isRootChainPrefix(req.RequesterChain, trust.RootChain()) {
 		return nil, nil, fmt.Errorf("the request is of no device of this owner: %w", err)
 	}
 	st := s.trustFor(req.SharerOwnerId)
@@ -356,9 +401,15 @@ func (s *sharing) verifyShared(e *relayv1.SharedWithMe, me string, trust *identi
 	if mc, _, err := st.VerifyMachineCert(e.MachineCert); err != nil || mc.MachineId != sh.MachineId {
 		return nil, nil, errors.New("the share's machine is not its sharer's")
 	}
+	if !kernel.OwnsSession(sh.MachineId, sh.GetSessionId()) {
+		return nil, nil, errors.New("the share's session does not belong to its machine")
+	}
 	// A share never stands in for a session of this owner's own (which a
 	// sharer may know the id of: this owner shared it with them).
-	if s.o.ownSession(sh.GetSessionId()) {
+	if s.o.ownSession(sh.GetSessionId(), func(mid string) bool {
+		_, ok := s.held[mid]
+		return ok || s.everShared[mid]
+	}) {
 		return nil, nil, errors.New("the share names a session of this owner's")
 	}
 	return &sharedShare{share: sh, signed: e.Share, offerID: req.OfferId, others: e.Others}, st, nil
@@ -376,12 +427,20 @@ func (s *sharing) setWith(ctx context.Context, l *relayv1.ListSharedWithMeRespon
 	}
 	s.mu.Lock()
 	next := map[string]*sharedMachine{}
+	claimedSession := map[string]string{}
 	for _, e := range l.GetShares() {
 		ss, st, err := s.verifyShared(e, me, trust)
 		if err != nil {
 			o.log.Warn("owner: a share the relay lists does not check out", "err", err)
 			continue
 		}
+		sid := ss.share.GetSessionId()
+		if prevMachine, ok := claimedSession[sid]; ok && prevMachine != ss.share.MachineId {
+			o.log.Warn("owner: skipping conflicting shared session across machines", "session", sid, "machine", ss.share.MachineId, "kept_machine", prevMachine)
+			continue
+		}
+		claimedSession[sid] = ss.share.MachineId
+		s.everShared[ss.share.MachineId] = true
 		m := next[ss.share.MachineId]
 		if m == nil {
 			m = &sharedMachine{sharerID: ss.share.OwnerId, sharer: e.Sharer, trust: st, name: e.MachineName, online: e.Online}
@@ -425,6 +484,14 @@ func (s *sharing) setWith(ctx context.Context, l *relayv1.ListSharedWithMeRespon
 				delete(m.sessions, sid)
 			}
 		}
+		// The machine may have sent a session before its share came, which followOnce leaves out, and
+		// sends it again only when it changes: with a new share, what the machine has is asked anew.
+		if old := s.with[id]; old != nil && m.cancel != nil && slices.ContainsFunc(m.shares, func(x *sharedShare) bool {
+			return !slices.ContainsFunc(old.shares, func(y *sharedShare) bool { return y.share.GetSessionId() == x.share.GetSessionId() })
+		}) {
+			m.cancel()
+			m.cancel = nil
+		}
 		if m.online && m.cancel == nil {
 			fctx, cancel := context.WithCancel(ctx)
 			m.cancel = cancel
@@ -462,10 +529,7 @@ func (s *sharing) setWith(ctx context.Context, l *relayv1.ListSharedWithMeRespon
 	}
 	// What this device kept of a session that is no longer shared goes with it.
 	for _, g := range gone {
-		var on string
-		if o.st.db.QueryRow(`SELECT machine_id FROM sessions_cache WHERE session_id = ?`, g.session).Scan(&on) == nil && on == g.machine {
-			o.removeCachedSession(g.session)
-		}
+		o.removeCachedSharedSession(g.session, g.machine)
 	}
 	o.rep.kick()
 }
@@ -508,6 +572,10 @@ func (s *sharing) followOnce(ctx context.Context, machineID string, m *sharedMac
 		}
 		began = true
 		s.mu.Lock()
+		if ctx.Err() != nil { // followed anew: what that brings is newer
+			s.mu.Unlock()
+			return began
+		}
 		if s.with[machineID] != m {
 			// Replaced meanwhile: what it holds was carried over.
 			m = cmp.Or(s.with[machineID], m)
@@ -516,6 +584,16 @@ func (s *sharing) followOnce(ctx context.Context, machineID string, m *sharedMac
 			m.sessions = map[string]*sessionv1.Session{}
 		}
 		for _, x := range machine.BasicSessions(u.Sessions) {
+			if x == nil || x.SessionId == "" || !kernel.OwnsSession(machineID, x.SessionId) {
+				continue
+			}
+			if x.MachineId != "" && x.MachineId != machineID {
+				continue
+			}
+			if !slices.ContainsFunc(m.shares, func(ss *sharedShare) bool { return ss.share.GetSessionId() == x.SessionId }) {
+				continue
+			}
+			x.MachineId = machineID
 			m.sessions[x.SessionId] = x
 		}
 		for _, id := range u.DeletedSessionIds {
@@ -627,9 +705,46 @@ func (s *sharing) isShared(machineID string) bool {
 	return ok
 }
 
+func (s *sharing) wasShared(machineID string) bool {
+	if machineID == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, held := s.held[machineID]
+	return held || s.with[machineID] != nil || s.everShared[machineID]
+}
+
+func (s *sharing) holdsGrant(machineID, sessionID string) bool {
+	if machineID == "" || sessionID == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m := s.with[machineID]
+	return m != nil && slices.ContainsFunc(m.shares, func(x *sharedShare) bool {
+		return x.share.GetSessionId() == sessionID
+	})
+}
+
+func (o *Owner) isOwnMachine(machineID string) bool {
+	if machineID == "" {
+		return false
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.localMachine != nil && o.localMachine.MachineID() == machineID {
+		return true
+	}
+	if o.machineCerts != nil && o.machineCerts[machineID] != nil {
+		return true
+	}
+	return slices.ContainsFunc(o.lastMachines, func(m *localv1.Machine) bool { return m.GetMachineId() == machineID })
+}
+
 // ownSession reports whether a session is on one of this owner's machines,
 // as far as this device knows them.
-func (o *Owner) ownSession(sessionID string) bool {
+func (o *Owner) ownSession(sessionID string, isShared func(string) bool) bool {
 	o.mu.Lock()
 	lm, machines := o.localMachine, slices.Clone(o.lastMachines)
 	o.mu.Unlock()
@@ -638,7 +753,18 @@ func (o *Owner) ownSession(sessionID string) bool {
 			return true
 		}
 	}
-	return slices.ContainsFunc(machines, func(m *localv1.Machine) bool { return kernel.OwnsSession(m.GetMachineId(), sessionID) })
+	if slices.ContainsFunc(machines, func(m *localv1.Machine) bool { return kernel.OwnsSession(m.GetMachineId(), sessionID) }) {
+		return true
+	}
+	if o.st != nil && o.st.db != nil {
+		var cachedMachine string
+		if o.st.db.QueryRow(`SELECT machine_id FROM sessions_cache WHERE session_id = ?`, sessionID).Scan(&cachedMachine) == nil && cachedMachine != "" {
+			if isShared == nil || !isShared(cachedMachine) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // refuseSharedWrites refuses, before it is queued or sent, any call on a
@@ -694,7 +820,7 @@ func (s *sharing) state() *localv1.Sharing {
 	o := s.o
 	o.mu.Lock()
 	out := &localv1.Sharing{Available: o.relayInfo.GetSharing(), AccountName: o.accountName, ByEmail: o.relayInfo.GetShareByEmail(), AccountEmail: o.accountEmail}
-	me, avatar := o.ownerID, o.avatarURL
+	me, avatar, trust := o.ownerID, o.avatarURL, o.trust
 	relayURL, console := o.relayURL, o.relayInfo.GetConsoleUrl()
 	lm := o.localMachine
 	for _, m := range o.lastMachines {
@@ -708,15 +834,19 @@ func (s *sharing) state() *localv1.Sharing {
 	}
 	invites := s.invites()
 	pending := s.pendings()
+	now := time.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	people := map[string]*localv1.SharePerson{me: {OwnerId: me, Name: out.AccountName, AvatarUrl: avatar}}
 	for _, e := range s.mine.GetShares() {
-		sh := &identityv1.Share{}
-		if identity.Unverified(e.Share, sh) != nil {
+		sh, err := verifyOwnShareWith(trust, e.Share, now)
+		if err != nil {
 			continue
 		}
 		p := localPerson(e.Person)
+		if p == nil {
+			p = &localv1.SharePerson{OwnerId: sh.GetPersonOwnerId()}
+		}
 		if p.Name == "" {
 			p.Name = sh.GranteeLabel
 		}
@@ -970,7 +1100,32 @@ func (o *Owner) ApproveShareRequest(ctx context.Context, offerID string) (string
 	if req == nil {
 		return "", connect.NewError(connect.CodeNotFound, errors.New("no such request; it may have been withdrawn"))
 	}
-	share := &identityv1.Share{OwnerId: me, ShareId: "sh_" + identity.RandomCode(20), Version: 1,
+	now := time.Now()
+	var existing *identityv1.Share
+	var extraRevokeIDs []string
+	for _, e := range list.Shares {
+		sh, err := o.verifyOwnShare(e.Share, now)
+		if err != nil {
+			continue
+		}
+		if sh.GetPersonOwnerId() == req.RequesterOwnerId && sh.MachineId == inv.MachineID && sh.GetSessionId() == inv.SessionID {
+			if existing == nil {
+				existing = sh
+			} else if sh.Version > existing.Version || (sh.Version == existing.Version && sh.ShareId < existing.ShareId) {
+				extraRevokeIDs = append(extraRevokeIDs, existing.ShareId)
+				existing = sh
+			} else if sh.ShareId != existing.ShareId {
+				extraRevokeIDs = append(extraRevokeIDs, sh.ShareId)
+			}
+		}
+	}
+	shareID := "sh_" + identity.RandomCode(20)
+	version := uint64(1)
+	if existing != nil {
+		shareID = existing.ShareId
+		version = existing.Version + 1
+	}
+	share := &identityv1.Share{OwnerId: me, ShareId: shareID, Version: version,
 		Grantee: &identityv1.Share_PersonOwnerId{PersonOwnerId: req.RequesterOwnerId}, GranteeLabel: who.GetName(),
 		MachineId: inv.MachineID, Resource: &identityv1.Share_SessionId{SessionId: inv.SessionID},
 		Role: identityv1.ShareRole_SHARE_ROLE_OBSERVER, NotBefore: timestamppb.Now()}
@@ -984,8 +1139,53 @@ func (o *Owner) ApproveShareRequest(ctx context.Context, offerID string) (string
 	if _, err := ctl.PublishShare(ctx, &relayv1.PublishShareRequest{Share: signed[0], OfferId: offerID}); err != nil {
 		return "", err
 	}
+	if share.Version > 1 || len(extraRevokeIDs) > 0 {
+		o.pushSharesToMachine(ctx, share.MachineId, signed)
+		rev := &identityv1.RevocationList{OwnerId: me, RevokedShareIds: extraRevokeIDs}
+		if share.Version > 1 {
+			rev.MinShareVersions = map[string]uint64{share.ShareId: share.Version}
+		}
+		_, _ = o.revoke(ctx, rev)
+	}
 	o.shr.spendInvite(offerID)
 	return share.ShareId, nil
+}
+
+func (o *Owner) pushSharesToMachine(ctx context.Context, machineID string, signed []*identityv1.Signed) bool {
+	machines, err := o.machines(ctx)
+	if err != nil {
+		return false
+	}
+	i := slices.IndexFunc(machines, func(m *localv1.Machine) bool {
+		return m.MachineId == machineID && (m.Online || m.Local || o.canReachDirect(m.MachineId))
+	})
+	if i < 0 {
+		return false
+	}
+	pctx := ctx
+	if !machines[i].Online && !machines[i].Local {
+		var cancel context.CancelFunc
+		pctx, cancel = context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+	}
+	var mu sync.Mutex
+	applied := false
+	_, _ = o.fanOut(pctx, machines[i:i+1], func(l *machine.Local, _ *localv1.Machine) error {
+		ok := l.PushShares(signed)
+		mu.Lock()
+		applied = ok
+		mu.Unlock()
+		return nil
+	}, func(ctx context.Context, n *peer.Machine, _ *localv1.Machine) error {
+		res, err := n.Admin.PushShares(ctx, &machinev1.PushSharesRequest{Shares: signed})
+		mu.Lock()
+		applied = err == nil && res.Applied
+		mu.Unlock()
+		return err
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	return applied
 }
 
 // ChangeShare gives a share of this owner's another role: version+1 of it,
@@ -1008,11 +1208,13 @@ func (o *Owner) ChangeShare(ctx context.Context, shareID string, role identityv1
 	if err != nil {
 		return false, err
 	}
+	now := time.Now()
 	var cur *identityv1.Share
 	for _, e := range list.Shares {
-		sh := &identityv1.Share{}
-		if identity.Unverified(e.Share, sh) == nil && sh.ShareId == shareID && sh.OwnerId == o.ownerIDNow() {
-			cur = sh
+		if sh, vErr := o.verifyOwnShare(e.Share, now); vErr == nil && sh.ShareId == shareID {
+			if cur == nil || sh.Version > cur.Version {
+				cur = sh
+			}
 		}
 	}
 	if cur == nil {
@@ -1032,30 +1234,8 @@ func (o *Owner) ChangeShare(ctx context.Context, shareID string, role identityv1
 	if _, err := ctl.PublishShare(ctx, &relayv1.PublishShareRequest{Share: signed[0]}); err != nil {
 		return false, err
 	}
-	machines, err := o.machines(ctx)
-	if err != nil {
-		return false, nil
-	}
-	i := slices.IndexFunc(machines, func(m *localv1.Machine) bool { return m.MachineId == next.MachineId && (m.Online || m.Local) })
-	if i < 0 {
-		return false, nil
-	}
-	var mu sync.Mutex
-	_, _ = o.fanOut(ctx, machines[i:i+1], func(l *machine.Local, _ *localv1.Machine) error {
-		ok := l.PushShares(signed)
-		mu.Lock()
-		applied = ok
-		mu.Unlock()
-		return nil
-	}, func(ctx context.Context, n *peer.Machine, _ *localv1.Machine) error {
-		res, err := n.Admin.PushShares(ctx, &machinev1.PushSharesRequest{Shares: signed})
-		mu.Lock()
-		applied = err == nil && res.Applied
-		mu.Unlock()
-		return err
-	})
-	mu.Lock()
-	defer mu.Unlock()
+	applied = o.pushSharesToMachine(ctx, next.MachineId, signed)
+	_, _ = o.revoke(ctx, &identityv1.RevocationList{OwnerId: o.ownerIDNow(), MinShareVersions: map[string]uint64{shareID: next.Version}})
 	return applied, nil
 }
 
@@ -1111,14 +1291,15 @@ func (o *Owner) RevokeShare(ctx context.Context, shareID string) error {
 func (o *Owner) revokeSharesOf(sessionID string) {
 	o.withdrawInvitesTo([]string{sessionID})
 	o.shr.mu.Lock()
+	entries := slices.Clone(o.shr.mine.GetShares())
+	o.shr.mu.Unlock()
+	now := time.Now()
 	var ids []string
-	for _, e := range o.shr.mine.GetShares() {
-		sh := &identityv1.Share{}
-		if identity.Unverified(e.Share, sh) == nil && sh.GetSessionId() == sessionID {
+	for _, e := range entries {
+		if sh, err := o.verifyOwnShare(e.Share, now); err == nil && sh.GetSessionId() == sessionID {
 			ids = append(ids, sh.ShareId)
 		}
 	}
-	o.shr.mu.Unlock()
 	if len(ids) == 0 {
 		return
 	}

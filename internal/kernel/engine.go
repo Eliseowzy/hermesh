@@ -64,8 +64,66 @@ type Principal struct {
 	// share gives it in each.
 	AllowedSessions []string
 	SessionRoles    map[string]identityv1.ShareRole
+	LiveRoles       func() map[string]identityv1.ShareRole
+	ShareChanged    func() <-chan struct{}
 	// ReadOnly callers reach no RPC marked ACCESS_WRITE (ReadOnlyDenied).
 	ReadOnly bool
+}
+
+func (p *Principal) sessionRoles() map[string]identityv1.ShareRole {
+	if p == nil {
+		return nil
+	}
+	if p.LiveRoles != nil {
+		return p.LiveRoles()
+	}
+	return p.SessionRoles
+}
+
+func (p *Principal) allowedSessionIDs() []string {
+	if p == nil {
+		return nil
+	}
+	if p.LiveRoles != nil {
+		roles := p.LiveRoles()
+		out := make([]string, 0, len(roles))
+		for id, r := range roles {
+			if r != identityv1.ShareRole_SHARE_ROLE_UNSPECIFIED {
+				out = append(out, id)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	return p.AllowedSessions
+}
+
+func denyPersonPrincipal(p *Principal) error {
+	if p != nil && p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_PERSON {
+		return connect.NewError(connect.CodePermissionDenied, errors.New("not available to a person a session is shared with"))
+	}
+	return nil
+}
+
+func receiptKey(p *Principal, commandID string) string {
+	if commandID == "" {
+		return ""
+	}
+	if p == nil || p.Actor == nil {
+		return commandID
+	}
+	actorID := p.Actor.GetId()
+	if p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_OWNER {
+		actorID = "owner"
+	}
+	return fmt.Sprintf("%d:%s:%s", p.Actor.GetKind(), actorID, commandID)
+}
+
+func receiptMethod(method, sessionID string) string {
+	if sessionID == "" {
+		return method
+	}
+	return method + "@" + sessionID
 }
 
 // VisitorPrincipal is another person a session is shared with
@@ -146,7 +204,7 @@ func (p *Principal) collaboratorIn(s *sessionv1.Session) (ok, direct bool) {
 	if p == nil || p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_PERSON || !p.canViewSession(s) {
 		return false, false
 	}
-	r := p.SessionRoles[s.GetSessionId()]
+	r := p.sessionRoles()[s.GetSessionId()]
 	return Collaborates(r), r == identityv1.ShareRole_SHARE_ROLE_COLLABORATOR_DIRECT
 }
 
@@ -218,6 +276,9 @@ func (p *Principal) allowsAgent(instanceID, driverKind, acpFlavor string) bool {
 	if p == nil {
 		return false
 	}
+	if (instanceID == "her" || driverKind == "her") && p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_OWNER {
+		return false
+	}
 	// A collaborator picks a model as the owner does
 	// (docs/collaboration-collaborator.md D2); a person reaches no other use of it.
 	if p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_OWNER || p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_HER ||
@@ -247,6 +308,9 @@ func (p *Principal) canViewSession(s *sessionv1.Session) bool {
 	}
 	// A person sees the sessions shared with them, whatever their project.
 	if p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_PERSON {
+		if p.LiveRoles != nil {
+			return p.LiveRoles()[s.GetSessionId()] != identityv1.ShareRole_SHARE_ROLE_UNSPECIFIED
+		}
 		return slices.Contains(p.AllowedSessions, s.GetSessionId())
 	}
 	if !p.allowsProject(s.ProjectId) {
@@ -492,6 +556,7 @@ type Engine struct {
 	scratchDir string
 	bgCtx      context.Context
 	bgCancel   context.CancelFunc
+	embeds     fileEmbeds
 
 	mu                   sync.Mutex
 	wg                   sync.WaitGroup
@@ -504,8 +569,12 @@ type Engine struct {
 	runTimelines         sync.Map                                                       // run_id -> *runtime.Timeline, from StartSession to the run
 	runInterruptedBy     map[string]string                                              // run_id -> "interrupted by <actor>"
 	runInterrupter       map[string]*sessionv1.Actor                                    // run_id -> who asked, when someone did
+	runOrigins           map[string]string                                              // continuation run_id -> origin run_id
 	uploadsMu            sync.Mutex
-	personUploads        map[string][]personUploadRec  // person id -> their recent uploads
+	nextUploadID         uint64
+	personUploads        map[string][]personUploadRec // person id -> their recent uploads
+	proposalNoticeMu     sync.Mutex
+	proposalNoticeAt     map[[2]string]time.Time       // [session_id, person_id] -> last OnNotice time
 	retryWakes           map[string]chan struct{}      // session_id -> early retry wakeup
 	pumps                map[string]*leasePump         // provider_session_id -> pump
 	titleSem             chan struct{}                 // bounds concurrent title generations
@@ -577,6 +646,7 @@ func Open(cfg Config) (*Engine, error) {
 		runDoneChs:           map[string]<-chan struct{}{},
 		runInterruptedBy:     map[string]string{},
 		runInterrupter:       map[string]*sessionv1.Actor{},
+		runOrigins:           map[string]string{},
 		retryWakes:           map[string]chan struct{}{},
 		pumps:                map[string]*leasePump{},
 		titleSem:             make(chan struct{}, maxConcurrentTitleGens),
@@ -611,6 +681,7 @@ func Open(cfg Config) (*Engine, error) {
 	if err := e.recoverOrphans(); err != nil {
 		e.log.Warn("orphan recovery warning", "err", err)
 	}
+	e.seedPersonUploads()
 	e.wg.Add(1)
 	go e.autoImportLoop()
 	e.wg.Add(1)
@@ -2096,6 +2167,9 @@ func (e *Engine) ResolvePullRequests(ctx context.Context, p *Principal, req *ses
 	if p == nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
 	}
+	if err := denyPersonPrincipal(p); err != nil {
+		return nil, err
+	}
 	if e.gh == nil {
 		return &sessionv1.ResolvePullRequestsResponse{}, nil
 	}
@@ -2204,6 +2278,9 @@ func (e *Engine) RefreshGitStatus(ctx context.Context, p *Principal, sessionIDs 
 func (e *Engine) RefreshGitStatusWithOptions(ctx context.Context, p *Principal, req *sessionv1.RefreshGitStatusRequest) (*sessionv1.RefreshGitStatusResponse, error) {
 	if p == nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
+	}
+	if err := denyPersonPrincipal(p); err != nil {
+		return nil, err
 	}
 	var sessionIDs []string
 	var syncRemote, force bool
@@ -2549,17 +2626,64 @@ func (e *Engine) EndPersonWork(ctx context.Context, sessionID, personID string) 
 	if err != nil {
 		return
 	}
+	personRuns := map[string]bool{}
+	lastNonSystemByPS := map[string]string{}
+	lastNonSystem := ""
+	e.mu.Lock()
+	origins := maps.Clone(e.runOrigins)
+	e.mu.Unlock()
+	for _, r := range runs {
+		if byPerson(r.GetAuthor()) {
+			personRuns[r.RunId] = true
+		}
+		if r.GetAuthor().GetKind() == sessionv1.ActorKind_ACTOR_KIND_SYSTEM && r.GetAuthor().GetId() == "background" {
+			orig := origins[r.RunId]
+			for orig != "" && origins[orig] != "" && origins[orig] != orig {
+				orig = origins[orig]
+			}
+			if orig == "" && r.ProviderSessionId != "" {
+				orig = lastNonSystemByPS[r.ProviderSessionId]
+			}
+			if orig == "" {
+				orig = lastNonSystem
+			}
+			if orig != "" && personRuns[orig] {
+				personRuns[r.RunId] = true
+			}
+		} else {
+			lastNonSystem = r.RunId
+			if r.ProviderSessionId != "" {
+				lastNonSystemByPS[r.ProviderSessionId] = r.RunId
+			}
+		}
+	}
 	for _, r := range runs {
 		if r.Status == sessionv1.RunStatus_RUN_STATUS_QUEUED && byPerson(r.GetAuthor()) {
 			_, _ = e.ManageQueue(ctx, owner, &sessionv1.ManageQueueRequest{SessionId: sessionID, RunId: r.RunId, Operation: sessionv1.QueueOperation_QUEUE_OPERATION_CANCEL})
 		}
 	}
+	stopPersonTasks := func() {
+		tasks, tErr := e.st.BackgroundTasks(sessionID)
+		if tErr != nil {
+			return
+		}
+		for _, bt := range tasks {
+			if bt.Status == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING && personRuns[bt.RunId] {
+				_, _ = e.StopBackgroundTask(ctx, owner, &sessionv1.StopBackgroundTaskRequest{
+					SessionId: sessionID,
+					TaskId:    bt.TaskId,
+				})
+			}
+		}
+	}
+	stopPersonTasks()
 	sess, err := e.st.Session(sessionID)
 	if err != nil || sess.ActiveRunId == "" {
 		return
 	}
-	if active, err := e.st.Run(sess.ActiveRunId); err == nil && byPerson(active.GetAuthor()) {
+	if active, err := e.st.Run(sess.ActiveRunId); err == nil && (byPerson(active.GetAuthor()) || personRuns[active.RunId]) {
 		_, _ = e.InterruptSession(ctx, owner, &sessionv1.InterruptSessionRequest{SessionId: sessionID, RunId: active.RunId})
+		stopPersonTasks()
 	}
 }
 
@@ -2657,6 +2781,9 @@ func (e *Engine) ListProviders(ctx context.Context, p *Principal, projectID stri
 	if p == nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
 	}
+	if err := denyPersonPrincipal(p); err != nil {
+		return nil, err
+	}
 	var workdir string
 	if projectID != "" && p.allowsProject(projectID) {
 		if ws, err := e.st.Workspace(projectID); err == nil {
@@ -2711,6 +2838,9 @@ func (e *Engine) InvalidateCatalog() {
 }
 
 func (e *Engine) UpsertProviderInstance(ctx context.Context, p *Principal, cfg *sessionv1.ProviderInstanceConfig) (*sessionv1.ProviderInstance, error) {
+	if err := denyPersonPrincipal(p); err != nil {
+		return nil, err
+	}
 	if p == nil || !p.CanManageProvider {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only the owner may configure provider instances"))
 	}
@@ -2745,6 +2875,9 @@ func (e *Engine) UpsertProviderInstance(ctx context.Context, p *Principal, cfg *
 }
 
 func (e *Engine) RemoveProviderInstance(_ context.Context, p *Principal, instanceID string) error {
+	if err := denyPersonPrincipal(p); err != nil {
+		return err
+	}
 	if p == nil || !p.CanManageProvider {
 		return connect.NewError(connect.CodePermissionDenied, errors.New("only the owner may remove provider instances"))
 	}
@@ -2876,6 +3009,9 @@ func (e *Engine) SessionAgentModels(ctx context.Context, sessionID string) ([]*m
 	}
 	var out []*machinev1.SessionAgentModels
 	for _, pi := range providers.Providers {
+		if pi.Driver == "her" || pi.InstanceId == "her" {
+			continue
+		}
 		if !pi.Enabled || !pi.Installed || e.projectAllowsInstance(sess.ProjectId, pi.InstanceId) != nil {
 			continue
 		}
@@ -2946,24 +3082,30 @@ func (e *Engine) StartSession(ctx context.Context, p *Principal, req *sessionv1.
 	if p == nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
 	}
+	if err := denyPersonPrincipal(p); err != nil {
+		return nil, err
+	}
 	if e.cfg.IsPaused != nil && e.cfg.IsPaused() {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("machine is paused"))
 	}
-	tl := runtime.NewTimeline(time.Now())
-	var cached sessionv1.StartSessionResponse
-	defer e.lockCommand(req.CommandId)()
-	if ok, err := e.st.GetReceipt(req.CommandId, "StartSession", &cached); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
-	} else if ok {
-		return &cached, nil
-	}
-
 	projectID := strings.TrimSpace(req.ProjectId)
 	if projectID == "" {
 		projectID = ScratchProjectID
 	}
 	if !p.allowsProject(projectID) {
 		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("grant does not permit project %q", projectID))
+	}
+	tl := runtime.NewTimeline(time.Now())
+	rKey := receiptKey(p, req.CommandId)
+	var cached sessionv1.StartSessionResponse
+	defer e.lockCommand(rKey)()
+	if ok, err := e.st.GetReceipt(rKey, "StartSession", &cached); err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	} else if ok {
+		return &cached, nil
+	}
+	if err := e.checkAttachments(ctx, p, "", req.Attachments); err != nil {
+		return nil, err
 	}
 	ws, err := e.st.Workspace(projectID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -3226,7 +3368,7 @@ func (e *Engine) StartSession(ctx context.Context, p *Principal, req *sessionv1.
 			Session:    proto.Clone(sess).(*sessionv1.Session),
 			InitialRun: initRun,
 		}
-		return tx.PutReceipt(req.CommandId, "StartSession", res)
+		return tx.PutReceipt(rKey, "StartSession", res)
 	})
 	if err != nil {
 		return nil, err
@@ -3248,9 +3390,25 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 	if p == nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
 	}
+	tl := runtime.NewTimeline(time.Now())
+	preSess, err := e.st.Session(req.SessionId)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("session not found"))
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !p.canViewSession(preSess) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied for session"))
+	}
+	if _, err := collaboratorMaySend(p, preSess, req); err != nil {
+		return nil, err
+	}
+	rKey := receiptKey(p, req.CommandId)
+	rMethod := receiptMethod("DispatchMessage", req.SessionId)
 	var cached sessionv1.DispatchMessageResponse
-	defer e.lockCommand(req.CommandId)()
-	if ok, err := e.st.GetReceipt(req.CommandId, "DispatchMessage", &cached); err != nil {
+	defer e.lockCommand(rKey)()
+	if ok, err := e.st.GetReceipt(rKey, rMethod, &cached); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	} else if ok {
 		return &cached, nil
@@ -3282,6 +3440,14 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 		unlock()
 		return nil, err
 	}
+	if err := e.checkModelSelectionAllowed(p, sess, req.ModelSelection); err != nil {
+		unlock()
+		return nil, err
+	}
+	if err := e.checkAttachments(ctx, p, sess.SessionId, req.Attachments); err != nil {
+		unlock()
+		return nil, err
+	}
 	send, err := e.sendingNow(ctx, sess.SessionId)
 	if err != nil {
 		unlock()
@@ -3308,7 +3474,7 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 		intent = sessionv1.DispatchIntent_DISPATCH_INTENT_AUTO
 	}
 	if review {
-		return e.proposeMessage(p, sess, req, quotes, intent, unlock)
+		return e.proposeMessage(ctx, p, sess, req, quotes, intent, unlock)
 	}
 
 	// A client's message to the question its own turn asks answers it
@@ -3464,7 +3630,7 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 						Run:              proto.Clone(activeRun).(*sessionv1.Run),
 						SteeredActiveRun: true,
 					}
-					return tx.PutReceipt(req.CommandId, "DispatchMessage", res)
+					return tx.PutReceipt(rKey, rMethod, res)
 				})
 				unlock()
 				if mErr != nil {
@@ -3484,6 +3650,7 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 	var dispatchTitleSeq uint64
 	freshCtx := intent == sessionv1.DispatchIntent_DISPATCH_INTENT_FRESH_CONTEXT
 
+	tl.Mark("validate")
 	events, err := e.st.Mutate(func(tx *store.Tx) error {
 		sNow, err := tx.GetSession(sess.SessionId)
 		if err != nil {
@@ -3493,7 +3660,11 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 			sNow.Progress = &sessionv1.SessionProgress{}
 		}
 		if !sNow.TitleRenamed && sNow.TitleState == sessionv1.TitleState_TITLE_STATE_SEED && !sNow.TitleGenerating && sNow.GetLineage().GetRelationship() != "subagent" {
-			loc := runtime.ResolveLocale(req.Locale, sNow.TitleLocale)
+			inferredLocale := ""
+			if req.Locale == "" && sNow.TitleLocale == "" {
+				inferredLocale = runtime.InferLocaleFromPrompt(req.Text)
+			}
+			loc := runtime.ResolveLocale(req.Locale, sNow.TitleLocale, inferredLocale)
 			sNow.TitleLocale = loc
 			isFork := sNow.GetLineage().GetRelationship() == "fork"
 			seed, isFinal := runtime.DeriveSeedTitle(req.Text, req.Attachments, loc)
@@ -3534,8 +3705,27 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 		if err != nil {
 			return err
 		}
+		isPerson := p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_PERSON
+		if rev, cErr := collaboratorMaySend(p, sNow, req); cErr != nil {
+			return cErr
+		} else if rev {
+			return connect.NewError(connect.CodeAborted, errors.New("collaborator role changed; retry message"))
+		}
+		ownerGatePending := false
+		if !p.CanApproveRequest && sNow.PendingRequestId != "" {
+			if pr, pErr := tx.GetRuntimeRequest(sNow.PendingRequestId); pErr == nil &&
+				pr.Status == sessionv1.RuntimeRequestStatus_RUNTIME_REQUEST_STATUS_PENDING &&
+				(pr.Kind == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_TOOL_APPROVAL ||
+					pr.Kind == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_SECRET_INPUT) {
+				ownerGatePending = true
+			}
+		}
+		if ownerGatePending && intent == sessionv1.DispatchIntent_DISPATCH_INTENT_STEER {
+			return connect.NewError(connect.CodePermissionDenied, errors.New("only a trusted owner device may steer past an approval or secret request"))
+		}
 		queueIntent := intent == sessionv1.DispatchIntent_DISPATCH_INTENT_QUEUE
-		waitingGateSteer := sNow.ActiveRunId != "" &&
+		waitingGateSteer := !ownerGatePending &&
+			sNow.ActiveRunId != "" &&
 			sNow.Status == sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT &&
 			sNow.PendingRequestId != "" &&
 			!queueIntent &&
@@ -3547,22 +3737,25 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 			targetCaps = targetDrv.Capabilities(targetInstCfg.GetAcpFlavor())
 		}
 		sameSel := SelectionsEqual(sNow.ModelSelection, sel)
-		steerInterrupt := sNow.ActiveRunId != "" && !isShellShortcut && (waitingGateSteer ||
+		steerInterrupt := !ownerGatePending && sNow.ActiveRunId != "" && !isShellShortcut && (waitingGateSteer ||
 			(intent == sessionv1.DispatchIntent_DISPATCH_INTENT_STEER && (!targetCaps.GetMidTurnSteer() || !sameSel)))
 		if steerInterrupt {
-			sNow.QueueHeld = false
+			if !isPerson {
+				sNow.QueueHeld = false
+			}
 			interruptRunID = sNow.ActiveRunId
 			interruptPSID = sNow.ActiveProviderSessionId
 			interruptPendingReqID = sNow.PendingRequestId
 		}
 		shouldQueue := sNow.ActiveRunId != "" ||
-			(sNow.QueueHeld && (len(queued) > 0 || queueIntent)) ||
+			ownerGatePending ||
+			(sNow.QueueHeld && (isPerson || len(queued) > 0 || queueIntent)) ||
 			(queueIntent && len(queued) > 0)
 
 		if shouldQueue {
 			qOrder := 1000.0
 			if len(queued) > 0 {
-				if steerInterrupt || intent == sessionv1.DispatchIntent_DISPATCH_INTENT_STEER {
+				if !ownerGatePending && (steerInterrupt || intent == sessionv1.DispatchIntent_DISPATCH_INTENT_STEER) {
 					qOrder = queued[0].QueueOrder - 1000.0
 				} else {
 					qOrder = queued[len(queued)-1].QueueOrder + 1000.0
@@ -3617,7 +3810,7 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 			if !steerInterrupt && intent == sessionv1.DispatchIntent_DISPATCH_INTENT_STEER {
 				e.wakeRetryWait(sNow.SessionId)
 			}
-			return tx.PutReceipt(req.CommandId, "DispatchMessage", res)
+			return tx.PutReceipt(rKey, rMethod, res)
 		}
 
 		supersededReq, supersededItem, err := dismissPendingRequestTx(tx, sNow, p.Actor)
@@ -3626,7 +3819,9 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 		}
 
 		now := timestamppb.Now()
-		sNow.QueueHeld = false
+		if !isPerson {
+			sNow.QueueHeld = false
+		}
 		sNow.Error = ""
 		sNow.Result = ""
 		sNow.Progress.LastFailure = nil
@@ -3719,7 +3914,7 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 			Session: proto.Clone(sNow).(*sessionv1.Session),
 			Run:     proto.Clone(startedRun).(*sessionv1.Run),
 		}
-		return tx.PutReceipt(req.CommandId, "DispatchMessage", res)
+		return tx.PutReceipt(rKey, rMethod, res)
 	})
 	unlock()
 	if err != nil {
@@ -3737,6 +3932,8 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 		e.interruptActiveRunForSteer(ctx, sess.SessionId, interruptRunID, interruptPSID, interruptPendingReqID, "steered by "+who)
 	}
 	if startedRun != nil {
+		tl.Mark("commit")
+		e.runTimelines.Store(startedRun.RunId, tl)
 		e.spawnRun(sess.SessionId, startedRun.RunId, freshCtx)
 	}
 	return res, nil
@@ -3744,6 +3941,9 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 
 // DeliverMessage handles SessionService.DeliverMessage for signed inter-agent mail.
 func (e *Engine) DeliverMessage(ctx context.Context, p *Principal, req *sessionv1.DeliverMessageRequest) (*sessionv1.DeliverMessageResponse, error) {
+	if err := denyPersonPrincipal(p); err != nil {
+		return nil, err
+	}
 	if e.cfg.OnDeliverMessage != nil {
 		return e.cfg.OnDeliverMessage(ctx, p, req)
 	}
@@ -3754,6 +3954,12 @@ func (e *Engine) DeliverMessage(ctx context.Context, p *Principal, req *sessionv
 func (e *Engine) DeliverInboundMail(ctx context.Context, p *Principal, sessionID, msgID, senderConv, fromAddr, fromName, inReplyTo, promptText, rawText string, attachments []*sessionv1.AttachmentRef) (*sessionv1.Session, string, error) {
 	if p == nil {
 		return nil, "", connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
+	}
+	if err := denyPersonPrincipal(p); err != nil {
+		return nil, "", err
+	}
+	if err := e.checkAttachments(ctx, p, sessionID, attachments); err != nil {
+		return nil, "", err
 	}
 	unlock := e.lockSession(sessionID)
 	sess, err := e.st.Session(sessionID)
@@ -4560,14 +4766,15 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 		wsReplaced  bool // git made the folder anew: an agent started in the old one is in none
 		wsDone      = make(chan struct{})
 	)
-	earlyDir, early := e.startsEarly(sess, curRun)
+	initSess := sess
+	earlyDir, early := e.startsEarly(initSess, curRun)
 	if early {
 		workdir = earlyDir
 		before, _ := os.Stat(workdir)
 		go func() {
 			defer close(wsDone)
 			at := time.Now()
-			_, newWorktree, wsErr = e.prepareWorkspace(runCtx, sess, runID)
+			_, newWorktree, wsErr = e.prepareWorkspace(runCtx, initSess, runID)
 			if after, err := os.Stat(workdir); wsErr == nil && (err != nil || !os.SameFile(before, after)) {
 				wsReplaced = true
 			}
@@ -4575,7 +4782,7 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 		}()
 		defer func() { <-wsDone }()
 	} else {
-		workdir, newWorktree, wsErr = e.workdirForRun(runCtx, sess, curRun, runs)
+		workdir, newWorktree, wsErr = e.workdirForRun(runCtx, initSess, curRun, runs)
 		close(wsDone)
 		tl.Mark("workspace")
 	}
@@ -4611,8 +4818,8 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 			}
 			ckptAt := time.Now()
 			capture := func() (*sessionv1.Checkpoint, error) {
-				if IsGroupSession(sess) {
-					return e.captureGroupCheckpoint(runCtx, sess, newID("ckpt"), "", 0, newWorktree), nil
+				if IsGroupSession(initSess) {
+					return e.captureGroupCheckpoint(runCtx, initSess, newID("ckpt"), "", 0, newWorktree), nil
 				}
 				if newWorktree { // nothing has written to it yet: no file needs reading
 					return e.vcs.CaptureNewWorktreeCheckpoint(runCtx, workdir, newID("ckpt"), sessionID)
@@ -4802,6 +5009,14 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 							return errors.New("the session's folder was made anew")
 						}
 						return wsErr
+					default:
+					}
+					select {
+					case <-wsDone:
+						if wsErr == nil && wsReplaced {
+							return errors.New("the session's folder was made anew")
+						}
+						return wsErr
 					case <-ctx.Done():
 						return ctx.Err()
 					}
@@ -4865,6 +5080,7 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 				}
 				startFail := runtime.FailureOf(startErr, sessionv1.FailureKind_FAILURE_KIND_START_FAILED)
 				if maxAtt := e.turnRetryMaxAttempts(startFail, time.Since(startAt)); maxAtt > 0 && retryCount < maxAtt {
+					<-baseline
 					nextNote, ok := e.waitTurnAutoRetry(runCtx, sessionID, runID, curRun.Ordinal, workdir, prevTreeOID, startFail, startErr.Error(), retryCount, maxAtt)
 					if !ok {
 						return
@@ -5533,6 +5749,7 @@ type leasePump struct {
 	active           *activeTurnHandle
 	itemScopes       map[string]string
 	lastWake         string
+	lastWakeRunID    string
 	handoffTimer     *time.Timer
 	handoffStartedAt time.Time
 }
@@ -5806,6 +6023,7 @@ func (e *Engine) ensureContinuationTurn(pump *leasePump) *activeTurnHandle {
 	pump.mu.Lock()
 	workdir := pump.workdir
 	wakeReason := pump.lastWake
+	wakeRunID := pump.lastWakeRunID
 	pump.mu.Unlock()
 	if workdir == "" {
 		workdir, _ = e.resolveWorkdir(sess)
@@ -5896,6 +6114,9 @@ func (e *Engine) ensureContinuationTurn(pump *leasePump) *activeTurnHandle {
 	e.mu.Lock()
 	e.runCancels[runID] = contCancel
 	e.runDoneChs[runID] = contCtx.Done()
+	if wakeRunID != "" {
+		e.runOrigins[runID] = wakeRunID
+	}
 	e.mu.Unlock()
 
 	h := pump.attachTurn(runID, contRun.Ordinal, workdir, prevTreeOID, false)
@@ -6686,9 +6907,14 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 			if label == "" {
 				label = strings.TrimSpace(ev.Command)
 			}
-			if label != "" {
+			if label != "" || runID != "" {
 				pump.mu.Lock()
-				pump.lastWake = label
+				if label != "" {
+					pump.lastWake = label
+				}
+				if runID != "" {
+					pump.lastWakeRunID = runID
+				}
 				pump.mu.Unlock()
 			}
 			var awaitedCnt, daemonCnt uint32
@@ -6699,12 +6925,25 @@ func (e *Engine) runLeasePump(pump *leasePump) {
 					return err
 				}
 				prevBg, prevErr := tx.GetBackgroundTask(sessionID, taskID)
+				effRunID := runID
+				if effRunID == "" && prevBg != nil {
+					effRunID = prevBg.GetRunId()
+				}
+				effItemID := scopedItemID
+				if effItemID == "" && prevBg != nil {
+					effItemID = prevBg.GetItemId()
+				}
+				if effRunID != "" && runID == "" {
+					pump.mu.Lock()
+					pump.lastWakeRunID = effRunID
+					pump.mu.Unlock()
+				}
 				prevAwaited, prevDaemon := sNow.ActiveBackgroundCount, sNow.ActiveDaemonCount
 				bt := &sessionv1.BackgroundTask{
 					TaskId:     taskID,
 					SessionId:  sessionID,
-					RunId:      runID,
-					ItemId:     scopedItemID,
+					RunId:      effRunID,
+					ItemId:     effItemID,
 					Kind:       ev.BackgroundKind,
 					Status:     ev.BackgroundStatus,
 					Title:      label,
@@ -8971,12 +9210,21 @@ func (e *Engine) RespondRuntimeRequest(ctx context.Context, p *Principal, req *s
 	if p == nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
 	}
+	preSess, err := e.st.Session(req.SessionId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("session not found"))
+	}
+	if !p.canViewSession(preSess) || (p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_PERSON && !p.mayWorkIn(preSess)) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
+	}
 	if req.Decline && len(req.Answers) > 0 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("declining a question takes no answer content"))
 	}
+	rKey := receiptKey(p, req.CommandId)
+	rMethod := receiptMethod("RespondRuntimeRequest", req.SessionId)
 	var cached sessionv1.RespondRuntimeRequestResponse
-	defer e.lockCommand(req.CommandId)()
-	if ok, err := e.st.GetReceipt(req.CommandId, "RespondRuntimeRequest", &cached); err != nil {
+	defer e.lockCommand(rKey)()
+	if ok, err := e.st.GetReceipt(rKey, rMethod, &cached); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	} else if ok {
 		return &cached, nil
@@ -8988,9 +9236,13 @@ func (e *Engine) RespondRuntimeRequest(ctx context.Context, p *Principal, req *s
 		unlock()
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("session not found"))
 	}
-	if !p.canViewSession(sess) {
+	if !p.canViewSession(sess) || (p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_PERSON && !p.mayWorkIn(sess)) {
 		unlock()
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
+	}
+	if err := e.checkAttachments(ctx, p, req.SessionId, collectAnswerAttachments(req.Answers)); err != nil {
+		unlock()
+		return nil, err
 	}
 	reqs, _ := e.st.RuntimeRequests(req.SessionId)
 	var target *sessionv1.RuntimeRequest
@@ -9024,7 +9276,7 @@ func (e *Engine) RespondRuntimeRequest(ctx context.Context, p *Principal, req *s
 	// The turn this answer resumes is not the proposal's to send again.
 	ctx = withSending(ctx, nil)
 	if ok, direct := p.collaboratorIn(sess); ok && !direct {
-		return e.proposeAnswer(p, target, req, unlock)
+		return e.proposeAnswer(ctx, p, sess, target, req, unlock)
 	}
 
 	// Enforce cryptographic security boundary: external Grants CANNOT approve
@@ -9225,7 +9477,7 @@ func (e *Engine) RespondRuntimeRequest(ctx context.Context, p *Principal, req *s
 			Session: proto.Clone(sNow).(*sessionv1.Session),
 			Request: proto.Clone(target).(*sessionv1.RuntimeRequest),
 		}
-		return tx.PutReceipt(req.CommandId, "RespondRuntimeRequest", res)
+		return tx.PutReceipt(rKey, rMethod, res)
 	})
 	unlock()
 	if err != nil {
@@ -9308,9 +9560,12 @@ func (e *Engine) InterruptSession(ctx context.Context, p *Principal, req *sessio
 	}
 	activeRunID := sess.ActiveRunId
 	psID := sess.ActiveProviderSessionId
+	isPerson := p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_PERSON
+	holdQueue := req.HoldQueue && !isPerson
+	force := req.Force && !isPerson
 	var dismissEvents []*sessionv1.SessionEvent
 
-	if req.RunId == "" && activeRunID == "" && sess.PendingRequestId == "" && !req.HoldQueue && (sess.ActiveBackgroundCount > 0 || sess.ActiveDaemonCount > 0) {
+	if req.RunId == "" && activeRunID == "" && sess.PendingRequestId == "" && !holdQueue && (sess.ActiveBackgroundCount > 0 || sess.ActiveDaemonCount > 0) {
 		unlock()
 		stopRes, err := e.StopBackgroundTask(ctx, p, &sessionv1.StopBackgroundTaskRequest{SessionId: req.SessionId})
 		if err != nil {
@@ -9319,28 +9574,39 @@ func (e *Engine) InterruptSession(ctx context.Context, p *Principal, req *sessio
 		return &sessionv1.InterruptSessionResponse{Session: stopRes.Session}, nil
 	}
 
-	if req.HoldQueue || (activeRunID == "" && sess.PendingRequestId != "") {
+	if holdQueue || (activeRunID == "" && sess.PendingRequestId != "") {
 		dismissEvents, _ = e.st.Mutate(func(tx *store.Tx) error {
 			sNow, err := tx.GetSession(req.SessionId)
 			if err != nil {
 				return err
 			}
-			if req.HoldQueue {
+			if holdQueue {
 				sNow.QueueHeld = true
 			}
 			var supReq *sessionv1.RuntimeRequest
 			var supItem *sessionv1.TurnItem
 			if activeRunID == "" && sNow.PendingRequestId != "" {
-				supReq, supItem, err = dismissPendingRequestTx(tx, sNow, p.Actor)
-				if err != nil {
-					return err
+				canDismiss := true
+				if !p.CanApproveRequest {
+					if pr, pErr := tx.GetRuntimeRequest(sNow.PendingRequestId); pErr == nil &&
+						pr.Status == sessionv1.RuntimeRequestStatus_RUNTIME_REQUEST_STATUS_PENDING &&
+						(pr.Kind == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_TOOL_APPROVAL ||
+							pr.Kind == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_SECRET_INPUT) {
+						canDismiss = false
+					}
 				}
-				queued, _ := tx.QueuedRuns(req.SessionId)
-				sNow.QueuedRunCount = uint32(len(queued))
-				if len(queued) > 0 {
-					sNow.Status = sessionv1.SessionStatus_SESSION_STATUS_QUEUED
-				} else {
-					sNow.Status = sessionv1.SessionStatus_SESSION_STATUS_IDLE
+				if canDismiss {
+					supReq, supItem, err = dismissPendingRequestTx(tx, sNow, p.Actor)
+					if err != nil {
+						return err
+					}
+					queued, _ := tx.QueuedRuns(req.SessionId)
+					sNow.QueuedRunCount = uint32(len(queued))
+					if len(queued) > 0 {
+						sNow.Status = sessionv1.SessionStatus_SESSION_STATUS_QUEUED
+					} else {
+						sNow.Status = sessionv1.SessionStatus_SESSION_STATUS_IDLE
+					}
 				}
 			}
 			if err := putSessionSynced(tx, sNow); err != nil {
@@ -9368,7 +9634,7 @@ func (e *Engine) InterruptSession(ctx context.Context, p *Principal, req *sessio
 		who = p.Actor.Id
 	}
 	intReason := "interrupted by " + who
-	if strings.TrimSpace(req.Reason) != "" {
+	if !isPerson && strings.TrimSpace(req.Reason) != "" {
 		intReason = req.Reason
 	}
 	pendingReqID := sess.PendingRequestId
@@ -9389,7 +9655,7 @@ func (e *Engine) InterruptSession(ctx context.Context, p *Principal, req *sessio
 		}
 	}
 	lease := e.sup.Get(psID)
-	if req.Force || lease == nil {
+	if force || lease == nil {
 		if lease != nil {
 			e.stopLeasePump(psID, lease)
 			e.sup.DetachSession(psID, lease.Session, true)
@@ -9402,7 +9668,7 @@ func (e *Engine) InterruptSession(ctx context.Context, p *Principal, req *sessio
 			if cancel != nil {
 				cancel()
 			}
-			if req.Force {
+			if force {
 				e.finishRunInterrupted(req.SessionId, activeRunID, intReason, nil, nil)
 			}
 		}
@@ -9467,9 +9733,18 @@ func (e *Engine) StopBackgroundTask(ctx context.Context, p *Principal, req *sess
 	if p == nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
 	}
+	preSess, err := e.st.Session(req.SessionId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("session not found"))
+	}
+	if !p.canViewSession(preSess) || !p.mayWorkIn(preSess) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
+	}
+	rKey := receiptKey(p, req.CommandId)
+	rMethod := receiptMethod("StopBackgroundTask", req.SessionId)
 	var cached sessionv1.StopBackgroundTaskResponse
-	defer e.lockCommand(req.CommandId)()
-	if ok, err := e.st.GetReceipt(req.CommandId, "StopBackgroundTask", &cached); err != nil {
+	defer e.lockCommand(rKey)()
+	if ok, err := e.st.GetReceipt(rKey, rMethod, &cached); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	} else if ok {
 		return &cached, nil
@@ -9571,7 +9846,7 @@ func (e *Engine) StopBackgroundTask(ctx context.Context, p *Principal, req *sess
 			Session:      proto.Clone(sNow).(*sessionv1.Session),
 			StoppedTasks: resStopped,
 		}
-		return tx.PutReceipt(req.CommandId, "StopBackgroundTask", res)
+		return tx.PutReceipt(rKey, rMethod, res)
 	})
 	unlock()
 	if err != nil {
@@ -9595,9 +9870,18 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 	if p == nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
 	}
+	preSess, err := e.st.Session(req.SessionId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("session not found"))
+	}
+	if !p.canViewSession(preSess) || (p.Actor.GetKind() == sessionv1.ActorKind_ACTOR_KIND_PERSON && !p.mayWorkIn(preSess)) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
+	}
+	rKey := receiptKey(p, req.CommandId)
+	rMethod := receiptMethod("ManageQueue", req.SessionId)
 	var cached sessionv1.ManageQueueResponse
-	defer e.lockCommand(req.CommandId)()
-	if ok, err := e.st.GetReceipt(req.CommandId, "ManageQueue", &cached); err != nil {
+	defer e.lockCommand(rKey)()
+	if ok, err := e.st.GetReceipt(rKey, rMethod, &cached); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	} else if ok {
 		return &cached, nil
@@ -9617,6 +9901,12 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 		unlock()
 		return nil, err
 	}
+	if req.Operation == sessionv1.QueueOperation_QUEUE_OPERATION_EDIT {
+		if err := e.checkAttachments(ctx, p, req.SessionId, req.Attachments); err != nil {
+			unlock()
+			return nil, err
+		}
+	}
 	if err := e.migrationFrozen(sess.SessionId); err != nil {
 		unlock()
 		return nil, err
@@ -9630,7 +9920,7 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 			_, _ = e.st.Mutate(func(tx *store.Tx) error {
 				rem, _ := tx.QueuedRuns(req.SessionId)
 				res = &sessionv1.ManageQueueResponse{Session: proto.Clone(sess).(*sessionv1.Session), QueuedRuns: rem}
-				return tx.PutReceipt(req.CommandId, "ManageQueue", res)
+				return tx.PutReceipt(rKey, rMethod, res)
 			})
 			unlock()
 			return res, nil
@@ -9677,7 +9967,7 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 						Item:      item,
 					})
 					res = &sessionv1.ManageQueueResponse{Session: proto.Clone(sNow).(*sessionv1.Session), QueuedRuns: rem}
-					return tx.PutReceipt(req.CommandId, "ManageQueue", res)
+					return tx.PutReceipt(rKey, rMethod, res)
 				})
 				unlock()
 				if mErr != nil {
@@ -9961,7 +10251,7 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 			Session:    proto.Clone(sNow).(*sessionv1.Session),
 			QueuedRuns: rem,
 		}
-		return tx.PutReceipt(req.CommandId, "ManageQueue", res)
+		return tx.PutReceipt(rKey, rMethod, res)
 	})
 	unlock()
 	if err != nil {
@@ -10035,9 +10325,21 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 	if p == nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
 	}
+	if err := denyPersonPrincipal(p); err != nil {
+		return nil, err
+	}
+	preSess, err := e.st.Session(req.SessionId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("session not found"))
+	}
+	if !p.canViewSession(preSess) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
+	}
+	rKey := receiptKey(p, req.CommandId)
+	rMethod := receiptMethod("UpdateSession", req.SessionId)
 	var cached sessionv1.UpdateSessionResponse
-	defer e.lockCommand(req.CommandId)()
-	if ok, err := e.st.GetReceipt(req.CommandId, "UpdateSession", &cached); err != nil {
+	defer e.lockCommand(rKey)()
+	if ok, err := e.st.GetReceipt(rKey, rMethod, &cached); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	} else if ok {
 		return &cached, nil
@@ -10446,7 +10748,7 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 			Session:           proto.Clone(sNow).(*sessionv1.Session),
 			TransitionApplied: string(plan.Action),
 		}
-		return tx.PutReceipt(req.CommandId, "UpdateSession", res)
+		return tx.PutReceipt(rKey, rMethod, res)
 	})
 	if err != nil {
 		return nil, err
@@ -10478,7 +10780,7 @@ func (e *Engine) UpdateSession(ctx context.Context, p *Principal, req *sessionv1
 					res.Session = proto.Clone(sNow).(*sessionv1.Session)
 				}
 				if req.CommandId != "" {
-					return tx.PutReceipt(req.CommandId, "UpdateSession", res)
+					return tx.PutReceipt(rKey, rMethod, res)
 				}
 				return nil
 			})
@@ -10851,9 +11153,24 @@ func (e *Engine) GetDiff(ctx context.Context, p *Principal, req *sessionv1.GetDi
 			baseTree = ckpts[0].GitTreeOid
 			baseCommit = ckpts[0].HeadOid
 		}
-		fullDiff, files, err = e.vcs.DiffWorkingTreeAt(ctx, workdir, baseTree, req.Path, req.StatOnly)
-		if err != nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		mode := cmp.Or(sess.Workspace, sess.GetWorkspaceStrategy().GetMode())
+		expectedBranch := strings.TrimSpace(cmp.Or(sess.GetWorkspaceStrategy().GetBranch(), sess.Branch))
+		if mode == identityv1.Workspace_WORKSPACE_IN_PLACE && expectedBranch != "" && vcs.CurrentBranch(ctx, workdir) != expectedBranch {
+			if len(ckpts) > 1 {
+				latestCp := ckpts[len(ckpts)-1]
+				headCommit = latestCp.HeadOid
+				if baseTree != "" && latestCp.GitTreeOid != "" {
+					fullDiff, files, err = e.vcs.DiffTreesAt(ctx, workdir, baseTree, latestCp.GitTreeOid, req.Path, req.StatOnly)
+					if err != nil {
+						return nil, connect.NewError(connect.CodeInvalidArgument, err)
+					}
+				}
+			}
+		} else {
+			fullDiff, files, err = e.vcs.DiffWorkingTreeAt(ctx, workdir, baseTree, req.Path, req.StatOnly)
+			if err != nil {
+				return nil, connect.NewError(connect.CodeInvalidArgument, err)
+			}
 		}
 	}
 
@@ -10898,20 +11215,24 @@ func (e *Engine) RollbackCheckpoint(ctx context.Context, p *Principal, req *sess
 	if p == nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
 	}
-	var cached sessionv1.RollbackCheckpointResponse
-	defer e.lockCommand(req.CommandId)()
-	if ok, err := e.st.GetReceipt(req.CommandId, "RollbackCheckpoint", &cached); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
-	} else if ok {
-		return &cached, nil
+	if err := denyPersonPrincipal(p); err != nil {
+		return nil, err
 	}
-
 	preSess, err := e.st.Session(req.SessionId)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("session not found"))
 	}
 	if !p.canViewSession(preSess) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
+	}
+	rKey := receiptKey(p, req.CommandId)
+	rMethod := receiptMethod("RollbackCheckpoint", req.SessionId)
+	var cached sessionv1.RollbackCheckpointResponse
+	defer e.lockCommand(rKey)()
+	if ok, err := e.st.GetReceipt(rKey, rMethod, &cached); err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	} else if ok {
+		return &cached, nil
 	}
 	if isHerConversation(preSess) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("conversation rewind is not supported for Her"))
@@ -11125,7 +11446,7 @@ func (e *Engine) RollbackCheckpoint(ctx context.Context, p *Principal, req *sess
 				Session:    proto.Clone(sNow).(*sessionv1.Session),
 				Checkpoint: target,
 			}
-			return tx.PutReceipt(req.CommandId, "RollbackCheckpoint", res)
+			return tx.PutReceipt(rKey, rMethod, res)
 		})
 		if err != nil {
 			return nil, err
@@ -11276,6 +11597,7 @@ func (e *Engine) RollbackCheckpoint(ctx context.Context, p *Principal, req *sess
 		}
 
 		sNow.Progress.TurnCount = maxOrdinal
+		sNow.SeenTurns = min(sNow.SeenTurns, maxOrdinal) // the turns to come count from here
 		sNow.Progress.LastFailure = nil
 		sNow.Progress.PendingQuestion = nil
 		if restoredCumStat != nil {
@@ -11363,7 +11685,7 @@ func (e *Engine) RollbackCheckpoint(ctx context.Context, p *Principal, req *sess
 			Session:    proto.Clone(sNow).(*sessionv1.Session),
 			Checkpoint: target,
 		}
-		return tx.PutReceipt(req.CommandId, "RollbackCheckpoint", res)
+		return tx.PutReceipt(rKey, rMethod, res)
 	})
 	if err != nil {
 		return nil, err
@@ -11376,9 +11698,21 @@ func (e *Engine) ForkSession(ctx context.Context, p *Principal, req *sessionv1.F
 	if p == nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
 	}
+	if err := denyPersonPrincipal(p); err != nil {
+		return nil, err
+	}
+	preSess, err := e.st.Session(req.SourceSessionId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("source session not found"))
+	}
+	if !p.canViewSession(preSess) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
+	}
+	rKey := receiptKey(p, req.CommandId)
+	rMethod := receiptMethod("ForkSession", req.SourceSessionId)
 	var cached sessionv1.ForkSessionResponse
-	defer e.lockCommand(req.CommandId)()
-	if ok, err := e.st.GetReceipt(req.CommandId, "ForkSession", &cached); err != nil {
+	defer e.lockCommand(rKey)()
+	if ok, err := e.st.GetReceipt(rKey, rMethod, &cached); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	} else if ok {
 		return &cached, nil
@@ -11576,7 +11910,7 @@ func (e *Engine) ForkSession(ctx context.Context, p *Principal, req *sessionv1.F
 			return err
 		}
 		res = &sessionv1.ForkSessionResponse{Session: proto.Clone(forked).(*sessionv1.Session)}
-		return tx.PutReceipt(req.CommandId, "ForkSession", res)
+		return tx.PutReceipt(rKey, rMethod, res)
 	})
 	if err != nil {
 		return nil, err
@@ -11588,6 +11922,9 @@ func (e *Engine) ForkSession(ctx context.Context, p *Principal, req *sessionv1.F
 func (e *Engine) DeleteSession(ctx context.Context, p *Principal, sessionID string) error {
 	if p == nil {
 		return connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
+	}
+	if err := denyPersonPrincipal(p); err != nil {
+		return err
 	}
 	unlock := e.lockSession(sessionID)
 	sess, err := e.st.Session(sessionID)
@@ -11674,16 +12011,29 @@ func (e *Engine) DeleteSession(ctx context.Context, p *Principal, sessionID stri
 			}
 		}
 	}
+	if reqs, qErr := e.st.RuntimeRequests(sessionID); qErr == nil {
+		for _, req := range reqs {
+			for _, ans := range req.GetResolvedAnswers() {
+				for _, a := range ans.GetAttachments() {
+					if a.GetBlobSha256() != "" {
+						candidateBlobs = append(candidateBlobs, a.GetBlobSha256())
+					}
+				}
+			}
+		}
+	}
 	candidateBlobs = append(candidateBlobs, e.st.SessionTurnImageDigests(sessionID)...)
 	_, err = e.st.Mutate(func(tx *store.Tx) error {
 		return tx.DeleteSession(sessionID)
 	})
-	unlock()
 	if err != nil {
+		unlock()
 		return err
 	}
 	// Fast metadata cleanup runs synchronously with a context detached from caller
 	// cancellation so an expired client deadline never leaks checkpoint refs or blobs.
+	// Hold lockSession until fast metadata cleanup finishes so a reconnect retry of
+	// DeleteSession does not observe ErrNotFound and return before refs/blobs prune.
 	if wsPath != "" {
 		refCtx, cancelRefs := context.WithTimeout(e.bgCtx, 30*time.Second)
 		if vcs.IsGitRepo(refCtx, wsPath) {
@@ -11697,6 +12047,7 @@ func (e *Engine) DeleteSession(ctx context.Context, p *Principal, sessionID stri
 		cancelRefs()
 	}
 	e.st.PruneBlobs(candidateBlobs)
+	unlock()
 	e.publish(nil, []string{sessionID})
 
 	// Potentially slow filesystem and provider-side cleanup (removing large worktrees,
@@ -12357,6 +12708,9 @@ func (e *Engine) WatchSessions(ctx context.Context, p *Principal, includeArchive
 	if p == nil {
 		return connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
 	}
+	if err := denyPersonPrincipal(p); err != nil {
+		return err
+	}
 	sub := &shellSub{
 		includeArchived: includeArchived,
 		ch:              make(chan *sessionv1.WatchSessionsResponse, 64),
@@ -12439,6 +12793,18 @@ func (e *Engine) SubscribeSession(ctx context.Context, p *Principal, sessionID s
 		return err
 	}
 	highWater := afterSeq
+	emitRequestEvent := func(seq uint64, r *sessionv1.RuntimeRequest) error {
+		evType := "request.resolved"
+		if r.GetStatus() == sessionv1.RuntimeRequestStatus_RUNTIME_REQUEST_STATUS_PENDING {
+			evType = "request.created"
+		}
+		return send(&sessionv1.SessionEvent{
+			Seq:       seq,
+			SessionId: sessionID,
+			Type:      evType,
+			Request:   r,
+		})
+	}
 	if len(history) == 0 {
 		if cur, sErr := e.st.Session(sessionID); sErr == nil && cur != nil {
 			curSeq := cur.GetProgress().GetLastEventSeq()
@@ -12455,6 +12821,21 @@ func (e *Engine) SubscribeSession(ctx context.Context, p *Principal, sessionID s
 							}); err != nil {
 								return err
 							}
+						}
+					}
+					for _, req := range proj.Requests {
+						if err := emitRequestEvent(curSeq, req); err != nil {
+							return err
+						}
+					}
+					for _, prop := range proj.Proposals {
+						if err := send(&sessionv1.SessionEvent{
+							Seq:       curSeq,
+							SessionId: sessionID,
+							Type:      "proposal.updated",
+							Proposal:  prop,
+						}); err != nil {
+							return err
 						}
 					}
 					for _, bt := range proj.BackgroundTasks {
@@ -12509,6 +12890,73 @@ func (e *Engine) SubscribeSession(ctx context.Context, p *Principal, sessionID s
 				}
 			}
 		}
+	} else if history[0].Seq > afterSeq+1 {
+		firstEvSeq, hasFirst := e.st.FirstEventSeq(sessionID)
+		compactedGap := (afterSeq > 0 && hasFirst && firstEvSeq > afterSeq) ||
+			(afterSeq == 0 && history[0].Type != "session.created")
+		if compactedGap {
+			if proj, pErr := e.st.Projection(sessionID); pErr == nil && proj != nil {
+				gapSeq := history[0].Seq - 1
+				histReqs := map[string]bool{}
+				histProps := map[string]bool{}
+				histTasks := map[string]bool{}
+				for _, ev := range history {
+					if ev.Request != nil {
+						histReqs[ev.Request.RequestId] = true
+					}
+					if ev.Proposal != nil {
+						histProps[ev.Proposal.ProposalId] = true
+					}
+					if ev.BackgroundTask != nil {
+						histTasks[ev.BackgroundTask.TaskId] = true
+					}
+				}
+				for _, it := range proj.Items {
+					if it.Seq > afterSeq && it.Seq < history[0].Seq {
+						if err := send(&sessionv1.SessionEvent{
+							Seq:       it.Seq,
+							SessionId: sessionID,
+							Type:      "item.updated",
+							Item:      it,
+						}); err != nil {
+							return err
+						}
+					}
+				}
+				for _, req := range proj.Requests {
+					if !histReqs[req.RequestId] {
+						if err := emitRequestEvent(gapSeq, req); err != nil {
+							return err
+						}
+					}
+				}
+				for _, prop := range proj.Proposals {
+					if !histProps[prop.ProposalId] {
+						if err := send(&sessionv1.SessionEvent{
+							Seq:       gapSeq,
+							SessionId: sessionID,
+							Type:      "proposal.updated",
+							Proposal:  prop,
+						}); err != nil {
+							return err
+						}
+					}
+				}
+				for _, bt := range proj.BackgroundTasks {
+					if !histTasks[bt.TaskId] {
+						if err := send(&sessionv1.SessionEvent{
+							Seq:            gapSeq,
+							SessionId:      sessionID,
+							Type:           "background_task.updated",
+							BackgroundTask: bt,
+						}); err != nil {
+							return err
+						}
+					}
+				}
+				highWater = gapSeq
+			}
+		}
 	}
 	for _, ev := range history {
 		if ev.Seq > highWater {
@@ -12519,15 +12967,58 @@ func (e *Engine) SubscribeSession(ctx context.Context, p *Principal, sessionID s
 		}
 	}
 
+	checkStillAllowed := func() error {
+		if p.LiveRoles == nil {
+			return nil
+		}
+		cur, sErr := e.st.Session(sessionID)
+		if errors.Is(sErr, store.ErrNotFound) {
+			return connect.NewError(connect.CodeNotFound, errors.New("session not found"))
+		}
+		if sErr != nil {
+			return sErr
+		}
+		if !p.canViewSession(cur) {
+			return connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
+		}
+		return nil
+	}
+
 	// catchUp sends, in order, the stored events this subscriber missed
 	// while it was behind and its buffer was full.
 	catchUp := func() error {
+		if err := checkStillAllowed(); err != nil {
+			return err
+		}
+		for {
+			drained := true
+			for {
+				select {
+				case <-sub.ch:
+					drained = false
+				default:
+					goto chEmpty
+				}
+			}
+		chEmpty:
+			select {
+			case <-sub.lag:
+				drained = false
+			default:
+			}
+			if drained {
+				break
+			}
+		}
 		missed, err := e.st.EventsAfter(sessionID, highWater)
 		if err != nil {
 			return err
 		}
 		for _, ev := range missed {
 			if ev.Seq > highWater {
+				if err := checkStillAllowed(); err != nil {
+					return err
+				}
 				highWater = ev.Seq
 				if err := send(ev); err != nil {
 					return err
@@ -12541,22 +13032,50 @@ func (e *Engine) SubscribeSession(ctx context.Context, p *Principal, sessionID s
 		}
 		return nil
 	}
+
+	var authTickC <-chan time.Time
+	if p.LiveRoles != nil {
+		authTicker := time.NewTicker(time.Second)
+		defer authTicker.Stop()
+		authTickC = authTicker.C
+	}
+
 	for {
+		var shareCh <-chan struct{}
+		if p.ShareChanged != nil {
+			shareCh = p.ShareChanged()
+		}
+		if err := checkStillAllowed(); err != nil {
+			return err
+		}
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-shareCh:
+			if err := checkStillAllowed(); err != nil {
+				return err
+			}
+		case <-authTickC:
+			if err := checkStillAllowed(); err != nil {
+				return err
+			}
 		case <-sub.lag:
 			if err := catchUp(); err != nil {
 				return err
 			}
 		case ev := <-sub.ch:
+			if err := checkStillAllowed(); err != nil {
+				return err
+			}
 			// A drop is signalled before any later event enters ch, so
-			// checking here first never lets highWater pass a dropped event.
+			// checking here first never lets highWater or stale Seq=0 deltas
+			// pass a dropped event.
 			select {
 			case <-sub.lag:
 				if err := catchUp(); err != nil {
 					return err
 				}
+				continue
 			default:
 			}
 			if ev.Seq != 0 {

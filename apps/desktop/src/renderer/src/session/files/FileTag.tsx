@@ -4,7 +4,7 @@ import type { FileRef } from "@hermesh/her-client";
 import { FileRefKind } from "@hermesh/proto/session";
 import { FileIcon } from "../../icons";
 import { useStoreRef } from "../../store";
-import { FilesHomeContext, FilesRunContext, useFileInfo } from "./files";
+import { FilesHomeContext, FilesRunContext, outsideText, useFileInfo } from "./files";
 import { ReplyImagesContext } from "./images";
 import { fileMenu, openSessionFile, openSessionFolder } from "./open";
 
@@ -29,10 +29,10 @@ export function FileTag({ target, code, children }: { target: FileRef; code?: st
   const path = info && !outside && !missing ? info.path : target.path;
   const file = { session: home.session, run, path };
   const lines = target.line === undefined ? "" : target.endLine ? t("files.lines", { line: target.line, end: target.endLine }) : t("files.line", { line: target.line });
-  const why = missing ? t("files.notFound") : outside ? t("files.outside") : "";
+  const why = missing ? t("files.notFound") : outside ? t(outsideText(home)) : "";
   const open = () => {
     if (missing || outside) return;
-    if (folder) return openSessionFolder(home, path);
+    if (folder) return home.shared ? undefined : openSessionFolder(home, path);
     openSessionFile(stRef.current, home, file, { line: target.line, endLine: target.endLine, gallery: replyImages?.gallery });
   };
   return (

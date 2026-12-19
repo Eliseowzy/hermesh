@@ -198,7 +198,7 @@ export function SettingsWindow() {
           {shown === "general" && !isLocalPage && <General go={(s) => nav(`env/this/${s}`)} />}
           {shown === "remote" && <RemoteControl />}
           {isLocalPage && (envItem ? <Environment key={`local/${shown}`} item={envItem} go={go} openGrants={only ? undefined : () => open("grants")} /> : <NoLocalMachine />)}
-          {shown === "notifications" && <Notifications />}
+          {shown === "notifications" && <Notifications st={st} />}
           {shown === "grants" && <Grants open={item} select={go} />}
           {shown === "account" && <Account />}
           {shown === "devices" && <Devices />}

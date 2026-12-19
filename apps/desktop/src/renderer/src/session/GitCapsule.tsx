@@ -192,7 +192,7 @@ export function SessionGitCapsule({
     if (!anchor) return;
     const rect = anchor.getBoundingClientRect();
     const popW = Math.min(316, window.innerWidth - 24);
-    const popH = popRef.current?.offsetHeight || 220;
+    const popH = popRef.current?.offsetHeight || 150;
     const left = Math.max(12, Math.min(rect.left, window.innerWidth - popW - 12));
     const spaceAbove = rect.top - 52;
     const spaceBelow = window.innerHeight - rect.bottom - 12;
@@ -336,6 +336,30 @@ export function SessionGitCapsule({
       : window.hermesh?.platform === "linux"
         ? "inspector.openInFinder_linux"
         : "inspector.openInFinder";
+  const folderTools = showFolderActs ? (
+    <span className="gc-pop-tools">
+      <button
+        type="button"
+        className="gc-tbtn"
+        data-testid="session-git-open-finder"
+        title={ts(finderKey)}
+        aria-label={ts(finderKey)}
+        onClick={() => openWorkspaceFolder("files")}
+      >
+        <Icon name="folder" />
+      </button>
+      <button
+        type="button"
+        className="gc-tbtn"
+        data-testid="session-git-open-terminal"
+        title={ts("inspector.openInTerminal")}
+        aria-label={ts("inspector.openInTerminal")}
+        onClick={() => openWorkspaceFolder("terminal")}
+      >
+        <Icon name="terminal" />
+      </button>
+    </span>
+  ) : null;
 
   return (
     <div className="gc-row" ref={wrapRef} data-testid="session-git-capsule">
@@ -397,64 +421,41 @@ export function SessionGitCapsule({
             style={popPos?.style ?? { visibility: "hidden" }}
           >
             {showDeliveryCard ? (
-              <div className="gc-pop-card">
-                <GitDeliveryBox
-                  s={s}
-                  showHint={false}
-                  showDiff={false}
-                  showCreatePr={false}
-                  actions={
-                    choices && (
-                      <GitQuickActions
-                        choices={choices}
-                        compareUrl={links.compareUrl}
-                        onRun={runAction}
-                        onOpenUrl={(url) => {
-                          setPopoverOpen(false);
-                          window.hermesh?.openExternal(url);
-                        }}
-                      />
-                    )
-                  }
-                />
-              </div>
+              <GitDeliveryBox
+                s={s}
+                showHint={false}
+                showDiff={false}
+                showCreatePr={false}
+                headerActions={folderTools}
+                actions={
+                  choices && (
+                    <GitQuickActions
+                      choices={choices}
+                      compareUrl={links.compareUrl}
+                      onRun={runAction}
+                      onOpenUrl={(url) => {
+                        setPopoverOpen(false);
+                        window.hermesh?.openExternal(url);
+                      }}
+                    />
+                  )
+                }
+              />
             ) : (
-              <div className="gc-pop-card">
-                <div className="shover-git clean">
-                  <div className="shover-git-top">
-                    <Icon name={branch ? "check" : "folder"} />
-                    <span className="shover-state">{branch ? tc("git.hoverClean") : ts("inspector.notRepo")}</span>
-                  </div>
-                  {branch && (
-                    <div className="shover-row shover-row-branch">
-                      <Icon name="branch" className="sm" />
-                      <code className="shover-ref" title={branch}>
-                        <BranchMiddleText text={branch} />
-                      </code>
-                    </div>
-                  )}
+              <div className="shover-git clean">
+                <div className="shover-git-top">
+                  <Icon name={branch ? "check" : "folder"} />
+                  <span className="shover-state">{branch ? tc("git.hoverClean") : ts("inspector.notRepo")}</span>
+                  {folderTools}
                 </div>
-              </div>
-            )}
-
-            {showFolderActs && (
-              <div className="gc-pop-acts">
-                <button
-                  type="button"
-                  className="mi"
-                  onClick={() => openWorkspaceFolder("files")}
-                >
-                  <Icon name="folder" />
-                  <span>{ts(finderKey)}</span>
-                </button>
-                <button
-                  type="button"
-                  className="mi"
-                  onClick={() => openWorkspaceFolder("terminal")}
-                >
-                  <Icon name="terminal" />
-                  <span>{ts("inspector.openInTerminal")}</span>
-                </button>
+                {branch && (
+                  <div className="shover-row shover-row-branch">
+                    <Icon name="branch" className="sm" />
+                    <code className="shover-ref" title={branch}>
+                      <BranchMiddleText text={branch} />
+                    </code>
+                  </div>
+                )}
               </div>
             )}
           </div>,

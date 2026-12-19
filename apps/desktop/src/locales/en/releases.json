@@ -3,6 +3,38 @@
     "improvements": [],
     "fixes": []
   },
+  "0.8.2": {
+    "improvements": [
+      "Project icons in the Desktop sidebar and New Session view: automatically detected locally from each repository's own assets with fallback colored initial tiles, plus a picker panel to choose another found icon or color, toggle initials, reset to automatic, or rescan.",
+      "Smarter multi-device notifications: reading a reply or answering a request clears unread dots and withdraws stale banners and push notifications on your other devices; iPhone and Mac also add an opt-in setting so only the device currently in use rings while other devices hold alerts until handled or left.",
+      "Added OMP (oh-my-pi) as a supported ACP coding agent across Desktop, iOS, Android and the daemon, complete with its logo, install guidance and provider disambiguation when flat model names clash.",
+      "Single-layer branch popover card with header utility icons across Desktop, iOS and Android (bringing the anchored popover and one-click agent delivery actions to Android), and Desktop now displays the provider logo before the session header title.",
+      "Faster new-session startup and warm turn dispatch across Codex, Claude and Antigravity ACP with no extra resident memory, using pure-Go .git metadata resolution, parallel worktree checkout, and pipelined session initialization.",
+      "Telegram channels now preserve thread and topic context in private Threaded Mode and supergroup Forum Topics, and HerBot guarantees a text reply within browser tool budgets while guarding interrupted writes during retries and live takeover."
+    ],
+    "fixes": [
+      "Observers and collaborators in shared sessions can now open files, images, pages and changed files shown by the conversation on Desktop and iOS (while keeping unmentioned, git-ignored and private files closed), and a second session shared from the same machine now displays its title immediately instead of staying on \"…\".",
+      "Moving a session between machines now holds its connection through commit and ignored-file copy, preventing \"lost connection during commit\" failures when a relayed link upgrades to a direct connection mid-move.",
+      "iOS coding sessions now preserve scroll position when returning from the background while reading earlier history, deferring disjoint tail refreshes until you return to the bottom and preventing inline image/diagram height collapse or unnecessary view rebuilds on notification taps.",
+      "Fixed Her chat channels dropping back-to-back messages sent within the same clock tick on Windows by using random message keys instead of nanosecond timestamps."
+    ]
+  },
+  "0.8.1": {
+    "improvements": [
+      "Side-by-side PDF reading, citation and bilingual translation on Desktop: open PDFs in the side panel for both Her and coding sessions (with multi-file tabs in Her that keep your reading position), annotate selected text or cropped regions to send cross-page quotes and screenshots, jump back to highlighted sources from citation cards or herdoc: links, and switch between original, bilingual and translation-only views using Her.",
+      "Invoke Her directly from selections in the Desktop Office editor and review edits per request: Word adds a selection menu, ⌘J / Ctrl+J and @AI in comments with per-request accept/reject of pending revisions; Excel supports quoting cell ranges and highlighting agent edits; PowerPoint sends the active slide, shapes and text ranges; Office attachments open as editable local drafts with BetterOffice file menus and native Save As.",
+      "Added built-in OpenCode Go provider support for Her across Desktop, iOS, Android, CLI and Console, with both OAuth 2.0 Device Flow browser sign-in (workspace selection and automatic token refresh) and personal API key / OPENCODE_API_KEY.",
+      "Calmer Share panel and Who's Here popover on Desktop and iOS: unified invite box and role selector with pending requests listed first, a compact read-only participant popover in the header (including for collaborators), and unified above-bubble sender headers with accurate shared-session starter attribution across Desktop, iOS and Android.",
+      "Project names now support letters and digits in any script (such as Chinese, Japanese and Korean) rather than only a–z across Desktop, iOS, Android, CLI and session import, falling back gracefully on older machines.",
+      "Desktop Office now uses embedded and locally installed CJK fonts instead of the bundled CJK pack (saving ~55 MiB in app size); streamlined the macOS Dock menu to essential actions and removed redundant running pulses and shimmers across Desktop, iOS and Android."
+    ],
+    "fixes": [
+      "Desktop now starts promptly even if the login shell hangs or leaves background processes holding output open: shell environment loading runs asynchronously in an isolated session, macOS retries starting the background service after Login Items approval, and the launch window reports connection progress with a restart option if stuck.",
+      "Hardened session sharing security, quota isolation and cross-client review parity across the daemon, relay, hardware signers and all clients: strict attachment isolation and upload quota accounting, private Her isolation from shared sessions, immediate live-stream revocation and expired share cleanup, direct LAN share/revocation delivery, zero-trust relay verification and sanitized signing previews.",
+      "Deleting a shared session now withdraws unused invites and pending requests while showing how many people will lose access; archiving a session notifies shared participants across Desktop, iOS and Android and hides the unusable Unarchive action.",
+      "Fixed iOS branch popover arrow direction, sizing and clipping on narrow and Duo screens so it no longer overlaps the branch pill or composer."
+    ]
+  },
   "0.8.0": {
     "improvements": [
       "Share sessions to observe or collaborate across Desktop, iPhone, iPad and Android: invite by link or email over direct connections, confirm guests, switch roles between observer and collaborator, send or decline waiting collaborator messages, and receive push notifications for sharing activity.",

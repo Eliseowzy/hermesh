@@ -34,7 +34,8 @@ export type ImageState =
   | { status: "loading" }
   | { status: "ready"; url: string; width: number; height: number; size: bigint; turn: number; folder: string; resolvedPath: string }
   | { status: "offline" }
-  | { status: "missing" }
+  /** refused: the machine would not read it; asked again when a card wants it again. */
+  | { status: "missing"; refused?: boolean }
   | { status: "tooLarge"; size: bigint }
   | { status: "error"; message: string };
 
@@ -128,7 +129,7 @@ async function loadOne(key: string, file: SessionFile) {
     if (err.code === Code.Unavailable || err.code === Code.DeadlineExceeded) {
       touchLRU(key, { status: "offline" });
     } else if (err.code === Code.NotFound || err.code === Code.PermissionDenied) {
-      touchLRU(key, { status: "missing" });
+      touchLRU(key, { status: "missing", refused: err.code === Code.PermissionDenied });
     } else {
       touchLRU(key, { status: "error", message: err.rawMessage });
     }
@@ -140,7 +141,7 @@ export function requestSessionImage(file: SessionFile, retryOffline = false, urg
   const key = keyOf(file);
   const had = store.get(key);
   if (had) {
-    if (had.status === "offline" && retryOffline) {
+    if ((had.status === "offline" && retryOffline) || (had.status === "missing" && had.refused)) {
       store.delete(key);
     } else {
       if (urgent && queuedKeys.has(key)) {

@@ -904,8 +904,7 @@ fun sessionActions(model: AppModel, s: Session, isChild: Boolean, rename: () -> 
     if (s.status != SessionStatus.SESSION_STATUS_ARCHIVED && !isChild) {
         out += MenuItem.Action(if (s.pinned) L("Unpin") else L("Pin"), if (s.pinned) "pin.slash" else "pin") { model.scope.launch { model.setPinned(s, !s.pinned) } }
     }
-    // A chat place's conversation is named after the place.
-    if (!s.isChannelPlace) out += MenuItem.Action(L("Rename"), "pencil", action = rename)
+    out += MenuItem.Action(L("Rename"), "pencil", action = rename)
     if (s.status == SessionStatus.SESSION_STATUS_ARCHIVED) {
         out += MenuItem.Action(L("Unarchive"), "tray.and.arrow.up") { model.scope.launch { model.setArchived(s, false) } }
     } else {

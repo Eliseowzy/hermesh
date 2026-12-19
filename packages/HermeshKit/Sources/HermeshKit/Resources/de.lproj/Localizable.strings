@@ -222,3 +222,4 @@
 "Session: %@" = "Sitzung: %@";
 "Once approved, they can read this session in full, as it goes: the conversation, command output and code changes. They can’t send messages or change anything. You can stop sharing at any time." = "Nach der Genehmigung kann die Person diese Sitzung vollständig und live mitlesen: die Unterhaltung, Befehlsausgaben und Codeänderungen. Sie kann keine Nachrichten senden und nichts ändern. Du kannst das Teilen jederzeit beenden.";
 "Approve only if you know this person." = "Nur genehmigen, wenn du diese Person kennst.";
+"Not before: %@" = "Gültig ab: %@";

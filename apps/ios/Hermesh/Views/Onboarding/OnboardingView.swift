@@ -667,6 +667,11 @@ struct OnboardingView: View {
     }
 
     private func handle(_ url: URL) {
+        if ShareLinks.isInvite(url) {
+            model.pendingShareInvite = url
+            model.onboardingLink = nil
+            return
+        }
         model.onboardingLink = nil
         if let invite = InviteLink(url) { return follow(invite: invite) }
         Task { await follow(url, verifier: nil, center: officialCenter, resuming: false) }

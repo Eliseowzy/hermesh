@@ -74,7 +74,6 @@ import io.hermesh.sessions.needsAttention
 import io.hermesh.sessions.statusTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.net.URL
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -286,17 +285,97 @@ fun RunningWaveDots(compact: Boolean = false, paused: Boolean = false, modifier:
     }
 }
 
-/** A picture from the web, read once and kept for as long as the app runs (the account's picture). */
-private val pictures = HashMap<String, ImageBitmap>()
+/** A picture from the web, read once with bounded HTTPS/memory limits and kept in a bounded LRU cache. */
+internal const val MAX_AVATAR_BYTES = 4 * 1024 * 1024
+internal const val MAX_AVATAR_DIMENSION = 256
+internal const val MAX_AVATAR_CACHE_ENTRIES = 64
+private const val AVATAR_TIMEOUT_MS = 10_000
+private const val MAX_AVATAR_REDIRECTS = 3
+
+private val pictures = android.util.LruCache<String, ImageBitmap>(MAX_AVATAR_CACHE_ENTRIES)
+
+internal fun clearWebPictureCache() {
+    pictures.evictAll()
+}
+
+internal fun parseHttpsPictureUri(rawUrl: String): java.net.URI? {
+    val uri = runCatching { java.net.URI(rawUrl.trim()) }.getOrNull() ?: return null
+    if (!uri.scheme.equals("https", ignoreCase = true)) return null
+    if (uri.host.isNullOrBlank()) return null
+    return uri
+}
+
+internal fun readBoundedAvatarBytes(input: java.io.InputStream, maxBytes: Int = MAX_AVATAR_BYTES): ByteArray? {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    var total = 0
+    while (true) {
+        val n = input.read(buf)
+        if (n < 0) break
+        total += n
+        if (total > maxBytes) return null
+        out.write(buf, 0, n)
+    }
+    return if (total == 0) null else out.toByteArray()
+}
+
+internal fun calculateAvatarSampleSize(width: Int, height: Int, maxDim: Int = MAX_AVATAR_DIMENSION): Int {
+    if (width <= 0 || height <= 0 || maxDim <= 0) return 1
+    var sample = 1
+    while (width / sample > maxDim || height / sample > maxDim) {
+        sample *= 2
+    }
+    return sample
+}
+
+private fun fetchWebPictureBytes(rawUrl: String): ByteArray? {
+    var current = parseHttpsPictureUri(rawUrl) ?: return null
+    repeat(MAX_AVATAR_REDIRECTS + 1) {
+        val conn = (current.toURL().openConnection() as? java.net.HttpURLConnection) ?: return null
+        try {
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = AVATAR_TIMEOUT_MS
+            conn.readTimeout = AVATAR_TIMEOUT_MS
+            conn.requestMethod = "GET"
+            val code = conn.responseCode
+            if (code in 301..308) {
+                val loc = conn.getHeaderField("Location") ?: return null
+                current = parseHttpsPictureUri(current.resolve(loc).toString()) ?: return null
+                return@repeat
+            }
+            if (code != java.net.HttpURLConnection.HTTP_OK) return null
+            if (conn.contentLengthLong > MAX_AVATAR_BYTES) return null
+            return conn.inputStream.use { readBoundedAvatarBytes(it, MAX_AVATAR_BYTES) }
+        } finally {
+            conn.disconnect()
+        }
+    }
+    return null
+}
+
+private fun decodeAvatarBitmap(bytes: ByteArray): ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val opts = BitmapFactory.Options().apply {
+        inSampleSize = calculateAvatarSampleSize(bounds.outWidth, bounds.outHeight, MAX_AVATAR_DIMENSION)
+    }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
+}
 
 @Composable
 internal fun webPicture(url: String): ImageBitmap? {
-    var picture by remember(url) { mutableStateOf(pictures[url]) }
+    if (parseHttpsPictureUri(url) == null) return null
+    var picture by remember(url) { mutableStateOf(pictures.get(url)) }
     LaunchedEffect(url) {
-        if (picture != null) return@LaunchedEffect
+        val cached = pictures.get(url)
+        if (cached != null) {
+            picture = cached
+            return@LaunchedEffect
+        }
         picture = withContext(Dispatchers.IO) {
-            runCatching { URL(url).openStream().use { BitmapFactory.decodeStream(it) }?.asImageBitmap() }.getOrNull()
-        }?.also { pictures[url] = it }
+            runCatching { fetchWebPictureBytes(url)?.let(::decodeAvatarBitmap) }.getOrNull()
+        }?.also { pictures.put(url, it) }
     }
     return picture
 }

@@ -3,6 +3,38 @@
     "improvements": [],
     "fixes": []
   },
+  "0.8.2": {
+    "improvements": [
+      "Projekt-Icons in der Desktop-Seitenleiste und auf der Seite „Neue Sitzung“: werden lokal aus den Dateien jedes Repositories erkannt (sonst als farbige Initialen-Kachel) und lassen sich über ein Auswahlpanel wechseln, umfärben, ohne Initialen anzeigen, auf automatisch zurücksetzen oder neu scannen.",
+      "Intelligentere geräteübergreifende Benachrichtigungen: Werden Antworten gelesen oder Anfragen bearbeitet, verschwinden Ungelesen-Punkte sowie veraltete Banner und Push-Meldungen auf allen anderen Geräten; iPhone und Mac bieten zudem eine zuschaltbare Option, bei der nur das aktiv genutzte Gerät klingelt, während andere Geräte Hinweise bis zur Erledigung oder Abwesenheit zurückhalten.",
+      "OMP (oh-my-pi) als ACP-Coding-Agent auf Desktop, iOS, Android und im Daemon hinzugefügt – mit eigenem Logo, Installationshinweis und Anbieter-Kennzeichnung bei gleichnamigen Modellen.",
+      "Einlagige Branch-Popover-Karte mit Hilfs-Icons in der Kopfzeile auf Desktop, iOS und Android (inklusive verankertem Popover und Ein-Klick-Lieferaktionen auf Android); der Desktop zeigt zudem das Anbieter-Logo vor dem Sitzungstitel in der Kopfzeile.",
+      "Schnellerer Start neuer Sitzungen und geringere Latenz bei Folge-Durchläufen für Codex, Claude und Antigravity ACP ohne zusätzlichen Speicherbedarf dank Pure-Go-.git-Metadatenauflösung, parallelem Worktree-Checkout und gepipelinter Sitzungsinitialisierung.",
+      "Telegram-Kanäle bewahren jetzt den Thread- und Topic-Kontext im privaten Thread-Modus sowie in Supergruppen-Foren; HerBot garantiert auch bei erschöpftem Browser-Budget eine Textantwort und schützt unterbrochene Schreibvorgänge bei Wiederholungen und Live-Übernahmen."
+    ],
+    "fixes": [
+      "Beobachtende und Mitarbeitende in geteilten Sitzungen können auf Desktop und iOS nun Dateien, Bilder, Seiten und geänderte Dateien öffnen, die im Gespräch gezeigt werden (nicht erwähnte, von Git ignorierte und private Dateien bleiben gesperrt); eine zweite von demselben Rechner geteilte Sitzung zeigt ihren Titel sofort statt „…“.",
+      "Beim Verschieben einer Sitzung zwischen Rechnern bleibt die aktive Verbindung jetzt bis zum Abschluss von Commit und Dateikopie offen, sodass ein Upgrade von Relay- auf Direktverbindung unterwegs keinen „lost connection during commit“-Fehler mehr auslöst.",
+      "iOS-Coding-Sitzungen behalten ihre Scroll-Position bei der Rückkehr aus dem Hintergrund beim Lesen älterer Nachrichten bei: Sprunghafte End-Aktualisierungen werden bis zum Scrollen ans Ende zurückgestellt, und Höhen-Einbrüche von Bildern/Diagrammen sowie unnötige Ansichts-Neubauten beim Tippen auf Benachrichtigungen werden vermieden.",
+      "Behoben, dass Her-Chat-Kanäle unter Windows bei zwei direkt im selben Takt gesendeten Nachrichten die zweite verwarfen, indem zufällige Nachrichtenschlüssel statt Nanosekunden-Zeitstempeln verwendet werden."
+    ]
+  },
+  "0.8.1": {
+    "improvements": [
+      "PDFs auf dem Desktop in Her und Coding-Sitzungen Seite an Seite lesen, zitieren und übersetzen: Öffne PDFs im Seitenpanel (in Her mit mehreren Tabs bei erhaltener Leseposition), kommentiere markierten Text oder Bildausschnitte für seitenübergreifende Zitate und Screenshots, springe über Zitatkarten oder herdoc:-Links markiert zur Quelle zurück und wechsle mit Her zwischen Original, zweisprachiger Ansicht und reiner Übersetzung.",
+      "Her direkt aus Markierungen im Desktop-Office-Editor aufrufen und Änderungen pro Anfrage prüfen: Word unterstützt Auswahlmenü, ⌘J / Ctrl+J sowie @AI in Kommentaren mit anfragebezogenem Annehmen oder Ablehnen; Excel zitiert Zellbereiche und hebt geänderte Zellen hervor; PowerPoint sendet Folie, Formen und Textbereiche; Office-Anhänge öffnen sich als bearbeitbare lokale Entwürfe mit BetterOffice-Dateimenüs und nativem „Speichern unter“.",
+      "Eingebauter OpenCode-Go-Anbieter für Her auf Desktop, iOS, Android, CLI und in der Konsole – mit OAuth-2.0-Geräteanmeldung im Browser (Workspace-Auswahl und automatische Token-Erneuerung) sowie persönlichem API-Schlüssel / OPENCODE_API_KEY.",
+      "Ruhigeres Freigabefenster und Teilnehmer-Popover auf Desktop und iOS: vereintes Einladungsfeld mit Rollenmenü und offenen Anfragen ganz oben, kompakte schreibgeschützte Teilnehmerliste über die Kopfzeile (auch für Mitarbeitende) sowie einheitliche Absenderzeilen über den Nachrichtenblasen und korrekte Starter-Anzeige für geteilte Sitzungen auf Desktop, iOS und Android.",
+      "Projektnamen unterstützen jetzt Buchstaben und Ziffern beliebiger Schriftsysteme (z. B. Chinesisch, Japanisch, Koreanisch) statt nur a–z auf Desktop, iOS, Android, CLI und beim Sitzungsimport – mit automatischem Rückfall für ältere Rechner.",
+      "Desktop-Office nutzt eingebettete und lokal installierte CJK-Schriften statt des gebündelten CJK-Pakets (spart rund 55 MiB); das macOS-Dock-Menü wurde auf zentrale Aktionen gestrafft und überflüssige Puls- und Schimmer-Animationen auf Desktop, iOS und Android wurden entfernt."
+    ],
+    "fixes": [
+      "Der Desktop startet jetzt auch dann zuverlässig, wenn die Login-Shell hängt oder Hintergrundprozesse die Ausgabe offenhalten: Die Shell-Umgebung wird asynchron in einer isolierten Sitzung geladen, macOS versucht den Start des Hintergrunddienstes nach Freigabe in den Anmeldeobjekten erneut, und das Startfenster zeigt den Verbindungsstatus samt Neustart-Option.",
+      "Sicherheit, Kontingent-Isolation und plattformübergreifende Review-Konsistenz bei geteilten Sitzungen in Daemon, Relay, Hardware-Signern und allen Apps gehärtet: strikte Anhang-Isolation und Upload-Kontingente, Trennung des privaten Her-Kontexts, sofortiger Stream-Abbruch bei Widerruf sowie Bereinigung abgelaufener Freigaben, direkte LAN-Zustellung von Freigaben/Widerrufen, Zero-Trust-Prüfung von Relay-Antworten und bereinigte Signaturvorschauen.",
+      "Beim Löschen einer geteilten Sitzung werden offene Einladungen und wartende Anfragen automatisch zurückgezogen und die Anzahl betroffener Personen angezeigt; beim Archivieren werden geteilte Teilnehmende auf Desktop, iOS und Android informiert und die nicht nutzbare Aktion „Dearchivieren“ ausgeblendet.",
+      "Pfeilrichtung, Breite und Abschneiden des Branch-Popovers auf iOS für schmale Bildschirme und Duo-Außendisplays behoben, damit Branch-Pille und Eingabefeld nicht mehr überdeckt werden."
+    ]
+  },
   "0.8.0": {
     "improvements": [
       "Sitzungen auf Desktop, iPhone, iPad und Android zum Beobachten oder gemeinsamen Bearbeiten teilen: per Link oder E-Mail über Direktverbindungen einladen, Gäste bestätigen, zwischen Beobachter- und Mitarbeiterrolle wechseln, wartende Nachrichten senden oder ablehnen und Push-Benachrichtigungen zu Freigaben erhalten.",

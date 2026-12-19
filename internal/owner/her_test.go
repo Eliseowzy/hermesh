@@ -1291,6 +1291,45 @@ func TestHerSendOnTheAppsConnection(t *testing.T) {
 	}
 }
 
+// A waiting message for another conversation must NOT be sent on the connection open for a
+// different conversation; it opens its own conversation instead.
+func TestHerSendDoesNotReuseOpenConnAcrossConversations(t *testing.T) {
+	h := &herSide{}
+	_, o, _, _ := herOwner(t, h)
+	ctx := context.Background()
+
+	// Seed a queued message waiting for a Telegram topic conversation.
+	if err := o.st.addHerWaiting(&localv1.HerWaiting{
+		Id: "hw_topic", MachineId: "m_1", BotId: "b1", Conversation: "conv-topic-42", Text: "for topic",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Now send a message in the main conversation ("") with the main conversation's open connection.
+	res, err := o.HerSend(ctx, &localv1.HerSendRequest{
+		MachineId: "m_1", BotId: "b1", Conversation: "", Text: "for main", Id: "hw_main",
+		ConnectionId: "app-main", SessionId: "conv-main",
+	})
+	if err != nil || !res.Delivered {
+		t.Fatalf("send: %v %v", res, err)
+	}
+	got := h.sent(t)
+	if len(got) != 2 {
+		t.Fatalf("expected 2 delivered messages, got %+v", got)
+	}
+	// hw_topic must have opened conv-topic-42 instead of reusing app-main/conv-main.
+	if got[0].ID != "hw_topic" || got[0].Conn == "app-main" || got[0].Session == "conv-main" {
+		t.Fatalf("waiting topic message misrouted onto main connection: %+v (opens=%q)", got[0], h.opens)
+	}
+	if len(h.opens) != 1 || !strings.Contains(h.opens[0], `"conversation":"conv-topic-42"`) {
+		t.Fatalf("expected bots/open for conv-topic-42, got %q", h.opens)
+	}
+	// hw_main must still reuse app-main/conv-main.
+	if got[1].ID != "hw_main" || got[1].Conn != "app-main" || got[1].Session != "conv-main" {
+		t.Fatalf("main message did not use main connection: %+v", got[1])
+	}
+}
+
 // A picture goes to her as a picture, its type read from its bytes; a kept
 // one that is no image goes as a file.
 func TestHerSendPicturesAsPictures(t *testing.T) {

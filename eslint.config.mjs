@@ -11,7 +11,13 @@ export default [
   {
     ignores: [
       "**/node_modules/**",
-      "her/target/**",
+      ".claude/**",
+      "**/target/**",
+      "**/.build/**",
+      "apps/ios/build/**",
+      "apps/ios/DerivedData/**",
+      "apps/android/build/**",
+      "apps/android/**/build/**",
       "**/out/**",
       "**/dist/**",
       "**/test-results/**",

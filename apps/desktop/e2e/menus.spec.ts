@@ -200,8 +200,10 @@ test("closing the window keeps Hermesh running without a renderer while keeping 
   await app.close();
 });
 
-test("a session an agent starts notifies, unless switched off", async () => {
+test("a session an agent starts notifies, once switched on", async () => {
   const { app, page } = await launch();
+  expect(await page.evaluate(() => window.hermesh?.getPreferences())).toMatchObject({ notifyStarted: false });
+  await page.evaluate(() => window.hermesh?.setPreferences({ notifyStarted: true }));
   const posted = () =>
     app.evaluate(() => (globalThis as unknown as { hermeshTest: Hook }).hermeshTest.notifications().map((n) => ({ id: n.id, title: n.title, subtitle: n.subtitle, body: n.body })));
   // The sessions from before the app started are no news.
@@ -242,6 +244,54 @@ test("a session an agent starts notifies, unless switched off", async () => {
     expect((await posted()).map((n) => n.id)).not.toContain(`session-started-${quiet}`);
   } finally {
     for (const id of started) await cli("session", "archive", id).catch(() => "");
+  }
+  await app.close();
+});
+
+test("a finished turn is read after a look at it, here or on another device", async () => {
+  const { app, page } = await launch();
+  const posted = () =>
+    app.evaluate(() => (globalThis as unknown as { hermeshTest: Hook }).hermeshTest.notifications().map((n) => n.id));
+  const focus = (on: boolean) => app.evaluate((_e, on) => {
+    const win = (globalThis as unknown as { hermeshTest: Hook }).hermeshTest.mainWindow()!;
+    win.isFocused = () => on;
+    win.webContents.send("window-focus", on);
+  }, on);
+  const api = (method: string, body: Record<string, unknown>) =>
+    page.evaluate(async ([m, b]) => {
+      const r = await fetch(`app://hermesh/api/hermesh.session.v1.SessionService/${m}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+      return r.json();
+    }, [method, body] as const);
+  const id = JSON.parse(await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", "看过没有", "--prompt", "say 一", "--wait", "-o", "json")).session.session_id as string;
+  const seen = async () => (await api("GetSession", { sessionId: id })).projection.session.seenTurns ?? 0;
+  const done = `session-turnDone-${id}`;
+  try {
+    await expect.poll(posted).toContain(done);
+    expect(await seen()).toBe(0);
+
+    // Opened in the window in front: read, and its notification is gone.
+    await focus(true);
+    await (await sessionList(page)).getByRole("listitem").filter({ hasText: "看过没有" }).click();
+    await expect.poll(seen).toBe(1);
+    await expect.poll(posted).not.toContain(done);
+
+    // Left open, the next turn is not read until the owner does something there.
+    await cli("session", "send", id, "--message", "say 二", "--wait");
+    await expect(page.getByText("二", { exact: true }).last()).toBeVisible();
+    await new Promise((r) => setTimeout(r, 2000));
+    expect(await seen()).toBe(1);
+    await page.mouse.move(400, 300);
+    await page.mouse.move(420, 320);
+    await expect.poll(seen).toBe(2);
+
+    // Read on another device: the notification here goes too.
+    await focus(false);
+    await cli("session", "send", id, "--message", "say 三", "--wait");
+    await expect.poll(posted).toContain(done);
+    await api("MarkSessionsSeen", { sessions: [{ sessionId: id, turns: 3 }] });
+    await expect.poll(posted).not.toContain(done);
+  } finally {
+    await cli("session", "archive", id).catch(() => "");
   }
   await app.close();
 });

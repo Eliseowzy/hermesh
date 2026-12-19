@@ -30,7 +30,7 @@ export interface NativeNotificationOptions {
 }
 
 export interface NativeNotification {
-  on(event: "click", listener: () => void): unknown;
+  on(event: "click" | "show" | "failed", listener: () => void): unknown;
   show(): void;
   close(): void;
 }
@@ -39,6 +39,8 @@ export function createNotifier<TCommand extends string = string>(deps: {
   mac: boolean;
   createNotification: (opts: NativeNotificationOptions) => NativeNotification;
   onOpen: (target: TCommand) => void;
+  /** The system showed one, or said it would not (notifications are off). */
+  onShown?: (ok: boolean) => void;
   onWarn?: (msg: string, err: unknown) => void;
 }) {
   const posted: Posted[] = [];
@@ -78,6 +80,8 @@ export function createNotifier<TCommand extends string = string>(deps: {
       });
       const p: Posted = { id, title, subtitle, body, click: () => deps.onOpen(open) };
       n.on("click", p.click);
+      n.on("show", () => deps.onShown?.(true));
+      n.on("failed", () => deps.onShown?.(false));
       shown.set(id, n);
       posted.push(p);
       n.show();

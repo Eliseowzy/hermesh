@@ -224,6 +224,7 @@ func (s *store) clearRemoteAccountData(oldLocalID, newLocalID string) error {
 		`DELETE FROM work_quarters`,
 		`DELETE FROM work_measures`,
 		`DELETE FROM delta_cursors`,
+		`DELETE FROM kv WHERE key LIKE '` + kProjectPicture + `%'`,
 	} {
 		if _, err := tx.Exec(q); err != nil {
 			return err

@@ -210,6 +210,12 @@ func TestAndroid(t *testing.T) {
 		d.adb("shell", "input", "text", "say%sanswer%sfrom%sthe%sphone")
 		d.tap(t, byID("thread-send"))
 		d.wait(t, 30*time.Second, "the reply", byExactText("answer from the phone"))
+		// On screen when it ended: the session's machine knows it was seen (docs/notifications.md §4.1).
+		eventually(t, 10*time.Second, "its machine knows the reply was seen", func() bool {
+			var s struct{ Seen int }
+			controlCall(t, control, "GET", "seen?title="+url.QueryEscape("慢慢写"), &s)
+			return s.Seen == 3 // started, streamed, sent from the phone
+		})
 	})
 
 	t.Run("runs a reply's shell blocks on the Mac", func(t *testing.T) {

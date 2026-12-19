@@ -93,7 +93,7 @@ export type TranscriptItem =
   | { kind: "agent"; seq: bigint; text: string; at: Date | undefined; runId?: string; itemId?: string }
   | { kind: "tool"; seq: bigint; call: ToolCall; result: ToolResult | undefined; resultSeq?: bigint; running: boolean }
   | { kind: "question"; seq: bigint; question: Question; resolution: QuestionResolved | undefined }
-  | { kind: "turnEnd"; seq: bigint; end: TurnCompleted }
+  | { kind: "turnEnd"; seq: bigint; end: TurnCompleted; actorKind?: TranscriptActorKind; actorId?: string; actorLabel?: string }
   | { kind: "error"; seq: bigint; error: ErrorEvent }
   | { kind: "message"; seq: bigint; direction: "in" | "out"; name: string; address: string; text: string; delivered: string }
   /** A note from the machine the conversation shows; so far only that an imported session went on in a copy (code "forked_copy"). */
@@ -548,14 +548,23 @@ export function sessionTranscript(proj: SessionProjection | null | undefined): T
         break;
     }
     if (run?.status === RunStatus.INTERRUPTED && items[i + 1]?.runId !== it.runId) {
+      const actor = run.interruptedBy;
+      const actorKind = transcriptActorKind(actor?.kind);
+      const message =
+        run.failure?.message ||
+        run.errorMessage ||
+        (actorKind === "owner" ? "interrupted by owner" : actor?.id ? `interrupted by ${actor.id}` : "");
       out.push({
         kind: "turnEnd",
         seq: seq + 1n,
         end: create(TurnCompletedSchema, {
           turn: run.ordinal,
           isError: true,
-          failure: create(FailureSchema, { kind: FailureKind.INTERRUPTED, message: run.errorMessage }),
+          failure: create(FailureSchema, { kind: FailureKind.INTERRUPTED, message }),
         }),
+        ...(actorKind ? { actorKind } : {}),
+        ...(actor?.id ? { actorId: actor.id } : {}),
+        ...(actor?.label ? { actorLabel: actor.label } : {}),
       });
     }
   });
@@ -1018,6 +1027,46 @@ export function interrupter(f: Failure | undefined): string | undefined {
     if (f!.message.startsWith(prefix)) return f!.message.slice(prefix.length);
   }
   return undefined;
+}
+
+export type InterrupterAttribution = { kind: "you" } | { kind: "named"; name: string } | { kind: "unknown" };
+
+/** Resolves who interrupted a turn, preferring structured `Run.interruptedBy` Actor metadata over legacy failure strings. */
+export function interruptAttribution(opts: {
+  failure: Failure | undefined;
+  actorKind?: TranscriptActorKind;
+  actorId?: string;
+  actorLabel?: string;
+  myOwnerId?: string;
+  sharedOwnerName?: string;
+  clientName?: (id: string) => string | undefined;
+  personName?: (id: string, label: string) => string | undefined;
+}): InterrupterAttribution {
+  const by = opts.actorKind === "owner" ? "owner" : (opts.actorId || interrupter(opts.failure));
+  if (opts.actorKind === "owner" || (!opts.actorKind && by === "owner")) {
+    if (opts.sharedOwnerName !== undefined) {
+      const owner = opts.sharedOwnerName.trim() || opts.actorLabel?.trim() || "";
+      return owner ? { kind: "named", name: owner } : { kind: "unknown" };
+    }
+    return { kind: "you" };
+  }
+  if (by && opts.myOwnerId && by === opts.myOwnerId) {
+    return { kind: "you" };
+  }
+  if (opts.actorKind === "her") {
+    return { kind: "named", name: opts.actorLabel?.trim() || "Her" };
+  }
+  if (by) {
+    const cName = opts.clientName?.(by)?.trim();
+    if (cName) return { kind: "named", name: cName };
+  }
+  if (opts.actorKind === "external_agent" && opts.actorLabel?.trim()) {
+    return { kind: "named", name: opts.actorLabel.trim() };
+  }
+  const label = opts.actorLabel?.trim() ?? "";
+  const pName = (by ? opts.personName?.(by, label)?.trim() : undefined) || label;
+  if (pName) return { kind: "named", name: pName };
+  return { kind: "unknown" };
 }
 
 const recPrefixRe = /^\s*(?:\(Recommended\)|（推荐）)\s*/i;

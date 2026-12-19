@@ -64,6 +64,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
 
+    /// A background push: notifications the owner has dealt with on another device.
+    @MainActor
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        let threads = NoticeSettled.threads(userInfo)
+        guard !threads.isEmpty else { return .noData }
+        await AppModel.shared.takeBackNotices { NoticeSettled.covers(threads, $0) }
+        return .newData
+    }
+
     /// Upright, but for Computer Control's page, which may be held sideways; any way on iPad. (-HermeshTestTurns YES: every
     /// page turns, so WideUITests reaches the wide layout on an iPhone Pro Max, as iPhone Duo's inner display does.)
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
@@ -74,15 +83,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     /// Match the visible page even when the notification extension did not run.
     @MainActor
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        var info = notification.request.content.userInfo
-        let envelope = info["hermesh"] as? [String: Any]
-        if info["session"] == nil || (info["her"] != nil && info["bot"] == nil),
-           let encoded = envelope?["n"] as? String, let sealed = Data(base64Encoded: encoded),
-           let notice = try? NoticeKey.open(sealed) {
-            let content = UNMutableNotificationContent()
-            NoticeText.fill(content, with: notice)
-            info = content.userInfo
-        }
+        let envelope = notification.request.content.userInfo["hermesh"] as? [String: Any]
+        let info = Push.info(notification)
         let model = AppModel.shared
         if let machine = info["her"] as? String, let bot = info["bot"] as? String,
            model.isShowingHer(machineID: machine, botID: bot) {

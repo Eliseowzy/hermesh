@@ -359,6 +359,49 @@ func TestAdoptDirect(t *testing.T) {
 	}
 }
 
+// A session being moved goes on over the tunnel it began on when a direct
+// one takes its place; the old one closes once it is done.
+func TestHeldTunnelOutlivesItsReplacement(t *testing.T) {
+	fx := setupDirectFixture(t, 0, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	c, err := fx.dialer.Connect(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	relayed, err := c.RelayMachine(ctx, fx.machineID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := relayed.Hold()
+	direct, err := fx.dialer.DialDirect(ctx, fx.machineID, fx.dialer.Direct(fx.machineID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.AdoptDirect(fx.machineID, direct) {
+		t.Fatal("the direct tunnel did not take the relayed one's place")
+	}
+	if got, err := c.Machine(ctx, fx.machineID); err != nil || got != direct {
+		t.Fatalf("new calls go over %p (%v), want the direct tunnel %p", got, err, direct)
+	}
+	ping := func() error {
+		_, err := relayed.Her.Call(ctx, &herv1.CallRequest{Request: &herv1.Request{Method: "ping"}})
+		return err
+	}
+	time.Sleep(RetireGrace + 3*heldCheck)
+	if err := ping(); err != nil {
+		t.Fatalf("a held tunnel was closed past its grace: %v", err)
+	}
+	release()
+	for ping() == nil {
+		if ctx.Err() != nil {
+			t.Fatal("a released tunnel stays open")
+		}
+		time.Sleep(heldCheck / 4)
+	}
+}
+
 func TestFilterLANAddrsIncludesCGNATAndPrivateRanges(t *testing.T) {
 	in := []string{
 		"quic://192.168.1.20:4433",

@@ -471,7 +471,7 @@ func (e *Engine) buildTitleGenRequest(sessionID string, expectedSeq uint64, mode
 	for _, it := range relevantItems {
 		switch it.Kind {
 		case sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE, sessionv1.TurnItemKind_TURN_ITEM_KIND_MESSAGE_RECEIVED:
-			if t := strings.TrimSpace(it.Text); t != "" {
+			if t := runtime.StripChannelPromptHeader(it.Text); t != "" {
 				userMsgs = append(userMsgs, t)
 			}
 			if len(firstAtts) == 0 && len(it.Attachments) > 0 {
@@ -499,8 +499,8 @@ func (e *Engine) buildTitleGenRequest(sessionID string, expectedSeq uint64, mode
 	if len(userMsgs) == 0 && len(firstAtts) == 0 {
 		if runs, rErr := e.st.Runs(sessionID); rErr == nil {
 			for _, r := range runs {
-				if strings.TrimSpace(r.Prompt) != "" {
-					userMsgs = append(userMsgs, strings.TrimSpace(r.Prompt))
+				if t := runtime.StripChannelPromptHeader(r.Prompt); t != "" {
+					userMsgs = append(userMsgs, t)
 				}
 				if len(firstAtts) == 0 && len(r.Attachments) > 0 {
 					firstAtts = r.Attachments

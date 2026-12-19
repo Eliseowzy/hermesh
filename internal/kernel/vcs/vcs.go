@@ -219,12 +219,287 @@ func (m *Manager) lockRepo(repoPath string) func() {
 	return lk.Unlock
 }
 
+func isRegularFile(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.Mode().IsRegular()
+}
+
+func isDirPath(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.IsDir()
+}
+
+func hasValidHeadFile(gitDir string) bool {
+	b, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
+	if err != nil {
+		return false
+	}
+	s := strings.TrimSpace(string(b))
+	if after, isSym := strings.CutPrefix(s, "ref:"); isSym {
+		return strings.HasPrefix(strings.TrimSpace(after), "refs/")
+	}
+	return commitIDRE.MatchString(s)
+}
+
+func isValidCommonGitDir(commonDir string) bool {
+	if !hasValidHeadFile(commonDir) || !isDirPath(filepath.Join(commonDir, "objects")) || !isDirPath(filepath.Join(commonDir, "refs")) {
+		return false
+	}
+	cfg, err := os.ReadFile(filepath.Join(commonDir, "config"))
+	return err == nil && !gitConfigNeedsFallback(cfg)
+}
+
+func exactRelPathExists(root, slashRel string) bool {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
+		return true
+	}
+	cur := root
+	for _, part := range strings.Split(slashRel, "/") {
+		entries, err := os.ReadDir(cur)
+		if err != nil {
+			return false
+		}
+		matched := false
+		for _, e := range entries {
+			if e.Name() == part {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return false
+		}
+		cur = filepath.Join(cur, part)
+	}
+	return true
+}
+
+func hasDotGitEntry(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, ".git"))
+	return err == nil
+}
+
+func gitConfigNeedsFallback(raw []byte) bool {
+	for _, line := range strings.Split(string(raw), "\n") {
+		if idx := strings.IndexAny(line, "#;"); idx >= 0 {
+			line = line[:idx]
+		}
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "[") {
+			continue
+		}
+		k, v, hasEq := strings.Cut(line, "=")
+		k = strings.ToLower(strings.TrimSpace(k))
+		v = strings.ToLower(strings.Trim(strings.TrimSpace(v), `"`))
+		switch k {
+		case "bare":
+			if !hasEq || v != "false" {
+				return true
+			}
+		case "worktree", "refstorage":
+			return true
+		}
+	}
+	return false
+}
+
+// resolveWorktreeGitDirs locates dir's per-worktree git directory and shared
+// common git directory without spawning a git subprocess when dir uses standard
+// filesystem layout. definite is false when callers must fall back to git.
+func resolveWorktreeGitDirs(dir string) (gitDir, commonDir string, definite, isRepo bool) {
+	if dir == "" {
+		return "", "", false, false
+	}
+	for _, k := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CEILING_DIRECTORIES"} {
+		if os.Getenv(k) != "" {
+			return "", "", false, false
+		}
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", "", false, false
+	}
+	startFI, err := os.Stat(abs)
+	if err != nil || !startFI.IsDir() {
+		return "", "", true, false
+	}
+	for c := abs; ; {
+		base := filepath.Base(c)
+		if base == ".git" || (runtime.GOOS == "windows" && strings.EqualFold(base, ".git")) {
+			return "", "", false, false
+		}
+		p := filepath.Dir(c)
+		if p == c {
+			break
+		}
+		c = p
+	}
+	checkMount := os.Getenv("HERMESH_TEST_SEPARATE_MOUNTS") != ""
+	for cur := abs; ; {
+		if cur != abs {
+			if checkMount && !SameFilesystem(abs, cur) {
+				break
+			}
+			curFI, err := os.Stat(cur)
+			if err != nil || !sameFilesystemOS(startFI, curFI) {
+				break
+			}
+		}
+		dot := filepath.Join(cur, ".git")
+		fi, err := os.Lstat(dot)
+		if err == nil {
+			if fi.Mode()&os.ModeSymlink != 0 {
+				return "", "", false, false
+			}
+			if fi.IsDir() {
+				if !isValidCommonGitDir(dot) {
+					return "", "", false, false
+				}
+				return dot, dot, true, true
+			}
+			if fi.Mode().IsRegular() && fi.Size() <= 4096 {
+				b, rErr := os.ReadFile(dot)
+				if rErr != nil {
+					return "", "", false, false
+				}
+				line := strings.TrimSpace(string(b))
+				if !strings.HasPrefix(line, "gitdir:") || strings.ContainsAny(line, "\r\n") {
+					return "", "", false, false
+				}
+				gd := strings.TrimSpace(strings.TrimPrefix(line, "gitdir:"))
+				if gd == "" {
+					return "", "", false, false
+				}
+				if !filepath.IsAbs(gd) {
+					gd = filepath.Join(cur, gd)
+				}
+				gd = filepath.Clean(gd)
+				if !hasValidHeadFile(gd) {
+					return "", "", false, false
+				}
+				cd := gd
+				if cb, cErr := os.ReadFile(filepath.Join(gd, "commondir")); cErr == nil {
+					if rel := strings.TrimSpace(string(cb)); rel != "" {
+						if filepath.IsAbs(rel) {
+							cd = filepath.Clean(rel)
+						} else {
+							cd = filepath.Clean(filepath.Join(gd, rel))
+						}
+					}
+				}
+				if !isValidCommonGitDir(cd) {
+					return "", "", false, false
+				}
+				return gd, cd, true, true
+			}
+			return "", "", false, false
+		}
+		if !os.IsNotExist(err) {
+			return "", "", false, false
+		}
+		// Guard against bare repositories (HEAD + objects + refs directly in cur).
+		if isRegularFile(filepath.Join(cur, "HEAD")) {
+			if _, oErr := os.Stat(filepath.Join(cur, "objects")); oErr == nil {
+				return "", "", false, false
+			}
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			break
+		}
+		cur = parent
+	}
+	return "", "", true, false
+}
+
+func resolveRefOID(commonDir, ref string) (oid string, complete, found bool) {
+	cur := ref
+	for depth := 0; depth < 5; depth++ {
+		if cur == "" || strings.Contains(cur, "..") || strings.HasPrefix(cur, "/") || strings.HasSuffix(cur, "/") ||
+			strings.Contains(cur, "//") || strings.Contains(cur, "/.") || strings.Contains(cur, "@{") ||
+			strings.HasSuffix(cur, ".lock") || strings.ContainsAny(cur, " \t\r\n~^:?*[\\") {
+			return "", false, false
+		}
+		loose := filepath.Join(commonDir, filepath.FromSlash(cur))
+		if b, err := os.ReadFile(loose); err == nil {
+			if exactRelPathExists(commonDir, cur) {
+				s := strings.TrimSpace(string(b))
+				if after, isSym := strings.CutPrefix(s, "ref:"); isSym {
+					cur = strings.TrimSpace(after)
+					continue
+				}
+				if commitIDRE.MatchString(s) {
+					return s, true, true
+				}
+				return "", false, false
+			}
+		} else if !os.IsNotExist(err) {
+			return "", false, false
+		}
+		pb, err := os.ReadFile(filepath.Join(commonDir, "packed-refs"))
+		if os.IsNotExist(err) {
+			return "", true, false
+		}
+		if err != nil {
+			return "", false, false
+		}
+		for _, line := range strings.Split(string(pb), "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" || line[0] == '#' || line[0] == '^' {
+				continue
+			}
+			id, name, ok := strings.Cut(line, " ")
+			if ok && strings.TrimSpace(name) == cur {
+				if commitIDRE.MatchString(id) {
+					return id, true, true
+				}
+				return "", false, false
+			}
+		}
+		return "", true, false
+	}
+	return "", false, false
+}
+
+func resolveHeadOID(gitDir, commonDir string) (string, bool) {
+	b, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
+	if err != nil {
+		return "", false
+	}
+	s := strings.TrimSpace(string(b))
+	if after, isSym := strings.CutPrefix(s, "ref:"); isSym {
+		oid, _, found := resolveRefOID(commonDir, strings.TrimSpace(after))
+		return oid, found
+	}
+	if commitIDRE.MatchString(s) {
+		return s, true
+	}
+	return "", false
+}
+
 func IsGitRepo(ctx context.Context, dir string) bool {
+	if _, _, definite, isRepo := resolveWorktreeGitDirs(dir); definite {
+		return isRepo
+	}
 	out, err := runGit(ctx, dir, nil, "rev-parse", "--is-inside-work-tree")
 	return err == nil && strings.TrimSpace(out) == "true"
 }
 
 func CurrentBranch(ctx context.Context, dir string) string {
+	if gitDir, _, definite, isRepo := resolveWorktreeGitDirs(dir); definite {
+		if !isRepo {
+			return ""
+		}
+		if b, err := os.ReadFile(filepath.Join(gitDir, "HEAD")); err == nil {
+			s := strings.TrimSpace(string(b))
+			if after, isSym := strings.CutPrefix(s, "ref:"); isSym {
+				target := strings.TrimSpace(after)
+				if branch, ok := strings.CutPrefix(target, "refs/heads/"); ok && branch != "" {
+					return branch
+				}
+			}
+		}
+	}
 	out, err := runGit(ctx, dir, nil, "symbolic-ref", "--short", "-q", "HEAD")
 	if err == nil && strings.TrimSpace(out) != "" {
 		return strings.TrimSpace(out)
@@ -240,6 +515,14 @@ func CurrentBranch(ctx context.Context, dir string) string {
 func HasLocalBranch(ctx context.Context, dir, branch string) bool {
 	if branch == "" {
 		return false
+	}
+	if _, commonDir, definite, isRepo := resolveWorktreeGitDirs(dir); definite {
+		if !isRepo {
+			return false
+		}
+		if _, complete, found := resolveRefOID(commonDir, "refs/heads/"+branch); complete {
+			return found
+		}
 	}
 	_, err := runGit(ctx, dir, nil, "show-ref", "--verify", "--quiet", "refs/heads/"+branch)
 	return err == nil
@@ -341,9 +624,6 @@ func (m *Manager) ResolveWorktreePath(repoPath, sessionID string) string {
 // holds its commit's files and those. A folder that is
 // there and empty is used as it is (an agent's process may be starting in it).
 func (m *Manager) PrepareWorktree(ctx context.Context, repoPath, sessionID, baseRef, branch string) (worktreePath, resolvedBranch string, created bool, err error) {
-	if !IsGitRepo(ctx, repoPath) {
-		return "", "", false, fmt.Errorf("project directory %q is not a git repository", repoPath)
-	}
 	return m.PrepareWorktreeAt(ctx, repoPath, m.ResolveWorktreePath(repoPath, sessionID), sessionID, baseRef, branch)
 }
 
@@ -364,24 +644,28 @@ func (m *Manager) PrepareWorktreeAt(ctx context.Context, repoPath, wtPath, sessi
 		baseRef = "HEAD"
 	}
 
-	if st, statErr := os.Stat(wtPath); statErr == nil && st.IsDir() && IsGitRepo(ctx, wtPath) {
+	if st, statErr := os.Stat(wtPath); statErr == nil && st.IsDir() && hasDotGitEntry(wtPath) && IsGitRepo(ctx, wtPath) {
 		return wtPath, branch, false, nil
 	}
 	if !emptyDir(wtPath) {
 		_ = removeAllForce(wtPath)
 	}
 
-	if _, bErr := runGit(ctx, repoPath, nil, "rev-parse", "--verify", "refs/heads/"+branch); bErr == nil {
+	if HasLocalBranch(ctx, repoPath, branch) {
 		if err := addWorktree(ctx, repoPath, wtPath, branch, ""); err != nil {
 			return "", "", false, fmt.Errorf("restore worktree on branch %s: %w", branch, err)
 		}
 		_ = CopyIncluded(ctx, repoPath, wtPath) // a local file it misses breaks a build, not the session
 		return wtPath, branch, true, nil
 	}
-	if _, err := runGit(ctx, repoPath, nil, "rev-parse", "--verify", "--quiet", "--end-of-options", baseRef+"^{commit}"); err != nil {
+	if strings.HasPrefix(baseRef, "-") {
 		return "", "", false, &BaseRefError{Ref: baseRef}
 	}
 	if err := addWorktree(ctx, repoPath, wtPath, branch, baseRef); err != nil {
+		var baseErr *BaseRefError
+		if errors.As(err, &baseErr) {
+			return "", "", false, baseErr
+		}
 		return "", "", false, fmt.Errorf("create worktree from %s: %w", baseRef, err)
 	}
 	_ = CopyIncluded(ctx, repoPath, wtPath)
@@ -397,14 +681,13 @@ func emptyDir(path string) bool {
 // there is when baseRef is "". Sessions that start together add worktrees to one repository
 // with no lock of ours, so a try that lost the race for one of git's lock files is made
 // again; and what a worktree deleted behind git's back left registered is pruned, once, when
-// a try fails otherwise. Files are checked out by two workers: a quarter faster for one
-// worktree, and no slower for eight made at once, as four are (docs/perf.md §6).
+// a try fails otherwise.
 func addWorktree(ctx context.Context, repoPath, wtPath, branch, baseRef string) error {
 	newBranch, pruned := baseRef != "", false
 	for attempt := 0; ; attempt++ {
-		args := []string{"-c", "checkout.workers=2", "worktree", "add", wtPath, branch}
+		args := []string{"-c", "checkout.workers=4", "worktree", "add", "-q", wtPath, branch}
 		if newBranch {
-			args = []string{"-c", "checkout.workers=2", "worktree", "add", "-b", branch, wtPath, baseRef}
+			args = []string{"-c", "checkout.workers=4", "worktree", "add", "-q", "-b", branch, wtPath, baseRef}
 		}
 		_, err := runGit(ctx, repoPath, nil, args...)
 		if err == nil {
@@ -425,6 +708,8 @@ func addWorktree(ctx context.Context, repoPath, wtPath, branch, baseRef string) 
 		switch {
 		case attempt < 4 && (strings.Contains(msg, ".lock") || strings.Contains(msg, "could not lock") || strings.Contains(msg, "failed to read .git/worktrees")):
 			time.Sleep(time.Duration(20*(attempt+1)) * time.Millisecond)
+		case newBranch && !isCommit(ctx, repoPath, baseRef):
+			return &BaseRefError{Ref: baseRef}
 		case !pruned:
 			pruned = true
 			_, _ = runGit(ctx, repoPath, nil, "worktree", "prune")
@@ -433,8 +718,7 @@ func addWorktree(ctx context.Context, repoPath, wtPath, branch, baseRef string) 
 		}
 		// The try that failed may have made the branch, and left files.
 		if newBranch {
-			_, bErr := runGit(ctx, repoPath, nil, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
-			newBranch = bErr != nil
+			newBranch = !HasLocalBranch(ctx, repoPath, branch)
 		}
 		if !emptyDir(wtPath) {
 			_ = os.RemoveAll(wtPath)
@@ -658,17 +942,25 @@ func (m *Manager) snapshotWorkingTree(ctx context.Context, workdir string) (tree
 	defer os.RemoveAll(tmpDir)
 	shadowIndex := filepath.Join(tmpDir, "index")
 
-	hOut, headErr := runGit(ctx, workdir, nil, "rev-parse", "--verify", "HEAD")
-	headOID = strings.TrimSpace(hOut)
 	env := []string{"GIT_INDEX_FILE=" + shadowIndex}
-	if headErr == nil && headOID != "" {
-		if realGitDir, gErr := runGit(ctx, workdir, nil, "rev-parse", "--git-dir"); gErr == nil {
-			realIndex := strings.TrimSpace(realGitDir)
-			if !filepath.IsAbs(realIndex) {
-				realIndex = filepath.Join(workdir, realIndex)
+	if gitDir, commonDir, definite, isRepo := resolveWorktreeGitDirs(workdir); definite && isRepo {
+		if oid, ok := resolveHeadOID(gitDir, commonDir); ok {
+			headOID = oid
+			_ = copyFileIfExists(filepath.Join(gitDir, "index"), shadowIndex)
+		}
+	}
+	if headOID == "" {
+		hOut, headErr := runGit(ctx, workdir, nil, "rev-parse", "--verify", "HEAD")
+		headOID = strings.TrimSpace(hOut)
+		if headErr == nil && headOID != "" {
+			if realGitDir, gErr := runGit(ctx, workdir, nil, "rev-parse", "--git-dir"); gErr == nil {
+				realIndex := strings.TrimSpace(realGitDir)
+				if !filepath.IsAbs(realIndex) {
+					realIndex = filepath.Join(workdir, realIndex)
+				}
+				realIndex = filepath.Join(realIndex, "index")
+				_ = copyFileIfExists(realIndex, shadowIndex)
 			}
-			realIndex = filepath.Join(realIndex, "index")
-			_ = copyFileIfExists(realIndex, shadowIndex)
 		}
 	}
 

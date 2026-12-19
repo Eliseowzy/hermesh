@@ -52,6 +52,9 @@ func (e *Engine) SearchSessions(ctx context.Context, p *Principal, req *sessionv
 	if p == nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing principal"))
 	}
+	if err := denyPersonPrincipal(p); err != nil {
+		return nil, err
+	}
 	rawQuery := strings.TrimSpace(req.GetQuery())
 	if rawQuery == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("query is required"))

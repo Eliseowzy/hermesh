@@ -29,6 +29,7 @@ import io.hermesh.android.ui.T
 import io.hermesh.android.ui.Type
 import io.hermesh.android.ui.colors
 import io.hermesh.android.ui.glass
+import io.hermesh.android.ui.monospaced
 import io.hermesh.android.ui.press
 import io.hermesh.android.ui.section
 import io.hermesh.kit.L
@@ -51,12 +52,19 @@ fun SigningSheet(confirmation: Confirmation) {
                     }
                     card.code?.let { code -> ListRow { CodeTiles(code, L("Must match what the other side shows"), Modifier.fillMaxWidth()) } }
                     for (r in card.rows) LabeledRow(r.kind.label, r.value)
-                    if (card.rows.isEmpty()) for (line in card.lines) ListRow { T(line, style = Type.subheadline) }
+                    for (line in card.lines) ListRow { T(line, style = Type.subheadline) }
                     ListRow { T(card.why, style = Type.subheadline, color = p.secondaryLabel) }
                     card.warning?.let { w ->
                         ListRow {
                             Sym("exclamationmark.triangle", 17.dp, color = p.orange)
                             T(w, Modifier.weight(1f), style = Type.subheadline, color = p.orange)
+                        }
+                    }
+                    if (card.ids.isNotEmpty()) {
+                        ListRow {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                for (id in card.ids) T(id, style = Type.caption.monospaced, color = p.secondaryLabel)
+                            }
                         }
                     }
                 }

@@ -440,52 +440,74 @@ private struct SessionGitPopoverCard: View {
     }
 
     private var tone: Color {
-        switch session.gitStatus.state {
-        case .dirty: GitPalette.dirty(colorScheme)
-        case .unpushed: GitPalette.unpushed(colorScheme)
-        default: GitPalette.pushed(colorScheme)
-        }
+        let gs = session.gitStatus
+        let state = session.hasGitStatus ? gs.state : .unspecified
+        if state == .dirty { return GitPalette.dirty(colorScheme) }
+        if state == .unpushed { return GitPalette.unpushed(colorScheme) }
+        if gs.prState == .merged || state == .merged { return GitPalette.merged(colorScheme) }
+        if gs.prState == .draft || gs.prState == .closed { return .secondary }
+        if state == .pushed || gs.prNumber > 0 { return GitPalette.pushed(colorScheme) }
+        return .secondary
+    }
+
+    private var popoverTint: Color {
+        let gs = session.gitStatus
+        let state = session.hasGitStatus ? gs.state : .unspecified
+        guard gs.members.isEmpty else { return .clear }
+        let colored = state == .dirty || state == .unpushed || state == .pushed || state == .merged
+            || (gs.prNumber > 0 && gs.prState != .draft && gs.prState != .closed)
+        guard colored else { return .clear }
+        return tone.opacity(colorScheme == .dark ? 0.11 : 0.075)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let link = githubLink
+        VStack(alignment: .leading, spacing: 8) {
             SessionGitDeliveryBox(
                 session: session,
                 fallbackBranch: branch,
                 showDiff: false,
                 showHint: false,
-                onCopyBranch: branch.isEmpty ? nil : onCopyBranch
+                embedded: true,
+                onCopyBranch: branch.isEmpty ? nil : onCopyBranch,
+                onOpenGitHub: choices != nil ? link.map { l in { onOpenGitHub(l.url) } } : nil,
+                openGitHubLabel: choices != nil ? link?.label : nil
             )
 
             if let choices {
                 actions(choices)
-            }
-
-            if let link = githubLink {
+            } else if let link {
                 Button {
                     onOpenGitHub(link.url)
                 } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 13.5, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 18)
+                    let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    HStack(spacing: 6) {
                         Text(verbatim: link.label)
-                            .font(.subheadline)
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
-                        Spacer(minLength: 0)
+                            .minimumScaleFactor(0.85)
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(tone)
+                            .accessibilityHidden(true)
                     }
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, 14)
+                    .frame(maxWidth: .infinity)
                     .frame(height: 40)
-                    .contentShape(Rectangle())
+                    .background(tone.opacity(0.17), in: shape)
+                    .overlay { shape.strokeBorder(tone.opacity(0.28), lineWidth: 0.5) }
+                    .contentShape(shape)
                 }
                 .buttonStyle(.plain)
+                .padding(.top, 2)
                 .accessibilityIdentifier("session-git-open-github")
             }
         }
-        .padding(12)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(popoverTint)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("session-git-popover")
     }
@@ -494,11 +516,12 @@ private struct SessionGitPopoverCard: View {
     /// and becomes the primary one for this kind of state.
     private func actions(_ choices: GitQuickChoices) -> some View {
         let primary = choices.primary
-        return HStack(spacing: 8) {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return HStack(spacing: 0) {
             Button {
                 onRun(primary)
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: 7) {
                     primary.glyph(tone)
                         .frame(width: 15, height: 15)
                         .accessibilityHidden(true)
@@ -508,15 +531,17 @@ private struct SessionGitPopoverCard: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                 }
-                .padding(.horizontal, 14)
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .background(tone.opacity(0.2), in: Capsule())
-                .overlay { Capsule().strokeBorder(tone.opacity(0.34), lineWidth: 0.5) }
-                .contentShape(Capsule())
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("session-git-action-primary")
+
+            Rectangle()
+                .fill(tone.opacity(0.32))
+                .frame(width: 0.5)
+                .accessibilityHidden(true)
 
             Menu {
                 ForEach(choices.actions) { a in
@@ -537,15 +562,19 @@ private struct SessionGitPopoverCard: View {
                 }
             } label: {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .frame(width: 44, height: 44)
-                    .background(Palette.fill2, in: Circle())
-                    .contentShape(Circle())
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 42)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel(Text("More Actions"))
             .accessibilityIdentifier("session-git-action-more")
         }
+        .frame(height: 42)
+        .background(tone.opacity(0.2), in: shape)
+        .overlay { shape.strokeBorder(tone.opacity(0.34), lineWidth: 0.5) }
+        .clipShape(shape)
+        .padding(.top, 2)
     }
 
     private static func httpsURL(_ raw: String) -> URL? {

@@ -63,6 +63,7 @@ export const installUrls: Record<string, string> = {
   cursor: "https://cursor.com/docs/cli/installation",
   qwenpaw: "https://github.com/agentscope-ai/QwenPaw",
   goose: "https://github.com/aaif-goose/goose",
+  omp: "https://omp.sh/docs/install",
   kiro: "https://kiro.dev/docs/getting-started/installation/",
   deepseek: "https://github.com/deepseek-ai/deepseek-harness",
   minimax: "https://code.minimax.io",

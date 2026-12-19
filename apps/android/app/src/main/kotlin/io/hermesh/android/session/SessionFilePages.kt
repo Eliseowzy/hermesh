@@ -85,6 +85,7 @@ import io.hermesh.android.Route
 import io.hermesh.android.listFiles
 import io.hermesh.android.readFile
 import io.hermesh.android.readWholeFile
+import io.hermesh.android.sharedSession
 import io.hermesh.android.sheets.folderName
 import io.hermesh.android.ui.BarButton
 import io.hermesh.android.ui.BarHeight
@@ -236,7 +237,9 @@ fun SessionFileContent(
 
     fun errorText(e: Throwable): String = when ((e as? APIError)?.code) {
         "not_found" -> L("File not found")
-        "permission_denied" -> L("This file is outside the session’s folder and can’t be opened here")
+        "permission_denied" ->
+            if (model.sharedSession(sessionID) == null) L("This file is outside the session’s folder and can’t be opened here")
+            else L("This file isn’t part of the shared session and can’t be opened here")
         "unavailable", "deadline_exceeded" -> L("%@ can’t be reached right now", model.machineName(model.session(sessionID)?.machineId ?: ""))
         else -> e.message ?: ""
     }
@@ -582,7 +585,7 @@ fun SessionFilePage(sessionID: String, run: String, path: String, line: Int, end
             }
             PullDownMenu({ sessionFileMenu(context, model, scope, sessionID, run, path, folder) }) { show -> BarButton("ellipsis", L("More"), "file-more", onClick = show) }
         },
-        bottom = if (view != FileView.Page) ({ SessionFileDrawerBar(model.session(sessionID)?.projectId ?: "", dir) { drawer = true } }) else null,
+        bottom = if (view != FileView.Page && model.sharedSession(sessionID) == null) ({ SessionFileDrawerBar(model.session(sessionID)?.projectId ?: "", dir) { drawer = true } }) else null,
     ) {
         androidx.compose.runtime.key(path) {
             SessionFileContent(sessionID, path, line, endLine, turnRun, run, { run = it }, source, onFolder = { folder = it }, onTitle = { pageTitle = it })

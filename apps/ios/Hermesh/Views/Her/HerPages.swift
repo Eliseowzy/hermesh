@@ -101,6 +101,65 @@ struct HerModelPage: View {
     }
 }
 
+/// The model menu as a page of its own, wrapped in `HerEnvironmentPage` so Her's connections stay open while the
+/// owner browses models (a `.pickerStyle(.navigationLink)` destination lets `HerModelPage` disappear and tears down
+/// `HerChat` after its 1 s `letGo` grace period).
+struct HerModelChoicePage: View {
+    var body: some View {
+        HerEnvironmentPage { chat, _ in HerModelChoiceList(chat: chat) }
+            .navigationTitle("Model")
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private func herModelMenuTitle(_ m: HerModel, models: HerModels) -> String {
+    models.provider(m.provider).map { "\(m.name) · \($0.name)" } ?? m.name
+}
+
+private struct HerModelChoiceList: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let chat: HerChat
+
+    var body: some View {
+        List {
+            if let s = chat.live {
+                ForEach(chat.models.menu(current: s.model), id: \.id) { m in
+                    Button {
+                        choose(m.id, from: s)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Text(herModelMenuTitle(m, models: chat.models))
+                            Spacer()
+                            if m.id == s.model {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(Color.accentColor)
+                                    .fontWeight(.semibold)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .tint(.primary)
+                    .accessibilityAddTraits(m.id == s.model ? .isSelected : [])
+                }
+            }
+        }
+    }
+
+    private func choose(_ m: String, from s: HerSession) {
+        if m != s.model {
+            // Her keeps the level when the new model offers it, else takes the one it starts with: said when it changes.
+            let after = chat.models.thinking(for: m, current: s.thinking)
+            if s.thinking != "default", after != s.thinking {
+                model.show(String(localized: "\(chat.models.title(m)) has no “\(herThinkingName(s.thinking))” level; thinking is now “\(herThinkingName(after))”"))
+            }
+            Task { await chat.op(["type": "set_model", "model": .string(m)]) }
+        }
+        dismiss()
+    }
+}
+
 private struct HerModelList: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
@@ -122,19 +181,11 @@ private struct HerModelList: View {
         List {
             if let s = chat.live {
                 Section {
-                    Picker("Model", selection: Binding(get: { s.model }, set: { m in
-                        // Her keeps the level when the new model offers it, else takes the one it starts with: said when it changes.
-                        let after = chat.models.thinking(for: m, current: s.thinking)
-                        if m != s.model, s.thinking != "default", after != s.thinking {
-                            model.show(String(localized: "\(chat.models.title(m)) has no “\(herThinkingName(s.thinking))” level; thinking is now “\(herThinkingName(after))”"))
-                        }
-                        Task { await chat.op(["type": "set_model", "model": .string(m)]) }
-                    })) {
-                        ForEach(chat.models.menu(current: s.model), id: \.id) { m in
-                            Text(chat.models.provider(m.provider).map { "\(m.name) · \($0.name)" } ?? m.name).tag(m.id)
-                        }
+                    let chosen = chat.models.menu(current: s.model).first { $0.id == s.model }
+                        .map { herModelMenuTitle($0, models: chat.models) } ?? chat.models.title(s.model)
+                    NavigationLink(value: Route.herModelChoice) {
+                        LabeledContent("Model", value: chosen)
                     }
-                    .pickerStyle(.navigationLink)
                     .accessibilityIdentifier("her-model")
                     let levels = chat.models.thinkingLevels(s.model)
                     if !levels.isEmpty {

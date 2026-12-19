@@ -274,16 +274,22 @@ test("double-clicking the top session title edits it in place without shifting t
     // On New Session there is no session yet, so the heading stays part of the window's drag bar.
     await page.getByTestId("nav-new-thread").click();
     expect(await page.getByTestId("thread-title").evaluate((el) => getComputedStyle(el).getPropertyValue("-webkit-app-region"))).not.toBe("no-drag");
+    await expect(page.getByTestId("session-agent-logo")).toHaveCount(0);
 
     const list = await sessionList(page);
     await open(page, "顶部改名");
+    const logo = page.getByTestId("session-agent-logo");
     const heading = page.getByTestId("thread-title");
     const whereTag = page.getByTestId("session-where");
+    await expect(logo).toBeVisible();
+    await expect(logo).toHaveAttribute("title", "Gemini CLI");
     expect(await page.locator(".ctool").evaluate((el) => getComputedStyle(el).getPropertyValue("-webkit-app-region"))).toBe("drag");
     expect(await heading.evaluate((el) => getComputedStyle(el).getPropertyValue("-webkit-app-region"))).toBe("no-drag");
 
+    const lBox = (await logo.boundingBox())!;
     const hBox = (await heading.boundingBox())!;
     const wBox = (await whereTag.boundingBox())!;
+    expect(lBox.x + lBox.width).toBeLessThan(hBox.x);
 
     await heading.dblclick();
     const input = page.getByTestId("thread-title-input");
@@ -293,9 +299,11 @@ test("double-clicking the top session title edits it in place without shifting t
     // Only the header turns into an input; the sidebar row stays calm.
     await expect(list.getByRole("textbox")).toHaveCount(0);
 
+    const lBoxEditing = (await logo.boundingBox())!;
     const iBox = (await input.boundingBox())!;
     const wBoxEditing = (await whereTag.boundingBox())!;
     expect((await page.locator(".ctool").boundingBox())!.height).toBe(44);
+    expect(Math.abs(lBoxEditing.x - lBox.x)).toBeLessThanOrEqual(1);
     expect(Math.abs(iBox.x + 6 - hBox.x)).toBeLessThanOrEqual(1);
     expect(Math.abs(wBoxEditing.x - wBox.x)).toBeLessThanOrEqual(2);
     await snap(page, "header-rename");

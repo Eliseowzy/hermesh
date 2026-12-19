@@ -214,3 +214,92 @@ func TestPrepareWorktreeCrossMountPlacement(t *testing.T) {
 		t.Fatalf("explicit worktree path = %q, want %q", wtExplicit, filepath.Join(explicitRoot, "s_explicit_dir"))
 	}
 }
+
+func TestFastGitMetadataMatchesRepoAndWorktrees(t *testing.T) {
+	ctx := context.Background()
+	repo := initTestRepo(t)
+	mgr := NewManager(filepath.Join(t.TempDir(), "worktrees"))
+
+	// Plain non-git directory and missing directory.
+	plain := t.TempDir()
+	if IsGitRepo(ctx, plain) || IsGitRepo(ctx, filepath.Join(plain, "missing")) {
+		t.Fatal("expected plain/missing directory not to be a git repo")
+	}
+	if got := CurrentBranch(ctx, plain); got != "" {
+		t.Fatalf("CurrentBranch(plain) = %q, want empty", got)
+	}
+	if HasLocalBranch(ctx, plain, "main") {
+		t.Fatal("HasLocalBranch(plain) = true, want false")
+	}
+
+	// Main repository root and nested subdirectory.
+	sub := filepath.Join(repo, "nested", "dir")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{repo, sub} {
+		if !IsGitRepo(ctx, dir) {
+			t.Fatalf("IsGitRepo(%q) = false, want true", dir)
+		}
+		if got := CurrentBranch(ctx, dir); got != "main" {
+			t.Fatalf("CurrentBranch(%q) = %q, want main", dir, got)
+		}
+		if !HasLocalBranch(ctx, dir, "main") || HasLocalBranch(ctx, dir, "no-such-branch") {
+			t.Fatalf("HasLocalBranch mismatch in %q", dir)
+		}
+		// Git ref names are case-sensitive even on case-insensitive filesystems, and reject trailing slashes.
+		if HasLocalBranch(ctx, dir, "MAIN") || HasLocalBranch(ctx, dir, "main/") {
+			t.Fatalf("HasLocalBranch accepted wrong case or trailing slash in %q", dir)
+		}
+	}
+
+	// Incomplete .git directory (only HEAD, no objects/refs/config) must not be treated as a git worktree.
+	bogus := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(bogus, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bogus, ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if IsGitRepo(ctx, bogus) {
+		t.Fatal("IsGitRepo(incomplete .git) = true, want false")
+	}
+
+	// Linked worktree on a slashed branch name, plus packed-refs lookup.
+	wt, branch, _, err := mgr.PrepareWorktree(ctx, repo, "s_meta", "main", "hermesh/s_meta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runGit(ctx, repo, nil, "pack-refs", "--all"); err != nil {
+		t.Fatal(err)
+	}
+	if !IsGitRepo(ctx, wt) {
+		t.Fatal("IsGitRepo(worktree) = false, want true")
+	}
+	if got := CurrentBranch(ctx, wt); got != branch {
+		t.Fatalf("CurrentBranch(worktree) = %q, want %q", got, branch)
+	}
+	if !HasLocalBranch(ctx, wt, "main") || !HasLocalBranch(ctx, repo, "hermesh/s_meta") {
+		t.Fatal("packed branch ref not detected")
+	}
+
+	// Detached HEAD falls back to short commit hash; bare repository is not a worktree.
+	if _, err := runGit(ctx, wt, nil, "checkout", "--detach", "HEAD"); err != nil {
+		t.Fatal(err)
+	}
+	wantShort, err := runGit(ctx, wt, nil, "rev-parse", "--short", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := CurrentBranch(ctx, wt); got != strings.TrimSpace(wantShort) {
+		t.Fatalf("CurrentBranch(detached) = %q, want %q", got, strings.TrimSpace(wantShort))
+	}
+
+	bareDir := filepath.Join(t.TempDir(), "bare.git")
+	if _, err := runGit(ctx, plain, nil, "init", "--bare", bareDir); err != nil {
+		t.Fatal(err)
+	}
+	if IsGitRepo(ctx, bareDir) {
+		t.Fatal("IsGitRepo(bare) = true, want false")
+	}
+}

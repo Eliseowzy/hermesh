@@ -536,6 +536,71 @@ func TestMiniMax(t *testing.T) {
 	}
 }
 
+// TestOMP: OMP installed by its installer (~/.local/bin/omp, not on PATH);
+// hermeshd finds it there, runs `omp acp`, and names its flat provider/model
+// choices by provider only where two share a name.
+func TestOMP(t *testing.T) {
+	unixOnly(t, "its fake OMP is a shell script")
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	home := t.TempDir()
+	ompBin := filepath.Join(home, ".local", "bin", "omp")
+	if err := os.MkdirAll(filepath.Dir(ompBin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ompBin, []byte(fmt.Sprintf("#!/bin/sh\nexec %q \"$@\"\n", filepath.Join(binaries(t), "fakeacp"))), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(home, "omp-models.json")
+	if err := os.WriteFile(cfg, []byte(`[{"id":"model","category":"model","type":"select","currentValue":"openai-codex/gpt-5.6-luna","options":[`+
+		`{"value":"deepseek/deepseek-flash","name":"DeepSeek-V4.1-Flash"},`+
+		`{"value":"openai-codex/gpt-5.6-luna","name":"GPT-5.6 Luna"},`+
+		`{"value":"openrouter/openai/gpt-5.6-luna","name":"GPT-5.6 Luna"}]}]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	argsLog := filepath.Join(home, "args")
+	w := newOwnerMac(t, []string{"HOME=" + home, "PATH=/usr/bin:/bin", "SHELL=/bin/sh", "ENV=", "FAKE_ACP_STATE=" + t.TempDir(),
+		"FAKE_ACP_OPTIONS=1", "FAKE_ACP_CONFIG=1", "FAKE_ACP_CONFIG_FILE=" + cfg, "FAKE_ACP_ARGS_LOG=" + argsLog},
+		&localv1.GrantSpec{Agents: []string{"omp"}})
+
+	want := map[string]string{
+		"deepseek/deepseek-flash":        "DeepSeek-V4.1-Flash",
+		"openai-codex/gpt-5.6-luna":      "GPT-5.6 Luna · openai-codex",
+		"openrouter/openai/gpt-5.6-luna": "GPT-5.6 Luna · openrouter",
+	}
+	var got map[string]string
+	eventually(t, 30*time.Second, "OMP discovered with its models", func() bool {
+		res, err := w.app.client.ListMachines(context.Background(), &localv1.ListMachinesRequest{})
+		if err != nil || len(res.Machines) == 0 {
+			return false
+		}
+		for _, a := range res.Machines[0].Status.GetAgents() {
+			if a.GetName() == "omp" && a.GetAvailable() && a.GetLoggedIn() && !a.GetChecking() {
+				got = map[string]string{}
+				for _, m := range a.GetModels() {
+					got[m.GetId()] = m.GetName()
+				}
+				return len(got) == len(want)
+			}
+		}
+		return false
+	})
+	for id, name := range want {
+		if got[id] != name {
+			t.Fatalf("OMP model names: want %v, got %v", want, got)
+		}
+	}
+
+	s, r := w.startSession(time.Minute, "--agent", "omp", "--model", "openai-codex/gpt-5.6-luna", "--wait", "--prompt", "say hello from omp")
+	if r.code != 0 || s.Status != "idle" || !strings.Contains(r.stdout, "hello from omp") {
+		t.Fatalf("omp session: %+v", r)
+	}
+	if args, err := os.ReadFile(argsLog); err != nil || !strings.Contains(string(args), `["acp"]`) {
+		t.Fatalf("want OMP launched as `omp acp`, got %s (%v)", args, err)
+	}
+}
+
 // TestMiniMaxRealCLI exercises the real `@minimax-ai/code` (`mcode`) binary end-to-end against
 // a local OpenAI-compatible mock server: unauthenticated discovery, protocol verification,
 // BYOK model discovery & defaults, native session import, in-place continuation, and fresh turns.

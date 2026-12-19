@@ -12,6 +12,7 @@ var Agents = []Agent{
 	{Name: "qwen", Command: "qwen", Args: []string{"--acp"}},
 	{Name: "qwenpaw", Command: "qwenpaw", Args: []string{"acp"}, InstallDirEnv: "QWENPAW_HOME", Paths: []string{".qwenpaw/bin/qwenpaw"}, DesktopApps: []string{"QwenPaw Desktop.app"}},
 	{Name: "goose", Command: "goose", Args: []string{"acp"}},
+	{Name: "omp", Command: "omp", Args: []string{"acp"}},
 	{Name: "auggie", Command: "auggie", Args: []string{"--acp"}},
 	{Name: "kimi", Command: "kimi", Args: []string{"acp"}},
 	{Name: "kiro", Command: "kiro-cli", Args: []string{"acp"}, DesktopApps: []string{"Kiro.app"}},

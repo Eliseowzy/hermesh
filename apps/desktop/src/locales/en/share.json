@@ -182,6 +182,7 @@
     "answers": "Answers a question",
     "edited": "Edited",
     "model": "Model {{model}}",
+    "freshContext": "Fresh context",
     "runsAs": "Runs in “{{mode}}” once sent",
     "decline": "Decline",
     "send": "Send",

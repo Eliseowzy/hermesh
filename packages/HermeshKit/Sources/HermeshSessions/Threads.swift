@@ -102,6 +102,33 @@ public func interactionModeTitle(_ mode: Hermesh_Session_V1_InteractionMode) -> 
     }
 }
 
+public func isPurePlanApproval(_ p: Hermesh_Session_V1_MessageProposal) -> Bool {
+    !p.requestID.isEmpty && p.approvePlan && p.answers.isEmpty && p.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+}
+
+/// What a proposal says in one line: its words, else what it answers, quotes, or attaches.
+public func proposalPreview(_ p: Hermesh_Session_V1_MessageProposal, approvesPlan: String) -> String {
+    let text = p.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !p.requestID.isEmpty {
+        if isPurePlanApproval(p) { return approvesPlan }
+        let said = p.answers.keys.sorted().flatMap { k -> [String] in
+            guard let a = p.answers[k] else { return [] }
+            let custom = a.customText.trimmingCharacters(in: .whitespacesAndNewlines)
+            return a.selectedOptions + (custom.isEmpty ? [] : [custom])
+        }
+        if !said.isEmpty { return text.isEmpty ? said.joined(separator: " · ") : "\(said.joined(separator: " · ")) · \(p.text)" }
+        if !text.isEmpty { return p.text }
+    }
+    if !text.isEmpty { return p.text }
+    for q in p.quotes {
+        let note = q.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !note.isEmpty { return note }
+        let excerpt = q.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !excerpt.isEmpty { return excerpt }
+    }
+    return p.attachments.map(\.name).joined(separator: ", ")
+}
+
 public func sessionStatusTitle(_ status: Hermesh_Session_V1_SessionStatus) -> String {
     switch status {
     case .preparing: String(localized: "Preparing", bundle: .module)

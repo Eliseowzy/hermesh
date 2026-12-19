@@ -41,6 +41,9 @@ type Config struct {
 	// Notice is told of each newest the owner's devices tell of (snapshot's
 	// changed): her reply, a question, or what waits for the owner.
 	Notice func(*machinev1.HerLatest)
+	// Changed is told of each conversation of Her's that changed: what in it
+	// the owner has not read, and whether something there waits for them.
+	Changed func(botID string, unread uint32, waiting bool)
 	// OnDefaultBotChanged is called when the default assistant (Her) has a
 	// conversation update (message/unread/waiting) so the machine can mirror
 	// an encrypted delta snapshot to the relay mailbox.
@@ -405,6 +408,14 @@ func (h *Host) watch(ctx context.Context, mon *conn, p *rt.Proc) error {
 					}
 					if news != nil && h.cfg.Notice != nil {
 						h.cfg.Notice(news)
+					}
+					if h.cfg.Changed != nil {
+						for _, b := range parsed {
+							h.cfg.Changed(b.ID, b.Unread, b.Waiting != nil)
+						}
+						for _, id := range c.Deleted {
+							h.cfg.Changed(id, 0, false)
+						}
 					}
 					if changedDefID != "" && h.cfg.OnDefaultBotChanged != nil {
 						lastChanged := !hadPrev || prevDef.Last == nil || curDef.Last == nil || *prevDef.Last != *curDef.Last

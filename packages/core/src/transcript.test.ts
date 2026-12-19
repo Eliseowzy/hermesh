@@ -39,6 +39,7 @@ import {
 import {
   activeTodoSteps,
   windowTodoSteps,
+  interruptAttribution,
   interrupter,
   isInterruption,
   resolutionTitle,
@@ -1063,4 +1064,65 @@ test("sessionTranscript emits quiet migration divider row for ENVIRONMENT_MIGRAT
       skippedIgnoredFiles: [".env"],
     },
   });
+});
+
+test("sessionTranscript preserves Run.interruptedBy Actor metadata and interruptAttribution disambiguates owner, self, and departed collaborators", () => {
+  const bob = create(ActorSchema, { kind: ActorKind.PERSON, id: "o_bob1234567890123456789012", label: "Bob" });
+  const proj = create(SessionProjectionSchema, {
+    session: create(SessionSchema, { sessionId: "s_1", status: SessionStatus.IDLE }),
+    runs: [
+      create(RunSchema, {
+        runId: "r_1",
+        ordinal: 1,
+        status: RunStatus.INTERRUPTED,
+        interruptedBy: bob,
+        errorMessage: `interrupted by ${bob.id}`,
+      }),
+    ],
+    items: [create(TurnItemSchema, { itemId: "it_1", runId: "r_1", seq: 1n, kind: TurnItemKind.USER_MESSAGE, text: "hi" })],
+  });
+
+  const rows = sessionTranscript(proj);
+  const endRow = rows.at(-1);
+  expect(endRow?.kind).toBe("turnEnd");
+  if (endRow?.kind !== "turnEnd") return;
+  expect(endRow.actorKind).toBe("person");
+  expect(endRow.actorId).toBe(bob.id);
+  expect(endRow.actorLabel).toBe("Bob");
+
+  // Departed collaborator (empty sharing lookup falls back to recorded actorLabel):
+  expect(
+    interruptAttribution({
+      failure: endRow.end.failure,
+      actorKind: endRow.actorKind,
+      actorId: endRow.actorId,
+      actorLabel: endRow.actorLabel,
+      myOwnerId: "o_alice",
+      personName: (_id, label) => label || undefined,
+    }),
+  ).toEqual({ kind: "named", name: "Bob" });
+
+  // Collaborator interrupting themselves:
+  expect(
+    interruptAttribution({
+      failure: endRow.end.failure,
+      actorKind: endRow.actorKind,
+      actorId: endRow.actorId,
+      actorLabel: endRow.actorLabel,
+      myOwnerId: bob.id,
+      sharedOwnerName: "Alice",
+    }),
+  ).toEqual({ kind: "you" });
+
+  // Owner interrupt viewed by owner vs viewed by guest on a shared session:
+  const ownerFailure = { kind: FailureKind.INTERRUPTED, message: "interrupted by owner" } as never;
+  expect(interruptAttribution({ failure: ownerFailure, actorKind: "owner", myOwnerId: "o_alice" })).toEqual({ kind: "you" });
+  expect(
+    interruptAttribution({
+      failure: ownerFailure,
+      actorKind: "owner",
+      myOwnerId: bob.id,
+      sharedOwnerName: "Alice",
+    }),
+  ).toEqual({ kind: "named", name: "Alice" });
 });

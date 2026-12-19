@@ -177,6 +177,7 @@
     "answers": "질문에 답변",
     "edited": "편집됨",
     "model": "모델 {{model}}",
+    "freshContext": "새 컨텍스트",
     "runsAs": "보내면 “{{mode}}” 모드로 실행",
     "decline": "거절",
     "send": "보내기",

@@ -65,7 +65,7 @@ test("settings opens on 账号; 授权 lists the grants, one opens its scope, an
   // Requests to connect always notify: said, not a switch that can't be turned.
   await expect(notify.getByRole("switch", { name: "连接请求" })).toHaveCount(0);
   await expect(notify.locator(".frow").filter({ hasText: "连接请求" })).toContainText("一直通知");
-  await expect(notify.getByRole("switch", { name: "新任务" })).toHaveAttribute("aria-checked", "true");
+  await expect(notify.getByRole("switch", { name: "新任务" })).toHaveAttribute("aria-checked", "false");
   await expect(notify.getByRole("switch", { name: "Her 回复" })).toBeEnabled();
   await expect(notify.getByRole("switch", { name: "Her 提问与审批" })).toBeEnabled();
   const sessions = notify.locator("section").filter({ has: settings.getByRole("heading", { name: "会话", exact: true }) });

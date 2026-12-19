@@ -32,9 +32,7 @@ struct AccountSheet: View {
                 // What is this device's own: as Settings › General on the Mac (docs/settings-iphone-demo.html).
                 Section {
                     if !model.isDemo {
-                        NavigationLink {
-                            NotificationsView()
-                        } label: {
+                        NavigationLink(value: Route.notifications) {
                             LabeledContent {
                                 Text(notifications.map { [.authorized, .provisional, .ephemeral].contains($0) } == true ? "On" : "Off")
                             } label: {
@@ -380,6 +378,7 @@ struct NotificationsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var status: UNAuthorizationStatus?
     @State private var prefs = NotificationPrefs.current
+    @State private var asksOnlyInUse = false
 
     var body: some View {
         List {
@@ -396,6 +395,24 @@ struct NotificationsView: View {
                 LabeledContent("Requests to connect") { Text("Always") }
             } header: { Text("Needs your attention") } footer: {
                 Text("Includes tool approvals, plan reviews, and requests for sensitive input.")
+            }
+            // Off until the owner read what it takes, and then for this device alone (docs/notifications-presence.md §1.1).
+            if model.activity != nil || prefs.onlyInUse {
+                Section {
+                    Toggle("Only Notify the Device in Use", isOn: Binding(get: { prefs.onlyInUse }, set: { on in
+                        if on { asksOnlyInUse = true } else { setOnlyInUse(false) }
+                    }))
+                    .disabled(status != .authorized && !prefs.onlyInUse)
+                    .accessibilityIdentifier("notify-only-in-use")
+                } footer: {
+                    Text("While you use your Mac, \(UIDevice.current.model) stays quiet. It notifies you once you leave.")
+                }
+                .alert("Turn On “Only Notify the Device in Use”?", isPresented: $asksOnlyInUse) {
+                    Button("Cancel", role: .cancel) {}
+                    Button("Turn On (Only Notify the Device in Use)") { setOnlyInUse(true) }
+                } message: {
+                    Text("To know which device to notify, your devices regularly report whether they are in use. Only this state is reported, and no other information.")
+                }
             }
             Section {
                 if status == .denied {
@@ -417,6 +434,11 @@ struct NotificationsView: View {
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: scenePhase) { status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
+    }
+
+    private func setOnlyInUse(_ on: Bool) {
+        UserDefaults.standard.set(true, forKey: NotificationPrefs.onlyInUseTold)
+        pref(\.onlyInUse).wrappedValue = on
     }
 
     private func pref(_ key: WritableKeyPath<NotificationPrefs, Bool>) -> Binding<Bool> {
@@ -513,11 +535,16 @@ struct AppearanceOption: View {
 
 /// Which notifications the owner wants (connection requests always come).
 struct NotificationPrefs: Codable, Equatable {
-    var sessionsStarted = true
+    var sessionsStarted = false
     var questions = true
     var results = true
     var herReplies = true
     var herRequests = true
+    /// Quiet while another device is in use: the owner agreed to what it takes.
+    var onlyInUse = false
+
+    /// Whether they were told of onlyInUse, once (UserDefaults).
+    static let onlyInUseTold = "onlyInUseTold"
 
     private enum LegacyKeys: String, CodingKey { case failures, turnsDone }
     private static let key = "notificationPrefs"
@@ -539,6 +566,7 @@ struct NotificationPrefs: Codable, Equatable {
         }
         herReplies = try c.decodeIfPresent(Bool.self, forKey: .herReplies) ?? d.herReplies
         herRequests = try c.decodeIfPresent(Bool.self, forKey: .herRequests) ?? d.herRequests
+        onlyInUse = try c.decodeIfPresent(Bool.self, forKey: .onlyInUse) ?? d.onlyInUse
     }
 
     static var current: NotificationPrefs {
@@ -571,9 +599,17 @@ struct SigningSheet: View {
                         }
                         if let code = card.code { CodeTiles(code: code, caption: "Must match what the other side shows").frame(maxWidth: .infinity) }
                         ForEach(card.rows, id: \.kind) { r in LabeledContent(r.label, value: r.value) }
-                        if card.rows.isEmpty { ForEach(card.lines, id: \.self) { Text($0).font(.subheadline) } }
+                        ForEach(card.lines, id: \.self) { Text($0).font(.subheadline) }
                         Text(card.why).font(.subheadline).foregroundStyle(.secondary)
                         if let w = card.warning { Label(w, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(.orange) }
+                        if !card.ids.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                ForEach(card.ids, id: \.self) {
+                                    Text(verbatim: $0).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                }
+                            }
+                            .textSelection(.enabled)
+                        }
                     }
                 }
             }

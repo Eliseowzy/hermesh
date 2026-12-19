@@ -127,16 +127,19 @@ nonisolated private enum SessionImageDecoder {
     private let maxEntries = 28
     private let maxInFlight = 3
     private(set) var entries: [String: State] = [:]
+    private(set) var evictionGeneration: UInt64 = 0
     @ObservationIgnored private var order: [String] = []
 
     private init() {
         NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                var removed = false
                 for k in self.order where !self.inFlightKeys.contains(k) && !self.queuedKeys.contains(k) {
-                    self.entries.removeValue(forKey: k)
+                    if self.entries.removeValue(forKey: k) != nil { removed = true }
                 }
                 self.order.removeAll { !self.inFlightKeys.contains($0) && !self.queuedKeys.contains($0) }
+                if removed { self.evictionGeneration &+= 1 }
             }
         }
     }
@@ -198,6 +201,18 @@ nonisolated private enum SessionImageDecoder {
         guard let api, !attachment.blobSha256.isEmpty else { return }
         let k = "blob\u{0}\(attachment.blobSha256)"
         enqueue(Job(key: k, api: api, sessionID: sessionID, run: "", path: attachment.name, attachment: attachment, machineID: machineID), retryOffline: retryOffline, urgent: urgent)
+    }
+
+    /// Pictures of a session that could not be read while its turn ran, to be asked for again.
+    func forgetMissing(sessionID: String) {
+        let gone = entries.filter { k, v in
+            if case .missing = v { return k.hasPrefix("\(sessionID)\u{0}") }
+            return false
+        }.keys
+        guard !gone.isEmpty else { return }
+        for k in gone { entries.removeValue(forKey: k) }
+        order.removeAll(where: gone.contains)
+        evictionGeneration &+= 1
     }
 
     private func enqueue(_ job: Job, retryOffline: Bool, urgent: Bool = false) {
@@ -589,6 +604,7 @@ private struct SessionInlineImageCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.conversationScrollBox) private var scrollBox
     @State private var sharing: URL?
+    @State private var measuredSize: CGSize?
 
     private var sessionID: String { files.sessionID }
     private var machineID: String { model.session(sessionID)?.machineID ?? "" }
@@ -621,12 +637,15 @@ private struct SessionInlineImageCard: View {
                 if !fromLinks { offlineCard(text: msg, icon: "exclamationmark.triangle") }
             } else if case .ready(let loaded)? = state {
                 readyCard(loaded, effectivePath: effectivePath)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                        if size.width > 0 && size.height > 0 { measuredSize = size }
+                    }
             } else {
                 loadingCard
             }
         }
         .sheet(item: $sharing) { HerShareSheet(url: $0).presentationDetents([.medium, .large]) }
-        .task(id: "\(sessionID)\u{0}\(run)\u{0}\(effectivePath)\u{0}\(online)\u{0}\(goneByInfo)") {
+        .task(id: "\(sessionID)\u{0}\(run)\u{0}\(effectivePath)\u{0}\(online)\u{0}\(goneByInfo)\u{0}\(SessionImageStore.shared.evictionGeneration)") {
             guard !goneByInfo else { return }
             let isOff: Bool = if case .offline? = state { true } else { false }
             SessionImageStore.shared.request(api: model.api, sessionID: sessionID, run: run, path: effectivePath, retryOffline: isOff && online, urgent: urgent)
@@ -654,15 +673,16 @@ private struct SessionInlineImageCard: View {
     }
 
     private var loadingCard: some View {
-        let h: CGFloat = switch mode {
+        let defaultH: CGFloat = switch mode {
         case .single: 200
         case .stage: 208
         case .strip: 232
         case .pair: 184
         }
+        let h = measuredSize?.height ?? defaultH
         let maxW: CGFloat = switch mode {
-        case .single: 200
-        case .strip: 112
+        case .single: measuredSize?.width ?? 200
+        case .strip: measuredSize?.width ?? 112
         case .stage, .pair: .infinity
         }
         return ProgressView()

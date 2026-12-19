@@ -317,6 +317,7 @@ class SessionFilesModel(var sessionID: String, var api: AppAPI?) {
             retry.getOrPut(parts[0]) { mutableListOf() }.add(parts[1])
         }
         for ((run, paths) in retry) want(run, paths)
+        SessionImageStore.forgetMissing(sessionID)
     }
 
     private fun flush() {

@@ -226,6 +226,15 @@ const (
 	// LocalServiceSetProjectGroupProcedure is the fully-qualified name of the LocalService's
 	// SetProjectGroup RPC.
 	LocalServiceSetProjectGroupProcedure = "/hermesh.local.v1.LocalService/SetProjectGroup"
+	// LocalServiceListProjectPicturesProcedure is the fully-qualified name of the LocalService's
+	// ListProjectPictures RPC.
+	LocalServiceListProjectPicturesProcedure = "/hermesh.local.v1.LocalService/ListProjectPictures"
+	// LocalServiceGetProjectPictureProcedure is the fully-qualified name of the LocalService's
+	// GetProjectPicture RPC.
+	LocalServiceGetProjectPictureProcedure = "/hermesh.local.v1.LocalService/GetProjectPicture"
+	// LocalServiceSetProjectIconProcedure is the fully-qualified name of the LocalService's
+	// SetProjectIcon RPC.
+	LocalServiceSetProjectIconProcedure = "/hermesh.local.v1.LocalService/SetProjectIcon"
 	// LocalServiceListClientsProcedure is the fully-qualified name of the LocalService's ListClients
 	// RPC.
 	LocalServiceListClientsProcedure = "/hermesh.local.v1.LocalService/ListClients"
@@ -263,6 +272,9 @@ const (
 	// LocalServiceRegisterPushProcedure is the fully-qualified name of the LocalService's RegisterPush
 	// RPC.
 	LocalServiceRegisterPushProcedure = "/hermesh.local.v1.LocalService/RegisterPush"
+	// LocalServiceReportActivityProcedure is the fully-qualified name of the LocalService's
+	// ReportActivity RPC.
+	LocalServiceReportActivityProcedure = "/hermesh.local.v1.LocalService/ReportActivity"
 	// LocalServiceMigrateSessionProcedure is the fully-qualified name of the LocalService's
 	// MigrateSession RPC.
 	LocalServiceMigrateSessionProcedure = "/hermesh.local.v1.LocalService/MigrateSession"
@@ -476,6 +488,11 @@ type LocalServiceClient interface {
 	RemoveProject(context.Context, *v1.RemoveProjectRequest) (*v1.RemoveProjectResponse, error)
 	// Makes or changes a project group (docs/project-groups.md §3.2, §3.3).
 	SetProjectGroup(context.Context, *v1.SetProjectGroupRequest) (*v1.SetProjectGroupResponse, error)
+	// A project's icon (docs/project-icons.md), as MachineAdminService's; this
+	// device keeps each picture it has read.
+	ListProjectPictures(context.Context, *v1.ListProjectPicturesRequest) (*v11.ListProjectPicturesResponse, error)
+	GetProjectPicture(context.Context, *v1.GetProjectPictureRequest) (*v11.ProjectPicture, error)
+	SetProjectIcon(context.Context, *v1.SetProjectIconRequest) (*v11.SetProjectIconResponse, error)
 	// Agents.
 	ListClients(context.Context, *v1.ListClientsRequest) (*v1.ListClientsResponse, error)
 	UpdateClient(context.Context, *v1.UpdateClientRequest) (*v1.UpdateClientResponse, error)
@@ -506,6 +523,11 @@ type LocalServiceClient interface {
 	// push token and notice key, signed with its device key and sent to the
 	// relay, which hands them to the owner's machines.
 	RegisterPush(context.Context, *v1.RegisterPushRequest) (*v1.RegisterPushResponse, error)
+	// Whether this device is in use, as its app sees it: told when it changes
+	// and every 10 s; 25 s without word and it is not. Of it the relay hears
+	// one yes or no, and that only once the owner agreed to it on a phone
+	// (docs/notifications-presence.md §2).
+	ReportActivity(context.Context, *v1.ReportActivityRequest) (*v1.ReportActivityResponse, error)
 	// Cross-environment session migration (docs/session-migration.md).
 	MigrateSession(context.Context, *v1.MigrateSessionRequest) (*connect.ServerStreamForClient[v1.MigrateSessionProgress], error)
 	CancelSessionMigration(context.Context, *v1.CancelSessionMigrationRequest) (*v1.CancelSessionMigrationResponse, error)
@@ -965,6 +987,24 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("SetProjectGroup")),
 			connect.WithClientOptions(opts...),
 		),
+		listProjectPictures: connect.NewClient[v1.ListProjectPicturesRequest, v11.ListProjectPicturesResponse](
+			httpClient,
+			baseURL+LocalServiceListProjectPicturesProcedure,
+			connect.WithSchema(localServiceMethods.ByName("ListProjectPictures")),
+			connect.WithClientOptions(opts...),
+		),
+		getProjectPicture: connect.NewClient[v1.GetProjectPictureRequest, v11.ProjectPicture](
+			httpClient,
+			baseURL+LocalServiceGetProjectPictureProcedure,
+			connect.WithSchema(localServiceMethods.ByName("GetProjectPicture")),
+			connect.WithClientOptions(opts...),
+		),
+		setProjectIcon: connect.NewClient[v1.SetProjectIconRequest, v11.SetProjectIconResponse](
+			httpClient,
+			baseURL+LocalServiceSetProjectIconProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetProjectIcon")),
+			connect.WithClientOptions(opts...),
+		),
 		listClients: connect.NewClient[v1.ListClientsRequest, v1.ListClientsResponse](
 			httpClient,
 			baseURL+LocalServiceListClientsProcedure,
@@ -1047,6 +1087,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+LocalServiceRegisterPushProcedure,
 			connect.WithSchema(localServiceMethods.ByName("RegisterPush")),
+			connect.WithClientOptions(opts...),
+		),
+		reportActivity: connect.NewClient[v1.ReportActivityRequest, v1.ReportActivityResponse](
+			httpClient,
+			baseURL+LocalServiceReportActivityProcedure,
+			connect.WithSchema(localServiceMethods.ByName("ReportActivity")),
 			connect.WithClientOptions(opts...),
 		),
 		migrateSession: connect.NewClient[v1.MigrateSessionRequest, v1.MigrateSessionProgress](
@@ -1201,6 +1247,9 @@ type localServiceClient struct {
 	addProject               *connect.Client[v1.AddProjectRequest, v1.AddProjectResponse]
 	removeProject            *connect.Client[v1.RemoveProjectRequest, v1.RemoveProjectResponse]
 	setProjectGroup          *connect.Client[v1.SetProjectGroupRequest, v1.SetProjectGroupResponse]
+	listProjectPictures      *connect.Client[v1.ListProjectPicturesRequest, v11.ListProjectPicturesResponse]
+	getProjectPicture        *connect.Client[v1.GetProjectPictureRequest, v11.ProjectPicture]
+	setProjectIcon           *connect.Client[v1.SetProjectIconRequest, v11.SetProjectIconResponse]
 	listClients              *connect.Client[v1.ListClientsRequest, v1.ListClientsResponse]
 	updateClient             *connect.Client[v1.UpdateClientRequest, v1.UpdateClientResponse]
 	renameClient             *connect.Client[v1.RenameClientRequest, v1.RenameClientResponse]
@@ -1215,6 +1264,7 @@ type localServiceClient struct {
 	watchSessions            *connect.Client[v1.WatchSessionsRequest, v1.WatchSessionsResponse]
 	queryWork                *connect.Client[v1.QueryWorkRequest, v1.QueryWorkResponse]
 	registerPush             *connect.Client[v1.RegisterPushRequest, v1.RegisterPushResponse]
+	reportActivity           *connect.Client[v1.ReportActivityRequest, v1.ReportActivityResponse]
 	migrateSession           *connect.Client[v1.MigrateSessionRequest, v1.MigrateSessionProgress]
 	cancelSessionMigration   *connect.Client[v1.CancelSessionMigrationRequest, v1.CancelSessionMigrationResponse]
 	createShareInvite        *connect.Client[v1.CreateShareInviteRequest, v1.CreateShareInviteResponse]
@@ -1839,6 +1889,33 @@ func (c *localServiceClient) SetProjectGroup(ctx context.Context, req *v1.SetPro
 	return nil, err
 }
 
+// ListProjectPictures calls hermesh.local.v1.LocalService.ListProjectPictures.
+func (c *localServiceClient) ListProjectPictures(ctx context.Context, req *v1.ListProjectPicturesRequest) (*v11.ListProjectPicturesResponse, error) {
+	response, err := c.listProjectPictures.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// GetProjectPicture calls hermesh.local.v1.LocalService.GetProjectPicture.
+func (c *localServiceClient) GetProjectPicture(ctx context.Context, req *v1.GetProjectPictureRequest) (*v11.ProjectPicture, error) {
+	response, err := c.getProjectPicture.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetProjectIcon calls hermesh.local.v1.LocalService.SetProjectIcon.
+func (c *localServiceClient) SetProjectIcon(ctx context.Context, req *v1.SetProjectIconRequest) (*v11.SetProjectIconResponse, error) {
+	response, err := c.setProjectIcon.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ListClients calls hermesh.local.v1.LocalService.ListClients.
 func (c *localServiceClient) ListClients(ctx context.Context, req *v1.ListClientsRequest) (*v1.ListClientsResponse, error) {
 	response, err := c.listClients.CallUnary(ctx, connect.NewRequest(req))
@@ -1955,6 +2032,15 @@ func (c *localServiceClient) QueryWork(ctx context.Context, req *v1.QueryWorkReq
 // RegisterPush calls hermesh.local.v1.LocalService.RegisterPush.
 func (c *localServiceClient) RegisterPush(ctx context.Context, req *v1.RegisterPushRequest) (*v1.RegisterPushResponse, error) {
 	response, err := c.registerPush.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ReportActivity calls hermesh.local.v1.LocalService.ReportActivity.
+func (c *localServiceClient) ReportActivity(ctx context.Context, req *v1.ReportActivityRequest) (*v1.ReportActivityResponse, error) {
+	response, err := c.reportActivity.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -2247,6 +2333,11 @@ type LocalServiceHandler interface {
 	RemoveProject(context.Context, *v1.RemoveProjectRequest) (*v1.RemoveProjectResponse, error)
 	// Makes or changes a project group (docs/project-groups.md §3.2, §3.3).
 	SetProjectGroup(context.Context, *v1.SetProjectGroupRequest) (*v1.SetProjectGroupResponse, error)
+	// A project's icon (docs/project-icons.md), as MachineAdminService's; this
+	// device keeps each picture it has read.
+	ListProjectPictures(context.Context, *v1.ListProjectPicturesRequest) (*v11.ListProjectPicturesResponse, error)
+	GetProjectPicture(context.Context, *v1.GetProjectPictureRequest) (*v11.ProjectPicture, error)
+	SetProjectIcon(context.Context, *v1.SetProjectIconRequest) (*v11.SetProjectIconResponse, error)
 	// Agents.
 	ListClients(context.Context, *v1.ListClientsRequest) (*v1.ListClientsResponse, error)
 	UpdateClient(context.Context, *v1.UpdateClientRequest) (*v1.UpdateClientResponse, error)
@@ -2277,6 +2368,11 @@ type LocalServiceHandler interface {
 	// push token and notice key, signed with its device key and sent to the
 	// relay, which hands them to the owner's machines.
 	RegisterPush(context.Context, *v1.RegisterPushRequest) (*v1.RegisterPushResponse, error)
+	// Whether this device is in use, as its app sees it: told when it changes
+	// and every 10 s; 25 s without word and it is not. Of it the relay hears
+	// one yes or no, and that only once the owner agreed to it on a phone
+	// (docs/notifications-presence.md §2).
+	ReportActivity(context.Context, *v1.ReportActivityRequest) (*v1.ReportActivityResponse, error)
 	// Cross-environment session migration (docs/session-migration.md).
 	MigrateSession(context.Context, *v1.MigrateSessionRequest, *connect.ServerStream[v1.MigrateSessionProgress]) error
 	CancelSessionMigration(context.Context, *v1.CancelSessionMigrationRequest) (*v1.CancelSessionMigrationResponse, error)
@@ -2732,6 +2828,24 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("SetProjectGroup")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceListProjectPicturesHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceListProjectPicturesProcedure,
+		svc.ListProjectPictures,
+		connect.WithSchema(localServiceMethods.ByName("ListProjectPictures")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceGetProjectPictureHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceGetProjectPictureProcedure,
+		svc.GetProjectPicture,
+		connect.WithSchema(localServiceMethods.ByName("GetProjectPicture")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSetProjectIconHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetProjectIconProcedure,
+		svc.SetProjectIcon,
+		connect.WithSchema(localServiceMethods.ByName("SetProjectIcon")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localServiceListClientsHandler := connect.NewUnaryHandlerSimple(
 		LocalServiceListClientsProcedure,
 		svc.ListClients,
@@ -2814,6 +2928,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		LocalServiceRegisterPushProcedure,
 		svc.RegisterPush,
 		connect.WithSchema(localServiceMethods.ByName("RegisterPush")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceReportActivityHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceReportActivityProcedure,
+		svc.ReportActivity,
+		connect.WithSchema(localServiceMethods.ByName("ReportActivity")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localServiceMigrateSessionHandler := connect.NewServerStreamHandlerSimple(
@@ -3034,6 +3154,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceRemoveProjectHandler.ServeHTTP(w, r)
 		case LocalServiceSetProjectGroupProcedure:
 			localServiceSetProjectGroupHandler.ServeHTTP(w, r)
+		case LocalServiceListProjectPicturesProcedure:
+			localServiceListProjectPicturesHandler.ServeHTTP(w, r)
+		case LocalServiceGetProjectPictureProcedure:
+			localServiceGetProjectPictureHandler.ServeHTTP(w, r)
+		case LocalServiceSetProjectIconProcedure:
+			localServiceSetProjectIconHandler.ServeHTTP(w, r)
 		case LocalServiceListClientsProcedure:
 			localServiceListClientsHandler.ServeHTTP(w, r)
 		case LocalServiceUpdateClientProcedure:
@@ -3062,6 +3188,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceQueryWorkHandler.ServeHTTP(w, r)
 		case LocalServiceRegisterPushProcedure:
 			localServiceRegisterPushHandler.ServeHTTP(w, r)
+		case LocalServiceReportActivityProcedure:
+			localServiceReportActivityHandler.ServeHTTP(w, r)
 		case LocalServiceMigrateSessionProcedure:
 			localServiceMigrateSessionHandler.ServeHTTP(w, r)
 		case LocalServiceCancelSessionMigrationProcedure:
@@ -3373,6 +3501,18 @@ func (UnimplementedLocalServiceHandler) SetProjectGroup(context.Context, *v1.Set
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.SetProjectGroup is not implemented"))
 }
 
+func (UnimplementedLocalServiceHandler) ListProjectPictures(context.Context, *v1.ListProjectPicturesRequest) (*v11.ListProjectPicturesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.ListProjectPictures is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) GetProjectPicture(context.Context, *v1.GetProjectPictureRequest) (*v11.ProjectPicture, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.GetProjectPicture is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetProjectIcon(context.Context, *v1.SetProjectIconRequest) (*v11.SetProjectIconResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.SetProjectIcon is not implemented"))
+}
+
 func (UnimplementedLocalServiceHandler) ListClients(context.Context, *v1.ListClientsRequest) (*v1.ListClientsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.ListClients is not implemented"))
 }
@@ -3427,6 +3567,10 @@ func (UnimplementedLocalServiceHandler) QueryWork(context.Context, *v1.QueryWork
 
 func (UnimplementedLocalServiceHandler) RegisterPush(context.Context, *v1.RegisterPushRequest) (*v1.RegisterPushResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.RegisterPush is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) ReportActivity(context.Context, *v1.ReportActivityRequest) (*v1.ReportActivityResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.ReportActivity is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) MigrateSession(context.Context, *v1.MigrateSessionRequest, *connect.ServerStream[v1.MigrateSessionProgress]) error {

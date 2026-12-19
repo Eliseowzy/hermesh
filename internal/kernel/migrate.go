@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -404,12 +405,15 @@ func (e *Engine) canReadBlob(p *Principal, digest string) bool {
 	if p.Actor.GetKind() != sessionv1.ActorKind_ACTOR_KIND_PERSON {
 		return true
 	}
-	for _, id := range p.AllowedSessions {
+	if !store.IsValidBlobDigest(digest) {
+		return false
+	}
+	for _, id := range p.allowedSessionIDs() {
 		proj, err := e.st.Projection(id)
 		if err != nil || proj == nil || !p.canViewSession(proj.Session) {
 			continue
 		}
-		if slices.Contains(e.sessionBlobDigests(proj), digest) || proposalsUse(proj.Proposals, digest) {
+		if slices.Contains(e.sessionBlobDigests(proj), digest) || (proposalsUse(proj.Proposals, digest) && e.hasPersonUpload(digest)) {
 			return true
 		}
 	}
@@ -423,6 +427,13 @@ func proposalsUse(props []*sessionv1.MessageProposal, digest string) bool {
 		for _, a := range q.Attachments {
 			if a.GetBlobSha256() == digest {
 				return true
+			}
+		}
+		for _, ans := range q.Answers {
+			for _, a := range ans.GetAttachments() {
+				if a.GetBlobSha256() == digest {
+					return true
+				}
 			}
 		}
 	}
@@ -450,6 +461,13 @@ func (e *Engine) sessionBlobDigests(proj *sessionv1.SessionProjection) []string 
 		addDigest(it.GetOutputBlobSha256())
 		for _, a := range it.Attachments {
 			addDigest(a.GetBlobSha256())
+		}
+	}
+	for _, req := range proj.Requests {
+		for _, qid := range slices.Sorted(maps.Keys(req.GetResolvedAnswers())) {
+			for _, a := range req.GetResolvedAnswers()[qid].GetAttachments() {
+				addDigest(a.GetBlobSha256())
+			}
 		}
 	}
 	for _, d := range e.st.SessionTurnImageDigests(proj.GetSession().GetSessionId()) {

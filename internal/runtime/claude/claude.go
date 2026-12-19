@@ -607,6 +607,7 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 		},
 	}
 	if err := s.writeJSON(initMsg); err != nil {
+		sessCancel()
 		proc.Stop(time.Second)
 		return nil, err
 	}

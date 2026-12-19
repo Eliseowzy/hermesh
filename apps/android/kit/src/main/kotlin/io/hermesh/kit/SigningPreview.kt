@@ -364,8 +364,26 @@ object SigningPreview {
 
     private val shareRoles = setOf(Identity.ShareRole.SHARE_ROLE_OBSERVER, Identity.ShareRole.SHARE_ROLE_COLLABORATOR, Identity.ShareRole.SHARE_ROLE_COLLABORATOR_DIRECT)
 
+    internal fun sanitizeSigningLabel(raw: String, fallback: String): String {
+        val sb = StringBuilder(raw.length)
+        var i = 0
+        while (i < raw.length) {
+            val cp = raw.codePointAt(i)
+            i += Character.charCount(cp)
+            if (cp == 0x09 || cp == 0x0A || cp == 0x0B || cp == 0x0C || cp == 0x0D || cp == 0x85 || cp == 0x2028 || cp == 0x2029) {
+                sb.append(' ')
+                continue
+            }
+            val isBidi = cp == 0x061C || cp == 0x200E || cp == 0x200F || cp in 0x202A..0x202E || cp in 0x2066..0x2069 || cp == 0xFEFF
+            if (isBidi || Character.getType(cp) == Character.CONTROL.toInt()) continue
+            sb.appendCodePoint(cp)
+        }
+        val collapsed = sb.toString().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
+        return collapsed.ifEmpty { fallback }
+    }
+
     private fun describeShare(s: Identity.Share, hints: Hints): Card {
-        val name = s.granteeLabel.ifEmpty { s.personOwnerId }
+        val name = sanitizeSigningLabel(s.granteeLabel, s.personOwnerId)
         val (role, why) = when (s.role) {
             Identity.ShareRole.SHARE_ROLE_COLLABORATOR -> kitL("Role: collaborator — each message waits for you to send it") to
                 kitL("Once approved, they can read this session in full, as it goes, and write messages to its agent. Each message waits until you send it; nothing runs before. You can change this or stop sharing at any time.")
@@ -375,6 +393,7 @@ object SigningPreview {
                 kitL("Once approved, they can read this session in full, as it goes: the conversation, command output and code changes. They can’t send messages or change anything. You can stop sharing at any time.")
         }
         val lines = mutableListOf(role)
+        if (s.hasNotBefore()) lines += kitL("Not before: %@", Formats.dateTime(s.notBefore.seconds))
         if (s.hasExpiresAt()) lines += kitL("Expires: %@", Formats.dateTime(s.expiresAt.seconds))
         // A later version of a share changes it: its role, for one (docs/collaboration-collaborator.md §5).
         val title = if (s.version > 1) kitL("Change sharing with “%@”", name) else kitL("Share a session with “%@”", name)
@@ -726,6 +745,7 @@ fun codingAgentTitle(name: String) = when (name) {
     "opencode" -> "OpenCode"
     "qwen" -> "Qwen Code"
     "goose" -> "Goose"
+    "omp" -> "OMP"
     "auggie" -> "Augment"
     "kimi" -> "Kimi"
     "kiro" -> "Kiro"

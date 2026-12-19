@@ -181,6 +181,26 @@ object NoticeText {
                 info["machine"] = n.machineId
                 c = c.copy(title = L("%@ update failed", name), subtitle = "", body = noticeExcerpt(n.text, 240), threadId = "machine:${n.machineId}")
             }
+            "share_request", "share_invite", "share_ready" -> {
+                // docs/collaboration.md §3.1: the three moments of a share.
+                val person = n.person.ifEmpty { L("Someone") }
+                c = when (n.kind) {
+                    "share_request" -> c.copy(
+                        title = L("%@ accepted your invite", person),
+                        body = L("They see the session only after you confirm."),
+                        interruption = NoticeInterruption.TimeSensitive,
+                    )
+                    "share_invite" -> c.copy(
+                        title = L("%@ invited you to collaborate on a session", person),
+                        body = L("You’ll see it once you accept and they confirm."),
+                    )
+                    else -> c.copy(
+                        title = L("%@ confirmed the share", person),
+                        body = L("You can now open the session."),
+                    )
+                }.copy(subtitle = "", threadId = "share")
+                if (n.offerId.isNotEmpty()) info["shareOffer"] = n.offerId
+            }
         }
         return c.copy(info = info)
     }

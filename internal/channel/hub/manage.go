@@ -252,11 +252,23 @@ func (a *acct) claimMessage(m channel.Message) {
 	if err := a.h.saveAccount(a.account); err != nil {
 		a.log().Warn("keeping the bot's owner", "err", err)
 	}
-	key := placeKey(m.Place)
-	a.placeRec(channel.Place{ID: m.From.ID, Kind: channel.DM, Name: m.From.Name})
+	pl := m.Place
+	if pl.ID == "" {
+		pl.ID = m.From.ID
+	}
+	pl.Kind = channel.DM
+	if pl.Name == "" {
+		pl.Name = m.From.Name
+	}
+	key := placeKey(pl)
+	a.placeRec(pl)
+	mainKey := "dm:" + m.From.ID
 	a.enqueue(key, &op{Kind: "send", Key: "welcome", Out: channel.Out{Kind: channel.Notice, Title: "已连接", Text: a.welcome()}})
 	a.save()
 	go func() {
+		if key != mainKey {
+			a.placeRun(mainKey)
+		}
 		p := a.placeRun(key)
 		poke(p.kick)
 		a.h.changed()

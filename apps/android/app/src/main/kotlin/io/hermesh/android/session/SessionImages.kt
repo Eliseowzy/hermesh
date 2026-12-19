@@ -211,6 +211,14 @@ object SessionImageStore {
         request(api, sessionID, machineID, attachment)
     }
 
+    /** Pictures of a session that could not be read while its turn ran, to be asked for again. */
+    fun forgetMissing(sessionID: String) {
+        for (k in entries.filter { (k, v) -> v is State.Missing && k.startsWith("$sessionID\u0000") }.keys) {
+            entries.remove(k)
+            order.remove(k)
+        }
+    }
+
     private fun bringForward(k: String) {
         val i = queue.indexOfFirst { it.key == k }
         if (i > 0) queue.add(0, queue.removeAt(i))
@@ -543,7 +551,7 @@ private fun InlineImageCard(
     val effectivePath = if (info != null && !goneByInfo && info.path.isNotEmpty()) info.path else item.path
     val state = SessionImageStore.state(sessionID, run, effectivePath)
     val isOff = state is SessionImageStore.State.Offline
-    LaunchedEffect(sessionID, run, effectivePath, online, goneByInfo) {
+    LaunchedEffect(sessionID, run, effectivePath, online, goneByInfo, state == null) {
         if (!goneByInfo) SessionImageStore.request(model.api, sessionID, run, effectivePath, retryOffline = isOff && online, urgent = urgent)
     }
 

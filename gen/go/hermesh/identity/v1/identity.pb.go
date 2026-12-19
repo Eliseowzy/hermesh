@@ -876,8 +876,12 @@ type PushRegistration struct {
 	NoticePublicKey []byte `protobuf:"bytes,5,opt,name=notice_public_key,json=noticePublicKey,proto3" json:"notice_public_key,omitempty"`
 	// What it wants to hear about besides requests to connect, which always
 	// come: "question", "failure", "turn_done".
-	Kinds         []string               `protobuf:"bytes,6,rep,name=kinds,proto3" json:"kinds,omitempty"`
-	IssuedAt      *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=issued_at,json=issuedAt,proto3" json:"issued_at,omitempty"`
+	Kinds    []string               `protobuf:"bytes,6,rep,name=kinds,proto3" json:"kinds,omitempty"`
+	IssuedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=issued_at,json=issuedAt,proto3" json:"issued_at,omitempty"`
+	// The owner chose on this device, having read what it takes, that it stays
+	// quiet while they use another one, and so that their devices tell the
+	// relay whether they are in use (docs/notifications-presence.md).
+	OnlyInUse     bool `protobuf:"varint,8,opt,name=only_in_use,json=onlyInUse,proto3" json:"only_in_use,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -959,6 +963,13 @@ func (x *PushRegistration) GetIssuedAt() *timestamppb.Timestamp {
 		return x.IssuedAt
 	}
 	return nil
+}
+
+func (x *PushRegistration) GetOnlyInUse() bool {
+	if x != nil {
+		return x.OnlyInUse
+	}
+	return false
 }
 
 // PairingRequest is self-signed by the subject key.
@@ -1373,6 +1384,15 @@ func (x *Grant) GetMaxRuntimeMode() RuntimeMode {
 // seen (and never below min_share_versions). A machine refuses a share
 // whose grantee, resource or role it does not support, so that a later
 // kind of share is never let in by an older machine as something else.
+//
+// Wire-ordering invariant for hardware-signed messages with oneofs:
+// Go's proto.MarshalOptions{Deterministic: true} marshals all non-oneof
+// fields before any oneof fields, whereas SwiftProtobuf and Protobuf-Java
+// marshal fields strictly in ascending tag-number order. Any new field on
+// Share (or any other hardware-signed message with oneofs) MUST either live
+// inside a oneof or have a field number smaller than every oneof field
+// (and pass TestHardwareSignedMessagesFieldOrderMatchesTagOrder), so that
+// every platform's SigningPreview.strict re-serializes identical wire bytes.
 type Share struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The sharer.
@@ -4145,7 +4165,7 @@ const file_hermesh_identity_v1_identity_proto_rawDesc = "" +
 	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12*\n" +
 	"\x11device_public_key\x18\x02 \x01(\fR\x0fdevicePublicKey\x12\x14\n" +
 	"\x05label\x18\x03 \x01(\tR\x05label\x127\n" +
-	"\tissued_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAt\"\x8c\x02\n" +
+	"\tissued_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAt\"\xac\x02\n" +
 	"\x10PushRegistration\x12\x19\n" +
 	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12*\n" +
 	"\x11device_public_key\x18\x02 \x01(\fR\x0fdevicePublicKey\x12\x14\n" +
@@ -4153,7 +4173,8 @@ const file_hermesh_identity_v1_identity_proto_rawDesc = "" +
 	"\venvironment\x18\x04 \x01(\tR\venvironment\x12*\n" +
 	"\x11notice_public_key\x18\x05 \x01(\fR\x0fnoticePublicKey\x12\x14\n" +
 	"\x05kinds\x18\x06 \x03(\tR\x05kinds\x127\n" +
-	"\tissued_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAt\"\xfe\x02\n" +
+	"\tissued_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAt\x12\x1e\n" +
+	"\vonly_in_use\x18\b \x01(\bR\tonlyInUse\"\xfe\x02\n" +
 	"\x0ePairingRequest\x124\n" +
 	"\x04kind\x18\x01 \x01(\x0e2 .hermesh.identity.v1.PairingKindR\x04kind\x12,\n" +
 	"\x12subject_public_key\x18\x02 \x01(\fR\x10subjectPublicKey\x12\x14\n" +

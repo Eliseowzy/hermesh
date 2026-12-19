@@ -163,6 +163,8 @@ const dirOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/") + 
  */
 const folders = new Set<string>();
 const folderKey = (s: string, run: string, dir: string) => `${s}\0${run}\0${dir}`;
+/** The files pages read as they ran, by folderKey. */
+const served = new Set<string>();
 /** An attached page: only itself, as nothing was sent beside it; kept as folders are. */
 const attached = new Set<string>();
 const BLOB_HOST = "blob";
@@ -218,6 +220,7 @@ async function serve(req: Request): Promise<Response> {
     }
     const start = range ? Number(range[1]) : 0;
     const first = await readPart(ref, start);
+    served.add(folderKey(ref.session, ref.run, ref.path));
     const size = Number(first.size);
     headers["content-type"] = first.mimeType || "application/octet-stream";
     if (range) {
@@ -347,7 +350,10 @@ export function closeSessionPage(owner: WebContents) {
   drop(owner);
 }
 
-/** The page and the web files of its folder (to three levels, 300 files, 64 MB), in the default browser. */
+/**
+ * The page and the web files of its folder (to three levels, 300 files, 64 MB), in the default browser. A shared
+ * session's folders are not listed to who it is shared with: there, what the page read of it as it ran.
+ */
 export async function openSessionPageInBrowser(ref: SessionFileRef) {
   if (!isPage(ref.path)) throw new Error("not a page");
   // An attached page is the one file: it alone.
@@ -360,6 +366,14 @@ export async function openSessionPageInBrowser(ref: SessionFileRef) {
   const base = dirOf(ref.path);
   let files = 0;
   let bytes = 0;
+  const copyFile = async (rel: string) => {
+    const { data } = await readAll({ ...ref, path: rel });
+    const to = path.join(root, ...rel.slice(base.length).split("/"));
+    await fs.mkdir(path.dirname(to), { recursive: true });
+    await fs.writeFile(to, data);
+    files++;
+    bytes += data.length;
+  };
   const copy = async (dir: string, depth: number) => {
     const list = await sessionService().listFiles({ sessionId: ref.session, runId: ref.run, dir: dir.replace(/\/$/, "") });
     for (const e of list.entries) {
@@ -369,16 +383,16 @@ export async function openSessionPageInBrowser(ref: SessionFileRef) {
         if (depth < 3) await copy(rel + "/", depth + 1);
         continue;
       }
-      if (!webKinds.test(e.name)) continue;
-      const { data } = await readAll({ ...ref, path: rel });
-      const to = path.join(root, ...rel.slice(base.length).split("/"));
-      await fs.mkdir(path.dirname(to), { recursive: true });
-      await fs.writeFile(to, data);
-      files++;
-      bytes += data.length;
+      if (webKinds.test(e.name)) await copyFile(rel);
     }
   };
-  await copy(base, 0);
+  try {
+    await copy(base, 0);
+  } catch (e) {
+    if (ConnectError.from(e).code !== Code.PermissionDenied) throw e;
+    const ran = folderKey(ref.session, ref.run, "");
+    for (const key of served) if (key.startsWith(ran + base)) await copyFile(key.slice(ran.length));
+  }
   const page = path.join(root, ...ref.path.slice(base.length).split("/"));
   if (!(await fs.stat(page).then(() => true, () => false))) await fs.writeFile(page, (await readAll(ref)).data);
   const err = await shell.openPath(page);

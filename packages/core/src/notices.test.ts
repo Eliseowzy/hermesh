@@ -245,9 +245,9 @@ describe("session notices", () => {
       body: "",
     }));
     const kinds = (list: NoticeItem[]) => list.map((i) => i.kind);
-    expect(kinds(filterNotices(items, {}))).toEqual(["started", "question", "failed", "turnDone"]);
-    expect(kinds(filterNotices(items, { notifyStarted: false, notifyQuestion: false, notifyResult: true }))).toEqual(["failed", "turnDone"]);
-    expect(kinds(filterNotices(items, { notifyResult: false }))).toEqual(["started", "question"]);
+    expect(kinds(filterNotices(items, {}))).toEqual(["question", "failed", "turnDone"]);
+    expect(kinds(filterNotices(items, { notifyStarted: true, notifyQuestion: false, notifyResult: true }))).toEqual(["started", "failed", "turnDone"]);
+    expect(kinds(filterNotices(items, { notifyResult: false }))).toEqual(["question"]);
   });
 });
 

@@ -246,6 +246,16 @@ message LeaveRequest {}
 
 message NotifyRequest {
   repeated SealedNotice notices = 1;
+  // Threads whose notices the owner has dealt with: the relay takes back
+  // what it sent of them.
+  repeated SettledThread settled = 2;
+}
+
+// The notices of thread up to seq are dealt with: seen, answered, or no
+// longer waiting.
+message SettledThread {
+  string thread = 1;
+  uint64 seq = 2;
 }
 
 message NotifyResponse {}
@@ -261,6 +271,15 @@ message SealedNotice {
   string kind = 3;
   // Groups one session's notices (a hash, not the session id).
   string thread = 4;
+  // Grows with each notice and SettledThread of a thread, so that the two
+  // may arrive in either order. 0 from a machine that settles none.
+  uint64 seq = 5;
+  // What it is, for how long it may wait while the owner uses another device:
+  // "question", "session_request" and "her_request" ask for something,
+  // "turn_done", "failure" and "her_reply" tell of a result. Set only for a
+  // device whose registration says only_in_use; a notice without it never
+  // waits.
+  string alert = 6;
 }
 
 // Where to send notices, and to whom: the owner's push registrations, each
@@ -396,6 +415,11 @@ service OwnerControlService {
   // This device's push registration, signed by its device key: replaces
   // its earlier one. An empty token stops its notices.
   rpc RegisterPush(RegisterPushRequest) returns (RegisterPushResponse);
+  // Whether this device is in use: told when it changes, and again every
+  // Activity.every_seconds while it is. The relay keeps it for under two
+  // minutes, and only to choose which device a notification goes to
+  // (docs/notifications-presence.md).
+  rpc ReportActivity(ReportActivityRequest) returns (ReportActivityResponse);
   // Contact cards for the owner's agents, signed by this device's device
   // key (docs/agent-messages.md §4): each replaces the agent's earlier one.
   rpc PublishCards(PublishCardsRequest) returns (PublishCardsResponse);
@@ -563,6 +587,34 @@ message RegisterPushRequest {
 
 message RegisterPushResponse {}
 
+// Nothing else is ever added here without asking the owner again: what they
+// agreed to says that this one state is all that is sent
+// (docs/notifications-presence.md §1.1).
+message ReportActivityRequest {
+  // The device is in use, and shows the owner's notifications.
+  bool in_use = 1;
+}
+
+message ReportActivityResponse {
+  Activity activity = 1;
+}
+
+// What a device needs to know to report whether it is in use, and to keep
+// quiet while another one is.
+message Activity {
+  // The owner's consent: the registrations that say only_in_use, each signed
+  // by its device. A device reports only once one of them verifies; with none
+  // nobody reports.
+  repeated PushTarget consents = 1;
+  // Another device of the owner's is in use: one that is not need not show
+  // a notification.
+  bool in_use_elsewhere = 2;
+  // How often a device in use says so again, and after how long without
+  // input a computer no longer is.
+  uint32 every_seconds = 3;
+  uint32 idle_seconds = 4;
+}
+
 message GetPairingRequestRequest {
   string code = 1;
 }
@@ -615,6 +667,8 @@ message OwnerUpdate {
   // Unset where the relay has no sharing.
   ListSharesResponse shares = 5;
   ListSharedWithMeResponse shared_with_me = 6;
+  // Unset where the relay sends no notifications.
+  Activity activity = 7;
 }
 
 // Person is how the relay's operator knows another owner: by the account

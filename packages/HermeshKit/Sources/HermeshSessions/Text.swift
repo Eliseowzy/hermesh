@@ -260,6 +260,7 @@ public func agentTitle(_ id: String) -> String {
     case "qwen": "Qwen Code"
     case "qwenpaw": "QwenPaw"
     case "goose": "Goose"
+    case "omp": "OMP"
     case "auggie": "Augment"
     case "kimi": "Kimi"
     case "kiro": "Kiro"

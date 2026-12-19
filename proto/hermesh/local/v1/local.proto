@@ -194,6 +194,11 @@ service LocalService {
   rpc RemoveProject(RemoveProjectRequest) returns (RemoveProjectResponse);
   // Makes or changes a project group (docs/project-groups.md §3.2, §3.3).
   rpc SetProjectGroup(SetProjectGroupRequest) returns (SetProjectGroupResponse);
+  // A project's icon (docs/project-icons.md), as MachineAdminService's; this
+  // device keeps each picture it has read.
+  rpc ListProjectPictures(ListProjectPicturesRequest) returns (hermesh.machine.v1.ListProjectPicturesResponse);
+  rpc GetProjectPicture(GetProjectPictureRequest) returns (hermesh.machine.v1.ProjectPicture);
+  rpc SetProjectIcon(SetProjectIconRequest) returns (hermesh.machine.v1.SetProjectIconResponse);
 
   // Agents.
   rpc ListClients(ListClientsRequest) returns (ListClientsResponse);
@@ -226,6 +231,11 @@ service LocalService {
   // push token and notice key, signed with its device key and sent to the
   // relay, which hands them to the owner's machines.
   rpc RegisterPush(RegisterPushRequest) returns (RegisterPushResponse);
+  // Whether this device is in use, as its app sees it: told when it changes
+  // and every 10 s; 25 s without word and it is not. Of it the relay hears
+  // one yes or no, and that only once the owner agreed to it on a phone
+  // (docs/notifications-presence.md §2).
+  rpc ReportActivity(ReportActivityRequest) returns (ReportActivityResponse);
 
   // Cross-environment session migration (docs/session-migration.md).
   rpc MigrateSession(MigrateSessionRequest) returns (stream MigrateSessionProgress);
@@ -295,6 +305,8 @@ message WatchResponse {
   uint64 her_kept_version = 17;
   // With reset, and whole whenever it changed.
   Sharing sharing = 18;
+  // With reset, and whole whenever it changed. Unset: a relay without it.
+  Activity activity = 19;
 }
 
 // Sharing is what this device knows of the sessions people share with one
@@ -521,9 +533,39 @@ message RegisterPushRequest {
   bytes notice_public_key = 3;
   // "question", "failure", "turn_done" (requests to connect always come).
   repeated string kinds = 4;
+  // The owner chose, having read what it takes, that this device stays quiet
+  // while another one is in use (PushRegistration.only_in_use).
+  bool only_in_use = 5;
 }
 
 message RegisterPushResponse {}
+
+message ReportActivityRequest {
+  // The computer is awake and unlocked; the app is in front, on a phone.
+  bool awake = 1;
+  // How long ago the last input was (0 on a phone).
+  uint32 idle_seconds = 2;
+  // It shows every kind of notification that another device would wait for:
+  // the system lets it, and the owner turned none of them off here.
+  bool alerts = 3;
+}
+
+message ReportActivityResponse {
+  // A person is using it: what came over Computer Control does not count.
+  bool in_use = 1;
+}
+
+// Notifying only the device in use (docs/notifications-presence.md).
+message Activity {
+  // The owner chose it on a phone, which its signature shows.
+  bool on = 1;
+  // Another device of the owner's is in use and shows notifications: this
+  // one need not while nobody uses it.
+  bool in_use_elsewhere = 2;
+  // This device shows all that another would wait for, as its app last said
+  // (ReportActivityRequest.alerts).
+  bool alerts = 3;
+}
 
 message GetStatusRequest {}
 
@@ -1231,6 +1273,27 @@ message Project {
   // As hermesh.machine.v1.Project.members: a project group's; path is its
   // root folder, if it has one.
   repeated hermesh.identity.v1.ProjectGroupMember members = 10;
+  // As hermesh.machine.v1.Project.icon.
+  hermesh.machine.v1.ProjectIcon icon = 11;
+}
+
+message ListProjectPicturesRequest {
+  string machine_id = 1;
+  string project_id = 2;
+  bool again = 3;
+}
+
+message GetProjectPictureRequest {
+  string machine_id = 1;
+  string project_id = 2;
+  string picture = 3;
+}
+
+message SetProjectIconRequest {
+  string machine_id = 1;
+  string project_id = 2;
+  // Unset: back to what is found by itself.
+  hermesh.machine.v1.ProjectIcon icon = 3;
 }
 
 message ListProjectsRequest {

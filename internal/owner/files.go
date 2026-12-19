@@ -2,10 +2,12 @@ package owner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
@@ -87,6 +89,15 @@ func (o *Owner) keepFiles(key, sessionID string, m proto.Message) {
 	}
 }
 
+// keepSessionFiles is keepFiles for an answer from machineID; one that came as its session
+// stopped being shared with this owner is not kept.
+func (o *Owner) keepSessionFiles(machineID, key, sessionID string, m proto.Message) {
+	o.keepFiles(key, sessionID, m)
+	if !o.isAccessibleCachedSession(sessionID, machineID) {
+		o.forgetFiles(sessionID)
+	}
+}
+
 func (o *Owner) forgetFiles(sessionID string) {
 	o.filesKeptMu.Lock()
 	defer o.filesKeptMu.Unlock()
@@ -97,6 +108,10 @@ func (o *Owner) forgetFiles(sessionID string) {
 	}
 	_, _ = o.st.db.Exec(`DELETE FROM session_files_kept WHERE session_id = ?`, sessionID)
 }
+
+// closedToVisitors is in the answer of a machine too old to open a shared session's files
+// to the person it is shared with: its door's, to any RPC not marked for them.
+const closedToVisitors = "not available to a person a session is shared with"
 
 // filesCall asks the session's machine: this computer's own engine directly, another
 // through its connection. Answers are kept; with the machine away, the kept answer.
@@ -120,10 +135,13 @@ func filesCall[Res proto.Message](ctx context.Context, o *Owner, sessionID, mach
 		res, err = remote(pm)
 	}
 	if err == nil {
-		o.keepFiles(key(machineID), sessionID, res)
+		o.keepSessionFiles(machineID, key(machineID), sessionID, res)
 		return res, nil
 	}
-	if isOfflineErr(err) {
+	if connect.CodeOf(err) == connect.CodePermissionDenied && strings.Contains(err.Error(), closedToVisitors) {
+		return zero, connect.NewError(connect.CodeFailedPrecondition, errors.New("the computer this session is on needs a newer Hermesh to open its files"))
+	}
+	if isOfflineErr(err) && o.isAccessibleCachedSession(sessionID, machineID) {
 		if kept := newRes(); o.keptFiles(key(machineID), kept) {
 			return kept, nil
 		}
@@ -203,7 +221,7 @@ func (s *ownerSessionService) ResolveFiles(ctx context.Context, req *sessionv1.R
 		func() *sessionv1.ResolveFilesResponse { return &sessionv1.ResolveFilesResponse{} })
 	if err == nil && req.RunId != "" && (settled || resolvedAtTurn(res)) {
 		if eng, machineID, mErr := o.resolveMachineForSession(ctx, req.SessionId); mErr == nil && eng == nil {
-			o.keepFiles(doneKey(machineID), req.SessionId, res)
+			o.keepSessionFiles(machineID, doneKey(machineID), req.SessionId, res)
 		}
 	}
 	return res, err
@@ -243,7 +261,7 @@ func (s *ownerSessionService) ReadFile(ctx context.Context, req *sessionv1.ReadF
 		func() *sessionv1.ReadFileResponse { return &sessionv1.ReadFileResponse{} })
 	if err == nil && req.RunId != "" && (settled || res.GetTurn() > 0) {
 		if eng, machineID, mErr := o.resolveMachineForSession(ctx, req.SessionId); mErr == nil && eng == nil {
-			o.keepFiles(doneKey(machineID), req.SessionId, res)
+			o.keepSessionFiles(machineID, doneKey(machineID), req.SessionId, res)
 		}
 	}
 	return res, err

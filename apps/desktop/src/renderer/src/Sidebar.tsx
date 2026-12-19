@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { SessionStatus, type Session } from "@hermesh/proto/session";
 import {
-  bucketTitle, childrenOf, clockText, HER_AGENT, HER_SECTION, herChildren, isChannelPlace, isHerConversation, isQueuePaused, isTreeArchivable, sliceChildren, treeMark, treeStatus, elapsedSeconds, codingAgentTitle, createdDate, dateOf, displayTitle, hasGitDeliveryBox, isActive, isArchivable, isFailed, listTime, naturalSectionKey, needsAttention,
+  bucketTitle, childrenOf, clockText, HER_AGENT, HER_SECTION, herChildren, isHerConversation, isQueuePaused, isTreeArchivable, sliceChildren, treeMark, treeStatus, elapsedSeconds, codingAgentTitle, createdDate, dateOf, displayTitle, hasGitDeliveryBox, isActive, isArchivable, isFailed, listTime, naturalSectionKey, needsAttention,
   SECTION_EXPAND_STEP, SECTION_INITIAL_LIMIT, sectionNewTarget, sessionGitMark, sessionSections, sliceSectionSessions, statusTitle, teamState, updatedDate, type SessionBucket, type SessionSection, type SessionView,
   SCRATCH_PROJECT,
 } from "@hermesh/core";
@@ -12,6 +12,7 @@ import { GitDeliveryBox } from "./GitDeliveryBox";
 import { SessionLogo } from "./her/ChannelMark";
 import { createHoverController, type HoverCardState, type HoverController, type Rect } from "./hoverIntent";
 import { buildSessionExcerpt } from "./searchModel";
+import { ProjectIconButton } from "./ProjectMark";
 import { lastProjects, remembered } from "./session/choices";
 import { UpdateReminder } from "./update";
 import { ImportReminder } from "./importReminder";
@@ -963,6 +964,7 @@ function Sessions({ now }: { now: Date }) {
           return (
           <div key={id} role="group" aria-label={sectionTitle(st, sec)} data-sec-id={id}>
             <div className="grp-hrow">
+              {sec.grouping === "project" && sec.key !== HER_SECTION && <ProjectIconButton name={sec.key} />}
               <button
                 className={`grp-h ${open ? "" : "shut"}`}
                 aria-expanded={open}
@@ -1335,8 +1337,7 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, place, remo
       }}
       onDoubleClick={() => {
         hover?.current.dismiss();
-        // A channel place's title is the place's own.
-        if (!renaming && !isChannelPlace(s)) store.current.set({ renaming: s.sessionId });
+        if (!renaming) store.current.set({ renaming: s.sessionId });
       }}
       onKeyDown={(e) => !renaming && e.key === "Enter" && store.current.select(s.sessionId)}
       onContextMenu={(e) => {
@@ -1484,7 +1485,7 @@ async function sessionMenu(st: Store, s: Session) {
         ],
         [
           !archived && !child && { id: s.pinned ? "unpin" : "pin", label: i18n.t(s.pinned ? "common:sessionMenu.unpin" : "common:sessionMenu.pin") },
-          !isChannelPlace(s) && { id: "rename", label: i18n.t("common:sessionMenu.rename") },
+          { id: "rename", label: i18n.t("common:sessionMenu.rename") },
           { id: archived ? "unarchive" : "archive", label: archived ? i18n.t("common:sessionMenu.unarchive") : archiveMenuLabel(st, s), enabled: archived || canArchive(st, s) },
         ],
         [{ id: "copy", label: i18n.t("common:sessionMenu.copyId") }],
@@ -1547,7 +1548,7 @@ function RowMenu({ s, at, store, onClose }: { s: Session; at: { anchor: HTMLElem
       ],
       [
         !archived && !child && { id: s.pinned ? "unpin" : "pin", label: t(s.pinned ? "sessionMenu.unpin" : "sessionMenu.pin"), icon: "pin", run: () => togglePin(store.current, s) },
-        !isChannelPlace(s) && { id: "rename", label: t("sessionMenu.rename"), icon: "edit", run: () => store.current.set({ renaming: s.sessionId }) },
+        { id: "rename", label: t("sessionMenu.rename"), icon: "edit", run: () => store.current.set({ renaming: s.sessionId }) },
         archived
           ? { id: "unarchive", label: t("sessionMenu.unarchive"), icon: "unarchive", run: () => unarchive(store.current, s) }
           : { id: "archive", label: archiveMenuLabel(st, s), icon: "archive", run: () => archive(store.current, s), disabled: !canArchive(st, s), title: waits ? t("sessionMenu.stillRunning") : undefined },

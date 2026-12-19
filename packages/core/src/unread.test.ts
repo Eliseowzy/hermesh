@@ -42,6 +42,19 @@ describe("session unread completed watermark", () => {
     expect([...unreadCompletedSessionIds([oldDone, skewedDone, finished], next.state)]).toEqual(["run"]);
   });
 
+  test("what the owner saw on another device is read here", () => {
+    const base: SessionReadState = { baselineMs: at(0).getTime(), seenTurns: { s1: 1 } };
+    const done = session("s1", SessionStatus.IDLE, { updated: 5, turns: 3 });
+    const look = (seen: number) => {
+      done.seenTurns = seen;
+      const { state } = reconcileSessionReadState(base, [done], { nowMs: at(5).getTime(), foreground: true });
+      return [...unreadCompletedSessionIds([done], state)];
+    };
+    expect(look(0)).toEqual(["s1"]);
+    expect(look(2)).toEqual(["s1"]);
+    expect(look(3)).toEqual([]);
+  });
+
   test("viewing in foreground prevents or clears unread; background completion stays unread until foreground", () => {
     const base: SessionReadState = { baselineMs: at(0).getTime(), seenTurns: { s1: 1 } };
     const done = session("s1", SessionStatus.IDLE, { updated: 5, turns: 2 });

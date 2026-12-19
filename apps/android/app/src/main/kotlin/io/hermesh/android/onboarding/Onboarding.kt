@@ -77,6 +77,7 @@ import io.hermesh.android.Guide
 import io.hermesh.android.Haptic
 import io.hermesh.android.InviteLink
 import io.hermesh.android.LocalModel
+import io.hermesh.android.ShareLinks
 import io.hermesh.android.addProfile
 import io.hermesh.android.addressHost
 import io.hermesh.android.base64URL
@@ -376,6 +377,11 @@ fun OnboardingView() {
     }
 
     fun handle(url: URI) {
+        if (ShareLinks.isInvite(url)) {
+            model.pendingShareInvite = url
+            model.onboardingLink = null
+            return
+        }
         model.onboardingLink = null
         InviteLink.of(url)?.let { return follow(it) }
         val s = FirstRun.signIn

@@ -219,6 +219,9 @@ var visitorRPCs = []string{
 	"hermesh.session.v1.SessionService.GetSession",
 	"hermesh.session.v1.SessionService.ListCheckpoints",
 	"hermesh.session.v1.SessionService.ListSessions",
+	"hermesh.session.v1.SessionService.ReadFile",
+	"hermesh.session.v1.SessionService.ReadFileBytes",
+	"hermesh.session.v1.SessionService.ResolveFiles",
 	"hermesh.session.v1.SessionService.SubscribeSession",
 }
 
@@ -367,6 +370,9 @@ func TestVisitorSeesOnlyTheSharedSession(t *testing.T) {
 		"GetSession":      second(v.session.GetSession(bg, &sessionv1.GetSessionRequest{SessionId: other})),
 		"ListCheckpoints": second(v.session.ListCheckpoints(bg, &sessionv1.ListCheckpointsRequest{SessionId: other})),
 		"GetDiff":         second(v.session.GetDiff(bg, &sessionv1.GetDiffRequest{SessionId: other})),
+		"ResolveFiles":    second(v.session.ResolveFiles(bg, &sessionv1.ResolveFilesRequest{SessionId: other, Paths: []string{"a.txt"}})),
+		"ReadFile":        second(v.session.ReadFile(bg, &sessionv1.ReadFileRequest{SessionId: other, Path: "a.txt"})),
+		"ReadFileBytes":   second(v.session.ReadFileBytes(bg, &sessionv1.ReadFileBytesRequest{SessionId: other, Path: "a.txt"})),
 		"DownloadBlob":    second(v.session.DownloadBlob(bg, &sessionv1.DownloadBlobRequest{BlobSha256: "turnitem:" + other + ":x:out"})),
 		"SubscribeSession": func() error {
 			s, err := v.session.SubscribeSession(bg, &sessionv1.SubscribeSessionRequest{SessionId: other})

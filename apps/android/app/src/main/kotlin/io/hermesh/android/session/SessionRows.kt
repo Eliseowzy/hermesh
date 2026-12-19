@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import hermesh.local.v1.Local
+import hermesh.session.v1.SessionOuterClass.Actor
 import hermesh.session.v1.SessionOuterClass.AttachmentRef
 import hermesh.session.v1.SessionOuterClass.Checkpoint
 import hermesh.session.v1.SessionOuterClass.Failure
@@ -86,7 +87,10 @@ import io.hermesh.android.QuoteDraft
 import io.hermesh.android.Route
 import io.hermesh.android.downloadBlob
 import io.hermesh.android.hideKeyboard
+import io.hermesh.android.person
+import io.hermesh.android.personName
 import io.hermesh.android.quotesAreMarks
+import io.hermesh.android.sharedSession
 import io.hermesh.android.syncMigrationIgnoredFiles
 import io.hermesh.android.ui.AgentLogo
 import io.hermesh.android.ui.CollapsibleBubbleText
@@ -113,6 +117,7 @@ import io.hermesh.sessions.DeliverableKind
 import io.hermesh.sessions.EnvironmentMigrationRow
 import io.hermesh.sessions.FailedWorkspaceSwitch
 import io.hermesh.sessions.FileView
+import io.hermesh.sessions.InterrupterAttribution
 import io.hermesh.sessions.ModelSwitchRow
 import io.hermesh.sessions.ParsedOptionLabel
 import io.hermesh.sessions.ReplyDeliverable
@@ -128,7 +133,7 @@ import io.hermesh.sessions.failureHeadline
 import io.hermesh.sessions.failureTitle
 import io.hermesh.sessions.fileBaseName
 import io.hermesh.sessions.fileView
-import io.hermesh.sessions.interrupter
+import io.hermesh.sessions.interruptAttribution
 import io.hermesh.sessions.isArchivable
 import io.hermesh.sessions.isFailed
 import io.hermesh.sessions.isHerConversation
@@ -356,7 +361,7 @@ private fun StepItem(item: TranscriptItem, session: Session, previousTurn: Insta
             val end = item.end
             val f = if (end.hasFailure()) end.failure else null
             if (end.isError && isInterruption(f)) {
-                InterruptNote(end.failure)
+                InterruptNote(end.failure, item.interruptedBy, session.sessionId)
             } else if (end.isError && !(session.isFailed && sameFailure(session.progress.lastFailure, end.failure))) {
                 FailLine(L("Turn %u failed: %@", end.turn, failureTitle(end.failure.kind, end.failure)), end.failure.message)
             }
@@ -364,7 +369,7 @@ private fun StepItem(item: TranscriptItem, session: Session, previousTurn: Insta
         is TranscriptItem.Error -> {
             val e = item.error
             if (e.hasFailure() && isInterruption(e.failure)) {
-                InterruptNote(e.failure)
+                InterruptNote(e.failure, null, session.sessionId)
             } else if (!(session.isFailed && e.hasFailure() && sameFailure(session.progress.lastFailure, e.failure))) {
                 FailLine(if (e.hasFailure()) L("Failed: %@", failureTitle(e.failure.kind, e.failure)) else L("Failed"), e.message)
             }
@@ -375,14 +380,21 @@ private fun StepItem(item: TranscriptItem, session: Session, previousTurn: Insta
 
 /** A turn stopped on purpose: by you, by one of your agents, or by Hermesh. That it can go on, the box under it shows. */
 @Composable
-private fun InterruptNote(f: Failure) {
+private fun InterruptNote(f: Failure, actor: Actor? = null, sessionID: String = "") {
     val model = LocalModel.current
-    val by = interrupter(f)
-    val label = model.clients.firstOrNull { it.clientId == by }?.label
-    val text = when {
-        by == "owner" -> L("You interrupted this turn")
-        label != null -> L("%@ interrupted this turn", AgentLogo.name(label))
-        else -> L("This turn was interrupted")
+    val shared = model.sharedSession(sessionID)
+    val attribution = interruptAttribution(
+        failure = f,
+        actor = actor,
+        myOwnerId = model.status.ownerId,
+        sharedOwnerName = shared?.let { personName(it.sharer) },
+        clientName = { id -> model.clients.firstOrNull { it.clientId == id }?.let { AgentLogo.name(it.label) } },
+        personName = { id, label -> model.person(id, label).name.ifEmpty { null } },
+    )
+    val text = when (attribution) {
+        InterrupterAttribution.You -> L("You interrupted this turn")
+        is InterrupterAttribution.Named -> L("%@ interrupted this turn", attribution.name)
+        InterrupterAttribution.Unknown -> L("This turn was interrupted")
     }
     TurnNote(text)
 }

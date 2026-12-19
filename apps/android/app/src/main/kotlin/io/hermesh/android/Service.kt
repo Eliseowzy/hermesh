@@ -197,6 +197,12 @@ suspend fun AppAPI.manageQueue(r: ManageQueueRequest): ManageQueueResponse = cal
 
 suspend fun AppAPI.updateSession(r: UpdateSessionRequest): UpdateSessionResponse = call("$sessionSvc/UpdateSession", r, UpdateSessionResponse.parser(), 15)
 
+/** The owner has seen how the session's turns ended, up to [turns]. */
+suspend fun AppAPI.markSeen(sessionID: String, turns: Int) {
+    val seen = SeenSession.newBuilder().setSessionId(sessionID).setTurns(turns)
+    call("$sessionSvc/MarkSessionsSeen", MarkSessionsSeenRequest.newBuilder().addSessions(seen).build(), MarkSessionsSeenResponse.parser(), 15)
+}
+
 suspend fun AppAPI.archive(sessionID: String, archived: Boolean, graceSeconds: Int = 0): UpdateSessionResponse {
     val r = UpdateSessionRequest.newBuilder().setCommandId(commandID()).setSessionId(sessionID).setHasArchived(true).setArchived(archived)
     if (archived && graceSeconds > 0) r.archiveGraceSeconds = graceSeconds

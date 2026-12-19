@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect"
@@ -61,6 +62,8 @@ type Host struct {
 
 	mu  sync.Mutex
 	cur *hostSession
+	// input is when a viewer's input last went to this desktop (Unix ms).
+	input atomic.Int64
 
 	// What the helper last said of this desktop (Linux, where a desktop
 	// comes and goes with a login).
@@ -85,6 +88,16 @@ func NewHost(cfg HostConfig) *Host {
 		cfg.Log = slog.Default()
 	}
 	return &Host{cfg: cfg, trace: os.Getenv("HERMESH_SCREEN_TRACE") != ""}
+}
+
+// LastInput is when a viewer's input last went to this desktop, zero for
+// never: the system counts it as a person's.
+func (h *Host) LastInput() time.Time {
+	ms := h.input.Load()
+	if ms == 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(ms)
 }
 
 // Available says whether this machine can show its screen.
@@ -727,6 +740,7 @@ func (s *hostSession) onInput(b []byte) {
 		return
 	}
 	if j, err := helperJSON.Marshal(&in); err == nil {
+		s.h.input.Store(time.Now().UnixMilli())
 		s.rawToHelper(KindInput, j)
 	}
 }

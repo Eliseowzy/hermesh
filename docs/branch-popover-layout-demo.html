@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>分支弹窗优化对比 · Demo</title>
+<style>
+:root{
+  --font:"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif;
+  --mono:"Google Sans Code",ui-monospace,"SF Mono",Menlo,Monaco,Consolas,monospace;
+  --r-sm:6px;--r-md:8px;--r-xl:12px;
+}
+[data-theme="light"]{
+  --page:#ebedf2;--page-fg:#181920;--page-fg2:#606472;--page-card:#ffffff;--page-bd:rgba(0,0,0,.08);
+  --win:#ffffff;--win2:#f4f4f7;--pill:#ffffff;--pill-bd:rgba(0,0,0,.10);
+  --l1:rgba(0,0,0,.86);--l2:rgba(0,0,0,.54);--l3:rgba(0,0,0,.32);
+  --sep:rgba(0,0,0,.075);--fill:rgba(0,0,0,.045);--fill2:rgba(0,0,0,.075);--fill3:rgba(0,0,0,.12);
+  --menu-solid:#f8f8fa;--menu-bd:rgba(0,0,0,.10);
+  --red:#d7333f;--del-fg:#b0232f;--accent:#2f6fd6;
+  --gh-push:#2f7d4a;--gh-push-bg:rgba(47,125,74,.07);--gh-merge:#6e59a5;--gh-merge-bg:rgba(110,89,165,.07);
+  --gh-ahead:#3b6ea8;--gh-ahead-bg:rgba(59,110,168,.07);--gh-dirty:#9e6722;--gh-dirty-bg:rgba(158,103,34,.07);
+  --pop-sh:0 0 0 .5px var(--menu-bd),0 12px 32px rgba(0,0,0,.16);
+  --tip-bg:#1c1d22;--tip-fg:#f4f4f7;
+  color-scheme:light;
+}
+[data-theme="dark"]{
+  --page:#0d0e12;--page-fg:#ececf1;--page-fg2:#9a9ca8;--page-card:#15161b;--page-bd:rgba(255,255,255,.08);
+  --win:#1e1e21;--win2:#26262a;--pill:#29292d;--pill-bd:rgba(255,255,255,.12);
+  --l1:rgba(255,255,255,.88);--l2:rgba(255,255,255,.55);--l3:rgba(255,255,255,.34);
+  --sep:rgba(255,255,255,.09);--fill:rgba(255,255,255,.05);--fill2:rgba(255,255,255,.085);--fill3:rgba(255,255,255,.14);
+  --menu-solid:#2c2c30;--menu-bd:rgba(255,255,255,.12);
+  --red:#de5555;--del-fg:#ff8c94;--accent:#2f71e3;
+  --gh-push:#73a968;--gh-push-bg:rgba(115,169,104,.095);--gh-merge:#9482c4;--gh-merge-bg:rgba(148,130,196,.095);
+  --gh-ahead:#779ed2;--gh-ahead-bg:rgba(119,158,210,.095);--gh-dirty:#c49a55;--gh-dirty-bg:rgba(196,154,85,.095);
+  --pop-sh:0 0 0 .5px var(--menu-bd),0 14px 36px rgba(0,0,0,.48);
+  --tip-bg:#111216;--tip-fg:#f0f0f4;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--page-fg);font-family:var(--font);font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1160px;margin:0 auto;padding:32px 28px 64px}
+header{display:flex;align-items:flex-start;gap:16px;margin-bottom:26px}
+header h1{margin:0 0 6px;font-size:20px;font-weight:600;letter-spacing:-.01em}
+header p{margin:0;color:var(--page-fg2);max-width:780px}
+.theme{margin-left:auto;flex:none;height:30px;padding:0 13px;border-radius:999px;border:0;background:var(--page-card);color:var(--page-fg);box-shadow:0 0 0 .5px var(--page-bd);font:inherit;font-size:12px;cursor:pointer}
+.theme:hover{background:var(--fill2)}
+
+h2{font-size:14.5px;font-weight:600;margin:34px 0 4px;display:flex;align-items:center;gap:8px}
+.sub{color:var(--page-fg2);margin:0 0 14px;font-size:12.5px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(300px,1fr));gap:18px;align-items:start}
+.grid.two{grid-template-columns:repeat(2,minmax(340px,1fr))}
+@media (max-width:1080px){.grid{grid-template-columns:repeat(2,minmax(300px,1fr))}}
+@media (max-width:720px){.grid,.grid.two{grid-template-columns:1fr}}
+
+.frame{background:var(--page-card);border-radius:14px;box-shadow:0 0 0 .5px var(--page-bd);padding:14px 14px 16px;display:flex;flex-direction:column;gap:10px}
+.frame.rec{box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 55%,transparent),0 10px 28px rgba(0,0,0,.18)}
+.frame-hd{display:flex;align-items:center;gap:8px}
+.frame-hd .cap{font-size:12.5px;font-weight:600;color:var(--page-fg)}
+.badge{font-size:10.5px;font-weight:600;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+[data-theme="dark"] .badge{color:#8ab4f8}
+.badge.muted{background:var(--fill2);color:var(--page-fg2);font-weight:500}
+.meta-h{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--page-fg2)}
+
+.notes{margin:2px 0 0;padding:0 0 0 16px;font-size:12px;color:var(--page-fg2)}
+.notes li{margin:2.5px 0}
+.notes b{color:var(--page-fg);font-weight:550}
+
+/* Window slice mimicking real conversation tail */
+.win{position:relative;width:100%;min-height:244px;background:var(--win);border-radius:12px;padding:16px 14px 14px;display:flex;flex-direction:column;justify-content:flex-end;overflow:visible;box-shadow:inset 0 0 0 .5px var(--sep)}
+.win.compact{min-height:192px}
+.conv-bg{position:absolute;inset:12px 14px auto 14px;font-size:12.5px;line-height:1.65;color:var(--l3);pointer-events:none;user-select:none;opacity:.45;overflow:hidden;max-height:140px}
+.conv-bg code{font-family:var(--mono);font-size:11.5px;background:var(--fill2);padding:1px 4px;border-radius:4px}
+
+.ic{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* ---- Capsule ---- */
+.gc-row{position:relative;align-self:flex-start;max-width:100%;z-index:2}
+.gc-track{display:inline-flex;align-items:center;height:28px;padding:2px;border-radius:18px;background:var(--pill);box-shadow:0 0 0 .5px var(--pill-bd),0 4px 14px rgba(0,0,0,.14)}
+.gc-seg{height:24px;border:0;border-radius:16px;background:none;padding:0 9px;display:inline-flex;align-items:center;gap:5.5px;font-size:12px;color:var(--l2);font-family:inherit;cursor:pointer;transition:background .12s,color .12s}
+.gc-seg:hover{color:var(--l1)}
+.gc-seg.on{background:rgba(255,255,255,.115);color:var(--l1);box-shadow:inset 0 .5px 0 rgba(255,255,255,.12),0 1px 3px rgba(0,0,0,.24)}
+[data-theme="light"] .gc-seg.on{background:var(--win);box-shadow:0 0 0 .5px var(--sep),0 1px 2.5px rgba(0,0,0,.08)}
+.gc-ic{width:13.5px;height:13.5px;stroke-width:1.45}
+.t-dirty{color:var(--gh-dirty)}.t-unpushed{color:var(--gh-ahead)}.t-pushed{color:var(--gh-push)}.t-merged{color:var(--gh-merge)}
+.gc-br{font-family:var(--mono);font-size:11.5px;white-space:nowrap}
+.gc-pr{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--l1)}
+.gc-sep{width:1px;height:11px;margin:0 1px;background:var(--sep)}
+.gc-right{font-family:var(--mono);font-size:11.5px;font-weight:500;gap:5px;cursor:default}
+.gc-add{color:var(--gh-push)}.gc-del{color:var(--red)}
+.gc-dot{width:5.5px;height:5.5px;border-radius:50%;margin-left:1px}
+.gc-dot.dirty{background:var(--gh-dirty)}
+.gc-dot.unpushed{background:var(--gh-ahead)}
+
+/* ---- Popover shells ---- */
+.gc-pop{position:relative;width:316px;max-width:100%;margin-bottom:8px;border-radius:12px;background:var(--win2);box-shadow:var(--pop-sh);z-index:3;transition:opacity .14s,transform .14s}
+.gc-pop.hidden{opacity:0;transform:translateY(4px) scale(.98);pointer-events:none}
+.gc-pop-card{padding:8px 8px 6px}
+.gc-pop-acts{padding:0 5px 5px;display:flex;flex-direction:column}
+
+/* Single-layer popover (Option A / C): eliminates outer nested card chrome */
+.gc-pop.single{padding:0;background:var(--win2)}
+.gc-pop.single .sg{border-radius:12px;padding:10px 11px;box-shadow:none}
+.gc-pop.single .sg.unpushed{box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-ahead) 22%,transparent)}
+.gc-pop.single .sg.dirty{box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-dirty) 22%,transparent)}
+.gc-pop.single .sg.pushed{box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-push) 22%,transparent)}
+.gc-pop.single .sg.merged{box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-merge) 22%,transparent)}
+.gc-pop.single .sg.clean{box-shadow:inset 0 0 0 .5px var(--sep)}
+
+/* Option B: compact single-row subtle footer bar */
+.gc-pop.footer-b{padding:0;overflow:visible}
+.gc-pop.footer-b .sg{border-radius:12px 12px 0 0;padding:10px 11px;box-shadow:none}
+.gc-pop-bar{display:flex;align-items:center;height:30px;padding:0 4px;border-top:.5px solid var(--sep);background:color-mix(in srgb,var(--win) 40%,var(--win2));border-radius:0 0 12px 12px}
+.gc-bar-btn{flex:1;height:24px;border:0;border-radius:6px;background:none;display:inline-flex;align-items:center;justify-content:center;gap:5.5px;font:inherit;font-size:11.5px;color:var(--l2);cursor:pointer;transition:background .12s,color .12s}
+.gc-bar-btn:hover{background:var(--fill2);color:var(--l1)}
+.gc-bar-btn .ic{width:12.5px;height:12.5px;opacity:.85}
+.gc-bar-sep{width:1px;height:12px;background:var(--sep);flex:none}
+
+/* Menu items */
+.mi{width:100%;height:30px;border:0;border-radius:var(--r-sm);background:none;padding:0 9px;display:flex;align-items:center;gap:8px;font:inherit;font-size:12.5px;color:var(--l1);cursor:pointer;text-align:left}
+.mi:hover{background:var(--fill)}
+.mi .ic{color:var(--l2)}
+.msep{height:0;border-top:.5px solid var(--sep);margin:4px 4px}
+
+/* ---- Delivery card (.shover-git) ---- */
+.sg{--git-c:var(--l2);border-radius:var(--r-md);padding:8px 9px;background:var(--fill);box-shadow:inset 0 0 0 .5px var(--sep);display:flex;flex-direction:column;gap:6px}
+.sg.pushed{--git-c:var(--gh-push);background:var(--gh-push-bg);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-push) 16%,transparent)}
+.sg.merged{--git-c:var(--gh-merge);background:var(--gh-merge-bg);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-merge) 16%,transparent)}
+.sg.unpushed{--git-c:var(--gh-ahead);background:var(--gh-ahead-bg);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-ahead) 16%,transparent)}
+.sg.dirty{--git-c:var(--gh-dirty);background:var(--gh-dirty-bg);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-dirty) 16%,transparent)}
+
+.sg-top{display:flex;align-items:center;gap:6px;min-width:0}
+.sg-top>.ic{color:var(--git-c);stroke-width:1.45}
+.sg-state{font-size:12px;font-weight:600;color:var(--git-c);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-flex;align-items:center;gap:3px}
+.sg-state.link{cursor:pointer}
+.sg-state.link:hover{text-decoration:underline;text-underline-offset:2px}
+.sg-state .ext{width:10px;height:10px;opacity:.6;stroke-width:1.65}
+
+/* Header utility icon buttons (Option A) */
+.sg-tools{margin-left:auto;display:inline-flex;align-items:center;gap:2px;flex:none;margin:-2px -2px -2px auto}
+.sg-tbtn{position:relative;width:20px;height:20px;border:0;border-radius:4px;background:none;color:var(--l2);opacity:.68;display:inline-grid;place-items:center;cursor:pointer;transition:opacity .12s,background .12s,color .12s}
+.sg-tools+.copy{margin-left:2px}
+.sg:hover .sg-tbtn{opacity:.85}
+.sg-tbtn:hover,.sg-tbtn:focus-visible{opacity:1;background:var(--fill2);color:var(--l1);outline:none}
+.sg-tbtn .ic{width:13px;height:13px;stroke-width:1.45}
+.sg-tbtn::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 6px);right:0;white-space:nowrap;padding:3px 7px;border-radius:6px;background:var(--tip-bg);color:var(--tip-fg);font-size:11px;font-weight:500;box-shadow:0 4px 12px rgba(0,0,0,.28);opacity:0;transform:translateY(2px);pointer-events:none;transition:opacity .12s,transform .12s;z-index:10}
+.sg-tbtn:hover::after,.sg-tbtn:focus-visible::after{opacity:1;transform:none}
+
+.sg-row{display:flex;align-items:center;gap:5px;font-size:11.5px;line-height:16px;color:var(--l2);min-width:0}
+.sg-row.commit{align-items:flex-start}
+.sg-row.commit>.ic{margin-top:2px}
+.sg-row>.ic{width:12.5px;height:12.5px;color:var(--l3)}
+.ref{display:inline-flex;align-items:center;gap:3px;font-family:var(--mono);font-size:11px;height:18px;line-height:18px;color:var(--l1);background:color-mix(in srgb,var(--win) 55%,var(--fill2));padding:0 5px;border-radius:4px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ref.link{cursor:pointer}
+.ref.link:hover{background:color-mix(in srgb,var(--git-c) 14%,var(--fill2))}
+.ref .ext,.pr-link .ext{width:10px;height:10px;opacity:.58;stroke-width:1.65}
+.arr{color:var(--l3);font-size:11px;flex:none}
+.remote{font-family:var(--mono);color:var(--l3);font-size:10.5px;flex:none}
+.copy{margin-left:auto;margin-right:-2px;flex:none;width:20px;height:20px;border:0;background:none;display:inline-grid;place-items:center;border-radius:4px;color:var(--l3);opacity:.65;cursor:pointer;transition:opacity .12s,background .12s,color .12s}
+.copy:hover{opacity:1;background:var(--fill2);color:var(--l1)}
+.copy.copied{opacity:1;color:var(--gh-push)}
+.copy .ic{width:11.5px;height:11.5px;stroke-width:1.5}
+.sha{font-family:var(--mono);font-size:11px;color:var(--l2);flex:none}
+.subj{flex:1;min-width:0;line-height:1.38;color:var(--l1);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pr-link{display:inline-flex;align-items:center;gap:4px;color:var(--l1);cursor:pointer}
+.pr-link:hover{text-decoration:underline;text-underline-offset:2px}
+
+/* Group repo list */
+.repos{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.repo{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px}
+.repo-name{font-weight:500;color:var(--l1)}
+.repo-st{display:inline-flex;align-items:center;gap:4px}
+.repo-st.dirty{color:var(--gh-dirty)}
+.repo-st.unpushed{color:var(--gh-ahead)}
+.repo-st.pushed{color:var(--gh-push)}
+.repo-st .ic{width:12.5px;height:12.5px}
+
+/* Split action button */
+.ga{position:relative;display:flex;height:29px;margin-top:3px;border-radius:7px;background:color-mix(in srgb,var(--git-c) 15%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--git-c) 30%,transparent)}
+.ga>button{border:0;background:none;font:inherit;color:var(--l1);cursor:pointer;transition:background .12s}
+.ga>button:hover,.ga-more.on{background:color-mix(in srgb,var(--git-c) 12%,transparent)}
+.ga-main{flex:1;min-width:0;display:flex;align-items:center;gap:7px;padding:0 10px;font-size:12.5px;font-weight:600;border-radius:7px 0 0 7px;text-align:left}
+.ga-main .ic{color:var(--git-c);stroke-width:1.5}
+.ga-more{width:30px;display:grid;place-items:center;border-left:.5px solid color-mix(in srgb,var(--git-c) 30%,transparent)!important;border-radius:0 7px 7px 0}
+.ga-more .ic{width:12px;height:12px;color:var(--l2)}
+
+/* Dropdown */
+.dd{position:absolute;right:0;top:calc(100% + 5px);min-width:226px;z-index:20;padding:5px;border-radius:10px;background:var(--menu-solid);box-shadow:var(--pop-sh)}
+.dd .mi{height:28px;font-size:12.5px}
+.dd .mi .chk{margin-left:auto;color:var(--l2);width:12px;height:12px}
+.dd .mi .chk.off{visibility:hidden}
+
+/* Toast */
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(10px);padding:7px 14px;border-radius:999px;background:var(--tip-bg);color:var(--tip-fg);font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.32);opacity:0;pointer-events:none;transition:opacity .16s,transform .16s;z-index:100}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>分支弹窗优化对比 · 交互 Demo</h1>
+      <p>针对「在访达中打开 / 在终端中打开」在底部占据过大面积、形成双层套娃的问题，使用你截图里的真实场景（<code>pr-266-omp → main</code>，4 个本地提交待推送）对比 4 种形态。所有按钮、下拉菜单、图标和胶囊均可直接点击体验。</p>
+    </div>
+    <button class="theme" id="theme">切换浅色</button>
+  </header>
+
+  <h2>1 · 四种方案横向对比（同场景、等比渲染）</h2>
+  <p class="sub">注意观察弹窗总高度、外层是否“框套框”，以及主按钮「推送并创建 PR」距离底部分支胶囊（鼠标落点）的距离。</p>
+  <div class="grid two" id="compare"></div>
+
+  <h2>2 · 方案 A（推荐）在全部边界状态下的表现</h2>
+  <p class="sub">验证右上角图标按钮在：有未提交改动、PR 已开启（无主按钮）、已合并、工作区干净、非 Git 目录、以及多仓库工作区下是否都自然统一。</p>
+  <div class="grid" id="states"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const P = {
+  gitDirty:'<rect x="2.4" y="2.4" width="11.2" height="11.2" rx="2.4"/><circle cx="8" cy="8" r="2.1" fill="currentColor" stroke="none"/>',
+  gitUnpushed:'<circle cx="8" cy="11.6" r="1.75"/><path d="M3.2 11.6h3M9.8 11.6h3M8 8.2V2.6M5.5 5.1L8 2.6l2.5 2.5"/>',
+  gitPushed:'<circle cx="4.5" cy="3.8" r="1.55"/><circle cx="4.5" cy="12.2" r="1.55"/><circle cx="11.5" cy="12.2" r="1.55"/><path d="M4.5 5.4v5.2M11.5 10.6V5.6c0-1.1-.9-1.8-2-1.8H8"/><path d="M9.5 2.2L7.8 3.8l1.7 1.6"/>',
+  gitMerged:'<circle cx="4.5" cy="3.8" r="1.55"/><circle cx="4.5" cy="12.2" r="1.55"/><circle cx="11.8" cy="8.8" r="1.55"/><path d="M4.5 5.4v5.2M4.5 5.4c0 2.5 2.4 3.4 5.7 3.4"/>',
+  gitCommit:'<circle cx="8" cy="8" r="2.3"/><path d="M1.8 8h3.9M10.3 8h3.9"/>',
+  branch:'<circle cx="4.8" cy="3.8" r="1.5"/><circle cx="4.8" cy="12.2" r="1.5"/><circle cx="11.2" cy="5.4" r="1.5"/><path d="M4.8 5.3v5.4M11.2 6.9c0 2.4-2.2 3-6.4 3.7"/>',
+  copy:'<rect x="5.2" y="5.2" width="8" height="8" rx="1.6"/><path d="M10.8 5.2V3.8c0-.6-.5-1.1-1.1-1.1H3.9c-.6 0-1.1.5-1.1 1.1v5.8c0 .6.5 1.1 1.1 1.1h1.3"/>',
+  ext:'<path d="M6.5 3.2H4c-.7 0-1.2.5-1.2 1.2V12c0 .7.5 1.2 1.2 1.2h7.6c.7 0 1.2-.5 1.2-1.2V9.5M9.3 2.8h3.9v3.9M13.2 2.8L7.5 8.5"/>',
+  folder:'<path d="M1.8 4.4c0-.7.5-1.2 1.2-1.2h3l1.4 1.5H13c.7 0 1.2.5 1.2 1.2V12c0 .7-.5 1.2-1.2 1.2H3c-.7 0-1.2-.5-1.2-1.2z"/>',
+  terminal:'<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M4.6 6.3l2 1.7-2 1.7M8.2 10h3.2"/>',
+  chevD:'<path d="M4.5 6.3L8 9.8l3.5-3.5"/>',
+  check:'<path d="M3.4 8.4l3 3 6.2-6.8"/>',
+};
+const ic = (n, c='') => `<svg class="ic ${c}" viewBox="0 0 16 16" aria-hidden="true">${P[n]}</svg>`;
+
+const A = {
+  commitPushPr:   {label:'提交、推送并创建 PR', icon:'gitPushed'},
+  commitPushDraft:{label:'提交、推送并创建草稿 PR', icon:'gitPushed'},
+  commitPush:     {label:'提交并推送', icon:'gitUnpushed'},
+  commitOnly:     {label:'仅提交', icon:'gitCommit'},
+  pushPr:         {label:'推送并创建 PR', icon:'gitPushed'},
+  pushDraft:      {label:'推送并创建草稿 PR', icon:'gitPushed'},
+  push:           {label:'推送', icon:'gitUnpushed'},
+  createPr:       {label:'创建 PR', icon:'gitPushed'},
+  createDraft:    {label:'创建草稿 PR', icon:'gitPushed'},
+};
+
+const BG_TEXT = `<div class="conv-bg"><code>(compile)</code> 全部通过，分支规则要求的唯一一项检查也在已就绪状态，可以正常合并。所以接下来可以直接提交推送或打开 PR。</div>`;
+
+function capsule({tone, icon, text, pr, dot, ins, del, id}){
+  return `<div class="gc-row"><div class="gc-track">
+    <button class="gc-seg on" data-toggle="${id}">${ic(icon,'gc-ic '+(tone?'t-'+tone:''))}${pr?`<span class="gc-pr">#${pr}</span>`:`<span class="gc-br">${text}</span>`}${dot?`<span class="gc-dot ${dot}"></span>`:''}</button>
+    ${ins!=null?`<span class="gc-sep"></span><span class="gc-seg gc-right"><span class="gc-add">+${ins}</span>${del?`<span class="gc-del">−${del}</span>`:''}</span>`:''}
+  </div></div>`;
+}
+
+function headerTools(){
+  return `<span class="sg-tools">
+    <button class="sg-tbtn" data-toast="已在访达中打开工作目录" data-tip="在访达中打开" aria-label="在访达中打开">${ic('folder')}</button>
+    <button class="sg-tbtn" data-toast="已在终端中打开工作目录" data-tip="在终端中打开" aria-label="在终端中打开">${ic('terminal')}</button>
+  </span>`;
+}
+
+function splitBtn(s, id){
+  const main = A[s.main];
+  return `<div class="ga" data-id="${id}">
+    <button class="ga-main" data-toast="已发送给 Agent：${main.label}">${ic(main.icon)}<span class="lbl">${main.label}</span></button>
+    <button class="ga-more" aria-label="更多操作">${ic('chevD')}</button>
+  </div>`;
+}
+
+function deliveryCard(s, id, {showHeaderTools=false}={}){
+  if (s.group) {
+    return `<div class="sg clean">
+      <ul class="repos">
+        ${s.group.map(r=>`<li class="repo">
+          <span class="repo-name">${r.name}</span>
+          <span class="repo-st ${r.tone}">${ic(r.icon)}<span>${r.label}</span></span>
+        </li>`).join('')}
+      </ul>
+      <div class="sg-row">
+        ${ic('branch')}<span class="ref">${s.branch}</span>
+        ${showHeaderTools ? headerTools() : ''}
+        <button class="copy" data-copy="${s.branch}" title="复制分支名">${ic('copy')}</button>
+      </div>
+    </div>`;
+  }
+  const prRow = s.prRow ? `<div class="sg-row">${ic(s.prRow.icon)}<span class="pr-link" data-toast="在 GitHub 打开 ${s.prRow.label}">${s.prRow.label}${ic('ext','ext')}</span></div>` : '';
+  const tgt = s.remote ? `<span class="arr">→</span><span class="remote">${s.remote}</span>`
+    : s.target ? `<span class="arr">→</span><span class="ref link" data-toast="在 GitHub 打开 ${s.target}">${s.target}${ic('ext','ext')}</span>` : '';
+  const branchRow = s.branch ? `<div class="sg-row">
+    ${ic('branch')}
+    <span class="ref ${s.branchLink?'link':''}" ${s.branchLink?`data-toast="在 GitHub 打开 ${s.branch}"`:''}>${s.branch}${s.branchLink?ic('ext','ext'):''}</span>
+    ${tgt}
+    <button class="copy" data-copy="${s.branch}" title="复制分支名">${ic('copy')}</button>
+  </div>` : '';
+  const commitRow = s.commit ? `<div class="sg-row commit">${ic('gitCommit')}<span class="sha">${s.commit[0]}</span><span class="subj">${s.commit[1]}</span></div>` : '';
+  return `<div class="sg ${s.tone}">
+    <div class="sg-top">
+      ${ic(s.icon)}
+      <span class="sg-state ${s.labelLink?'link':''}" ${s.labelLink?`data-toast="在 GitHub 打开 ${s.label}"`:''}>${s.label}${s.labelLink?ic('ext','ext'):''}</span>
+      ${showHeaderTools ? headerTools() : ''}
+    </div>
+    ${prRow}
+    ${branchRow}
+    ${commitRow}
+    ${s.main ? splitBtn(s, id) : ''}
+  </div>`;
+}
+
+const SAMPLE = {
+  tone:'unpushed',
+  icon:'gitUnpushed',
+  label:'4 个本地提交待推送',
+  branch:'pr-266-omp',
+  target:'main',
+  commit:['40afbfbf9','OMP: pass the provider onboarding checks and name flat models only…'],
+  main:'pushPr',
+  more:['pushPr','pushDraft','push'],
+};
+
+const COMPARE_DATA = [
+  {
+    id:'cur',
+    cap:'现状',
+    badge:'当前线上',
+    badgeCls:'muted',
+    pop: () => `<div class="gc-pop" data-pop="cur">
+      <div class="gc-pop-card">${deliveryCard(SAMPLE,'cur')}</div>
+      <div class="gc-pop-acts">
+        <button class="mi" data-toast="已在访达中打开工作目录">${ic('folder')}<span>在访达中打开</span></button>
+        <button class="mi" data-toast="已在终端中打开工作目录">${ic('terminal')}<span>在终端中打开</span></button>
+      </div>
+    </div>`,
+    notes:[
+      '底部两个 30px 整行按钮占了约 <b>35% 高度</b>，把主按钮顶离鼠标落点',
+      '为了包住下方菜单，外层多了一层 <b>双层套娃边框</b>',
+    ],
+  },
+  {
+    id:'optA',
+    cap:'方案 A · 右上角轻量图标',
+    badge:'推荐',
+    rec:true,
+    pop: () => `<div class="gc-pop single" data-pop="optA">
+      ${deliveryCard(SAMPLE,'optA',{showHeaderTools:true})}
+    </div>`,
+    notes:[
+      '<b>去掉外层套娃</b>，弹窗本身就是单层状态卡片，高度从 214px 直降到 139px（-35%）',
+      '访达 / 终端收到标题行右侧（原本全空），与下方复制按钮垂直对齐，hover 出 tooltip',
+      '<b>推送并创建 PR</b> 落在最底部，紧贴分支胶囊（鼠标落点）',
+    ],
+  },
+  {
+    id:'optB',
+    cap:'方案 B · 底部单行轻底栏',
+    badge:'折中',
+    badgeCls:'muted',
+    pop: () => `<div class="gc-pop footer-b" data-pop="optB">
+      ${deliveryCard(SAMPLE,'optB')}
+      <div class="gc-pop-bar">
+        <button class="gc-bar-btn" data-toast="已在访达中打开工作目录">${ic('folder')}<span>访达</span></button>
+        <span class="gc-bar-sep"></span>
+        <button class="gc-bar-btn" data-toast="已在终端中打开工作目录">${ic('terminal')}<span>终端</span></button>
+      </div>
+    </div>`,
+    notes:[
+      '去掉套娃并把两行压成 <b>30px 单行对分底栏</b>，保留文字标签更易扫读',
+      '比现状轻很多，但主按钮下方仍隔着一层底栏',
+    ],
+  },
+  {
+    id:'optC',
+    cap:'方案 C · 收进 ▾ 菜单',
+    badge:'最简主界面',
+    badgeCls:'muted',
+    inMenu:true,
+    pop: () => `<div class="gc-pop single" data-pop="optC">
+      ${deliveryCard(SAMPLE,'optC')}
+    </div>`,
+    notes:[
+      '主弹窗最纯粹，点右侧 <b>▾</b> 展开后在分割线下方可见访达 / 终端',
+      '缺点：当分支处于 <b>已同步 / 已合并 / 干净</b>（无主按钮）时，入口会消失，需要额外兜底',
+    ],
+  },
+];
+
+const stateById = {};
+
+document.getElementById('compare').innerHTML = COMPARE_DATA.map(x => {
+  stateById[x.id] = { ...SAMPLE, inMenu: Boolean(x.inMenu) };
+  return `<div class="frame ${x.rec?'rec':''}">
+    <div class="frame-hd">
+      <span class="cap">${x.cap}</span>
+      <span class="badge ${x.badgeCls||''}">${x.badge}</span>
+      <span class="meta-h" data-h="${x.id}"></span>
+    </div>
+    <div class="win">
+      ${BG_TEXT}
+      ${x.pop()}
+      ${capsule({tone:'unpushed', icon:'branch', text:'pr-266-omp', ins:'694', del:'8,634', id:x.id})}
+    </div>
+    <ul class="notes">${x.notes.map(n=>`<li>${n}</li>`).join('')}</ul>
+  </div>`;
+}).join('');
+
+/* ---------- Section 2: Option A across all states ---------- */
+const STATES = [
+  {
+    id:'st-dirty',
+    cap:'有未提交改动',
+    s:{tone:'dirty', icon:'gitDirty', label:'12 个文件改动未提交', branch:'pr-266-omp', target:'main', main:'commitPushPr', more:['commitPushPr','commitPushDraft','commitPush','commitOnly']},
+    capProps:{tone:'dirty', icon:'branch', text:'pr-266-omp', ins:'253', del:'21'},
+  },
+  {
+    id:'st-pr-open',
+    cap:'PR 已开启，已同步（无主按钮）',
+    s:{tone:'pushed', icon:'gitPushed', label:'PR #266 · 已开启', labelLink:true, branch:'pr-266-omp', branchLink:true, remote:'origin', commit:['40afbfbf9','OMP: pass the provider onboarding checks and name flat models only…']},
+    capProps:{tone:'pushed', icon:'gitPushed', pr:266, ins:'694', del:'8,634'},
+  },
+  {
+    id:'st-pr-dirty',
+    cap:'PR 已开启，又有本地改动',
+    s:{tone:'dirty', icon:'gitDirty', label:'3 个文件改动未提交', prRow:{icon:'gitPushed', label:'PR #266 · 已开启'}, branch:'pr-266-omp', target:'main', main:'commitPush', more:['commitPush','commitOnly']},
+    capProps:{tone:'pushed', icon:'gitPushed', pr:266, dot:'dirty', ins:'712', del:'8,634'},
+  },
+  {
+    id:'st-merged',
+    cap:'已合并至 main（无主按钮）',
+    s:{tone:'merged', icon:'gitMerged', label:'PR #266 · 已合并至 main', labelLink:true, branch:'pr-266-omp', target:'main', commit:['0114285','Sharing: direct connections, the desktop UI and invites by email']},
+    capProps:{tone:'merged', icon:'gitMerged', pr:266, ins:'694', del:'8,634'},
+  },
+  {
+    id:'st-clean',
+    cap:'工作区干净 / 非 Git 目录',
+    s:{tone:'clean', icon:'check', label:'工作区干净', branch:'main'},
+    capProps:{tone:'', icon:'branch', text:'main'},
+  },
+  {
+    id:'st-group',
+    cap:'多仓库工作区（Group）',
+    s:{group:[
+      {name:'hermesh', tone:'unpushed', icon:'gitUnpushed', label:'4 个本地提交待推送'},
+      {name:'hermesh-docs', tone:'pushed', icon:'gitPushed', label:'PR #42 · 已开启'},
+    ], branch:'pr-266-omp'},
+    capProps:{tone:'unpushed', icon:'branch', text:'pr-266-omp', ins:'694', del:'8,634'},
+  },
+];
+
+document.getElementById('states').innerHTML = STATES.map(x => {
+  stateById[x.id] = x.s;
+  return `<div class="frame">
+    <div class="frame-hd"><span class="cap">${x.cap}</span></div>
+    <div class="win compact">
+      <div class="gc-pop single" data-pop="${x.id}">
+        ${deliveryCard(x.s, x.id, {showHeaderTools:true})}
+      </div>
+      ${capsule({...x.capProps, id:x.id})}
+    </div>
+  </div>`;
+}).join('');
+
+/* Measure rendered popover heights */
+function measureHeights(){
+  COMPARE_DATA.forEach(x => {
+    const pop = document.querySelector(`[data-pop="${x.id}"]`);
+    const badge = document.querySelector(`[data-h="${x.id}"]`);
+    if (pop && badge) badge.textContent = `高 ${Math.round(pop.getBoundingClientRect().height)}px`;
+  });
+}
+requestAnimationFrame(measureHeights);
+
+/* Toast */
+let toastTimer;
+function showToast(msg){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>el.classList.remove('show'), 1800);
+}
+
+/* Dropdown & interactions */
+const defaults = {};
+function closeAllDD(){
+  document.querySelectorAll('.dd').forEach(d=>d.remove());
+  document.querySelectorAll('.ga-more.on').forEach(b=>b.classList.remove('on'));
+}
+function openDD(ga){
+  closeAllDD();
+  const id = ga.dataset.id;
+  const s = stateById[id];
+  const cur = defaults[id] || s.main;
+  const dd = document.createElement('div');
+  dd.className = 'dd';
+  dd.innerHTML = s.more.map(k => `<button class="mi" data-pick="${k}">${ic(A[k].icon)}<span>${A[k].label}</span>${ic('check','chk '+(k===cur?'':'off'))}</button>`).join('')
+    + (s.inMenu ? `<div class="msep"></div>
+      <button class="mi" data-toast="已在访达中打开工作目录">${ic('folder')}<span>在访达中打开</span></button>
+      <button class="mi" data-toast="已在终端中打开工作目录">${ic('terminal')}<span>在终端中打开</span></button>` : '');
+  ga.querySelector('.ga-more').classList.add('on');
+  ga.appendChild(dd);
+}
+
+document.addEventListener('click', e => {
+  const toggle = e.target.closest('[data-toggle]');
+  if (toggle) {
+    const id = toggle.dataset.toggle;
+    const pop = document.querySelector(`[data-pop="${id}"]`);
+    if (pop) {
+      const hidden = pop.classList.toggle('hidden');
+      toggle.classList.toggle('on', !hidden);
+      closeAllDD();
+    }
+    return;
+  }
+  const pick = e.target.closest('[data-pick]');
+  if (pick) {
+    const ga = pick.closest('.ga');
+    const id = ga.dataset.id;
+    const k = pick.dataset.pick;
+    defaults[id] = k;
+    const main = ga.querySelector('.ga-main');
+    main.innerHTML = ic(A[k].icon) + `<span class="lbl">${A[k].label}</span>`;
+    main.dataset.toast = `已发送给 Agent：${A[k].label}`;
+    showToast(`已切换并执行：${A[k].label}`);
+    closeAllDD();
+    return;
+  }
+  const more = e.target.closest('.ga-more');
+  if (more) {
+    e.stopPropagation();
+    const ga = more.closest('.ga');
+    if (ga.querySelector('.dd')) closeAllDD();
+    else openDD(ga);
+    return;
+  }
+  const cp = e.target.closest('[data-copy]');
+  if (cp) {
+    cp.classList.add('copied');
+    cp.innerHTML = ic('check');
+    showToast(`已复制分支名：${cp.dataset.copy}`);
+    setTimeout(()=>{ cp.classList.remove('copied'); cp.innerHTML = ic('copy'); }, 1400);
+    return;
+  }
+  const t = e.target.closest('[data-toast]');
+  if (t) {
+    showToast(t.dataset.toast);
+    closeAllDD();
+    return;
+  }
+  if (!e.target.closest('.dd')) closeAllDD();
+});
+
+document.getElementById('theme').onclick = e => {
+  const h = document.documentElement;
+  const dark = h.dataset.theme === 'dark';
+  h.dataset.theme = dark ? 'light' : 'dark';
+  e.target.textContent = dark ? '切换深色' : '切换浅色';
+};
+</script>
+</body>
+</html>

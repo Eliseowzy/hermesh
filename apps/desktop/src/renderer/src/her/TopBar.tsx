@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 import { useTranslation } from "react-i18next";
 import { botWorking, runningAgents, type SessionView } from "@hermesh/her-client";
 import { SessionStatus, type Session } from "@hermesh/proto/session";
-import { isArchivable, isChannelPlace } from "@hermesh/core";
+import { isArchivable } from "@hermesh/core";
 import { Icon } from "../icons";
 import { setSidebar } from "../layout";
 import { archive, archiveMenuLabel, canArchive, confirmDelete, togglePin, unarchive } from "../Sidebar";
@@ -160,11 +160,9 @@ function MoreMenu({ task }: { task?: Session }) {
                   {t(task.pinned ? "common:sessionMenu.unpin" : "common:sessionMenu.pin")}
                 </Item>
               )}
-              {!isChannelPlace(task) && (
-                <Item onClick={() => (menu.close(), setSidebar(st, true), st.set({ renaming: task.sessionId }))}>
-                  {t("common:sessionMenu.rename")}
-                </Item>
-              )}
+              <Item onClick={() => (menu.close(), setSidebar(st, true), st.set({ renaming: task.sessionId }))}>
+                {t("common:sessionMenu.rename")}
+              </Item>
               <Item
                 disabled={!archivable}
                 title={waits ? t("common:sessionMenu.stillRunning") : undefined}

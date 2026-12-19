@@ -74,7 +74,13 @@ type desktopFixture struct {
 	Feishu string `json:"feishu,omitempty"`
 	// Weixin is a fake WeChat: POST /e2e/scan scans its QR code.
 	Weixin string `json:"weixin,omitempty"`
-	owner  *ownerMac
+	// IconRepo is the repository of project aurora, which has icons, and Metrics where this Mac's hermeshd says
+	// what its looks at projects came to (project-icons.spec.ts).
+	IconRepo string `json:"iconRepo,omitempty"`
+	Metrics  string `json:"metrics,omitempty"`
+	// Phone is a phone of the owner's, played by the test (TestDesktopActivity).
+	Phone string `json:"phone,omitempty"`
+	owner *ownerMac
 }
 
 // freshOwner is an owner daemon not set up yet: its socket, a relay of its
@@ -154,7 +160,7 @@ func TestDesktop(t *testing.T) {
 		if name == "provider-maintenance" || name == "provider-versions" || name == "provider-install-login" || name == "session-import" || name == "session-import-first" { // Uses dedicated fixtures (TestDesktopSessionImport and TestDesktopFirstRunImport have their own).
 			continue
 		}
-		if name == "packaged" || name == "update" || name == "remote-update" || name == "her" || name == "her-pdf" || name == "her-notifications" || name == "her-chatgpt" || name == "her-older" || name == "her-before" || name == "her-reply" || name == "progress" || name == "her-deliveries" || name == "her-page" || name == "her-conversations" || name == "her-provider-install" || name == "her-long" || name == "coldstart" || name == "remote-desktop" || name == "office-relay" || name == "her-channels" { // TestDesktopHerChannels, TestDesktopPackaged, TestDesktopUpdate, TestDesktopRemoteMachineUpdate, TestDesktopHer, TestDesktopHerChatGPT, TestDesktopHerOlder, TestDesktopHerBeforeHer, TestDesktopHerReply, TestDesktopHerProgress, TestDesktopHerDeliveries, TestDesktopHerPage, TestDesktopHerConversations, TestDesktopHerProviderInstall, TestDesktopHerLong, TestDesktopColdStart, TestDesktopRemoteDesktop, TestDesktopOfficeRelay
+		if name == "packaged" || name == "update" || name == "remote-update" || name == "her" || name == "her-pdf" || name == "her-notifications" || name == "her-chatgpt" || name == "her-older" || name == "her-before" || name == "her-reply" || name == "progress" || name == "her-deliveries" || name == "her-page" || name == "her-conversations" || name == "her-provider-install" || name == "her-long" || name == "coldstart" || name == "remote-desktop" || name == "office-relay" || name == "her-channels" || name == "activity" { // TestDesktopActivity, TestDesktopHerChannels, TestDesktopPackaged, TestDesktopUpdate, TestDesktopRemoteMachineUpdate, TestDesktopHer, TestDesktopHerChatGPT, TestDesktopHerOlder, TestDesktopHerBeforeHer, TestDesktopHerReply, TestDesktopHerProgress, TestDesktopHerDeliveries, TestDesktopHerPage, TestDesktopHerConversations, TestDesktopHerProviderInstall, TestDesktopHerLong, TestDesktopColdStart, TestDesktopRemoteDesktop, TestDesktopOfficeRelay
 			continue
 		}
 		// Windows runs its own spec and those ported to it (docs/windows.md §11).
@@ -178,6 +184,9 @@ func TestDesktop(t *testing.T) {
 			}
 			if name == "session-files" {
 				f.OtherMac = otherMacFiles(t, f)
+			}
+			if name == "project-icons" {
+				f.OtherMac = iconProjects(t, &f)
 			}
 			if name == "limits" {
 				otherMacLimits(t, f)

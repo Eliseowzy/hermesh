@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "model": "local-chatgpt-api-8768087b20e0/gpt-6.3-astra",
-  "surface_sha256": "911920ade2e7ab4105f1f0c6c4ee9809b6fbf9d4334997881ea0f8e876a2438e",
+  "surface_sha256": "c6dc25bd67b708f1f0cc0ad9278b53315dea9613de8a0c6e014609d6c4edb28b",
   "cases_sha256": "b09b3a7fad3301360ee73088d8fc2cdc9d88d9428c679c9d1ef03d7cdc457850",
   "total_cases": 37,
   "passed_cases": 37,
@@ -38,7 +38,7 @@
     "internal/cli/sessiontools.go": "5ed7efb1726c992fa139f9c6365d5c97e2db19e846ef3c4f7f8c465201f36890",
     "internal/herlink/tools.go": "a0cc9f7d9f2d662b89ee85f8f6ddcf5abbfc1f647c3e9f1e510d274141bdf86f",
     "internal/machine/sessiontools.go": "9aea3183b566f0aac1ba2afaa9589aafc5eee832fe291e80497428078006dd7d",
-    "internal/machine/sessiontools_mesh.go": "f47fc0f3bec22b5591b98055a8003eb0b97bde62f18ce3793db120ba56df29c8",
+    "internal/machine/sessiontools_mesh.go": "d5c4b3aa54886628c791eb87abab5ced43a3623fb4261bc866c4400a3c923f18",
     "pkg/mcpgw/descriptions.go": "c8fd10a79e828719aee05281439b961916a9293972e7a238f1c3c32ae040eaeb"
   }
 }

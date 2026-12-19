@@ -4,6 +4,8 @@ import { pickLanguage } from "@hermesh/core";
 import type { Appearance, Preferences } from "../../../shared/bridge";
 import { languages, resolveLanguage, type LanguageChoice } from "../../../shared/i18n";
 import { useIsDark } from "../appearance";
+import { platform } from "../platform";
+import type { Store } from "../store";
 import { useUpdate } from "../update";
 import { SRow, Switch } from "./common";
 import { ThisMachine } from "./Environment";
@@ -102,7 +104,7 @@ export function General({ go }: { go: (sub: string) => void }) {
 }
 
 /** Notifications: what Hermesh tells about, and the menu bar's dot (docs/settings-environments.md §5.8). */
-export function NotificationsPage() {
+export function NotificationsPage({ st }: { st: Pick<Store, "activity"> }) {
   const { t } = useTranslation("settings");
   const [prefs, setPrefs] = useState<Preferences>();
   useEffect(() => {
@@ -135,6 +137,20 @@ export function NotificationsPage() {
           {pref("menuBadge", t("general.menuBadgeTitle"))}
         </div>
       </section>
+      {platform === "mac" && st.activity && (
+        <section>
+          <h2 className="fhead">{t("general.iphone")}</h2>
+          <div className="fgroup">
+            {!st.activity.on ? (
+              <SRow title={t("general.onlyInUse")} desc={t("general.onlyInUseOff")}>
+                <span className="fv-side">{t("general.notOn")}</span>
+              </SRow>
+            ) : (
+              pref("reportInUse", t("general.onlyInUse"), t(prefs && !prefs.reportInUse ? "general.onlyInUseNotHere" : st.activity.alerts ? "general.onlyInUseOn" : "general.onlyInUseAlertsOff"))
+            )}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

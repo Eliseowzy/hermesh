@@ -610,3 +610,39 @@ func TestSetHerAssistantModeDefaultBotUpdatesKeptSnapshot(t *testing.T) {
 		t.Fatalf("expected kept snapshot permission_mode bypass-permissions, got %q", snap.Session.PermissionMode)
 	}
 }
+
+func TestOtherConversationOpenDoesNotOverwriteKeptMainSnapshot(t *testing.T) {
+	h := &herScript{results: map[string]string{
+		"bots/subscribe": `{"bots":[` + herBotJSON + `]}`,
+		"bots/open":      herOpened("conv-main", 2, herUserMsg("u_main", "主对话消息")),
+	}}
+	d, o := scriptedOwner(t, t.TempDir(), h)
+	defer d.Close()
+
+	// Seed Her's main conversation cache.
+	herFollow(t, o, herSubscribe)
+	herFollow(t, o, herOpenBot("her"))
+
+	// Also seed a waiting message for a separate Telegram topic conversation to verify settlement still works.
+	if err := o.st.addHerWaiting(&localv1.HerWaiting{
+		Id: "hw_topic_1", MachineId: "m_1", BotId: "her", Conversation: "conv-topic-42", Text: "话题消息",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Opening the non-main topic conversation must settle its waiting prompt without replacing herKept.
+	h.results["bots/open"] = herOpened("conv-topic-42", 5, herUserMsg("hw_topic_1", "话题消息"))
+	herFollow(t, o, &herv1.Request{Method: "bots/open", Params: []byte(`{"bot_id":"her","conversation":"conv-topic-42"}`)})
+
+	res, err := (&localService{d: d}).GetHerConversation(context.Background(), &localv1.GetHerConversationRequest{MachineId: "m_1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(res.Snapshot), "主对话消息") || strings.Contains(string(res.Snapshot), "话题消息") {
+		t.Fatalf("non-main conversation polluted herKept snapshot: %s", res.Snapshot)
+	}
+	list, err := o.st.herWaiting("m_1", "her")
+	if err != nil || len(list) != 0 {
+		t.Fatalf("expected hw_topic_1 settled on topic bots/open, remaining: %+v (%v)", list, err)
+	}
+}

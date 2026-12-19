@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>移动端分支弹窗 · 方案 A 交互 Demo</title>
+<style>
+:root{
+  --sys:-apple-system,"SF Pro Text",system-ui,"PingFang SC","Noto Sans SC",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+/* Tokens matched to apps/ios/Hermesh/Views/Session/SessionsView.swift (GitPalette) */
+[data-theme="dark"]{
+  --page:#0d0e12;--page-fg:#ececf1;--page-fg2:#9a9ca8;--page-card:#15161b;--page-bd:rgba(255,255,255,.08);
+  --bg:#0b0b0d;--fg:#fff;--fg2:rgba(235,235,245,.62);--fg3:rgba(235,235,245,.34);
+  --fill:rgba(255,255,255,.05);--fill2:rgba(255,255,255,.085);--fill3:rgba(255,255,255,.14);--sep:rgba(255,255,255,.09);
+  --glass:rgba(38,38,42,.78);--glass-bd:rgba(255,255,255,.13);--pop-bg:rgba(34,34,38,.92);--menu:rgba(44,44,48,.94);
+  --push:#70a365;--merge:#907ec0;--ahead:#749ac9;--dirty:#c09854;--del:#e07a7a;--accent:#4d8cff;
+  --tint:.11;--bub:#2f71e3;
+  --pop-sh:inset 0 0 0 .5px var(--glass-bd),0 14px 40px rgba(0,0,0,.46);
+  --tip-bg:#111216;--tip-fg:#f2f2f7;
+  color-scheme:dark;
+}
+[data-theme="light"]{
+  --page:#ebedf2;--page-fg:#181920;--page-fg2:#606472;--page-card:#ffffff;--page-bd:rgba(0,0,0,.08);
+  --bg:#f7f7fa;--fg:#111216;--fg2:rgba(60,60,67,.62);--fg3:rgba(60,60,67,.34);
+  --fill:rgba(0,0,0,.045);--fill2:rgba(0,0,0,.075);--fill3:rgba(0,0,0,.12);--sep:rgba(0,0,0,.085);
+  --glass:rgba(255,255,255,.82);--glass-bd:rgba(0,0,0,.09);--pop-bg:rgba(252,252,254,.95);--menu:rgba(252,252,254,.96);
+  --push:#2f7d4a;--merge:#6e59a5;--ahead:#3b6ea8;--dirty:#9e6722;--del:#c0392b;--accent:#2f6fd6;
+  --tint:.075;--bub:#2f6fd6;
+  --pop-sh:inset 0 0 0 .5px var(--glass-bd),0 12px 34px rgba(0,0,0,.16);
+  --tip-bg:#1c1d22;--tip-fg:#f4f4f7;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--page-fg);font-family:var(--sys);font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1240px;margin:0 auto;padding:32px 26px 72px}
+header{display:flex;gap:14px;align-items:flex-start;margin-bottom:26px;flex-wrap:wrap}
+header h1{margin:0 0 6px;font-size:20px;font-weight:600;letter-spacing:-.01em}
+header p{margin:0;color:var(--page-fg2);max-width:760px}
+.hd-acts{margin-left:auto;display:flex;gap:8px;flex:none}
+.tbtn{height:30px;padding:0 13px;border-radius:999px;border:0;background:var(--page-card);color:var(--page-fg);box-shadow:0 0 0 .5px var(--page-bd);font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:var(--fill2)}
+.tbtn.on{background:color-mix(in srgb,var(--accent) 20%,var(--page-card));color:var(--accent);box-shadow:0 0 0 .5px color-mix(in srgb,var(--accent) 50%,transparent)}
+
+h2{font-size:14.5px;font-weight:600;margin:34px 0 4px}
+.sub{color:var(--page-fg2);margin:0 0 16px;font-size:12.5px}
+
+.compare-grid{display:grid;grid-template-columns:repeat(2,minmax(396px,1fr));gap:22px;align-items:start}
+.states-grid{display:grid;grid-template-columns:repeat(3,minmax(320px,1fr));gap:18px;align-items:start}
+@media (max-width:1080px){.states-grid{grid-template-columns:repeat(2,minmax(300px,1fr))}}
+@media (max-width:860px){.compare-grid,.states-grid{grid-template-columns:1fr}}
+
+.frame{background:var(--page-card);border-radius:16px;box-shadow:0 0 0 .5px var(--page-bd);padding:14px 14px 16px;display:flex;flex-direction:column;gap:12px}
+.frame.rec{box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 55%,transparent),0 12px 30px rgba(0,0,0,.2)}
+.frame-hd{display:flex;align-items:center;gap:8px}
+.frame-hd .cap{font-size:12.5px;font-weight:600;color:var(--page-fg)}
+.badge{font-size:10.5px;font-weight:600;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+[data-theme="dark"] .badge{color:#8ab4f8}
+.badge.muted{background:var(--fill2);color:var(--page-fg2);font-weight:500}
+.meta-h{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--page-fg2)}
+
+.notes{margin:0;padding-left:16px;font-size:12px;color:var(--page-fg2)}
+.notes li{margin:2.5px 0}
+.notes b{color:var(--page-fg);font-weight:550}
+
+.ic{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* ---- Phone viewport slice (focused on bottom half of iPhone 390pt) ---- */
+.phone{position:relative;width:100%;max-width:390px;height:408px;margin:0 auto;border-radius:38px;background:var(--bg);overflow:hidden;box-shadow:0 0 0 6px #1b1b1e,0 0 0 7px rgba(255,255,255,.1),0 14px 36px rgba(0,0,0,.32);font-family:var(--sys);color:var(--fg)}
+[data-theme="light"] .phone{box-shadow:0 0 0 6px #232429,0 0 0 7px rgba(0,0,0,.15),0 14px 36px rgba(0,0,0,.18)}
+.conv-fade{position:absolute;inset:0 0 auto 0;height:44px;background:linear-gradient(to bottom,var(--bg),transparent);z-index:2;pointer-events:none}
+.conv{padding:18px 18px 0;font-size:15px;line-height:1.58;color:var(--fg2);opacity:.78;user-select:none}
+.conv p{margin:0 0 10px}
+.conv code{font-family:var(--mono);font-size:12.5px;background:var(--fill2);padding:1px 5px;border-radius:5px;color:var(--fg)}
+.bottom{position:absolute;left:0;right:0;bottom:0;padding:0 0 22px;display:flex;flex-direction:column;gap:8px;z-index:5}
+.home{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);width:126px;height:4.5px;border-radius:3px;background:var(--fg);opacity:.78;z-index:30}
+
+/* ---- iOS Tail Capsule (SessionGitCapsule.swift) ---- */
+.capsule{margin-left:16px;align-self:flex-start;display:inline-flex;align-items:center;padding:2px;border-radius:999px;background:var(--fill);box-shadow:inset 0 0 0 .5px var(--sep)}
+.seg{height:30px;padding:0 10px;border:0;border-radius:999px;background:none;display:inline-flex;align-items:center;gap:5.5px;font-family:var(--sys);font-size:13px;color:var(--fg2);cursor:pointer;transition:background .12s,color .12s}
+.seg.on{background:var(--fill2);color:var(--fg)}
+.seg .ic{width:14.5px;height:14.5px}
+.seg .br{font-family:var(--mono);font-size:12.5px;max-width:168px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg .pr{font-family:var(--mono);font-size:13px;font-weight:550;color:var(--fg)}
+.vsep{width:.5px;height:13px;background:var(--sep);margin:0 1px}
+.seg.diff{font-family:var(--mono);font-size:12.5px;font-weight:500;gap:4.5px;cursor:default}
+.add{color:var(--push)}.del{color:var(--del)}
+.dot{width:6px;height:6px;border-radius:50%}
+
+.composer{margin:0 12px;border-radius:24px;background:var(--glass);box-shadow:inset 0 0 0 .5px var(--glass-bd);padding:11px 14px 9px;display:flex;flex-direction:column;gap:10px;backdrop-filter:blur(20px)}
+.composer .ph{font-size:15px;color:var(--fg3)}
+.composer .bar{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--fg2)}
+.composer .bar .ic{width:16px;height:16px}
+.composer .send{margin-left:auto;width:30px;height:30px;border-radius:50%;background:var(--fill3);display:grid;place-items:center;color:var(--fg)}
+
+/* ---- Popover anchored above capsule ---- */
+.pop-wrap{position:absolute;left:12px;right:12px;bottom:144px;z-index:20;transition:opacity .15s,transform .15s}
+.pop-wrap.hidden{opacity:0;transform:translateY(6px) scale(.97);pointer-events:none}
+.pop-wrap.standalone{position:relative;left:auto;right:auto;bottom:auto;width:100%}
+.pop-arrow{position:absolute;left:74px;bottom:-6px;width:14px;height:14px;transform:rotate(45deg);border-radius:0 0 3px 0;z-index:-1}
+
+/* ===== OLD iOS Popover (nested card + outside buttons + 40pt GitHub link below) ===== */
+.pop-old{position:relative;border-radius:22px;background:var(--pop-bg);backdrop-filter:blur(28px) saturate(1.5);box-shadow:var(--pop-sh);padding:12px;display:flex;flex-direction:column;gap:10px}
+.pop-old .pop-arrow{background:var(--pop-bg);box-shadow:inset -.5px -.5px 0 var(--glass-bd)}
+.old-box{--c:var(--fg2);border-radius:10px;padding:9px 10px;display:flex;flex-direction:column;gap:6px;background:color-mix(in srgb,var(--c) calc(var(--tint)*100%),transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--c) 18%,transparent)}
+.old-copy{margin-left:auto;width:30px;height:24px;border:0;border-radius:7px;background:var(--fill2);color:var(--fg2);display:inline-grid;place-items:center;cursor:pointer;flex:none}
+.old-copy .ic{width:12.5px;height:12.5px}
+.old-acts{display:flex;gap:8px;align-items:center}
+.old-primary{--c:var(--ahead);flex:1;height:44px;border:0;border-radius:999px;background:color-mix(in srgb,var(--c) 20%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--c) 34%,transparent);color:var(--fg);font:inherit;font-size:14.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;padding:0 12px}
+.old-primary .ic{color:var(--c)}
+.old-more{width:44px;height:44px;flex:none;border:0;border-radius:50%;background:var(--fill2);color:var(--fg);display:grid;place-items:center;cursor:pointer}
+.old-link{height:40px;border:0;background:none;padding:0 6px;display:flex;align-items:center;gap:10px;color:var(--fg);font:inherit;font-size:14.5px;cursor:pointer;text-align:left;border-radius:10px}
+.old-link:hover{background:var(--fill)}
+.old-link .ic{color:var(--fg2);width:14px;height:14px}
+
+/* ===== NEW iOS Popover — Option A (single unified tinted glass card) ===== */
+.pop-new{--c:var(--fg2);position:relative;border-radius:20px;background:linear-gradient(180deg,color-mix(in srgb,var(--c) calc(var(--tint)*105%),var(--pop-bg)),color-mix(in srgb,var(--c) calc(var(--tint)*75%),var(--pop-bg)));backdrop-filter:blur(28px) saturate(1.55);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--c) 26%,var(--glass-bd)),0 14px 38px rgba(0,0,0,.44);padding:13px 13px 12px;display:flex;flex-direction:column;gap:8px}
+[data-theme="light"] .pop-new{box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--c) 22%,var(--glass-bd)),0 12px 32px rgba(0,0,0,.15)}
+.pop-new.clean{--c:var(--fg2);background:var(--pop-bg);box-shadow:var(--pop-sh)}
+.pop-new .pop-arrow{background:color-mix(in srgb,var(--c) calc(var(--tint)*75%),var(--pop-bg));box-shadow:inset -.5px -.5px 0 color-mix(in srgb,var(--c) 24%,var(--glass-bd))}
+.pop-new.clean .pop-arrow{background:var(--pop-bg);box-shadow:inset -.5px -.5px 0 var(--glass-bd)}
+
+.t-dirty{--c:var(--dirty)}.t-unpushed{--c:var(--ahead)}.t-pushed{--c:var(--push)}.t-merged{--c:var(--merge)}.t-clean{--c:var(--fg2)}
+
+/* Card internal rows */
+.ctop{display:flex;align-items:center;gap:6px;min-height:24px;min-width:0}
+.ctop>.ic{width:15px;height:15px;color:var(--c)}
+.ctitle{font-size:13px;font-weight:600;color:var(--c);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Top-right lightweight utility icon buttons (28pt visual, 36pt touch target via pseudo-element) */
+.ctools{margin-left:auto;display:inline-flex;align-items:center;gap:5px;flex:none;margin:-4px -3px -4px auto}
+.ticon{position:relative;width:28px;height:28px;border:0;border-radius:8px;background:var(--fill);color:var(--fg2);display:inline-grid;place-items:center;cursor:pointer;transition:background .12s,color .12s,transform .1s}
+.ticon::before{content:"";position:absolute;inset:-4px;border-radius:10px}
+.ticon:hover{background:var(--fill2);color:var(--fg)}
+.ticon:active{transform:scale(.93)}
+.ticon.copied{color:var(--push);background:color-mix(in srgb,var(--push) 16%,transparent)}
+.ticon .ic{width:13.5px;height:13.5px}
+
+/* Show touch targets mode */
+body.show-hits .ticon::before,
+body.show-hits .split-main::before,
+body.show-hits .split-more::before,
+body.show-hits .gh-cta::before{outline:1.5px dashed rgba(255,95,120,.85);background:rgba(255,95,120,.12)}
+body.show-hits .split-main,body.show-hits .split-more,body.show-hits .gh-cta{position:relative}
+body.show-hits .split-main::before,body.show-hits .split-more::before,body.show-hits .gh-cta::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none}
+
+.crow{display:flex;align-items:center;gap:5.5px;font-size:12px;line-height:17px;color:var(--fg2);min-width:0}
+.crow.commit{align-items:flex-start}
+.crow.commit>.ic{margin-top:2px}
+.crow>.ic{width:13px;height:13px;color:var(--fg3)}
+.ref{display:inline-flex;align-items:center;gap:3px;font-family:var(--mono);font-size:11.5px;line-height:20px;height:20px;color:var(--fg);background:var(--fill2);padding:0 6px;border-radius:5px;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ref.target{flex-shrink:0;max-width:42%}
+.arr{color:var(--fg3);font-size:11px;flex:none}
+.remote{font-family:var(--mono);font-size:11px;color:var(--fg3);flex:none}
+.sha{font-family:var(--mono);font-size:11.5px;color:var(--fg2);flex:none}
+.subj{flex:1;min-width:0;color:var(--fg);line-height:1.38;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pr-inline{display:inline-flex;align-items:center;gap:4px;color:var(--fg);font-size:12.5px;font-weight:500;background:none;border:0;padding:0;font-family:inherit;cursor:pointer}
+.pr-inline .ic{width:11.5px;height:11.5px;color:var(--fg3)}
+
+/* Group repos */
+.repos{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.repo{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.repo-name{font-weight:550;color:var(--fg)}
+.repo-st{display:inline-flex;align-items:center;gap:4px;font-size:11.5px}
+.repo-st .ic{width:12.5px;height:12.5px}
+.repo-st.unpushed{color:var(--ahead)}.repo-st.pushed{color:var(--push)}.repo-st.dirty{color:var(--dirty)}
+
+/* Unified split CTA inside card (42pt touch height, aligned with Desktop Option A) */
+.split{position:relative;display:flex;height:42px;margin-top:3px;border-radius:12px;background:color-mix(in srgb,var(--c) 20%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--c) 34%,transparent)}
+.split>button{border:0;background:none;font:inherit;color:var(--fg);cursor:pointer;transition:background .12s}
+.split>button:hover,.split-more.on{background:color-mix(in srgb,var(--c) 14%,transparent)}
+.split-main{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 12px;font-size:14.5px;font-weight:600;border-radius:12px 0 0 12px}
+.split-main .ic{width:15.5px;height:15.5px;color:var(--c)}
+.split-main span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.split-more{width:44px;flex:none;display:grid;place-items:center;border-left:.5px solid color-mix(in srgb,var(--c) 32%,transparent)!important;border-radius:0 12px 12px 0}
+.split-more .ic{width:14px;height:14px;color:var(--fg2)}
+
+/* Promoted GitHub primary CTA when no delivery action exists (PR open synced / merged) */
+.gh-cta{height:40px;margin-top:3px;border:0;border-radius:12px;background:color-mix(in srgb,var(--c) 17%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--c) 28%,transparent);color:var(--fg);font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;transition:background .12s}
+.gh-cta:hover{background:color-mix(in srgb,var(--c) 24%,transparent)}
+.gh-cta .ic{width:13.5px;height:13.5px;color:var(--c)}
+
+/* iOS Menu */
+.menu{position:absolute;right:0;bottom:calc(100% + 8px);width:248px;z-index:40;border-radius:16px;background:var(--menu);backdrop-filter:blur(28px) saturate(1.6);box-shadow:var(--pop-sh);padding:5px;font-size:14px}
+.mi{width:100%;height:38px;border:0;border-radius:11px;background:none;padding:0 11px;display:flex;align-items:center;gap:9px;font:inherit;color:var(--fg);cursor:pointer;text-align:left}
+.mi:hover{background:var(--fill2)}
+.mi .ic{width:15px;height:15px;color:var(--fg2)}
+.mi .chk{margin-left:auto;width:13px;height:13px;color:var(--accent)}
+.mi .chk.off{visibility:hidden}
+.msep{height:0;border-top:.5px solid var(--sep);margin:4px 8px}
+
+/* Standalone state stage */
+.stage{background:var(--bg);border-radius:18px;padding:16px 14px 14px;display:flex;flex-direction:column;gap:12px;justify-content:flex-end;min-height:226px;box-shadow:inset 0 0 0 .5px var(--sep)}
+.stage .capsule{margin-left:0}
+.stage .pop-arrow{left:54px}
+
+/* Toast */
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(10px);padding:8px 15px;border-radius:999px;background:var(--tip-bg);color:var(--tip-fg);font-size:12.5px;box-shadow:0 8px 26px rgba(0,0,0,.36);opacity:0;pointer-events:none;transition:opacity .16s,transform .16s;z-index:100}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>移动端分支弹窗 · 方案 A 交互 Demo</h1>
+      <p>与桌面端方案 A 保持同一套信息架构，同时按 iPhone / iPad 触控习惯专门调优：<b>去掉双层框套框</b>、把复制与低频 GitHub 外链收到标题行右上角（28pt 视觉 / 36pt 热区，彻底解放窄屏分支行），底部黄金位置永远留给当前状态下唯一最高频的主按钮。</p>
+    </div>
+    <div class="hd-acts">
+      <button class="tbtn" id="hits">显示触控热区</button>
+      <button class="tbtn" id="theme">切换浅色</button>
+    </div>
+  </header>
+
+  <h2>1 · 现状 vs 方案 A（iPhone 真机比例对比）</h2>
+  <p class="sub">重点对比两个最典型的痛点场景：① 未推送提交（框套框 + 分支行被灰块挤压）；② PR 已开又有新改动（主按钮下面压了一整行 40pt 的 GitHub 外链）。所有按钮与胶囊均可点击体验。</p>
+  <div class="compare-grid" id="compare"></div>
+
+  <h2>2 · 移动端方案 A 在全部 6 种状态下的表现</h2>
+  <p class="sub">规则极简且自洽：<b>有待交付动作时</b>，底部放一体化分段主按钮，GitHub 外链与复制收右上角；<b>已同步 / 已合并（无交付动作）时</b>，「在 GitHub 打开 PR」自动升格为底部主按钮，拇指一按直达。</p>
+  <div class="states-grid" id="states"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const P={
+  gitDirty:'<rect x="2.4" y="2.4" width="11.2" height="11.2" rx="2.4"/><circle cx="8" cy="8" r="2.1" fill="currentColor" stroke="none"/>',
+  gitUnpushed:'<circle cx="8" cy="11.6" r="1.75"/><path d="M3.2 11.6h3M9.8 11.6h3M8 8.2V2.6M5.5 5.1L8 2.6l2.5 2.5"/>',
+  gitPushed:'<circle cx="4.5" cy="3.8" r="1.55"/><circle cx="4.5" cy="12.2" r="1.55"/><circle cx="11.5" cy="12.2" r="1.55"/><path d="M4.5 5.4v5.2M11.5 10.6V5.6c0-1.1-.9-1.8-2-1.8H8"/><path d="M9.5 2.2L7.8 3.8l1.7 1.6"/>',
+  gitMerged:'<circle cx="4.5" cy="3.8" r="1.55"/><circle cx="4.5" cy="12.2" r="1.55"/><circle cx="11.8" cy="8.8" r="1.55"/><path d="M4.5 5.4v5.2M4.5 5.4c0 2.5 2.4 3.4 5.7 3.4"/>',
+  gitCommit:'<circle cx="8" cy="8" r="2.3"/><path d="M1.8 8h3.9M10.3 8h3.9"/>',
+  branch:'<circle cx="4.8" cy="3.8" r="1.5"/><circle cx="4.8" cy="12.2" r="1.5"/><circle cx="11.2" cy="5.4" r="1.5"/><path d="M4.8 5.3v5.4M11.2 6.9c0 2.4-2.2 3-6.4 3.7"/>',
+  copy:'<rect x="5.2" y="5.2" width="8" height="8" rx="1.6"/><path d="M10.8 5.2V3.8c0-.6-.5-1.1-1.1-1.1H3.9c-.6 0-1.1.5-1.1 1.1v5.8c0 .6.5 1.1 1.1 1.1h1.3"/>',
+  arrowUR:'<path d="M4.5 11.5L11.5 4.5M6.2 4.5h5.3v5.3"/>',
+  chevD:'<path d="M4.5 6.3L8 9.8l3.5-3.5"/>',
+  check:'<path d="M3.4 8.4l3 3 6.2-6.8"/>',
+  plus:'<path d="M8 3v10M3 8h10"/>',
+  arrowUp:'<path d="M8 13V3M4.2 6.8L8 3l3.8 3.8"/>',
+};
+const ic=(n,c='')=>`<svg class="ic ${c}" viewBox="0 0 16 16" aria-hidden="true">${P[n]}</svg>`;
+
+const A={
+  commitPushPr:{label:'提交、推送并创建 PR',icon:'gitPushed'},
+  commitPushDraft:{label:'提交、推送并创建草稿 PR',icon:'gitPushed'},
+  commitPush:{label:'提交并推送',icon:'gitUnpushed'},
+  commitOnly:{label:'仅提交',icon:'gitCommit'},
+  pushPr:{label:'推送并创建 PR',icon:'gitPushed'},
+  pushDraft:{label:'推送并创建草稿 PR',icon:'gitPushed'},
+  push:{label:'推送',icon:'gitUnpushed'},
+  createPr:{label:'创建 PR',icon:'gitPushed'},
+  createDraft:{label:'创建草稿 PR',icon:'gitPushed'},
+};
+
+const TONE_COLOR={dirty:'var(--dirty)',unpushed:'var(--ahead)',pushed:'var(--push)',merged:'var(--merge)',clean:'var(--fg2)'};
+
+function capsule({id,tone='unpushed',icon='branch',text='pr-266-omp',pr,dot,ins='694',del='8,634'}){
+  return `<div class="capsule">
+    <button class="seg on" data-toggle="${id}">
+      <span style="color:${TONE_COLOR[tone]};display:flex">${ic(icon)}</span>
+      ${pr?`<span class="pr">#${pr}</span>`:`<span class="br">${text}</span>`}
+      ${dot?`<span class="dot" style="background:${TONE_COLOR[dot]}"></span>`:''}
+    </button>
+    ${ins!=null?`<span class="vsep"></span><span class="seg diff"><span class="add">+${ins}</span>${del?`<span class="del">−${del}</span>`:''}</span>`:''}
+  </div>`;
+}
+
+const composer=`<div class="composer"><div class="ph">继续聊…</div><div class="bar">${ic('plus')}<span>Gemini 4 Neon · 高</span>${ic('chevD')}<span class="send">${ic('arrowUp')}</span></div></div>`;
+const conv=`<div class="conv-fade"></div><div class="conv"><p><code>(compile)</code> 全部通过，分支规则要求的唯一一项检查也在就绪状态，可以正常合并。</p></div>`;
+
+function phoneFrame(id, popHTML, capProps){
+  return `<div class="phone">
+    ${conv}
+    <div class="pop-wrap" data-pop="${id}">${popHTML}</div>
+    <div class="bottom">${capsule({...capProps,id})}${composer}</div>
+    <div class="home"></div>
+  </div>`;
+}
+
+/* Old iOS Popover */
+function oldPopover(s, id){
+  const tgt = s.target ? `<span class="arr">→</span><span class="ref target">${s.target}</span>` : '';
+  const commit = s.commit ? `<div class="crow commit">${ic('gitCommit')}<span class="sha">${s.commit[0]}</span><span class="subj">${s.commit[1]}</span></div>` : '';
+  const main = A[s.main];
+  return `<div class="pop-old" data-measure="${id}">
+    <div class="old-box t-${s.tone}">
+      <div class="ctop">${ic(s.icon)}<span class="ctitle">${s.label}</span></div>
+      <div class="crow">${ic('branch')}<span class="ref">${s.branch}</span>${tgt}<button class="old-copy" data-copy="${s.branch}" aria-label="拷贝分支名称">${ic('copy')}</button></div>
+      ${commit}
+    </div>
+    ${s.main ? `<div class="old-acts" data-id="${id}">
+      <button class="old-primary t-${s.tone}" data-toast="已发送给 Agent：${main.label}">${ic(main.icon)}<span class="lbl">${main.label}</span></button>
+      <button class="old-more" data-more="${id}" aria-label="更多操作">${ic('chevD')}</button>
+    </div>` : ''}
+    ${s.ghLabel ? `<button class="old-link" data-toast="${s.ghLabel}">${ic('arrowUR')}<span>${s.ghLabel}</span></button>` : ''}
+    <i class="pop-arrow"></i>
+  </div>`;
+}
+
+/* New iOS Popover (Option A) */
+function newPopover(s, id){
+  if (s.group) {
+    return `<div class="pop-new clean" data-measure="${id}">
+      <div class="ctop">
+        ${ic('branch')}<span class="ctitle" style="color:var(--fg)">多仓库工作区</span>
+        <span class="ctools">
+          <button class="ticon" data-copy="${s.branch}" aria-label="拷贝分支名称">${ic('copy')}</button>
+        </span>
+      </div>
+      <ul class="repos">
+        ${s.group.map(r=>`<li class="repo"><span class="repo-name">${r.name}</span><span class="repo-st ${r.tone}">${ic(r.icon)}<span>${r.label}</span></span></li>`).join('')}
+      </ul>
+      <div class="crow">${ic('branch')}<span class="ref">${s.branch}</span></div>
+      <i class="pop-arrow"></i>
+    </div>`;
+  }
+  const hasDelivery = Boolean(s.main);
+  const showTopGh = hasDelivery && Boolean(s.ghLabel);
+  const showBottomGh = !hasDelivery && Boolean(s.ghLabel);
+  const prRow = s.prRow ? `<div class="crow">${ic('gitPushed')}<button class="pr-inline" data-toast="在 GitHub 打开 ${s.prRow}"><span>${s.prRow}</span></button></div>` : '';
+  const tgt = s.remote ? `<span class="arr">→</span><span class="remote">${s.remote}</span>`
+    : s.target ? `<span class="arr">→</span><span class="ref target">${s.target}</span>` : '';
+  const branchRow = s.branch ? `<div class="crow">${ic('branch')}<span class="ref">${s.branch}</span>${tgt}</div>` : '';
+  const commitRow = s.commit ? `<div class="crow commit">${ic('gitCommit')}<span class="sha">${s.commit[0]}</span><span class="subj">${s.commit[1]}</span></div>` : '';
+  const main = hasDelivery ? A[s.main] : null;
+  const tools = (showTopGh || s.branch) ? `<span class="ctools">
+    ${showTopGh ? `<button class="ticon" data-toast="${s.ghLabel}" aria-label="${s.ghLabel}">${ic('arrowUR')}</button>` : ''}
+    ${s.branch ? `<button class="ticon" data-copy="${s.branch}" aria-label="拷贝分支名称">${ic('copy')}</button>` : ''}
+  </span>` : '';
+
+  return `<div class="pop-new ${s.tone==='clean'?'clean':`t-${s.tone}`}" data-measure="${id}">
+    <div class="ctop">
+      ${ic(s.icon)}
+      <span class="ctitle">${s.label}</span>
+      ${tools}
+    </div>
+    ${prRow}
+    ${branchRow}
+    ${commitRow}
+    ${hasDelivery ? `<div class="split" data-id="${id}">
+      <button class="split-main" data-toast="已发送给 Agent：${main.label}">${ic(main.icon)}<span class="lbl">${main.label}</span></button>
+      <button class="split-more" data-more="${id}" aria-label="更多操作">${ic('chevD')}</button>
+    </div>` : ''}
+    ${showBottomGh ? `<button class="gh-cta" data-toast="${s.ghLabel}"><span>${s.ghLabel}</span>${ic('arrowUR')}</button>` : ''}
+    <i class="pop-arrow"></i>
+  </div>`;
+}
+
+const S_UNPUSHED = {
+  tone:'unpushed', icon:'gitUnpushed', label:'4 个本地提交待推送',
+  branch:'hermesh/pr-266-omp-provider', target:'main',
+  commit:['40afbfbf9','OMP: pass the provider onboarding checks and name flat models only…'],
+  main:'pushPr', more:['pushPr','pushDraft','push'],
+};
+const S_PR_DIRTY = {
+  tone:'dirty', icon:'gitDirty', label:'3 个文件改动未提交',
+  prRow:'PR #266 · 已开启', branch:'hermesh/pr-266-omp-provider', target:'main',
+  main:'commitPush', more:['commitPush','commitOnly'],
+  ghLabel:'在 GitHub 打开 PR #266',
+};
+
+const stateById = {};
+
+const COMPARE = [
+  {
+    id:'c1-old', cap:'场景 1 · 现状（未推送提交）', badge:'当前 iOS', badgeCls:'muted',
+    s:S_UNPUSHED, capProps:{tone:'unpushed',icon:'branch',text:'pr-266-omp',ins:'694',del:'8,634'},
+    render:(s,id)=>oldPopover(s,id),
+    notes:[
+      '毛玻璃弹层里再嵌一层描边卡片，<b>外挂分离的胶囊 + 灰色圆按钮</b>，整体显得零散',
+      '分支行右侧塞了 30pt 灰块复制按钮，长分支名 <code>hermesh/pr-266…</code> 被明显挤压',
+    ],
+  },
+  {
+    id:'c1-new', cap:'场景 1 · 方案 A（未推送提交）', badge:'推荐', rec:true,
+    s:S_UNPUSHED, capProps:{tone:'unpushed',icon:'branch',text:'pr-266-omp',ins:'694',del:'8,634'},
+    render:(s,id)=>newPopover(s,id),
+    notes:[
+      '<b>单层一体化玻璃卡片</b>，语义淡色直接铺满弹窗，与桌面端方案 A 视觉同源',
+      '复制图标收到标题行右上角（36pt 隐形热区），<b>释放分支行整行宽度</b>；底部改为一体化分段主按钮',
+    ],
+  },
+  {
+    id:'c2-old', cap:'场景 2 · 现状（PR 已开又有改动）', badge:'当前 iOS', badgeCls:'muted',
+    s:S_PR_DIRTY, capProps:{tone:'pushed',icon:'gitPushed',pr:266,dot:'dirty',ins:'712',del:'8,634'},
+    render:(s,id)=>oldPopover(s,id),
+    notes:[
+      '<b>重心倒置</b>：主按钮「提交并推送」底下压着一整行 40pt 的「↗ 在 GitHub 打开 PR #266」',
+      '结构 3 层堆叠（内卡片 + 外挂双按钮 + 底部外链行），弹窗高度偏高',
+    ],
+  },
+  {
+    id:'c2-new', cap:'场景 2 · 方案 A（PR 已开又有改动）', badge:'推荐', rec:true,
+    s:S_PR_DIRTY, capProps:{tone:'pushed',icon:'gitPushed',pr:266,dot:'dirty',ins:'712',del:'8,634'},
+    render:(s,id)=>newPopover(s,id),
+    notes:[
+      '底部 40pt 外链行收进右上角 <b>↗ 图标</b>，<b>提交并推送落回最底部贴近拇指</b>',
+      '高度从 <b>200pt 降到 156pt（-22%）</b>，和场景 1 保持完全一致的底部肌肉记忆',
+    ],
+  },
+];
+
+document.getElementById('compare').innerHTML = COMPARE.map(x => {
+  stateById[x.id] = x.s;
+  return `<div class="frame ${x.rec?'rec':''}">
+    <div class="frame-hd">
+      <span class="cap">${x.cap}</span>
+      <span class="badge ${x.badgeCls||''}">${x.badge}</span>
+      <span class="meta-h" data-h="${x.id}"></span>
+    </div>
+    ${phoneFrame(x.id, x.render(x.s, x.id), x.capProps)}
+    <ul class="notes">${x.notes.map(n=>`<li>${n}</li>`).join('')}</ul>
+  </div>`;
+}).join('');
+
+/* Section 2: all 6 states of Mobile Option A */
+const STATES = [
+  {
+    id:'st-dirty', cap:'有未提交改动',
+    s:{tone:'dirty',icon:'gitDirty',label:'12 个文件改动未提交',branch:'pr-266-omp',target:'main',main:'commitPushPr',more:['commitPushPr','commitPushDraft','commitPush','commitOnly']},
+    capProps:{tone:'dirty',icon:'branch',text:'pr-266-omp',ins:'253',del:'21'},
+  },
+  {
+    id:'st-pushed', cap:'已推送，还没有 PR',
+    s:{tone:'pushed',icon:'gitPushed',label:'已提交并推送',branch:'pr-266-omp',remote:'origin',commit:['40afbfbf9','OMP: pass the provider onboarding checks…'],main:'createPr',more:['createPr','createDraft'],compare:true,ghLabel:'在 GitHub 查看分支'},
+    capProps:{tone:'pushed',icon:'branch',text:'pr-266-omp',ins:'694',del:'8,634'},
+  },
+  {
+    id:'st-pr-open', cap:'PR 已开启，已同步（外链升格为主按钮）',
+    s:{tone:'pushed',icon:'gitPushed',label:'PR #266 · 已开启',branch:'pr-266-omp',remote:'origin',commit:['40afbfbf9','OMP: pass the provider onboarding checks…'],ghLabel:'在 GitHub 打开 PR #266'},
+    capProps:{tone:'pushed',icon:'gitPushed',pr:266,ins:'694',del:'8,634'},
+  },
+  {
+    id:'st-merged', cap:'已合并至 main（外链升格为主按钮）',
+    s:{tone:'merged',icon:'gitMerged',label:'PR #266 · 已合并至 main',branch:'pr-266-omp',target:'main',commit:['0114285','Sharing: direct connections and invites by email'],ghLabel:'在 GitHub 打开 PR #266'},
+    capProps:{tone:'merged',icon:'gitMerged',pr:266,ins:'694',del:'8,634'},
+  },
+  {
+    id:'st-clean', cap:'工作区干净',
+    s:{tone:'clean',icon:'check',label:'工作区干净',branch:'main'},
+    capProps:{tone:'clean',icon:'branch',text:'main',ins:null},
+  },
+  {
+    id:'st-group', cap:'多仓库工作区（Group）',
+    s:{group:[
+      {name:'hermesh',tone:'unpushed',icon:'gitUnpushed',label:'4 个本地提交待推送'},
+      {name:'hermesh-docs',tone:'pushed',icon:'gitPushed',label:'PR #42 · 已开启'},
+    ],branch:'pr-266-omp'},
+    capProps:{tone:'unpushed',icon:'branch',text:'pr-266-omp',ins:'694',del:'8,634'},
+  },
+];
+
+document.getElementById('states').innerHTML = STATES.map(x => {
+  stateById[x.id] = x.s;
+  return `<div class="frame">
+    <div class="frame-hd"><span class="cap">${x.cap}</span></div>
+    <div class="stage">
+      <div class="pop-wrap standalone" data-pop="${x.id}">${newPopover(x.s, x.id)}</div>
+      ${capsule({...x.capProps, id:x.id})}
+    </div>
+  </div>`;
+}).join('');
+
+function measureHeights(){
+  COMPARE.forEach(x => {
+    const el = document.querySelector(`[data-measure="${x.id}"]`);
+    const badge = document.querySelector(`[data-h="${x.id}"]`);
+    if (el && badge) badge.textContent = `高 ${Math.round(el.getBoundingClientRect().height)}pt`;
+  });
+}
+requestAnimationFrame(measureHeights);
+
+let toastTimer;
+function showToast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove('show'),1800);
+}
+
+const defaults={};
+function closeAllMenus(){
+  document.querySelectorAll('.menu').forEach(m=>m.remove());
+  document.querySelectorAll('.split-more.on').forEach(b=>b.classList.remove('on'));
+}
+function openMenu(btn){
+  closeAllMenus();
+  const id=btn.dataset.more, s=stateById[id];
+  if(!s?.more) return;
+  const cur=defaults[id]||s.main;
+  const host=btn.closest('.split')||btn.closest('.old-acts');
+  host.style.position='relative';
+  const m=document.createElement('div');
+  m.className='menu';
+  m.innerHTML=s.more.map(k=>`<button class="mi" data-pick="${k}" data-id="${id}">${ic(A[k].icon)}<span>${A[k].label}</span>${ic('check','chk '+(k===cur?'':'off'))}</button>`).join('')
+    +(s.compare?`<div class="msep"></div><button class="mi" data-toast="在 GitHub 对比并创建 PR">${ic('arrowUR')}<span>在 GitHub 创建 PR</span></button>`:'');
+  btn.classList.add('on');
+  host.appendChild(m);
+}
+
+document.addEventListener('click',e=>{
+  const toggle=e.target.closest('[data-toggle]');
+  if(toggle){
+    const pop=document.querySelector(`[data-pop="${toggle.dataset.toggle}"]`);
+    if(pop){
+      const hidden=pop.classList.toggle('hidden');
+      toggle.classList.toggle('on',!hidden);
+      closeAllMenus();
+    }
+    return;
+  }
+  const pick=e.target.closest('[data-pick]');
+  if(pick){
+    const id=pick.dataset.id, k=pick.dataset.pick;
+    defaults[id]=k;
+    const host=pick.closest('.split')||pick.closest('.old-acts');
+    const mainBtn=host.querySelector('.split-main, .old-primary');
+    mainBtn.innerHTML=ic(A[k].icon)+`<span class="lbl">${A[k].label}</span>`;
+    mainBtn.dataset.toast=`已发送给 Agent：${A[k].label}`;
+    showToast(`已切换并执行：${A[k].label}`);
+    closeAllMenus();
+    return;
+  }
+  const more=e.target.closest('[data-more]');
+  if(more){
+    e.stopPropagation();
+    const host=more.closest('.split')||more.closest('.old-acts');
+    if(host.querySelector('.menu')) closeAllMenus();
+    else openMenu(more);
+    return;
+  }
+  const cp=e.target.closest('[data-copy]');
+  if(cp){
+    cp.classList.add('copied');
+    cp.innerHTML=ic('check');
+    showToast(`已拷贝分支名：${cp.dataset.copy}`);
+    setTimeout(()=>{cp.classList.remove('copied');cp.innerHTML=ic('copy')},1400);
+    return;
+  }
+  const t=e.target.closest('[data-toast]');
+  if(t){ showToast(t.dataset.toast); closeAllMenus(); return; }
+  if(!e.target.closest('.menu')) closeAllMenus();
+});
+
+document.getElementById('theme').onclick=e=>{
+  const h=document.documentElement, d=h.dataset.theme==='dark';
+  h.dataset.theme=d?'light':'dark'; e.target.textContent=d?'切换深色':'切换浅色';
+};
+document.getElementById('hits').onclick=e=>{
+  const on=document.body.classList.toggle('show-hits');
+  e.target.classList.toggle('on',on);
+};
+</script>
+</body>
+</html>

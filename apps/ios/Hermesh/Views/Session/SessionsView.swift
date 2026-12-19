@@ -479,8 +479,12 @@ struct SessionGitDeliveryBox: View {
     /// The branch popover leaves out what its capsule already shows (the diff) and what the state line says again (the hint).
     var showDiff = true
     var showHint = true
-    /// A copy button at the end of the branch row, when set.
+    /// When embedded directly inside the branch popover, omit the nested inner box chrome so the popover stays single-layer.
+    var embedded = false
+    /// Lightweight utility icon actions placed at the trailing edge of the status header row.
     var onCopyBranch: (() -> Void)?
+    var onOpenGitHub: (() -> Void)?
+    var openGitHubLabel: String?
 
     var body: some View {
         if session.hasGitStatus && !session.gitStatus.members.isEmpty {
@@ -501,6 +505,8 @@ struct SessionGitDeliveryBox: View {
         let del = diff.deletions
         let diffShown = showDiff && (ins > 0 || del > 0)
         let boxShape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let linkedPrLabel = linkedPullRequestLabel(gs: gs, state: state)
+        let hasHeaderTools = onCopyBranch != nil || onOpenGitHub != nil
 
         let glyphState: GitState = if state == .dirty || state == .unpushed {
             state
@@ -511,7 +517,7 @@ struct SessionGitDeliveryBox: View {
         } else {
             state
         }
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: embedded ? 7 : 6) {
             HStack(spacing: 6) {
                 if branch.isEmpty && gs.prNumber == 0 && state == .unspecified {
                     Image(systemName: "folder")
@@ -524,7 +530,7 @@ struct SessionGitDeliveryBox: View {
                         .accessibilityHidden(true)
                 }
                 Text(spec.label)
-                    .font(.caption.weight(.semibold))
+                    .font(embedded ? .footnote.weight(.semibold) : .caption.weight(.semibold))
                     .foregroundStyle(spec.tone)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -546,6 +552,20 @@ struct SessionGitDeliveryBox: View {
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .monospacedDigit()
                 }
+                if hasHeaderTools {
+                    headerTools
+                }
+            }
+            if let linkedPrLabel {
+                HStack(spacing: 5) {
+                    GitStateGlyph(state: gs.prState == .merged ? .merged : .pushed, color: .secondary)
+                        .frame(width: 12.5, height: 12.5)
+                        .accessibilityHidden(true)
+                    Text(verbatim: linkedPrLabel)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                }
             }
             if !branch.isEmpty {
                 HStack(spacing: 5) {
@@ -559,20 +579,6 @@ struct SessionGitDeliveryBox: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.tertiary)
                         SessionGitRefPill(ref: gs.targetRef)
-                    }
-                    if let onCopyBranch {
-                        Spacer(minLength: 4)
-                        Button(action: onCopyBranch) {
-                            Image(systemName: "doc.on.doc")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 30, height: 24)
-                                .background(Palette.fill2, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text("Copy Branch Name"))
-                        .accessibilityIdentifier("session-git-copy-branch")
                     }
                 }
             }
@@ -590,7 +596,7 @@ struct SessionGitDeliveryBox: View {
                         Text(gs.headSubject)
                             .font(.caption)
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
+                            .lineLimit(embedded ? 2 : 1)
                     }
                 }
             }
@@ -601,11 +607,68 @@ struct SessionGitDeliveryBox: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
+        .padding(.horizontal, embedded ? 0 : 10)
+        .padding(.vertical, embedded ? 0 : 9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(spec.background, in: boxShape)
-        .overlay { boxShape.strokeBorder(spec.border, lineWidth: 0.5) }
+        .background {
+            if !embedded {
+                boxShape.fill(spec.background)
+            }
+        }
+        .overlay {
+            if !embedded {
+                boxShape.strokeBorder(spec.border, lineWidth: 0.5)
+            }
+        }
+    }
+
+    @ViewBuilder private var headerTools: some View {
+        HStack(spacing: 5) {
+            if let onOpenGitHub {
+                Button(action: onOpenGitHub) {
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(Palette.fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .contentShape(Rectangle().inset(by: -4))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: openGitHubLabel ?? String(localized: "Open Branch on GitHub")))
+                .accessibilityIdentifier("session-git-open-github")
+            }
+            if let onCopyBranch {
+                Button(action: onCopyBranch) {
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(Palette.fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .contentShape(Rectangle().inset(by: -4))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Copy Branch Name"))
+                .accessibilityIdentifier("session-git-copy-branch")
+            }
+        }
+        .padding(.vertical, -3)
+        .padding(.trailing, -2)
+    }
+
+    private func linkedPullRequestLabel(gs: GitStatus, state: GitState) -> String? {
+        let prNum = Int(gs.prNumber)
+        guard prNum > 0, state == .dirty || state == .unpushed else { return nil }
+        switch gs.prState {
+        case .closed:
+            return String(localized: "PR #\(prNum) · Closed")
+        case .merged:
+            let target = gs.targetRef.isEmpty ? "main" : gs.targetRef
+            return String(localized: "PR #\(prNum) · Merged into \(target)")
+        case .draft:
+            return String(localized: "PR #\(prNum) · Draft")
+        default:
+            return String(localized: "PR #\(prNum) · Open")
+        }
     }
 
     private func groupGitBox(_ gs: GitStatus) -> some View {
@@ -635,13 +698,21 @@ struct SessionGitDeliveryBox: View {
                         .frame(width: 12.5, height: 12.5)
                         .accessibilityHidden(true)
                     SessionGitRefPill(ref: gs.branch)
+                    if onCopyBranch != nil {
+                        Spacer(minLength: 4)
+                        headerTools
+                    }
                 }
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
+        .padding(.horizontal, embedded ? 0 : 10)
+        .padding(.vertical, embedded ? 0 : 9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.045), in: boxShape)
+        .background {
+            if !embedded {
+                boxShape.fill(Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.045))
+            }
+        }
         .accessibilityIdentifier("session-git-preview-group")
     }
 
@@ -959,9 +1030,7 @@ struct SessionActions: View {
                 Task { await model.setPinned(session, !session.pinned) }
             }
         }
-        if !session.isChannelPlace {
-            Button("Rename", systemImage: "pencil") { renaming = true }
-        }
+        Button("Rename", systemImage: "pencil") { renaming = true }
         if session.status == .archived {
             Button("Unarchive", systemImage: "tray.and.arrow.up") { Task { await model.setArchived(session, false) } }
         } else {

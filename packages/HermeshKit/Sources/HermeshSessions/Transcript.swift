@@ -53,8 +53,8 @@ public enum TranscriptItem: Equatable {
     case question(seq: UInt64, question: Question, resolution: QuestionResolved?)
     /// A resolved plan review request rendered as a quiet inline receipt in the conversation stream.
     case planReview(seq: UInt64, title: String, approved: Bool, by: String)
-    /// took: seconds since the turn started, when known.
-    case turnEnd(seq: UInt64, end: TurnCompleted, took: Double?)
+    /// took: seconds since the turn started, when known. interruptedBy: structured Actor when recorded by Run.
+    case turnEnd(seq: UInt64, end: TurnCompleted, took: Double?, interruptedBy: Hermesh_Session_V1_Actor? = nil)
     case error(seq: UInt64, error: ErrorEvent)
     /// A message between the session and one of the owner's agents
     /// (docs/agent-messages.md): incoming, written to the session (queued: it
@@ -70,7 +70,7 @@ public enum TranscriptItem: Equatable {
     public var seq: UInt64 {
         switch self {
         case .turn(let s, _, _, _), .user(let s, _, _, _, _, _, _, _, _), .agent(let s, _, _), .question(let s, _, _),
-             .planReview(let s, _, _, _), .turnEnd(let s, _, _), .error(let s, _), .message(let s, _, _, _, _): s
+             .planReview(let s, _, _, _), .turnEnd(let s, _, _, _), .error(let s, _), .message(let s, _, _, _, _): s
         case .tool(let t): t.seq
         case .modelSwitch(let m): m.seq
         case .workspace(let w): w.seq
@@ -498,16 +498,24 @@ public func sessionTranscript(_ proj: Hermesh_Session_V1_SessionProjection?) -> 
             var end = TurnCompleted()
             end.turn = run!.ordinal
             end.isError = true
+            let actor: Hermesh_Session_V1_Actor? = (run!.hasInterruptedBy && run!.interruptedBy.kind != .unspecified) ? run!.interruptedBy : nil
             if run!.hasFailure {
                 end.failure = run!.failure
             } else {
                 end.failure.kind = .interrupted
                 end.failure.message = run!.errorMessage
             }
+            if end.failure.message.isEmpty, let actor {
+                if actor.kind == .owner {
+                    end.failure.message = "interrupted by owner"
+                } else if !actor.id.isEmpty {
+                    end.failure.message = "interrupted by \(actor.id)"
+                }
+            }
             let start = dateOf(run!.startedAt, set: run!.hasStartedAt)
             let done = dateOf(run!.completedAt, set: run!.hasCompletedAt)
             let took = done.flatMap { d in start.map { d.timeIntervalSince($0) } }
-            out.append(.turnEnd(seq: seq + 1, end: end, took: took))
+            out.append(.turnEnd(seq: seq + 1, end: end, took: took, interruptedBy: actor))
         }
     }
     return out
@@ -950,6 +958,62 @@ public func interrupter(_ f: Failure?) -> String? {
         }
     }
     return nil
+}
+
+public enum InterrupterAttribution: Equatable, Sendable {
+    case you
+    case named(String)
+    case unknown
+}
+
+/// Resolves who interrupted a turn, preferring structured `Run.interruptedBy` Actor metadata over legacy failure strings.
+public func interruptAttribution(
+    failure: Failure?,
+    actor: Hermesh_Session_V1_Actor? = nil,
+    myOwnerID: String = "",
+    sharedOwnerName: String? = nil,
+    clientName: (String) -> String? = { _ in nil },
+    personName: (String, String) -> String? = { _, label in label.isEmpty ? nil : label }
+) -> InterrupterAttribution {
+    let structured = (actor != nil && actor?.kind != .unspecified) ? actor : nil
+    let by: String? = if structured?.kind == .owner {
+        "owner"
+    } else if let id = structured?.id, !id.isEmpty {
+        id
+    } else {
+        interrupter(failure)
+    }
+    if structured?.kind == .owner || (structured == nil && by == "owner") {
+        if let sharedOwnerName {
+            let owner = sharedOwnerName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let fallback = structured?.label.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let name = owner.isEmpty ? fallback : owner
+            return name.isEmpty ? .unknown : .named(name)
+        }
+        return .you
+    }
+    if let by, !by.isEmpty, !myOwnerID.isEmpty, by == myOwnerID {
+        return .you
+    }
+    if structured?.kind == .her {
+        let label = structured?.label.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return .named(label.isEmpty ? "Her" : label)
+    }
+    if let by, !by.isEmpty, let cName = clientName(by)?.trimmingCharacters(in: .whitespacesAndNewlines), !cName.isEmpty {
+        return .named(cName)
+    }
+    if structured?.kind == .externalAgent,
+       let label = structured?.label.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty {
+        return .named(label)
+    }
+    let rawLabel = structured?.label.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if let by, !by.isEmpty, let pName = personName(by, rawLabel)?.trimmingCharacters(in: .whitespacesAndNewlines), !pName.isEmpty {
+        return .named(pName)
+    }
+    if !rawLabel.isEmpty {
+        return .named(rawLabel)
+    }
+    return .unknown
 }
 
 /// How a question was settled. name: who answered, by the id the machine recorded (the owner is "You").

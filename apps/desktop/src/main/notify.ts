@@ -6,6 +6,7 @@ import {
   displayTitle,
   emptyWorld,
   filterNotices,
+  finishedTurns,
   herNotices,
   herSnapshots,
   noticeDiff,
@@ -20,7 +21,7 @@ import {
   type MachineUpdateWatchState,
   type NoticeSnapshot,
 } from "@hermesh/core";
-import { LocalService, type Client, type GetStatusResponse, type InviteForMe, type Machine, type PairingDetails, type SharedSession, type ShareRequest } from "@hermesh/proto/local";
+import { LocalService, type Activity, type Client, type GetStatusResponse, type InviteForMe, type Machine, type PairingDetails, type SharedSession, type ShareRequest } from "@hermesh/proto/local";
 import { HerLatestKind } from "@hermesh/proto/machine";
 import { ActorKind, SessionService, SessionStatus, type Session } from "@hermesh/proto/session";
 import { app, BrowserWindow, nativeTheme, Notification } from "electron";
@@ -29,6 +30,7 @@ import path from "node:path";
 import { isAppearance, isDarkPalette, isLightPalette, resolvePalette, themeSourceOf, type Palette } from "../shared/appearance";
 import type { Command, Preferences } from "../shared/bridge";
 import { i18n, languages, type Language } from "../shared/i18n";
+import { notificationShown, quiet } from "./activity";
 import { command } from "./ipc";
 import { noticeIcon } from "./noticeIcon";
 import { createNotifier, guardNotice, type Posted } from "./notifyPost";
@@ -48,6 +50,7 @@ export type World = {
   clients: Client[];
   machines: Machine[];
   pairings: PairingDetails[];
+  activity?: Activity;
 };
 export const world: World = { status: null, sessions: [], clients: [], machines: [], pairings: [] };
 
@@ -63,7 +66,7 @@ const changed = () => {
 
 // --- Preferences (the settings window sets them) ---
 
-const defaults: Preferences = { appearance: "system", preferredLight: "light", preferredDark: "dark", notifyHerReply: true, notifyHerRequest: true, notifyStarted: true, notifyQuestion: true, notifyResult: true, menuBadge: true, language: "system", launchAtLogin: true, keepAwakeLidClosed: false };
+const defaults: Preferences = { appearance: "system", preferredLight: "light", preferredDark: "dark", notifyHerReply: true, notifyHerRequest: true, notifyStarted: false, notifyQuestion: true, notifyResult: true, reportInUse: true, menuBadge: true, language: "system", launchAtLogin: true, keepAwakeLidClosed: false };
 let prefs: Preferences | undefined;
 let legacy: { keepDaemonOnQuit?: boolean; stayOnline?: boolean; launchAtLogin?: boolean } = {};
 const prefsFile = () => path.join(app.getPath("userData"), "preferences.json");
@@ -122,7 +125,7 @@ export function applyAppearance() {
 export function setPreferences(p: Partial<Preferences>): Preferences {
   const before = preferences();
   const next = { ...before };
-  for (const k of ["notifyHerReply", "notifyHerRequest", "notifyStarted", "notifyQuestion", "notifyResult", "menuBadge", "launchAtLogin", "keepAwakeLidClosed"] as const) if (typeof p[k] === "boolean") next[k] = p[k];
+  for (const k of ["notifyHerReply", "notifyHerRequest", "notifyStarted", "notifyQuestion", "notifyResult", "reportInUse", "menuBadge", "launchAtLogin", "keepAwakeLidClosed"] as const) if (typeof p[k] === "boolean") next[k] = p[k];
   if (p.language === "system" || languages.includes(p.language as Language)) next[kLanguage] = p.language!;
   if (isLightPalette(p.preferredLight)) next.preferredLight = p.preferredLight;
   if (isDarkPalette(p.preferredDark)) next.preferredDark = p.preferredDark;
@@ -156,6 +159,7 @@ const notifier = createNotifier<Command>({
   mac,
   createNotification: (opts) => new Notification(opts),
   onOpen: (open) => command(open),
+  onShown: notificationShown,
 });
 export const posted: Posted[] = notifier.posted;
 const { post, withdraw } = notifier;
@@ -173,7 +177,7 @@ function noticeSessions(sessionApi: RpcClient<typeof SessionService>) {
   const grant = (s: Session) => (s.createdBy === "owner" ? i18n.t("common:sidebar.you") : world.clients.find((c) => c.clientId === s.createdBy)?.label ?? unnamed);
   for (const n of filterNotices(noticeDiff(previous, world.sessions, grant, previousSince), preferences())) {
     const target = `session:${n.sessionId}`;
-    if (viewingNoticeTarget(target)) continue;
+    if (viewingNoticeTarget(target) || (n.kind !== "started" && quiet())) continue;
     const icon =
       n.kind === "started"
         ? noticeIcon({ kind: "handoff", agent: n.agent, fromHer: Boolean(n.fromHer) })
@@ -212,7 +216,7 @@ function noticeSessions(sessionApi: RpcClient<typeof SessionService>) {
     }, () => undefined).then((preview) => {
       const current = world.sessions.find((s) => s.sessionId === n.sessionId);
       if (current?.status === SessionStatus.IDLE && current.progress?.turnCount === turn &&
-          preferences().notifyResult && !viewingNoticeTarget(target)) show(n.title, n.subtitle, preview || n.body);
+          current.seenTurns < (turn ?? 0) && preferences().notifyResult && !viewingNoticeTarget(target)) show(n.title, n.subtitle, preview || n.body);
     });
   }
 
@@ -225,6 +229,13 @@ function noticeSessions(sessionApi: RpcClient<typeof SessionService>) {
   for (const p of posted.filter((x) => x.id.startsWith("session-question-"))) {
     if (!waitingIds.has(p.id)) withdraw(p.id);
   }
+  // And how a turn ended, once the owner has seen it on any device.
+  for (const s of world.sessions) {
+    if (s.status !== SessionStatus.ARCHIVED && (s.seenTurns === 0 || s.seenTurns < finishedTurns(s))) continue;
+    for (const id of [`session-turnDone-${s.sessionId}`, `session-failed-${s.sessionId}`]) {
+      if (posted.some((p) => p.id === id)) withdraw(id);
+    }
+  }
 }
 
 let herSeen: Map<string, HerSnapshot> | undefined;
@@ -236,7 +247,7 @@ function noticeHer() {
   for (const n of herNotices(previous, world.machines)) {
     const isRequest = n.kind === HerLatestKind.QUESTION || n.kind === HerLatestKind.APPROVAL;
     const enabled = isRequest ? preferences().notifyHerRequest : preferences().notifyHerReply;
-    if (!enabled || viewingNoticeTarget(`her:${n.machineId}:${n.botId}`)) continue;
+    if (!enabled || quiet() || viewingNoticeTarget(`her:${n.machineId}:${n.botId}`)) continue;
     const icon = !n.botName || n.botName === "Her"
       ? noticeIcon({ kind: "her", mood: isRequest ? "paw" : "happy" })
       : undefined;
@@ -370,6 +381,7 @@ export function setWatchPaused(paused: boolean) {
       world.clients = [];
       world.machines = [];
       world.pairings = [];
+      world.activity = undefined;
       changed();
     }
   } else {
@@ -409,6 +421,7 @@ export function watch() {
           world.machines = w.machines;
           world.sessions = withKnownState(w.sessions, world.machines);
           world.pairings = world.status?.initialized ? w.pairings : [];
+          world.activity = w.activity;
           if (w.sessions !== before.sessions || w.machines !== before.machines) guardNotice(() => noticeSessions(sessionApi));
           if (w.machines !== before.machines) {
             guardNotice(noticeHer);

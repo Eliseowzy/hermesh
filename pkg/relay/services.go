@@ -638,6 +638,7 @@ func (o *ownerControl) CompletePairing(ctx context.Context, req *relayv1.Complet
 	}
 	defer s.wakeOwner(t)
 	defer s.publish(t.ownerID, Event{Kind: EventLists})
+	defer s.settleOwn(t.ownerID, pairingThread(row.Code))
 	return &relayv1.CompletePairingResponse{}, s.store.CompletePairing(row.Code, req.Credential)
 }
 

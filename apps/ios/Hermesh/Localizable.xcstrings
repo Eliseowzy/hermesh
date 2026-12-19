@@ -52448,6 +52448,34 @@
         }
       }
     },
+    "This file isn’t part of the shared session and can’t be opened here": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个文件不在共享的会话内容里，不能在这里打开"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このファイルは共有されたセッションに含まれていないため、ここでは開けません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일은 공유된 세션에 포함되어 있지 않아 여기에서 열 수 없습니다"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei gehört nicht zur geteilten Sitzung und kann hier nicht geöffnet werden"
+          }
+        }
+      }
+    },
     "This file isn’t text, so it can’t be shown here.": {
       "localizations": {
         "zh-Hans": {
@@ -81027,6 +81055,332 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bei OpenCode Go angemeldet"
+          }
+        }
+      }
+    },
+    "Fresh context": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新上下文"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいコンテキスト"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 컨텍스트"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Kontext"
+          }
+        }
+      }
+    },
+    "Model %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モデル %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모델 %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modell %@"
+          }
+        }
+      }
+    },
+    "Only Notify the Device in Use": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只提醒正在用的设备"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用中のデバイスにのみ通知"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용 중인 기기에만 알림"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur das genutzte Gerät benachrichtigen"
+          }
+        }
+      }
+    },
+    "Turn On “Only Notify the Device in Use”?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启「只提醒正在用的设备」？"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「使用中のデバイスにのみ通知」をオンにしますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘사용 중인 기기에만 알림’을 켤까요?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Nur das genutzte Gerät benachrichtigen“ aktivieren?"
+          }
+        }
+      }
+    },
+    "To know which device to notify, your devices regularly report whether they are in use. Only this state is reported, and no other information.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为了知道该提醒哪台设备，你的各台设备会定时上报是否正在使用。只上报这一个状态，不包含任何其他信息。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "どのデバイスに通知するかを判断するため、各デバイスは使用中かどうかを定期的に報告します。報告するのはこの状態だけで、ほかの情報は含まれません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "어느 기기에 알릴지 알기 위해 각 기기가 사용 중인지 여부를 주기적으로 보고합니다. 이 상태만 보고하며 다른 정보는 포함하지 않습니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Damit klar ist, welches Gerät benachrichtigt werden soll, melden deine Geräte regelmäßig, ob sie gerade genutzt werden. Gemeldet wird nur dieser Zustand, keine weiteren Informationen."
+          }
+        }
+      }
+    },
+    "It notifies you once you leave the Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离开电脑后再提醒你。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac を離れると通知します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac에서 자리를 비우면 알려 줍니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es benachrichtigt dich, sobald du den Mac verlässt."
+          }
+        }
+      }
+    },
+    "Take a Look": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "去看看"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "見てみる"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "살펴보기"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ansehen"
+          }
+        }
+      }
+    },
+    "No Thanks": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不用了"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不要"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "괜찮습니다"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nein danke"
+          }
+        }
+      }
+    },
+    "While you use your Mac, %@ stays quiet. It notifies you once you leave.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While you use your Mac, your %@ stays quiet. It notifies you once you leave."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用电脑时，%@ 先不响；离开后再提醒你。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac の使用中、%@ は鳴りません。Mac を離れると通知します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac을 사용하는 동안 %@는 울리지 않으며, 자리를 비우면 알려 줍니다."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solange du deinen Mac nutzt, bleibt das %@ stumm. Es benachrichtigt dich, sobald du gehst."
+          }
+        }
+      }
+    },
+    "%@ can stay quiet while you use your Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your %@ can stay quiet while you use your Mac"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用电脑时，%@ 可以先不响"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac の使用中、%@ を鳴らさないようにできます"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac을 사용하는 동안 %@를 조용하게 할 수 있습니다"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das %@ kann stumm bleiben, solange du deinen Mac nutzt"
+          }
+        }
+      }
+    },
+    "Turn On (Only Notify the Device in Use)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn On"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オンにする"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜기"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivieren"
           }
         }
       }

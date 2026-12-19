@@ -299,6 +299,16 @@ extension AppAPI {
         try await call("\(sessionSvc)/UpdateSession", r, timeout: 15)
     }
 
+    /// The owner has seen how the session's turns ended, up to `turns`.
+    func markSeen(_ sessionID: String, turns: UInt32) async throws {
+        var seen = Hermesh_Session_V1_SeenSession()
+        seen.sessionID = sessionID
+        seen.turns = turns
+        var r = Hermesh_Session_V1_MarkSessionsSeenRequest()
+        r.sessions = [seen]
+        let _: Hermesh_Session_V1_MarkSessionsSeenResponse = try await call("\(sessionSvc)/MarkSessionsSeen", r, timeout: 15)
+    }
+
     func archive(_ sessionID: String, _ archived: Bool, graceSeconds: UInt32 = 0) async throws -> Hermesh_Session_V1_UpdateSessionResponse {
         var r = Hermesh_Session_V1_UpdateSessionRequest()
         r.commandID = UUID().uuidString

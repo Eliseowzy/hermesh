@@ -161,7 +161,7 @@ func (s *machineService) projects(ctx context.Context, p *Principal, base bool) 
 		if pr.Group() {
 			// repo false: a member's folder was moved or is no repository now (docs/project-groups.md §4.11).
 			mp := &machinev1.Project{ProjectId: pr.ID, Workspace: identityv1.Workspace_WORKSPACE_WORKTREE, Path: pr.Path,
-				Description: pr.Description, ActiveSessions: active[pr.ID], Repo: true}
+				Description: pr.Description, ActiveSessions: active[pr.ID], Repo: true, Icon: s.n.icons().icon(p, pr.ID)}
 			for _, m := range pr.Members {
 				mp.Members = append(mp.Members, &identityv1.ProjectGroupMember{ProjectId: m, OffByDefault: slices.Contains(pr.Off, m)})
 				mp.Repo = mp.Repo && isRepoTop(paths[m])
@@ -171,7 +171,7 @@ func (s *machineService) projects(ctx context.Context, p *Principal, base bool) 
 		}
 		isRepo := isRepoTop(pr.Path)
 		mp := &machinev1.Project{ProjectId: pr.ID, DefaultBaseRef: pr.DefaultBaseRef, Workspace: pr.Workspace,
-			Path: pr.Path, Description: pr.Description, ActiveSessions: active[pr.ID], Repo: isRepo}
+			Path: pr.Path, Description: pr.Description, ActiveSessions: active[pr.ID], Repo: isRepo, Icon: s.n.icons().icon(p, pr.ID)}
 		if isRepo {
 			if fp := vcs.ProbeRepoFingerprint(ctx, pr.Path); fp.CanonicalRemote != "" || fp.RootCommit != "" {
 				mp.RepoIdentity = &machinev1.RepoIdentity{
@@ -427,6 +427,7 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 		if err := n.st.PutProject(Project{ID: p.ProjectId, Path: path, DefaultBaseRef: base, Workspace: mode, Description: strings.TrimSpace(p.Description)}); err != nil {
 			return "", err
 		}
+		n.icons().check(p.ProjectId)
 		if n.sessions != nil {
 			_ = n.sessions.SyncWorkspace(p.ProjectId, path, base, mode, strings.TrimSpace(p.Description), nil)
 		}
@@ -450,6 +451,9 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 			_ = n.sessions.RemoveWorkspace(c.RemoveProject.ProjectId)
 		}
 		err := n.st.DeleteProject(c.RemoveProject.ProjectId)
+		if err == nil {
+			n.icons().forget(c.RemoveProject.ProjectId)
+		}
 		if err == nil && n.her != nil {
 			n.her.MeshChanged()
 		}

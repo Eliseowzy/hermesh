@@ -34,6 +34,12 @@ type Her interface {
 	Keep(ctx context.Context, name string, r io.Reader) (string, error)
 }
 
+// PlaceRenamer is optionally implemented by Her to update a place session's title and
+// placeName when the channel explicitly renames a topic (e.g. Telegram forum_topic_edited).
+type PlaceRenamer interface {
+	RenamePlace(ctx context.Context, conv, title string, lock bool) error
+}
+
 // NewPlace is a conversation to make for a place.
 type NewPlace struct {
 	Account string
@@ -49,6 +55,9 @@ type NewPlace struct {
 	Scopes []string
 	// Key makes it once: the same key, the same conversation.
 	Key string
+	// AutoTitle asks the session layer to auto-generate a title from the first message
+	// instead of locking the initial placeholder title (used for unnamed DM topics).
+	AutoTitle bool
 }
 
 // Prompt is a message for Her.
@@ -75,6 +84,13 @@ func channelName(kind string) string {
 	return kind
 }
 
+func threadTag(p channel.Place) string {
+	if p.ThreadName != "" {
+		return p.ThreadName
+	}
+	return "#" + p.Thread
+}
+
 // where is a place as a message's header names it: 飞书群「前端组」, 飞书单聊.
 func where(kind string, p channel.Place) string {
 	if p.Kind == channel.Group {
@@ -82,7 +98,13 @@ func where(kind string, p channel.Place) string {
 		if name == "" {
 			name = "未命名的群"
 		}
+		if p.Thread != "" {
+			name += " · " + threadTag(p)
+		}
 		return fmt.Sprintf("%s群「%s」", channelName(kind), name)
+	}
+	if p.Thread != "" {
+		return fmt.Sprintf("%s单聊（%s）", channelName(kind), threadTag(p))
 	}
 	return channelName(kind) + "单聊"
 }
@@ -90,6 +112,9 @@ func where(kind string, p channel.Place) string {
 // label names a place among Her's conversations: where, and for a direct chat with whom.
 func label(kind string, p channel.Place) string {
 	if p.Kind == channel.DM && p.Name != "" {
+		if p.Thread != "" {
+			return fmt.Sprintf("%s单聊（%s · %s）", channelName(kind), p.Name, threadTag(p))
+		}
 		return where(kind, p) + "（" + p.Name + "）"
 	}
 	return where(kind, p)
@@ -118,11 +143,26 @@ func parseHeader(text string) (where, from, num string, ok bool) {
 
 // placeNote is what Her is told of a place, after her system prompt (docs/her-channels.md §5.3,
 // §6.3). The rules in it are asked of her, not enforced: the place has all she can do.
-func placeNote(kind string, p channel.Place, owner string) string {
+func placeNote(kind string, p channel.Place, owner string, ownerDM bool) string {
 	var b strings.Builder
 	b.WriteString("<place>\n")
+	if p.Kind == channel.DM && ownerDM {
+		fmt.Fprintf(&b, "This conversation is a separate thread (%s) in your direct chat on %s with your owner %s. Your owner can also read and write in this conversation in the Hermesh app.\n", threadTag(p), channelName(kind), owner)
+		example := header(kind, p, owner+"（主人）", "m12")
+		fmt.Fprintf(&b, `- Each message starts with a line like %s: where it was said, who said it, and its number. A message without that line is your owner, writing from the Hermesh app, and is mirrored back to this thread.
+- send_to_user sends to this thread. To answer a particular message, give its number as reply_to.
+- When you are asked about something you don't know here, first search your records of your other conversations (search_conversations); if you find it, say who said it and where.
+- Don't say you have noted or remembered something unless you really wrote it down.
+`, example)
+		b.WriteString("</place>")
+		return b.String()
+	}
 	if p.Kind == channel.Group {
-		fmt.Fprintf(&b, "This conversation is the %s group %q, which your owner %s added you to. Everyone in the group reads what you send here; your owner can also read this conversation in the Hermesh app.\n", channelName(kind), p.Name, owner)
+		if p.Thread != "" {
+			fmt.Fprintf(&b, "This conversation is topic %q in the %s group %q, which your owner %s added you to. Everyone in the group reads what you send here; your owner can also read this conversation in the Hermesh app.\n", threadTag(p), channelName(kind), p.Name, owner)
+		} else {
+			fmt.Fprintf(&b, "This conversation is the %s group %q, which your owner %s added you to. Everyone in the group reads what you send here; your owner can also read this conversation in the Hermesh app.\n", channelName(kind), p.Name, owner)
+		}
 	} else {
 		fmt.Fprintf(&b, "This conversation is a direct chat on %s with %s, who is not your owner. Your owner is %s and can read this conversation in the Hermesh app; %s was told so.\n", channelName(kind), p.Name, owner, p.Name)
 	}

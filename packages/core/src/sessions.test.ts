@@ -390,12 +390,13 @@ describe("session list", () => {
 });
 
 describe("a channel place's conversation", () => {
-  test("is titled with the place, not the title Her's task was given", () => {
+  test("prefers the session title when set and falls back to the channel place name", () => {
     const s = session("g", SessionStatus.IDLE);
-    s.title = "飞书群「前端组」";
-    expect(displayTitle(s)).toBe("飞书群「前端组」");
+    s.title = "";
     s.herSource = create(HerSourceSchema, { channel: "feishu", placeKind: "group", placeName: "前端组" });
     expect(displayTitle(s)).toBe("前端组");
+    s.title = "排查昨日报错日志";
+    expect(displayTitle(s)).toBe("排查昨日报错日志");
   });
 });
 

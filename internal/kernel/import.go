@@ -363,9 +363,10 @@ func (e *Engine) ImportSession(ctx context.Context, p *Principal, req *sessionv1
 	if err != nil {
 		return nil, err
 	}
-	defer e.lockCommand(req.CommandId)()
+	rKey := receiptKey(p, req.CommandId)
+	defer e.lockCommand(rKey)()
 	var cached sessionv1.ImportSessionResponse
-	if ok, err := e.st.GetReceipt(req.CommandId, "ImportSession", &cached); err != nil {
+	if ok, err := e.st.GetReceipt(rKey, "ImportSession", &cached); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	} else if ok {
 		return &cached, nil
@@ -376,7 +377,7 @@ func (e *Engine) ImportSession(ctx context.Context, p *Principal, req *sessionv1
 	}
 	res := &sessionv1.ImportSessionResponse{Session: sess, AlreadyImported: already}
 	if !already {
-		_, err = e.st.Mutate(func(tx *store.Tx) error { return tx.PutReceipt(req.CommandId, "ImportSession", res) })
+		_, err = e.st.Mutate(func(tx *store.Tx) error { return tx.PutReceipt(rKey, "ImportSession", res) })
 	}
 	return res, err
 }

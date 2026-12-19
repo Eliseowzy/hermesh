@@ -1,0 +1,33 @@
+/* A project's icon and its panel (docs/project-icons.md §6). */
+.picon{position:relative;display:inline-flex;align-items:center;justify-content:center;width:var(--s);height:var(--s);border-radius:calc(var(--s)*.25);flex:none;overflow:hidden;color:var(--picon-fg);font-weight:650;font-size:calc(var(--s)*.62);line-height:1;letter-spacing:0;user-select:none}
+.picon img{width:100%;height:100%;object-fit:contain;display:block}
+.picon.full::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 .5px var(--picon-hair)}
+.picon.none{color:var(--l3)}
+.picon.none .ic{width:100%;height:100%;color:inherit}
+@media (prefers-color-scheme:light){.picon.plate-l{background:var(--picon-plate)}.picon.plate-l img{width:82%;height:82%}}
+@media (prefers-color-scheme:dark){.picon.plate-d{background:var(--picon-plate)}.picon.plate-d img{width:82%;height:82%}}
+
+/* Over the header's left end, so that the header's own highlight runs under it. */
+.grp-hrow:has(.grp-ico) .grp-h{padding-left:32px}
+html.vibrant .grp-hrow:has(.grp-ico){position:relative}
+.grp-ico{position:absolute;left:6px;bottom:1px;width:24px;height:23px;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:6px;background:none;z-index:3}
+span.grp-ico{pointer-events:none}
+button.grp-ico:hover,button.grp-ico:focus-visible,.grp-ico.open{background:var(--fill2)}
+.grp-ico.off .picon{opacity:.48}
+
+.ipanel{width:222px}
+.ipanel .mgh{padding:6px 9px 3px;font-size:11.5px;color:var(--l3)}
+.ipanel .sw{margin-left:auto}
+.igrid{display:grid;grid-template-columns:repeat(6,28px);gap:6px;padding:4px 8px 6px;justify-content:space-between}
+.igrid.col{grid-template-columns:repeat(8,20px);gap:5px}
+.ipick{width:28px;height:28px;padding:0;border:0;background:none;border-radius:7px;outline:none}
+.igrid.col .ipick{width:20px;height:20px;border-radius:5px}
+button.ipick:hover:not(:disabled),button.ipick:focus-visible{box-shadow:0 0 0 2px var(--menu-solid),0 0 0 3.5px var(--l4)}
+button.ipick[aria-checked=true]{box-shadow:0 0 0 2px var(--menu-solid),0 0 0 3.5px var(--accent)}
+button.ipick[aria-checked=true]:focus-visible{box-shadow:0 0 0 2px var(--menu-solid),0 0 0 4.5px var(--accent)}
+.ipick:disabled{opacity:.4}
+.ipanel .mi:hover:not(:disabled){background:var(--fill2)}
+.inote{padding:2px 9px 6px;font-size:11.5px;color:var(--l3)}
+.ispin{animation:spin .7s linear infinite}
+@media (prefers-reduced-motion:reduce){.ispin{animation:none}}
+.th-pick .picon{margin-right:3px}

@@ -70,6 +70,8 @@ type Owner struct {
 	// shr: the sessions shared with other people, and theirs with this
 	// owner (shares.go).
 	shr *sharing
+	// act: whether this device is in use, and what others are (activity.go).
+	act *activity
 	// iceServers are the relay's STUN and TURN servers, kept for Computer
 	// Control (screen.go).
 	iceServers screen.Servers
@@ -186,6 +188,9 @@ type Owner struct {
 	filesKeptMu     sync.Mutex
 	filesKeptLoaded bool
 	filesKeptTotal  int64
+	blobMu          sync.Mutex
+	uploadedBlobs   map[string]bool
+	sessionBlobs    map[string]map[string]bool
 
 	devCacheMu   sync.Mutex
 	devCacheRoot *identityv1.RootCert
@@ -297,6 +302,7 @@ func openProfile(cfg Config, hub *signHub) (*Owner, error) {
 	}
 	o.rep = newReplica(o)
 	o.shr = newSharing(o)
+	o.act = newActivity(o)
 	return o, o.load()
 }
 
@@ -1757,6 +1763,10 @@ func (o *Owner) hasWarmTunnel(machineID string) bool {
 		return alive
 	}
 	return false
+}
+
+func (o *Owner) canReachDirect(machineID string) bool {
+	return len(o.directAddrs(machineID)) > 0 || o.hasWarmTunnel(machineID)
 }
 
 func (o *Owner) cachedDirectMachine(machineID string) *peer.Machine {
@@ -3932,12 +3942,15 @@ func (o *Owner) revoke(ctx context.Context, r *identityv1.RevocationList) ([]*lo
 	if err != nil {
 		return nil, err
 	}
-	var on []*localv1.Machine
+	var on, directOnly []*localv1.Machine
 	var acks []*localv1.MachineAck
 	for _, n := range machines {
-		if n.Online || n.Local {
+		switch {
+		case n.Online || n.Local:
 			on = append(on, n)
-		} else {
+		case o.canReachDirect(n.MachineId):
+			directOnly = append(directOnly, n)
+		default:
 			acks = append(acks, &localv1.MachineAck{MachineId: n.MachineId, MachineName: n.MachineName, Error: "offline; it will apply the change when it reconnects"})
 		}
 	}
@@ -3947,19 +3960,29 @@ func (o *Owner) revoke(ctx context.Context, r *identityv1.RevocationList) ([]*lo
 		acks = append(acks, &localv1.MachineAck{MachineId: meta.MachineId, MachineName: meta.MachineName, Ok: true})
 		mu.Unlock()
 	}
-	bad, err := o.fanOut(ctx, on, func(l *machine.Local, meta *localv1.Machine) error {
+	pushLocal := func(l *machine.Local, meta *localv1.Machine) error {
 		l.PushRevocations(r, o.trust.RootChain())
 		applied(meta)
 		return nil
-	}, func(ctx context.Context, n *peer.Machine, meta *localv1.Machine) error {
+	}
+	pushRemote := func(ctx context.Context, n *peer.Machine, meta *localv1.Machine) error {
 		_, err := n.Admin.PushRevocations(ctx, &machinev1.PushRevocationsRequest{Revocations: r, RootChain: o.trust.RootChain()})
 		if err == nil {
 			applied(meta)
 		}
 		return err
-	})
+	}
+	bad, err := o.fanOut(ctx, on, pushLocal, pushRemote)
 	for _, b := range bad {
 		acks = append(acks, &localv1.MachineAck{MachineId: b.MachineId, MachineName: b.MachineName, Error: b.Error})
+	}
+	if len(directOnly) > 0 {
+		dctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		badDirect, _ := o.fanOut(dctx, directOnly, pushLocal, pushRemote)
+		cancel()
+		for _, b := range badDirect {
+			acks = append(acks, &localv1.MachineAck{MachineId: b.MachineId, MachineName: b.MachineName, Error: "offline; it will apply the change when it reconnects"})
+		}
 	}
 	return acks, err
 }
@@ -4013,9 +4036,12 @@ func (o *Owner) ListSessions(ctx context.Context, req *localv1.ListSessionsReque
 			add(res)
 		}
 		return err
-	}, func(ctx context.Context, n *peer.Machine, _ *localv1.Machine) error {
+	}, func(ctx context.Context, n *peer.Machine, meta *localv1.Machine) error {
 		res, err := n.Session.ListSessions(ctx, page)
 		if err == nil {
+			res.Sessions = slices.DeleteFunc(res.Sessions, func(s *sessionv1.Session) bool {
+				return !o.validateRemoteSession(meta.MachineId, "", s)
+			})
 			add(res)
 		}
 		return err

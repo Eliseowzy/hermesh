@@ -157,6 +157,7 @@ val installPage = mapOf(
     "antigravity" to "https://github.com/google-antigravity/antigravity-cli",
     "cursor" to "https://cursor.com/docs/cli/installation",
     "goose" to "https://github.com/aaif-goose/goose",
+    "omp" to "https://omp.sh/docs/install",
     "kiro" to "https://kiro.dev/docs/getting-started/installation/",
     "deepseek" to "https://github.com/deepseek-ai/deepseek-harness",
     "minimax" to "https://code.minimax.io",

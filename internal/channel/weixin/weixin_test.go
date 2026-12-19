@@ -23,10 +23,11 @@ type sink struct {
 	states []channel.State
 }
 
-func (s *sink) Message(m channel.Message)  { s.mu.Lock(); s.msgs = append(s.msgs, m); s.mu.Unlock() }
-func (s *sink) Click(channel.Click) string { return "" }
-func (s *sink) Joined(channel.Joined)      {}
-func (s *sink) Left(channel.Left)          {}
+func (s *sink) Message(m channel.Message)        { s.mu.Lock(); s.msgs = append(s.msgs, m); s.mu.Unlock() }
+func (s *sink) Click(channel.Click) string       { return "" }
+func (s *sink) Joined(channel.Joined)            {}
+func (s *sink) Left(channel.Left)                {}
+func (s *sink) PlaceUpdated(channel.PlaceUpdate) {}
 func (s *sink) Status(st channel.Status) {
 	s.mu.Lock()
 	s.states = append(s.states, st.State)

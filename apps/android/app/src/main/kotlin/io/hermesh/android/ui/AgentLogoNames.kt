@@ -2,7 +2,7 @@ package io.hermesh.android.ui
 
 /** Which logo a coding agent or personal agent wears, and the name a grant is shown by (iOS AgentLogo's statics). */
 object AgentLogo {
-    private val known = setOf("claude", "codex", "gemini", "antigravity", "cursor", "copilot", "opencode", "qwen", "goose", "auggie", "kimi", "kiro",
+    private val known = setOf("claude", "codex", "gemini", "antigravity", "cursor", "copilot", "opencode", "qwen", "goose", "omp", "auggie", "kimi", "kiro",
         "qoder", "deepseek", "codebuddy", "minimax", "grok", "grokbot", "muse", "openclaw")
     private val byName = mapOf("Claude" to "claude", "Claude Code" to "claude", "ChatGPT" to "codex", "Codex" to "codex", "Grok Bot" to "grokbot",
         "Grok" to "grok", "Muse" to "muse", "OpenClaw" to "openclaw", "Cursor" to "cursor", "Gemini" to "gemini")

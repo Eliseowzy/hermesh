@@ -12,6 +12,7 @@ import (
 
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
@@ -369,5 +370,134 @@ func TestGrantAgentTitlesIncludeQwenPawAndQoderCN(t *testing.T) {
 	joined := strings.Join(cs[0].Lines, "\n")
 	if !strings.Contains(joined, "QwenPaw") || !strings.Contains(joined, "Qoder CN") {
 		t.Fatalf("grant lines missing human-readable agent titles:\n%s", joined)
+	}
+}
+
+func TestShareCardShowsMachineIDNotBeforeAndSanitizesLabels(t *testing.T) {
+	notBefore := time.Date(2031, 7, 19, 12, 0, 0, 0, time.UTC)
+	evilLabel := "Alice\u202e\n\t\x1b[31mFAKE_PROMPT"
+	sh := &identityv1.Share{
+		OwnerId:      "o_sharer",
+		ShareId:      "sh_1",
+		Version:      1,
+		GranteeLabel: evilLabel,
+		MachineId:    "m_prod",
+		Role:         identityv1.ShareRole_SHARE_ROLE_COLLABORATOR_DIRECT,
+		NotBefore:    timestamppb.New(notBefore),
+		Grantee:      &identityv1.Share_PersonOwnerId{PersonOwnerId: "o_grantee"},
+		Resource:     &identityv1.Share_SessionId{SessionId: "s_prod_1"},
+	}
+
+	hints := Hints{MachineNames: map[string]string{"m_prod": "Dev\u202e\nSandbox"}}
+	cards, err := Cards([]*localv1.SigningRequest{request(t, sh)}, hints, "en")
+	if err != nil || len(cards) != 1 {
+		t.Fatalf("Cards failed: %v %v", cards, err)
+	}
+	c := cards[0]
+	wantDate := notBefore.Local().Format(time.DateOnly)
+	if !slices.Contains(c.Lines, "Machines: Dev Sandbox") {
+		t.Fatalf("expected sanitized machine name line, got: %q", c.Lines)
+	}
+	if !slices.Contains(c.Lines, "Machine ID: m_prod") {
+		t.Fatalf("expected Machine ID: m_prod alongside friendly alias, got: %q", c.Lines)
+	}
+	if !slices.Contains(c.Lines, "Not before: "+wantDate) {
+		t.Fatalf("expected Not before: %s in Lines, got: %q", wantDate, c.Lines)
+	}
+	if strings.ContainsAny(c.Title, "\u202e\x1b\n\t") || c.Title != "Share a session with “Alice [31mFAKE_PROMPT”" {
+		t.Fatalf("expected sanitized GranteeLabel in Title, got: %q", c.Title)
+	}
+
+	// Verify localized "Not before" across all 4 non-English locales.
+	for _, tc := range []struct {
+		lang       string
+		wantPrefix string
+	}{
+		{"de", "Gültig ab: "},
+		{"ja", "開始日："},
+		{"ko", "시작일: "},
+		{"zh-CN", "生效日期："},
+	} {
+		locCards, lErr := Cards([]*localv1.SigningRequest{request(t, sh)}, hints, tc.lang)
+		if lErr != nil || len(locCards) != 1 {
+			t.Fatalf("%s Cards failed: %v %v", tc.lang, locCards, lErr)
+		}
+		if !slices.ContainsFunc(locCards[0].Lines, func(l string) bool { return strings.HasPrefix(l, tc.wantPrefix) }) {
+			t.Fatalf("%s missing localized Not before (%q) in %q", tc.lang, tc.wantPrefix, locCards[0].Lines)
+		}
+	}
+
+	// Empty/control-only GranteeLabel falls back to PersonOwnerId.
+	shOnlyControls := proto.Clone(sh).(*identityv1.Share)
+	shOnlyControls.GranteeLabel = "\u200e\u202e\n\t\x1b\u2066\u061c"
+	fbCards, err := Cards([]*localv1.SigningRequest{request(t, shOnlyControls)}, hints, "en")
+	if err != nil || fbCards[0].Title != "Share a session with “o_grantee”" {
+		t.Fatalf("expected fallback to PersonOwnerId when GranteeLabel is empty after sanitizing, got %+v (%v)", fbCards, err)
+	}
+}
+
+func checkOneofTagsAfterNonOneof(md protoreflect.MessageDescriptor, visited map[protoreflect.FullName]bool) []string {
+	if visited[md.FullName()] {
+		return nil
+	}
+	visited[md.FullName()] = true
+
+	var violations []string
+	var maxNonOneof protowire.Number
+	var maxNonOneofName protoreflect.Name
+	fields := md.Fields()
+	for i := 0; i < fields.Len(); i++ {
+		fd := fields.Get(i)
+		od := fd.ContainingOneof()
+		if od == nil || od.IsSynthetic() {
+			if fd.Number() > maxNonOneof {
+				maxNonOneof = fd.Number()
+				maxNonOneofName = fd.Name()
+			}
+		}
+	}
+	for i := 0; i < fields.Len(); i++ {
+		fd := fields.Get(i)
+		od := fd.ContainingOneof()
+		if od != nil && !od.IsSynthetic() && maxNonOneof > 0 && fd.Number() <= maxNonOneof {
+			violations = append(violations, string(md.FullName())+": oneof field "+string(fd.Name())+
+				" (tag "+strconv.Itoa(int(fd.Number()))+") <= non-oneof field "+string(maxNonOneofName)+
+				" (tag "+strconv.Itoa(int(maxNonOneof))+")")
+		}
+		if fd.Kind() == protoreflect.MessageKind {
+			if fd.IsMap() {
+				if mv := fd.MapValue(); mv.Kind() == protoreflect.MessageKind {
+					violations = append(violations, checkOneofTagsAfterNonOneof(mv.Message(), visited)...)
+				}
+			} else {
+				violations = append(violations, checkOneofTagsAfterNonOneof(fd.Message(), visited)...)
+			}
+		}
+	}
+	return violations
+}
+
+func TestHardwareSignedMessagesFieldOrderMatchesTagOrder(t *testing.T) {
+	// Self-check: verify the validator catches identityv1.Credentials (not hardware-signed),
+	// where oneof subject (tags 2..4) precedes non-oneof fields (tags 5..7).
+	if got := checkOneofTagsAfterNonOneof((&identityv1.Credentials{}).ProtoReflect().Descriptor(), map[protoreflect.FullName]bool{}); len(got) == 0 {
+		t.Fatal("expected checkOneofTagsAfterNonOneof to catch identityv1.Credentials tag ordering")
+	}
+
+	hardwareSigned := []proto.Message{
+		&identityv1.RootCert{},
+		&identityv1.OwnerDeviceCert{},
+		&identityv1.PairingRequest{},
+		&identityv1.MachineCert{},
+		&identityv1.Grant{},
+		&identityv1.AdminCommand{},
+		&identityv1.Share{},
+		&identityv1.EraseOrder{},
+	}
+	for _, m := range hardwareSigned {
+		md := m.ProtoReflect().Descriptor()
+		if violations := checkOneofTagsAfterNonOneof(md, map[protoreflect.FullName]bool{}); len(violations) > 0 {
+			t.Errorf("%s violates Go-vs-Swift/Java deterministic wire tag order:\n%s", md.FullName(), strings.Join(violations, "\n"))
+		}
 	}
 }

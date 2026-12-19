@@ -84,6 +84,9 @@ const (
 	// SessionServiceUpdateSessionProcedure is the fully-qualified name of the SessionService's
 	// UpdateSession RPC.
 	SessionServiceUpdateSessionProcedure = "/hermesh.session.v1.SessionService/UpdateSession"
+	// SessionServiceMarkSessionsSeenProcedure is the fully-qualified name of the SessionService's
+	// MarkSessionsSeen RPC.
+	SessionServiceMarkSessionsSeenProcedure = "/hermesh.session.v1.SessionService/MarkSessionsSeen"
 	// SessionServiceRespondRuntimeRequestProcedure is the fully-qualified name of the SessionService's
 	// RespondRuntimeRequest RPC.
 	SessionServiceRespondRuntimeRequestProcedure = "/hermesh.session.v1.SessionService/RespondRuntimeRequest"
@@ -202,6 +205,10 @@ type SessionServiceClient interface {
 	// people a session is shared with.
 	ResolveProposal(context.Context, *v1.ResolveProposalRequest) (*v1.ResolveProposalResponse, error)
 	UpdateSession(context.Context, *v1.UpdateSessionRequest) (*v1.UpdateSessionResponse, error)
+	// The owner saw how these sessions' turns ended. For the owner's devices
+	// only: what an agent or a person a session is shared with reads is not
+	// read by the owner.
+	MarkSessionsSeen(context.Context, *v1.MarkSessionsSeenRequest) (*v1.MarkSessionsSeenResponse, error)
 	RespondRuntimeRequest(context.Context, *v1.RespondRuntimeRequestRequest) (*v1.RespondRuntimeRequestResponse, error)
 	ListCheckpoints(context.Context, *v1.ListCheckpointsRequest) (*v1.ListCheckpointsResponse, error)
 	RollbackCheckpoint(context.Context, *v1.RollbackCheckpointRequest) (*v1.RollbackCheckpointResponse, error)
@@ -226,6 +233,9 @@ type SessionServiceClient interface {
 	ListOutbox(context.Context, *v1.ListOutboxRequest) (*v1.ListOutboxResponse, error)
 	// A session's files (docs/session-files.md §6), read when opened: as a turn
 	// left them (its checkpoint), or as they are now. Only the session's folder.
+	// A person the session is shared with reads those its conversation shows,
+	// and lists none (docs/collaboration.md §4.4.6): any other is OUTSIDE or
+	// refused, and the folder's own path is left out.
 	ResolveFiles(context.Context, *v1.ResolveFilesRequest) (*v1.ResolveFilesResponse, error)
 	ListFiles(context.Context, *v1.ListFilesRequest) (*v1.ListFilesResponse, error)
 	ReadFile(context.Context, *v1.ReadFileRequest) (*v1.ReadFileResponse, error)
@@ -359,6 +369,12 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+SessionServiceUpdateSessionProcedure,
 			connect.WithSchema(sessionServiceMethods.ByName("UpdateSession")),
+			connect.WithClientOptions(opts...),
+		),
+		markSessionsSeen: connect.NewClient[v1.MarkSessionsSeenRequest, v1.MarkSessionsSeenResponse](
+			httpClient,
+			baseURL+SessionServiceMarkSessionsSeenProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("MarkSessionsSeen")),
 			connect.WithClientOptions(opts...),
 		),
 		respondRuntimeRequest: connect.NewClient[v1.RespondRuntimeRequestRequest, v1.RespondRuntimeRequestResponse](
@@ -569,6 +585,7 @@ type sessionServiceClient struct {
 	updateProposal            *connect.Client[v1.UpdateProposalRequest, v1.UpdateProposalResponse]
 	resolveProposal           *connect.Client[v1.ResolveProposalRequest, v1.ResolveProposalResponse]
 	updateSession             *connect.Client[v1.UpdateSessionRequest, v1.UpdateSessionResponse]
+	markSessionsSeen          *connect.Client[v1.MarkSessionsSeenRequest, v1.MarkSessionsSeenResponse]
 	respondRuntimeRequest     *connect.Client[v1.RespondRuntimeRequestRequest, v1.RespondRuntimeRequestResponse]
 	listCheckpoints           *connect.Client[v1.ListCheckpointsRequest, v1.ListCheckpointsResponse]
 	rollbackCheckpoint        *connect.Client[v1.RollbackCheckpointRequest, v1.RollbackCheckpointResponse]
@@ -741,6 +758,15 @@ func (c *sessionServiceClient) ResolveProposal(ctx context.Context, req *v1.Reso
 // UpdateSession calls hermesh.session.v1.SessionService.UpdateSession.
 func (c *sessionServiceClient) UpdateSession(ctx context.Context, req *v1.UpdateSessionRequest) (*v1.UpdateSessionResponse, error) {
 	response, err := c.updateSession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// MarkSessionsSeen calls hermesh.session.v1.SessionService.MarkSessionsSeen.
+func (c *sessionServiceClient) MarkSessionsSeen(ctx context.Context, req *v1.MarkSessionsSeenRequest) (*v1.MarkSessionsSeenResponse, error) {
+	response, err := c.markSessionsSeen.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1031,6 +1057,10 @@ type SessionServiceHandler interface {
 	// people a session is shared with.
 	ResolveProposal(context.Context, *v1.ResolveProposalRequest) (*v1.ResolveProposalResponse, error)
 	UpdateSession(context.Context, *v1.UpdateSessionRequest) (*v1.UpdateSessionResponse, error)
+	// The owner saw how these sessions' turns ended. For the owner's devices
+	// only: what an agent or a person a session is shared with reads is not
+	// read by the owner.
+	MarkSessionsSeen(context.Context, *v1.MarkSessionsSeenRequest) (*v1.MarkSessionsSeenResponse, error)
 	RespondRuntimeRequest(context.Context, *v1.RespondRuntimeRequestRequest) (*v1.RespondRuntimeRequestResponse, error)
 	ListCheckpoints(context.Context, *v1.ListCheckpointsRequest) (*v1.ListCheckpointsResponse, error)
 	RollbackCheckpoint(context.Context, *v1.RollbackCheckpointRequest) (*v1.RollbackCheckpointResponse, error)
@@ -1055,6 +1085,9 @@ type SessionServiceHandler interface {
 	ListOutbox(context.Context, *v1.ListOutboxRequest) (*v1.ListOutboxResponse, error)
 	// A session's files (docs/session-files.md §6), read when opened: as a turn
 	// left them (its checkpoint), or as they are now. Only the session's folder.
+	// A person the session is shared with reads those its conversation shows,
+	// and lists none (docs/collaboration.md §4.4.6): any other is OUTSIDE or
+	// refused, and the folder's own path is left out.
 	ResolveFiles(context.Context, *v1.ResolveFilesRequest) (*v1.ResolveFilesResponse, error)
 	ListFiles(context.Context, *v1.ListFilesRequest) (*v1.ListFilesResponse, error)
 	ReadFile(context.Context, *v1.ReadFileRequest) (*v1.ReadFileResponse, error)
@@ -1184,6 +1217,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		SessionServiceUpdateSessionProcedure,
 		svc.UpdateSession,
 		connect.WithSchema(sessionServiceMethods.ByName("UpdateSession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceMarkSessionsSeenHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceMarkSessionsSeenProcedure,
+		svc.MarkSessionsSeen,
+		connect.WithSchema(sessionServiceMethods.ByName("MarkSessionsSeen")),
 		connect.WithHandlerOptions(opts...),
 	)
 	sessionServiceRespondRuntimeRequestHandler := connect.NewUnaryHandlerSimple(
@@ -1408,6 +1447,8 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceResolveProposalHandler.ServeHTTP(w, r)
 		case SessionServiceUpdateSessionProcedure:
 			sessionServiceUpdateSessionHandler.ServeHTTP(w, r)
+		case SessionServiceMarkSessionsSeenProcedure:
+			sessionServiceMarkSessionsSeenHandler.ServeHTTP(w, r)
 		case SessionServiceRespondRuntimeRequestProcedure:
 			sessionServiceRespondRuntimeRequestHandler.ServeHTTP(w, r)
 		case SessionServiceListCheckpointsProcedure:
@@ -1545,6 +1586,10 @@ func (UnimplementedSessionServiceHandler) ResolveProposal(context.Context, *v1.R
 
 func (UnimplementedSessionServiceHandler) UpdateSession(context.Context, *v1.UpdateSessionRequest) (*v1.UpdateSessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.UpdateSession is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) MarkSessionsSeen(context.Context, *v1.MarkSessionsSeenRequest) (*v1.MarkSessionsSeenResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.MarkSessionsSeen is not implemented"))
 }
 
 func (UnimplementedSessionServiceHandler) RespondRuntimeRequest(context.Context, *v1.RespondRuntimeRequestRequest) (*v1.RespondRuntimeRequestResponse, error) {

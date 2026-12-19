@@ -907,7 +907,7 @@ func (o *Owner) HerSend(ctx context.Context, req *localv1.HerSendRequest) (*loca
 			return nil, err
 		}
 	}
-	on := herConv{conn: req.ConnectionId, session: req.SessionId}
+	on := herConv{conn: req.ConnectionId, session: req.SessionId, conversation: req.Conversation}
 	if refused, _ := o.flushBot(ctx, req.MachineId, req.BotId, w.Id, fresh, on); refused != nil {
 		return nil, refused
 	}
@@ -951,7 +951,7 @@ func (o *Owner) herBotLock(machineID, botID string) *sync.Mutex {
 }
 
 // herConv is a conversation an app has open on the machine, to deliver on.
-type herConv struct{ conn, session string }
+type herConv struct{ conn, session, conversation string }
 
 // flushBot delivers an assistant's waiting messages, oldest first, with its
 // lock held, and stops at the first that does not go: kept with why, it
@@ -978,7 +978,11 @@ func (o *Owner) flushBot(ctx context.Context, machineID, botID, mine string, fre
 			// An earlier refusal must never be replayed under a later approval.
 			return nil, false
 		}
-		err := o.herDeliver(ctx, w, on)
+		use := herConv{}
+		if w.Conversation == on.conversation {
+			use = on
+		}
+		err := o.herDeliver(ctx, w, use)
 		if ctx.Err() != nil && !errors.Is(err, errHerConsent) {
 			return nil, false // asked again later, by its id
 		}

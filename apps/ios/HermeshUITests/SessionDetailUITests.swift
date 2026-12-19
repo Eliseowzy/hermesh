@@ -544,6 +544,75 @@ final class SessionDetailUITests: XCTestCase {
         XCTAssertTrue(waitUntil(timeout: 8) { start1.exists }, "scrolling up should fetch earlier pages back to Paged start #1")
     }
 
+    /// Backgrounding a long coding session while scrolled up and returning after >80 new items arrive (disjoint tail)
+    /// must preserve the exact reading position instead of jumping into the new tail, and flush to the latest turn when
+    /// tapping Back to the Bottom.
+    func testBackgroundResumePreservesScrollPositionOnDisjointTail() {
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-DemoBackgroundDisjointTail"]
+        app.launch()
+        let tryDemo = app.buttons["try-demo"]
+        XCTAssertTrue(tryDemo.waitForExistence(timeout: 15), "try-demo")
+        tryDemo.tap()
+        openOverview()
+        openSessionFromDrawer("Paginated 60-turn session")
+
+        let latest60 = text(beginningWith: "Paged latest #60")
+        XCTAssertTrue(waitUntil(timeout: 8) { latest60.exists && self.isVisibleInViewport(latest60) },
+                      "60-turn session opens at turn #60")
+
+        // Scroll up well into mid-history so atEnd == false and to-end button appears.
+        for _ in 0 ..< 5 { app.swipeDown() }
+        XCTAssertTrue(app.buttons["to-end"].waitForExistence(timeout: 5), "scrolled up away from bottom")
+        sleep(1)
+
+        let win = app.windows.firstMatch
+        func visiblePagedTexts() -> [(label: String, minY: CGFloat)] {
+            let vpMinY = win.frame.minY + 100
+            let vpMaxY = win.frame.maxY - 120
+            guard let snap = try? app.snapshot() else { return [] }
+            var out: [(String, CGFloat)] = []
+            func walk(_ node: XCUIElementSnapshot) {
+                if node.elementType == .staticText, node.label.hasPrefix("Paged ") {
+                    let f = node.frame
+                    if f.height > 0, f.minY >= vpMinY, f.maxY <= vpMaxY {
+                        out.append((node.label, f.minY))
+                    }
+                }
+                for child in node.children { walk(child) }
+            }
+            walk(snap)
+            return out.sorted { $0.1 < $1.1 }
+        }
+
+        let before = visiblePagedTexts()
+        guard let anchor = before.first else {
+            XCTFail("expected at least one visible Paged landmark before backgrounding")
+            return
+        }
+
+        // Background the app (DemoService triggers a 90-item disjoint tail burst on Watch reconnect) and return.
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        app.activate()
+        sleep(2)
+
+        let after = visiblePagedTexts()
+        let matched = after.first { $0.label == anchor.label }
+        XCTAssertNotNil(matched, "reading landmark '\(anchor.label)' must remain visible after background disjoint tail; after=\(after)")
+        if let matched {
+            XCTAssertEqual(matched.minY, anchor.minY, accuracy: 6,
+                           "scroll position must stay anchored after background resume (\(anchor.minY) -> \(matched.minY))")
+        }
+        XCTAssertTrue(app.buttons["to-end"].exists, "to-end button remains available while holding deferred tail")
+
+        // Tapping Back to the Bottom flushes the deferred tail and lands on the latest burst turn #105.
+        app.buttons["to-end"].tap()
+        let latest105 = text(beginningWith: "Paged burst latest #105")
+        XCTAssertTrue(waitUntil(timeout: 8) { latest105.exists && self.isVisibleInViewport(latest105) },
+                      "tapping to-end should flush deferred tail and reveal Paged burst latest #105")
+        XCTAssertTrue(app.buttons["to-end"].waitForNonExistence(timeout: 5), "settled cleanly at bottom")
+    }
+
     /// Saving a sent picture to Photos from the full-screen Lightbox (both Her's picture and a session's file image)
     /// must not crash when `PHPhotoLibrary.performChanges` invokes its change block off the main actor.
     func testLightboxSaveToPhotosDoesNotCrash() {

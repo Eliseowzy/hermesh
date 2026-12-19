@@ -282,7 +282,7 @@ func TestEraseEverything(t *testing.T) {
 
 	// A cold start: the relay can be claimed again, and the Mac set up anew.
 	claim := strings.TrimSpace(run(t, nil, 10*time.Second, filepath.Join(w.bin, "hermesh-relay"), "claim-code", "--data-dir", filepath.Join(w.tmp, "relay")).stdout)
-	setup, err := w.app.client.Setup(ctx, &localv1.SetupRequest{RelayUrl: home.RelayUrl, ClaimCode: claim, RootLabel: "test-mac"})
+	setup, err := w.app.client.Setup(ctx, &localv1.SetupRequest{RelayUrl: home.RelayUrl, ClaimCode: claim, RootLabel: "test-mac", RootPlatform: "macos"})
 	if err != nil {
 		t.Fatalf("setting up again: %v", err)
 	}

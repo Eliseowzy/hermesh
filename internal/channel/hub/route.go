@@ -94,10 +94,34 @@ func route(in routeIn) decision {
 	return decision{accept, ""}
 }
 
-// placeKey names a place among an account's: a direct chat by the person, a group by its id.
+// placeKey names a place among an account's: a direct chat by the person, a group by its id,
+// with an optional thread suffix when the chat is split into threads or topics.
 func placeKey(p channel.Place) string {
+	base := "g:" + p.ID
 	if p.Kind == channel.DM {
-		return "dm:" + p.ID
+		base = "dm:" + p.ID
 	}
-	return "g:" + p.ID
+	if p.Thread != "" {
+		return base + ":t:" + p.Thread
+	}
+	return base
+}
+
+// parsePlaceKey reconstructs a Place's kind, id, and optional thread from its key.
+func parsePlaceKey(key string) (channel.Place, bool) {
+	var kind channel.PlaceKind
+	var rest string
+	switch {
+	case strings.HasPrefix(key, "dm:"):
+		kind, rest = channel.DM, key[len("dm:"):]
+	case strings.HasPrefix(key, "g:"):
+		kind, rest = channel.Group, key[len("g:"):]
+	default:
+		return channel.Place{}, false
+	}
+	id, thread, _ := strings.Cut(rest, ":t:")
+	if id == "" {
+		return channel.Place{}, false
+	}
+	return channel.Place{ID: id, Kind: kind, Thread: thread}, true
 }

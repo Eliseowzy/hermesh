@@ -262,3 +262,20 @@ func TestExploratoryAndWorkflowChatterHelpers(t *testing.T) {
 		t.Fatalf("SelectSubstantiveLaterPrompts filtered unexpectedly: %#v", got)
 	}
 }
+
+func TestStripChannelPromptHeaderAndInferLocale(t *testing.T) {
+	wrapped := "[Telegram单聊（新聊天） · 来自 林（主人） · 消息号 m1]\n帮我查下昨天报错的日志\n\n<background>\n小周：刚才发布了一次\n</background>"
+	if got := StripChannelPromptHeader(wrapped); got != "帮我查下昨天报错的日志" {
+		t.Fatalf("StripChannelPromptHeader = %q", got)
+	}
+	if loc := InferLocaleFromPrompt(wrapped); loc != "zh-CN" {
+		t.Fatalf("InferLocaleFromPrompt(zh) = %q, want zh-CN", loc)
+	}
+	if loc := InferLocaleFromPrompt("[Telegram单聊（New Chat） · 来自 Alice（主人） · 消息号 m1]\nInvestigate payment timeout"); loc != "en" {
+		t.Fatalf("InferLocaleFromPrompt(en) = %q, want en", loc)
+	}
+	seed, _ := DeriveSeedTitle(wrapped, nil, "zh-CN")
+	if strings.Contains(seed, "Telegram") || strings.Contains(seed, "消息号") || !strings.Contains(seed, "报错") {
+		t.Fatalf("DeriveSeedTitle leaked channel header: %q", seed)
+	}
+}

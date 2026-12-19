@@ -17,11 +17,11 @@ export function dateOf(ts: Timestamp | undefined): Date | undefined {
 /** Before any session, for one without timestamps. */
 const distantPast = new Date("0001-01-01T00:00:00Z");
 
-/** The title, or the project for a session from an older machine. */
+/** The title, falling back to the channel place name or project for older sessions. */
 export function displayTitle(s: Session): string {
-  // A channel place's conversation is titled with the group's name or the person's (docs/her-channels.md §4.6).
+  if (s.title !== "") return s.title;
   if (s.herSource?.placeName) return s.herSource.placeName;
-  return s.title === "" ? s.projectId : s.title;
+  return s.projectId;
 }
 
 /** Queued follow-up turns held until the owner resumes, edits or withdraws them. */

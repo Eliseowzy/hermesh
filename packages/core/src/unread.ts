@@ -3,7 +3,8 @@ import { herChildren, isActive, isChannelPlace, isFailed, updatedDate } from "./
 import { isInterruption } from "./transcript";
 
 /**
- * Local per-client read watermark for completed sessions.
+ * Local per-client read watermark for completed sessions, which goes up with
+ * what the owner saw on their other devices (`Session.seenTurns`).
  *
  * Historical sessions settled on or before `baselineMs` are seeded as seen on
  * first load so upgrading or signing in never floods the sidebar with unread dots.
@@ -63,11 +64,14 @@ export function parseSessionReadState(raw: unknown): SessionReadState | null {
 
 /**
  * The turns a session has finished: `turnCount` counts a turn from its start,
- * so one still running is not yet seen and lights up unread when it ends.
+ * so one still running, or stopped on a question it goes on from, is not yet
+ * seen and lights up unread when it ends.
  */
-function finishedTurns(s: Session): number {
+export function finishedTurns(s: Session): number {
   const turns = s.progress?.turnCount ?? 0;
-  const running = s.status === SessionStatus.RUNNING || s.status === SessionStatus.PREPARING || s.status === SessionStatus.QUEUED;
+  const running =
+    s.status === SessionStatus.RUNNING || s.status === SessionStatus.PREPARING || s.status === SessionStatus.QUEUED ||
+    (s.status === SessionStatus.WAITING_INPUT && s.activeRunId !== "");
   return running ? Math.max(0, turns - 1) : turns;
 }
 
@@ -119,6 +123,7 @@ export function reconcileSessionReadState(
     const id = s.sessionId;
     const turns = finishedTurns(s);
     const known = (nextSeen ?? prev.seenTurns)[id];
+    if (s.seenTurns > 0) markSeen(id, s.seenTurns);
 
     if (viewed === id) {
       markSeen(id, turns);

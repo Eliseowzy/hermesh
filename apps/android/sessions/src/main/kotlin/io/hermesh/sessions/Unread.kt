@@ -7,7 +7,8 @@ import java.time.Instant
 // Local per-client read watermark for completed sessions (port of HermeshSessions/Unread.swift, itself of
 // `@hermesh/core/unread.ts`). Sessions settled on or before baselineMs are seeded as seen on first load so signing in
 // never floods the list with unread dots; thereafter a session that cleanly finishes a new turn while not viewed in
-// the foreground shows an unread dot until opened.
+// the foreground shows an unread dot until opened. It goes up with what the owner saw on their other devices
+// (Session.seenTurns).
 
 @Serializable
 data class SessionReadState(
@@ -30,12 +31,16 @@ fun Session.isCleanlyCompleted(children: List<Session> = emptyList()): Boolean {
     return children.none { it.isActive || it.status == SessionStatus.SESSION_STATUS_WAITING_INPUT }
 }
 
-/** The turns it has finished: turnCount counts a turn from its start, so one still running is not yet seen. */
+/**
+ * The turns it has finished: turnCount counts a turn from its start, so one still running, or stopped on a question it
+ * goes on from, is not yet seen.
+ */
 val Session.finishedTurns: Int
     get() {
         val turns = progress.turnCount
         return when (status) {
             SessionStatus.SESSION_STATUS_RUNNING, SessionStatus.SESSION_STATUS_PREPARING, SessionStatus.SESSION_STATUS_QUEUED -> if (turns > 0) turns - 1 else 0
+            SessionStatus.SESSION_STATUS_WAITING_INPUT -> if (turns > 0 && activeRunId.isNotEmpty()) turns - 1 else turns
             else -> turns
         }
     }
@@ -77,6 +82,7 @@ fun reconcileSessionReadState(
     for (s in sessions) {
         val id = s.sessionId
         val turns = s.finishedTurns
+        if (s.seenTurns > 0) markSeen(id, s.seenTurns)
         if (viewed == id) {
             markSeen(id, turns)
             continue

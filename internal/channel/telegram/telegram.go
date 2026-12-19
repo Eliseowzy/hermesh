@@ -229,7 +229,31 @@ func (a *Adapter) handle(ctx context.Context, sink channel.Sink, u update) {
 		if m.From == nil {
 			return
 		}
-		sink.Message(a.message(m))
+		fromSelf := strconv.FormatInt(m.From.ID, 10) == a.Self().ID
+		if m.ForumTopicEdited != nil {
+			if !fromSelf && m.ForumTopicEdited.Name != "" {
+				p := a.placeForMessage(m)
+				if p.Thread != "" {
+					p.ThreadName = m.ForumTopicEdited.Name
+					sink.PlaceUpdated(channel.PlaceUpdate{Place: p, Renamed: true})
+				}
+			}
+			return
+		}
+		if m.ForumTopicCreated != nil {
+			if !fromSelf {
+				p := a.placeForMessage(m)
+				if p.Thread != "" && p.ThreadName != "" {
+					sink.PlaceUpdated(channel.PlaceUpdate{Place: p, Renamed: false})
+				}
+			}
+			return
+		}
+		msg := a.message(m)
+		if strings.TrimSpace(msg.Text) == "" && len(msg.Files) == 0 {
+			return
+		}
+		sink.Message(msg)
 	case u.CallbackQuery != nil:
 		q := u.CallbackQuery
 		if q.Message == nil {
@@ -237,7 +261,7 @@ func (a *Adapter) handle(ctx context.Context, sink channel.Sink, u update) {
 			return
 		}
 		note := sink.Click(channel.Click{
-			Place: a.place(q.Message.Chat), By: q.From.person(),
+			Place: a.placeForMessage(q.Message), By: q.From.person(),
 			Message: msgID(q.Message.Chat.ID, q.Message.MessageID), Token: q.Data,
 		})
 		a.answer(ctx, q.ID, note)
@@ -283,6 +307,33 @@ func (a *Adapter) place(c tgChat) channel.Place {
 	return p
 }
 
+// placeForMessage returns a message's place, including its thread/topic identity when the message
+// belongs to a private-chat thread (Threaded Mode) or a supergroup forum topic.
+func (a *Adapter) placeForMessage(m *tgMessage) channel.Place {
+	if m == nil {
+		return channel.Place{}
+	}
+	p := a.place(m.Chat)
+	thread := m.MessageThreadID
+	// Thread ID 1 is Telegram's General topic sentinel; omitting message_thread_id routes to it,
+	// whereas passing message_thread_id=1 returns 400 Bad Request: message thread not found.
+	if thread <= 0 || thread == 1 {
+		return p
+	}
+	// Plain replies in non-forum supergroups can also carry message_thread_id without
+	// is_topic_message; only treat group messages as topics when Telegram marks them as such.
+	if m.Chat.Type != "private" && !m.IsTopicMessage {
+		return p
+	}
+	p.Thread = strconv.FormatInt(thread, 10)
+	if m.ForumTopicCreated != nil && m.ForumTopicCreated.Name != "" {
+		p.ThreadName = m.ForumTopicCreated.Name
+	} else if m.ReplyTo != nil && m.ReplyTo.ForumTopicCreated != nil && m.ReplyTo.ForumTopicCreated.Name != "" {
+		p.ThreadName = m.ReplyTo.ForumTopicCreated.Name
+	}
+	return p
+}
+
 func msgID(chat, msg int64) string {
 	return strconv.FormatInt(chat, 10) + ":" + strconv.FormatInt(msg, 10)
 }
@@ -310,11 +361,13 @@ func (a *Adapter) message(m *tgMessage) channel.Message {
 	}
 	words, mentions := writeOut(text, entities, self.ID, username)
 	out := channel.Message{
-		Place: a.place(m.Chat), From: m.From.person(), ID: msgID(m.Chat.ID, m.MessageID),
+		Place: a.placeForMessage(m), From: m.From.person(), ID: msgID(m.Chat.ID, m.MessageID),
 		Time: time.Unix(m.Date, 0), Text: words, MentionsBot: mentions,
 		FromSelf: strconv.FormatInt(m.From.ID, 10) == self.ID,
 	}
-	if r := m.ReplyTo; r != nil {
+	// Messages inside a forum topic often carry a synthetic reply_to_message pointing at the
+	// forum_topic_created service message; do not treat that as replying to the bot.
+	if r := m.ReplyTo; r != nil && r.ForumTopicCreated == nil {
 		out.ReplyTo = msgID(r.Chat.ID, r.MessageID)
 		out.ReplyToBot = r.From != nil && strconv.FormatInt(r.From.ID, 10) == self.ID
 	}
@@ -418,6 +471,10 @@ func (a *Adapter) Send(ctx context.Context, place channel.Place, m channel.Out) 
 	if err != nil {
 		return "", &channel.Permanent{Err: fmt.Errorf("not a Telegram chat: %q", place.ID)}
 	}
+	thread, err := threadID(place.Thread)
+	if err != nil {
+		return "", err
+	}
 	var reply int64
 	if m.ReplyTo != "" {
 		if _, n, err := splitID(m.ReplyTo); err == nil {
@@ -433,6 +490,9 @@ func (a *Adapter) Send(ctx context.Context, place channel.Place, m channel.Out) 
 	var last, withButtons string
 	for i, html := range parts {
 		p := map[string]any{"chat_id": chat, "text": html, "parse_mode": "HTML", "link_preview_options": map[string]any{"is_disabled": true}}
+		if thread != 0 {
+			p["message_thread_id"] = thread
+		}
 		if i == 0 && reply != 0 {
 			p["reply_parameters"] = map[string]any{"message_id": reply, "allow_sending_without_reply": true}
 		}
@@ -454,7 +514,7 @@ func (a *Adapter) Send(ctx context.Context, place channel.Place, m channel.Out) 
 		if len(parts) == 0 && i == 0 {
 			r = reply
 		}
-		if err := a.upload(ctx, chat, f, caption, r, &sent); err != nil {
+		if err := a.upload(ctx, chat, thread, f, caption, r, &sent); err != nil {
 			return last, err
 		}
 		caption = ""
@@ -466,8 +526,22 @@ func (a *Adapter) Send(ctx context.Context, place channel.Place, m channel.Out) 
 	return last, nil
 }
 
+func threadID(s string) (int64, error) {
+	if s == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n <= 0 {
+		return 0, &channel.Permanent{Err: fmt.Errorf("not a Telegram thread: %q", s)}
+	}
+	if n == 1 {
+		return 0, nil
+	}
+	return n, nil
+}
+
 // upload sends a file, as a photo when it is an image Telegram shows as one.
-func (a *Adapter) upload(ctx context.Context, chat int64, f channel.OutFile, caption string, reply int64, out *tgMessage) error {
+func (a *Adapter) upload(ctx context.Context, chat, thread int64, f channel.OutFile, caption string, reply int64, out *tgMessage) error {
 	method, field := "sendDocument", "document"
 	if f.Image && photo(f.Path) {
 		method, field = "sendPhoto", "photo"
@@ -484,6 +558,9 @@ func (a *Adapter) upload(ctx context.Context, chat int64, f channel.OutFile, cap
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
 	w.WriteField("chat_id", strconv.FormatInt(chat, 10))
+	if thread != 0 {
+		w.WriteField("message_thread_id", strconv.FormatInt(thread, 10))
+	}
 	if caption != "" {
 		w.WriteField("caption", caption)
 		w.WriteField("parse_mode", "HTML")
@@ -553,6 +630,36 @@ func (a *Adapter) Edit(ctx context.Context, place channel.Place, id string, m ch
 	err = a.call(ctx, "editMessageText", p, nil)
 	var apiErr *apiError
 	if errors.As(err, &apiErr) && strings.Contains(apiErr.Description, "message is not modified") {
+		return nil
+	}
+	return err
+}
+
+// RenameTopic renames a Telegram forum topic or private-chat thread via editForumTopic.
+func (a *Adapter) RenameTopic(ctx context.Context, place channel.Place, name string) error {
+	chat, err := strconv.ParseInt(place.ID, 10, 64)
+	if err != nil {
+		return &channel.Permanent{Err: fmt.Errorf("not a Telegram chat: %q", place.ID)}
+	}
+	thread, err := threadID(place.Thread)
+	if err != nil || thread <= 0 {
+		return &channel.Permanent{Err: fmt.Errorf("not a Telegram topic: %q", place.Thread)}
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil
+	}
+	// Telegram's editForumTopic accepts 1..128 characters.
+	if r := []rune(name); len(r) > 128 {
+		name = string(r[:128])
+	}
+	err = a.call(ctx, "editForumTopic", map[string]any{
+		"chat_id":           chat,
+		"message_thread_id": thread,
+		"name":              name,
+	}, nil)
+	var apiErr *apiError
+	if errors.As(err, &apiErr) && strings.Contains(strings.ToUpper(apiErr.Description), "TOPIC_NOT_MODIFIED") {
 		return nil
 	}
 	return err
@@ -783,22 +890,34 @@ type tgFile struct {
 	FileSize int64  `json:"file_size"`
 }
 
+type tgForumTopicCreated struct {
+	Name string `json:"name"`
+}
+
+type tgForumTopicEdited struct {
+	Name string `json:"name"`
+}
+
 type tgMessage struct {
-	MessageID       int64       `json:"message_id"`
-	Date            int64       `json:"date"`
-	Chat            tgChat      `json:"chat"`
-	From            *tgUser     `json:"from"`
-	Text            string      `json:"text"`
-	Entities        []entity    `json:"entities"`
-	Caption         string      `json:"caption"`
-	CaptionEntities []entity    `json:"caption_entities"`
-	ReplyTo         *tgMessage  `json:"reply_to_message"`
-	Photo           []photoSize `json:"photo"`
-	Document        *tgFile     `json:"document"`
-	Video           *tgFile     `json:"video"`
-	Audio           *tgFile     `json:"audio"`
-	Voice           *tgFile     `json:"voice"`
-	MigrateTo       int64       `json:"migrate_to_chat_id"`
+	MessageID         int64                `json:"message_id"`
+	MessageThreadID   int64                `json:"message_thread_id"`
+	IsTopicMessage    bool                 `json:"is_topic_message"`
+	ForumTopicCreated *tgForumTopicCreated `json:"forum_topic_created"`
+	ForumTopicEdited  *tgForumTopicEdited  `json:"forum_topic_edited"`
+	Date              int64                `json:"date"`
+	Chat              tgChat               `json:"chat"`
+	From              *tgUser              `json:"from"`
+	Text              string               `json:"text"`
+	Entities          []entity             `json:"entities"`
+	Caption           string               `json:"caption"`
+	CaptionEntities   []entity             `json:"caption_entities"`
+	ReplyTo           *tgMessage           `json:"reply_to_message"`
+	Photo             []photoSize          `json:"photo"`
+	Document          *tgFile              `json:"document"`
+	Video             *tgFile              `json:"video"`
+	Audio             *tgFile              `json:"audio"`
+	Voice             *tgFile              `json:"voice"`
+	MigrateTo         int64                `json:"migrate_to_chat_id"`
 }
 
 type callbackQuery struct {

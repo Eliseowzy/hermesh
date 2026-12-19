@@ -850,11 +850,21 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 		}
 		spec.Timeline.Mark("authenticate")
 	}
+	deferWorkdirWait := false
 	if spec.WorkdirReady != nil {
-		if err := spec.WorkdirReady(attemptCtx); err != nil {
-			return abort("workspace", err)
+		if p != nil && p.Name() == "antigravity" && spec.ResumeCursor == "" {
+			probeCtx, cancelProbe := context.WithCancel(attemptCtx)
+			cancelProbe()
+			if probeErr := spec.WorkdirReady(probeCtx); probeErr != nil && (!errors.Is(probeErr, context.Canceled) || attemptCtx.Err() != nil) {
+				return abort("workspace", probeErr)
+			}
+			deferWorkdirWait = true
+		} else {
+			if err := spec.WorkdirReady(attemptCtx); err != nil {
+				return abort("workspace", err)
+			}
+			spec.Timeline.Mark("workspace_wait")
 		}
-		spec.Timeline.Mark("workspace_wait")
 	}
 
 	canResume := len(caps.AgentCapabilities.SessionCapabilities.Resume) > 0 &&
@@ -950,6 +960,12 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 		}
 		s.sessionID = sid
 		spec.Timeline.Mark("session_new")
+		if deferWorkdirWait {
+			if err := spec.WorkdirReady(attemptCtx); err != nil {
+				return abort("workspace", err)
+			}
+			spec.Timeline.Mark("workspace_wait")
+		}
 	}
 	s.initAntigravitySession(spec.ResumeCursor != "")
 	s.initTranscriptSession(spec.ResumeCursor != "")
@@ -975,7 +991,19 @@ func (p *Provider) startRuntimeSessionAttempt(leaseCtx, attemptCtx context.Conte
 		Model:        curOwn.Model,
 		Effort:       curOwn.Effort,
 	})
-	_ = s.SetModes(attemptCtx, spec.EffectiveMode, spec.InteractionMode)
+	wantMode := "default"
+	if spec.InteractionMode == sessionv1.InteractionMode_INTERACTION_MODE_PLAN {
+		wantMode = "plan"
+	}
+	var sessModes struct {
+		Modes struct {
+			CurrentModeID string `json:"currentModeId"`
+		} `json:"modes"`
+	}
+	_ = json.Unmarshal(sessRes, &sessModes)
+	if sessModes.Modes.CurrentModeID != wantMode {
+		_ = s.SetModes(attemptCtx, spec.EffectiveMode, spec.InteractionMode)
+	}
 	spec.Timeline.Mark("set_mode")
 	s.proc.SnapshotBaseline()
 	spec.Timeline.Mark("proc_baseline")
@@ -2017,6 +2045,9 @@ func (s *session) sendSessionPrompt(turnCtx context.Context, prompt []any, isSte
 		delete(s.openPrompts, id)
 		s.mu.Unlock()
 		return nil, err
+	}
+	if !isSteer {
+		s.spec.Timeline.Event("turn_accepted")
 	}
 	return op, nil
 }
@@ -4484,6 +4515,10 @@ func (s *session) handleSessionUpdate(params json.RawMessage) {
 		return
 	}
 	u := p.Update
+	switch u.SessionUpdate {
+	case "agent_message_chunk", "agent_thought_chunk", "tool_call":
+		s.spec.Timeline.Event("model_stream")
+	}
 	switch u.SessionUpdate {
 	case "config_option_update":
 		if len(u.ConfigOptions) > 0 && s.prov != nil {

@@ -246,6 +246,7 @@ fun agentTitle(id: String): String = when (id) {
     "opencode" -> "OpenCode"
     "qwen" -> "Qwen Code"
     "goose" -> "Goose"
+    "omp" -> "OMP"
     "auggie" -> "Augment"
     "kimi" -> "Kimi"
     "kiro" -> "Kiro"

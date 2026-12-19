@@ -569,6 +569,60 @@ message Project {
   // whether every member's folder is a repository now (false: a member was
   // moved, §4.11).
   repeated hermesh.identity.v1.ProjectGroupMember members = 11;
+  // Not for visitors; unset by a machine from before project icons.
+  ProjectIcon icon = 12;
+}
+
+// What the apps show beside a project's name (docs/project-icons.md).
+message ProjectIcon {
+  // Names the picture's content, for GetProjectPicture; empty: a colour block.
+  string picture = 1;
+  // The colour block's colour, 0 to 7; kept while a picture is shown.
+  uint32 color = 2;
+  // The colour block is plain, without the project's first letter; kept
+  // while a picture is shown.
+  bool no_letter = 3;
+  // When the owner chose it; unset: found in the project's files, or the
+  // colour it was given when it was added.
+  google.protobuf.Timestamp chosen_at = 4;
+}
+
+// An image found in a project's files.
+message ProjectPicture {
+  // ProjectIcon.picture.
+  string picture = 1;
+  // image/png, image/svg+xml, image/webp or image/x-icon.
+  string media_type = 2;
+  bytes data = 3;
+  // Where it is, from the project's folder (of a project group: with the
+  // member before it). Only from ListProjectPictures.
+  string path = 4;
+}
+
+message ListProjectPicturesRequest {
+  string project_id = 1;
+  // Look through the files again first, whatever was found before.
+  bool again = 2;
+}
+
+message ListProjectPicturesResponse {
+  // Best first, at most 12.
+  repeated ProjectPicture pictures = 1;
+}
+
+message GetProjectPictureRequest {
+  string project_id = 1;
+  string picture = 2;
+}
+
+message SetProjectIconRequest {
+  string project_id = 1;
+  // chosen_at is ignored. Unset: back to what is found by itself.
+  ProjectIcon icon = 2;
+}
+
+message SetProjectIconResponse {
+  ProjectIcon icon = 1;
 }
 
 message ListProjectsResponse {
@@ -625,6 +679,20 @@ service MachineAdminService {
   // next message checks it out again. One that cannot be released is kept
   // and says why; the others go on.
   rpc ReleaseWorkspaces(ReleaseWorkspacesRequest) returns (ReleaseWorkspacesResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
+  // The icons in a project's files, for the owner to choose one
+  // (docs/project-icons.md §6.2): looked for when the panel opens.
+  rpc ListProjectPictures(ListProjectPicturesRequest) returns (ListProjectPicturesResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
+  // The picture a project's icon names: its content never changes, so a
+  // device reads it once.
+  rpc GetProjectPicture(GetProjectPictureRequest) returns (ProjectPicture) {
+    option (hermesh.options.v1.access) = ACCESS_READ;
+  }
+  // Sets what is shown for a project, or lets it be found again.
+  rpc SetProjectIcon(SetProjectIconRequest) returns (SetProjectIconResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
   }
 }

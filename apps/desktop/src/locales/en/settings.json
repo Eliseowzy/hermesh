@@ -90,6 +90,13 @@
     "sessionResults": "Task results",
     "resultsDesc": "When a turn ends, show the reply or the reason it failed.",
     "quietWhileViewing": "These settings apply to this device. Notifications stay quiet while you’re viewing the conversation.",
+    "iphone": "iPhone",
+    "onlyInUse": "Notify only the device in use",
+    "onlyInUseOff": "Off. Turn it on in the notification settings on your iPhone.",
+    "notOn": "Off",
+    "onlyInUseOn": "Turned on from your iPhone. This Mac reports whether it is in use, and your iPhone stays quiet meanwhile.",
+    "onlyInUseNotHere": "Turned on from your iPhone, but this Mac doesn’t report, so your iPhone notifies you as usual.",
+    "onlyInUseAlertsOff": "Some notifications are off on this Mac, so your iPhone notifies you as usual.",
     "menuBadgeTitle": "Show a Dot on the Menu Bar Icon",
     "menuBadgeTitle_win": "Show a Dot on the Notification Area Icon",
     "menuBadgeTitle_linux": "Show a Dot on the Tray Icon"

@@ -79,6 +79,7 @@ struct NeedsDeck: View {
 struct NeedCard: View {
     @Environment(AppModel.self) private var model
     @AppStorage("hideSecondDevice") private var hideSecondDevice = false
+    @AppStorage(NotificationPrefs.onlyInUseTold) private var onlyInUseTold = false
     @AppStorage(Guide.key) private var guide = ""
     let need: Need
     let team: TeamState
@@ -116,6 +117,20 @@ struct NeedCard: View {
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("need-share-request")
+            }
+        case .proposals(let id):
+            if let s = (team.waiting + team.running + team.failed + team.finished).first(where: { $0.sessionID == id }) {
+                let authors = s.pendingProposalAuthors.joined(separator: ", ")
+                let detail = authors.isEmpty ? s.displayTitle : "\(authors) · \(s.displayTitle)"
+                card(dot: .orange, label: Text("Waiting for You"), trailing: Text(listTime(s.updatedDate, now: model.now)),
+                     title: Text("\(Int(s.pendingProposals)) messages wait for you"), detail: Text(verbatim: detail),
+                     open: { model.openSession(s.sessionID) }, openID: "session-\(s.displayTitle)") {
+                    SessionLogo(session: s, size: 30)
+                } actions: {
+                    act(Text("Review"), prominent: true, id: "proposals-review") { model.openSession(s.sessionID) }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("need-proposals")
             }
         case .shareInvite(let id):
             if let i = model.sharing.invitesForMe.first(where: { $0.offerID == id }) {
@@ -178,6 +193,20 @@ struct NeedCard: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("notifications-off")
+        case .onlyInUse:
+            card(label: Text("Notifications"), title: Text("\(UIDevice.current.model) can stay quiet while you use your Mac"),
+                 detail: Text("It notifies you once you leave the Mac."), lines: 2) {
+                symbol("bell.and.waves.left.and.right", .secondary)
+            } actions: {
+                act(Text("Take a Look"), prominent: true, id: "only-in-use-open") {
+                    model.accountPresented = true
+                    model.accountPath = [.notifications]
+                    onlyInUseTold = true
+                }
+                act(Text("No Thanks"), id: "only-in-use-hide") { onlyInUseTold = true }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("only-in-use")
         case .secondDevice:
             card(label: Text("Device"), title: nil,
                  detail: Text("Only this iPhone can approve. If you lose it, you’ll set up again and pair your machines and agents again."), lines: 3) {

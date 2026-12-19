@@ -107,7 +107,7 @@ import java.net.URI
 
 /** Which notifications the owner wants (connection requests always come). */
 data class NotificationPrefs(
-    val sessionsStarted: Boolean = true,
+    val sessionsStarted: Boolean = false,
     val questions: Boolean = true,
     val results: Boolean = true,
     val herReplies: Boolean = true,

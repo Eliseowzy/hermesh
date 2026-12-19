@@ -60,6 +60,32 @@ fun runtimeModeTitle(mode: RuntimeMode): String = when (mode) {
 
 fun interactionModeTitle(mode: InteractionMode): String = if (mode == InteractionMode.INTERACTION_MODE_PLAN) L("Plan") else L("Code")
 
+fun isPurePlanApproval(p: SessionOuterClass.MessageProposal): Boolean =
+    p.requestId.isNotEmpty() && p.approvePlan && p.answersCount == 0 && p.text.trim().isEmpty()
+
+/** What a proposal says in one line: its words, else what it answers, quotes, or attaches. */
+fun proposalPreview(p: SessionOuterClass.MessageProposal, approvesPlan: String): String {
+    val text = p.text.trim()
+    if (p.requestId.isNotEmpty()) {
+        if (isPurePlanApproval(p)) return approvesPlan
+        val said = p.answersMap.keys.sorted().flatMap { k ->
+            val a = p.answersMap[k] ?: return@flatMap emptyList()
+            val custom = a.customText.trim()
+            a.selectedOptionsList + listOfNotNull(custom.ifEmpty { null })
+        }
+        if (said.isNotEmpty()) return if (text.isEmpty()) said.joinToString(" · ") else "${said.joinToString(" · ")} · ${p.text}"
+        if (text.isNotEmpty()) return p.text
+    }
+    if (text.isNotEmpty()) return p.text
+    for (q in p.quotesList) {
+        val note = q.note.trim()
+        if (note.isNotEmpty()) return note
+        val excerpt = q.text.trim()
+        if (excerpt.isNotEmpty()) return excerpt
+    }
+    return p.attachmentsList.joinToString(", ") { it.name }
+}
+
 fun sessionStatusTitle(status: SessionStatus): String = when (status) {
     SessionStatus.SESSION_STATUS_PREPARING -> L("Preparing")
     SessionStatus.SESSION_STATUS_RUNNING -> L("Running")

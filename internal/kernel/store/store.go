@@ -2365,6 +2365,14 @@ func (s *Store) EventsAfter(sessionID string, afterSeq uint64) ([]*sessionv1.Ses
 	return out, rows.Err()
 }
 
+func (s *Store) FirstEventSeq(sessionID string) (uint64, bool) {
+	var seq uint64
+	if err := s.reader.QueryRow(`SELECT seq FROM session_events WHERE session_id = ? ORDER BY seq ASC LIMIT 1`, sessionID).Scan(&seq); err != nil {
+		return 0, false
+	}
+	return seq, true
+}
+
 func (s *Store) Projection(sessionID string) (*sessionv1.SessionProjection, error) {
 	// The session and its runs as of one write: read one after the other, a turn
 	// ending in between would show the session still running with its run completed.
@@ -2427,8 +2435,13 @@ func (s *Store) GetReceipt(commandID, method string, dst proto.Message) (bool, e
 	if err != nil {
 		return false, err
 	}
-	if gotMethod != method {
-		return false, fmt.Errorf("command_id %q already used for %s", commandID, gotMethod)
+	gotBase, gotScope, hasGotScope := strings.Cut(gotMethod, "@")
+	wantBase, wantScope, hasWantScope := strings.Cut(method, "@")
+	if gotBase != wantBase {
+		return false, fmt.Errorf("command_id %q already used for %s", commandID, gotBase)
+	}
+	if hasGotScope && hasWantScope && gotScope != wantScope {
+		return false, fmt.Errorf("command_id %q already used for another session", commandID)
 	}
 	return true, proto.Unmarshal(b, dst)
 }
@@ -2489,6 +2502,9 @@ func (s *Store) PutBlob(name, mimeType string, data []byte) (*sessionv1.Attachme
 // ImportBlobFile moves a file whose SHA-256 is digest into the blob store (a blob
 // streamed in by a migration, never held in memory whole).
 func (s *Store) ImportBlobFile(name, mimeType, path, digest string, size int64) error {
+	if !isLowerHex64(digest) {
+		return fmt.Errorf("invalid blob sha256 %q", digest)
+	}
 	blobFile := filepath.Join(s.blobsDir, digest)
 	if _, err := os.Stat(blobFile); errors.Is(err, os.ErrNotExist) {
 		if err := os.Rename(path, blobFile); err != nil {
@@ -2535,6 +2551,9 @@ func (s *Store) GetBlob(digest string) (data []byte, name, mimeType string, err 
 
 // BlobInfo is a blob's name, type and size, without reading it.
 func (s *Store) BlobInfo(digest string) (name, mimeType string, size int64, err error) {
+	if !isLowerHex64(digest) {
+		return "", "", 0, ErrNotFound
+	}
 	err = s.reader.QueryRow(`SELECT name, mime_type, size_bytes FROM blobs WHERE sha256 = ?`, digest).Scan(&name, &mimeType, &size)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", 0, ErrNotFound
@@ -2543,6 +2562,9 @@ func (s *Store) BlobInfo(digest string) (name, mimeType string, size int64, err 
 }
 
 func (s *Store) BlobPath(digest string) string {
+	if !isLowerHex64(digest) {
+		return ""
+	}
 	return filepath.Join(s.blobsDir, digest)
 }
 
@@ -2596,6 +2618,10 @@ func (s *Store) SessionTurnImageDigests(sessionID string) []string {
 		}
 	}
 	return out
+}
+
+func IsValidBlobDigest(s string) bool {
+	return isLowerHex64(s)
 }
 
 func isLowerHex64(s string) bool {

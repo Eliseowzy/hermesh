@@ -90,6 +90,13 @@
     "sessionResults": "세션 결과",
     "resultsDesc": "턴이 끝나면 답변 요약 또는 실패 원인을 표시합니다.",
     "quietWhileViewing": "이 설정은 이 기기에만 적용됩니다. 해당 대화를 보고 있는 동안에는 알림이 울리지 않습니다.",
+    "iphone": "iPhone",
+    "onlyInUse": "사용 중인 기기에만 알림",
+    "onlyInUseOff": "꺼져 있습니다. iPhone의 알림 설정에서 켤 수 있습니다.",
+    "notOn": "꺼짐",
+    "onlyInUseOn": "iPhone에서 켰습니다. 이 Mac은 사용 중인지 여부를 보고하며, 그동안 iPhone은 울리지 않습니다.",
+    "onlyInUseNotHere": "iPhone에서 켰지만 이 Mac은 보고하지 않으므로 iPhone이 평소처럼 알립니다.",
+    "onlyInUseAlertsOff": "이 Mac에서 일부 알림이 꺼져 있어 iPhone이 평소처럼 알립니다.",
     "menuBadgeTitle": "메뉴 막대 아이콘에 점 표시",
     "menuBadgeTitle_win": "알림 영역 아이콘에 점 표시",
     "menuBadgeTitle_linux": "시스템 트레이 아이콘에 점 표시"

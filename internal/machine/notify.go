@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"maps"
 	"regexp"
 	"slices"
@@ -18,6 +21,7 @@ import (
 	machinev1 "github.com/hermeshai/hermesh/gen/go/hermesh/machine/v1"
 	relayv1 "github.com/hermeshai/hermesh/gen/go/hermesh/relay/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
+	"github.com/hermeshai/hermesh/internal/kernel/store"
 	rt "github.com/hermeshai/hermesh/internal/runtime"
 	"github.com/hermeshai/hermesh/pkg/identity"
 	"github.com/hermeshai/hermesh/pkg/transport"
@@ -36,6 +40,9 @@ type pushTarget struct {
 	keyID string
 	key   []byte
 	kinds map[string]bool
+	// onlyInUse: its notices may wait at the relay while the owner uses
+	// another device (docs/notifications-presence.md).
+	onlyInUse bool
 }
 
 // notices keeps the push targets and the notices the relay has not taken.
@@ -46,13 +53,29 @@ type notices struct {
 	// the machine was not connected, or the call failed. It goes out once
 	// the machine is connected again (sendWaitingNotices).
 	waiting map[string]waitingNotice
+	// sent is, per thread, the newest notice, while the owner has not dealt
+	// with it (settleNotice). In memory only: what this machine sent before
+	// it started again, the owner's device clears once its app is opened.
+	sent map[string]sentNotice
+	seq  uint64
 }
 
-// waitingNotice is a notice sealed for each device, kept for the relay.
+// waitingNotice is a notice sealed for each device, or word that a thread's
+// are dealt with, kept for the relay.
 type waitingNotice struct {
-	at     time.Time
-	kind   string
-	sealed []*relayv1.SealedNotice
+	at      time.Time
+	kind    string
+	sealed  []*relayv1.SealedNotice
+	settled *relayv1.SettledThread
+}
+
+// sentNotice is what decides whether the owner has dealt with a notice.
+type sentNotice struct {
+	seq               uint64
+	kind, requestKind string
+	turn              uint32
+	// handed: the relay may have it, or an older one of its thread.
+	handed bool
 }
 
 const (
@@ -61,7 +84,23 @@ const (
 	noticeKept = time.Hour
 	// noticesKept: at most this many threads wait; the oldest goes first.
 	noticesKept = 64
+	// sentKept: at most this many threads are remembered as sent.
+	sentKept = 512
 )
+
+// noticeThread names a thread to the relay: a hash, which tells it which
+// notices belong together and nothing of the session.
+func noticeThread(thread string) string {
+	h := sha256.Sum256([]byte("hermesh-notice-thread\x00" + thread))
+	return hex.EncodeToString(h[:16])
+}
+
+// nextSeqLocked grows for as long as this machine lives, restarts included,
+// so the relay can tell a notice from before a SettledThread from a later one.
+func (c *notices) nextSeqLocked() uint64 {
+	c.seq = max(c.seq+1, uint64(time.Now().UnixMicro()))
+	return c.seq
+}
 
 func (n *Machine) acceptPushTargets(pts *relayv1.PushTargets) {
 	n.mu.Lock()
@@ -85,7 +124,7 @@ func (n *Machine) acceptPushTargets(pts *relayv1.PushTargets) {
 		for _, k := range reg.Kinds {
 			kinds[k] = true
 		}
-		ts = append(ts, pushTarget{keyID: identity.KeyID(pub), key: reg.NoticePublicKey, kinds: kinds})
+		ts = append(ts, pushTarget{keyID: identity.KeyID(pub), key: reg.NoticePublicKey, kinds: kinds, onlyInUse: reg.OnlyInUse})
 	}
 	n.notices.mu.Lock()
 	n.notices.targets = ts
@@ -102,7 +141,7 @@ func (n *Machine) sessionNotice(sess *sessionv1.Session, ev *sessionv1.SessionEv
 	}
 	// In a place on a chat channel others ask and Her answers all day: the owner hears only of
 	// what waits for their approval there (docs/her-channels.md §4.6, D21).
-	if sess.GetHerSource() != nil && ev.Type != "request.resolved" &&
+	if sess.GetHerSource() != nil &&
 		(ev.Type != "request.created" || ev.GetRequest().GetKind() == sessionv1.RuntimeRequestKind_RUNTIME_REQUEST_KIND_USER_INPUT) {
 		return
 	}
@@ -167,12 +206,13 @@ func (n *Machine) sessionNotice(sess *sessionv1.Session, ev *sessionv1.SessionEv
 		nt.RequestKind = "proposal"
 		nt.Person = prop.GetAuthor().GetLabel()
 		nt.Text = cleanNoticeText(prop.GetText(), 240)
-	case "request.resolved":
-		n.dropWaitingNotice(sess.SessionId, "question")
-		n.dropWaitingNotice(sess.SessionId, "session_request")
-		return
 	case "run.completed":
-		if sess.Status == sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT {
+		// Done is when the session has come to rest for the owner, as the
+		// desktop app has it (notices.ts turnDone): not when it asks, goes on
+		// with the next message queued, or waits for work Her sent out.
+		if sess.Status == sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT ||
+			sess.Status == sessionv1.SessionStatus_SESSION_STATUS_QUEUED && !sess.QueueHeld ||
+			n.herWorkOut(sess) {
 			return
 		}
 		nt.Text = cleanNoticeText(sess.Result, 720)
@@ -209,6 +249,91 @@ func (n *Machine) sessionNotice(sess *sessionv1.Session, ev *sessionv1.SessionEv
 	})
 }
 
+// herWorkOut says whether work a conversation with Her sent out here is
+// still under way, or waits for the owner.
+func (n *Machine) herWorkOut(sess *sessionv1.Session) bool {
+	if cmp.Or(sess.Agent, sess.GetModelSelection().GetInstanceId()) != "her" || n.sessions == nil {
+		return false
+	}
+	all, err := n.sessions.Store().ListSessions("", false, 0)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(all, func(s *sessionv1.Session) bool {
+		if s.GetLineage().GetRelationship() != "her" || s.GetLineage().GetParentSessionId() != sess.SessionId {
+			return false
+		}
+		switch s.Status {
+		case sessionv1.SessionStatus_SESSION_STATUS_PREPARING, sessionv1.SessionStatus_SESSION_STATUS_RUNNING, sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT:
+			return true
+		case sessionv1.SessionStatus_SESSION_STATUS_QUEUED:
+			return !s.QueueHeld
+		case sessionv1.SessionStatus_SESSION_STATUS_IDLE:
+			return s.ActiveBackgroundCount > 0
+		}
+		return false
+	})
+}
+
+// sessionChanged takes back the session's notice once the owner has dealt
+// with it: answered what it asked, or seen how its turn ended, on any
+// device; or archived the session.
+func (n *Machine) sessionChanged(sessionID string) {
+	n.settleNotice(sessionID, func(nt sentNotice) bool {
+		// As it is now: the change that brought us here may be an older one.
+		s, err := n.sessions.Store().Session(sessionID)
+		if err != nil {
+			return errors.Is(err, store.ErrNotFound)
+		}
+		if s.Status == sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
+			return true
+		}
+		switch nt.kind {
+		case "question", "session_request":
+			if nt.requestKind == "proposal" {
+				return s.PendingProposals == 0
+			}
+			return s.PendingRequestId == ""
+		case "turn_done", "failure":
+			return nt.turn > 0 && s.SeenTurns >= nt.turn
+		}
+		return false
+	})
+}
+
+// herChanged takes back the notice of a conversation of Her's the owner has
+// read, or answered what waited for them in (herhost.Config.Changed).
+func (n *Machine) herChanged(botID string, unread uint32, waiting bool) {
+	n.settleNotice("her:"+botID, func(nt sentNotice) bool {
+		if nt.requestKind == "approval" {
+			return !waiting
+		}
+		return unread == 0
+	})
+}
+
+// settleNotice tells the relay that thread's notices are dealt with, if the
+// newest is by done.
+func (n *Machine) settleNotice(thread string, done func(sentNotice) bool) {
+	n.notices.mu.Lock()
+	nt, ok := n.notices.sent[thread]
+	n.notices.mu.Unlock()
+	if !ok || !done(nt) {
+		return
+	}
+	n.notices.mu.Lock()
+	if n.notices.sent[thread].seq != nt.seq { // a newer one came
+		n.notices.mu.Unlock()
+		return
+	}
+	delete(n.notices.sent, thread)
+	delete(n.notices.waiting, thread)
+	n.notices.mu.Unlock()
+	if nt.handed {
+		n.toRelay(thread, waitingNotice{at: time.Now(), settled: &relayv1.SettledThread{Thread: noticeThread(thread), Seq: nt.seq}})
+	}
+}
+
 // herNotice tells the owner's devices of what Her's newest became
 // (herhost.Config.Notice): her reply, a question, or what waits for the
 // owner.
@@ -238,6 +363,9 @@ func (n *Machine) notify(nt *sessionv1.Notice, thread string, fill func()) {
 			subscription = "her_request"
 		}
 	}
+	n.notices.mu.Lock()
+	seq := n.notices.nextSeqLocked()
+	n.notices.mu.Unlock()
 	always := nt.Kind == "machine_updated" || nt.Kind == "machine_update_failed"
 	for _, t := range targets {
 		// "her" is the original subscription for all Her notifications.
@@ -251,18 +379,41 @@ func (n *Machine) notify(nt *sessionv1.Notice, thread string, fill func()) {
 		if err != nil {
 			continue
 		}
-		out = append(out, &relayv1.SealedNotice{DeviceKeyId: t.keyID, Sealed: sealed, Kind: nt.Kind, Thread: thread})
+		sn := &relayv1.SealedNotice{DeviceKeyId: t.keyID, Sealed: sealed, Kind: nt.Kind, Thread: noticeThread(thread), Seq: seq}
+		if t.onlyInUse && !always {
+			sn.Alert = subscription
+		}
+		out = append(out, sn)
 	}
 	if len(out) == 0 {
 		return
 	}
-	w := waitingNotice{at: time.Now(), kind: nt.Kind, sealed: out}
 	n.notices.mu.Lock()
-	delete(n.notices.waiting, thread) // this one is newer
+	if n.notices.sent == nil {
+		n.notices.sent = map[string]sentNotice{}
+	}
+	n.notices.sent[thread] = sentNotice{seq: seq, kind: nt.Kind, requestKind: cmp.Or(nt.RequestKind, nt.HerKind), turn: nt.Turn, handed: n.notices.sent[thread].handed}
+	if len(n.notices.sent) > sentKept {
+		delete(n.notices.sent, slices.MinFunc(slices.Collect(maps.Keys(n.notices.sent)), func(a, b string) int {
+			return cmp.Compare(n.notices.sent[a].seq, n.notices.sent[b].seq)
+		}))
+	}
 	n.notices.mu.Unlock()
+	n.toRelay(thread, waitingNotice{at: time.Now(), kind: nt.Kind, sealed: out})
+}
+
+// toRelay hands w to the relay, or keeps it for when it can.
+func (n *Machine) toRelay(thread string, w waitingNotice) {
 	n.mu.Lock()
 	conn := n.conn
 	n.mu.Unlock()
+	n.notices.mu.Lock()
+	delete(n.notices.waiting, thread) // this one is newer
+	if nt, ok := n.notices.sent[thread]; ok && conn != nil {
+		nt.handed = true
+		n.notices.sent[thread] = nt
+	}
+	n.notices.mu.Unlock()
 	if conn == nil {
 		n.keepNotice(thread, w)
 		return
@@ -283,7 +434,11 @@ func (n *Machine) handNotice(conn *transport.RelayConn, w waitingNotice) error {
 	if err != nil {
 		return err
 	}
-	_, err = c.Notify(ctx, &relayv1.NotifyRequest{Notices: w.sealed})
+	var settled []*relayv1.SettledThread
+	if w.settled != nil {
+		settled = append(settled, w.settled)
+	}
+	_, err = c.Notify(ctx, &relayv1.NotifyRequest{Notices: w.sealed, Settled: settled})
 	return err
 }
 
@@ -307,15 +462,6 @@ func (n *Machine) keepNotice(thread string, w waitingNotice) {
 			}
 		}
 		delete(n.notices.waiting, oldest)
-	}
-}
-
-// dropWaitingNotice forgets the thread's waiting notice if it is of kind.
-func (n *Machine) dropWaitingNotice(thread, kind string) {
-	n.notices.mu.Lock()
-	defer n.notices.mu.Unlock()
-	if w, ok := n.notices.waiting[thread]; ok && w.kind == kind {
-		delete(n.notices.waiting, thread)
 	}
 }
 

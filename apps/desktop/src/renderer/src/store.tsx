@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { clone } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { ConnectError } from "@connectrpc/connect";
-import type { Client, Device, GetStatusResponse, Machine, MigrationDecision, MigrationRunningPolicy, PairingDetails, Project, Sharing, Unreachable, Wake } from "@hermesh/proto/local";
+import type { Activity, Client, Device, GetStatusResponse, Machine, MigrationDecision, MigrationRunningPolicy, PairingDetails, Project, Sharing, Unreachable, Wake } from "@hermesh/proto/local";
 import { MigrationPhase } from "@hermesh/proto/local";
 import type { ConnectMethod } from "@hermesh/ui";
 import { RewindMode, SessionSchema, SessionStatus, type AttachmentRef, type ModelSelection, type Session } from "@hermesh/proto/session";
@@ -29,6 +29,7 @@ import { useWorld } from "./useWorld";
 import { i18n } from "../../shared/i18n";
 import { needsUpdate, signingErrorKey, workspaceKeptError } from "./skew";
 import { noteRelay } from "./connection";
+import { useReportSeen } from "./useReportSeen";
 import { syncKnownPrsFromSessions } from "./session/githubRefs";
 
 // What the window knows: the owner's world as hermeshd pushes it
@@ -46,6 +47,7 @@ export type Data = {
   devices: Device[];
   /** What this owner shares and is shared (docs/collaboration.md); undefined until it comes. */
   sharing: Sharing | undefined;
+  activity: Activity | undefined;
 };
 
 export type Selection =
@@ -312,8 +314,8 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
   useEffect(() => noteRelay(relayUp), [relayUp]);
   useEffect(() => syncKnownPrsFromSessions(world.sessions), [world.sessions]);
   const data = useMemo<Data>(
-    () => ({ status, clients: world.clients, machines: world.machines, projects: world.projects, projectsUnreachable: unreachable, pairings: world.pairings, devices: world.devices, sharing: world.sharing }),
-    [status, world.clients, world.machines, world.projects, unreachable, world.pairings, world.devices, world.sharing],
+    () => ({ status, clients: world.clients, machines: world.machines, projects: world.projects, projectsUnreachable: unreachable, pairings: world.pairings, devices: world.devices, sharing: world.sharing, activity: world.activity }),
+    [status, world.clients, world.machines, world.projects, unreachable, world.pairings, world.devices, world.sharing, world.activity],
   );
   const [pendingArchived, setPendingArchivedState] = useState<Record<string, { archived: boolean; at: Date }>>({});
   const awaitingCleanup = useRef(new Map<string, string>());
@@ -535,6 +537,8 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
       localStorage.setItem("session-read-state", JSON.stringify(reconciledRead.state));
     } catch { /* Read watermarks are optional when storage is unavailable. */ }
   }, [reconciledRead]);
+  const inFront = sessionsLoaded && !isAuxiliaryWindow && windowForeground ? sessions.find((s) => s.sessionId === viewedSessionId) : undefined;
+  useReportSeen(inFront);
   const unreadSessions = useMemo(
     () => (isAuxiliaryWindow ? new Set<string>() : unreadCompletedSessionIds(sessions, effectiveReadState)),
     [isAuxiliaryWindow, sessions, effectiveReadState],

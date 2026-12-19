@@ -291,6 +291,8 @@ export type Preferences = {
   notifyStarted: boolean;
   notifyQuestion: boolean;
   notifyResult: boolean;
+  /** This computer says whether it is in use, once the owner asked for it on a phone (docs/notifications-presence.md). */
+  reportInUse: boolean;
   /** A dot on the menu bar icon when something needs the owner. */
   menuBadge: boolean;
   /** The app's language; a change takes effect when the app next starts. */

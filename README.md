@@ -279,7 +279,7 @@ A Mac or Windows PC can serve as both a trusted device and an execution machine 
 
 **Orchestrating agents (task dispatchers):** Her, and any MCP-compatible assistant (ChatGPT, Claude.ai, Grok Bot, Muse, Cursor) or any agent capable of invoking the `hermesh` CLI.
 
-**Coding agents (task executors):** Claude Code and Codex natively, plus Google Antigravity, Cursor, GitHub Copilot CLI, OpenCode, Qwen Code, QwenPaw, Goose, Augment, Kimi, Kiro, Qoder, Grok, DeepSeek Harness, CodeBuddy Code, and MiniMax Code via the [Agent Client Protocol (ACP)](https://agentclientprotocol.com).
+**Coding agents (task executors):** Claude Code and Codex natively, plus Google Antigravity, Cursor, GitHub Copilot CLI, OpenCode, Qwen Code, QwenPaw, Goose, OMP, Augment, Kimi, Kiro, Qoder, Grok, DeepSeek Harness, CodeBuddy Code, and MiniMax Code via the [Agent Client Protocol (ACP)](https://agentclientprotocol.com).
 
 <details>
 <summary>How Hermesh integrates with each coding agent</summary>
@@ -295,6 +295,7 @@ A Mac or Windows PC can serve as both a trusted device and an execution machine 
 | `qwen` | Qwen Code | `qwen --acp` |
 | `qwenpaw` | QwenPaw | `qwenpaw acp` (requires a configured model, default interaction mode only) |
 | `goose` | Goose | `goose acp` |
+| `omp` | OMP | `omp acp` |
 | `auggie` | Augment | `auggie --acp` |
 | `kimi` / `kiro` / `qoder` / `grok` | Kimi CLI / Kiro CLI / Qoder CLI / Grok | Native ACP entry point |
 | `deepseek` | DeepSeek Harness | `dsh --profile acp`, or the bundled binary inside the DSH Desktop app |

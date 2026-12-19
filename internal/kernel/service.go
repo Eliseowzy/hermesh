@@ -109,6 +109,10 @@ func (s *Service) UpdateSession(ctx context.Context, req *sessionv1.UpdateSessio
 	return s.engine.UpdateSession(ctx, s.principal(ctx), req)
 }
 
+func (s *Service) MarkSessionsSeen(ctx context.Context, req *sessionv1.MarkSessionsSeenRequest) (*sessionv1.MarkSessionsSeenResponse, error) {
+	return s.engine.MarkSessionsSeen(ctx, s.principal(ctx), req)
+}
+
 func (s *Service) RespondRuntimeRequest(ctx context.Context, req *sessionv1.RespondRuntimeRequestRequest) (*sessionv1.RespondRuntimeRequestResponse, error) {
 	return s.engine.RespondRuntimeRequest(ctx, s.principal(ctx), req)
 }
@@ -241,7 +245,12 @@ func (s *Service) DownloadBlob(ctx context.Context, req *sessionv1.DownloadBlobR
 	return &sessionv1.DownloadBlobResponse{Data: data, Name: name, MimeType: mime, SizeBytes: uint64(len(data))}, nil
 }
 
-func (s *Service) ListOutbox(context.Context, *sessionv1.ListOutboxRequest) (*sessionv1.ListOutboxResponse, error) {
+func (s *Service) ListOutbox(ctx context.Context, _ *sessionv1.ListOutboxRequest) (*sessionv1.ListOutboxResponse, error) {
+	if s.principal != nil {
+		if err := denyPersonPrincipal(s.principal(ctx)); err != nil {
+			return nil, err
+		}
+	}
 	return &sessionv1.ListOutboxResponse{}, nil
 }
 

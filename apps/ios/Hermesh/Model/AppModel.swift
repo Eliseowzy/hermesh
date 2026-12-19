@@ -55,6 +55,7 @@ enum Route: Hashable {
     case devices // the trusted devices, from Settings
     case sharing // what this owner shares and what is shared with it (docs/collaboration.md §3.1)
     case appearance
+    case notifications
     case herSettings // the environment's Her shown
     case herConnectors // the environment's connectors (docs/her-connectors-v2-demo.html)
     case herConnector(String) // one of them, by name
@@ -75,6 +76,7 @@ enum Route: Hashable {
     case routineRun(String, String) // a run of one: routine id, run id
     case herMemory // what Her remembers (docs/her-memory.md)
     case herModel // her model and thinking, and the model sign-ins of her environment
+    case herModelChoice // choosing Her's model, holding her connections while browsing
     case herProvider(String) // a model provider's models, by its id
     case herEnvironment // where Her runs: the environments, storage, the console, turning her off
     case herStorage // where her data is on her machine
@@ -240,6 +242,9 @@ final class AppModel {
     }
     /// Local read watermark for freshly completed sessions, persisted per device.
     @ObservationIgnored private var readState: SessionReadState?
+    /// The turns this run told each session's machine the owner saw.
+    @ObservationIgnored private var seenTold: [String: UInt32] = [:]
+    @ObservationIgnored private var tidyTask: Task<Void, Never>?
     /// Sessions that cleanly completed a turn since the owner last viewed them.
     private(set) var unreadSessionIDs: Set<String> = []
     @ObservationIgnored private var archiveOps: [String: UInt64] = [:]
@@ -276,6 +281,10 @@ final class AppModel {
     var devices: [Device] = []
     /// Who this owner shares sessions with, and who shares with it (docs/collaboration.md; Sharing.swift).
     var sharing = Sharing()
+    /// Notifying only the device in use (docs/notifications-presence.md); nil with a relay that cannot.
+    private(set) var activity: Hermesh_Local_V1_Activity?
+    private var activityTask: Task<Void, Never>?
+    private var activityTold: Task<Void, Never>?
     /// The shared session this owner is leaving (DropShare): its page goes without saying it was stopped.
     var droppingShare = ""
     var projects: [Project] = []
@@ -430,11 +439,15 @@ final class AppModel {
         didSet {
             if accountPresented && !oldValue { hideKeyboard() }
             if !accountPresented { accountPath = [] }
+            if !accountPresented && oldValue { reconcileReadState() }
         }
     }
     var accountPath: [Route] = []
     var sheet: SheetKind? {
-        didSet { if sheet != nil && sheet != oldValue { hideKeyboard() } }
+        didSet {
+            if sheet != nil && sheet != oldValue { hideKeyboard() }
+            if sheet == nil && oldValue != nil { reconcileReadState() }
+        }
     }
     /// How the session list is laid out, whether it shows archived sessions,
     /// and its collapsed sections ("grouping:key"); kept on this iPhone.
@@ -464,6 +477,8 @@ final class AppModel {
     }
     /// A hermesh:// link the app was opened with, for onboarding.
     var onboardingLink: URL?
+    /// A hermesh://share invite link opened before the app entered `.ready`.
+    var pendingShareInvite: URL?
     /// The first run's sample workspace shows: it keeps the app's own look, not the first run's ink.
     var inDemo = false
     /// Just set up or joined: the first page after the first run is met once (Her's arrival).
@@ -516,6 +531,20 @@ final class AppModel {
         if nextUnread != unreadSessionIDs {
             unreadSessionIDs = nextUnread
         }
+        reportSeen(viewed)
+    }
+
+    /// Tells the session's machine that the owner has seen how its turn ended, for their other devices
+    /// (docs/notifications.md §4.1): only what really was on screen, unlike the local read watermark.
+    private func reportSeen(_ viewed: String?) {
+        guard !isDemo, active, sheet == nil, !accountPresented, let api,
+              let s = viewed.flatMap(session), sharedSession(s.sessionID) == nil else { return }
+        let turns = s.finishedTurns
+        if let told = seenTold[s.sessionID], told > turns { seenTold[s.sessionID] = nil } // rewound
+        guard turns > max(s.seenTurns, seenTold[s.sessionID] ?? 0) else { return }
+        seenTold[s.sessionID] = turns
+        Core.whenReady { Task { try? await api.markSeen(s.sessionID, turns: turns) } }
+        tidyNotices()
     }
 
     private func save(_ v: some Encodable, _ key: String) {
@@ -597,9 +626,8 @@ final class AppModel {
         }
         phase = (status.initialized && !status.signedOut) ? .ready : .onboarding
         if active && phase == .ready { begin() }
-        if phase == .ready, let url = onboardingLink, let code = PairingLink.code(url) {
-            onboardingLink = nil
-            await openPairingCode(code)
+        if phase == .ready {
+            await consumePendingLinksOnReady()
         }
     }
 
@@ -699,6 +727,9 @@ final class AppModel {
         bgTaskID = UIApplication.shared.beginBackgroundTask(withName: "hermesh.graceful-pause") { [weak self] in
             Task { @MainActor in self?.performFullPause() }
         }
+        activityTask?.cancel()
+        activityTask = nil
+        reportActivity()
         if phase == .ready {
             syncBadge(force: true)
             saveWorld(now: false)
@@ -712,6 +743,22 @@ final class AppModel {
             try? await Task.sleep(for: Self.backgroundGraceDuration)
             guard !Task.isCancelled else { return }
             self?.performFullPause()
+        }
+    }
+
+    /// Tells the core whether this app is in front, once the owner agreed to it (it tells the relay a yes or a no):
+    /// every 10 s while it is, and once when it no longer is. One after another, so the last one holds.
+    private func reportActivity() {
+        guard !isDemo, activity?.on == true, let api = api?.live else { return }
+        let before = activityTold
+        activityTold = Task {
+            await before?.value
+            let s = await UNUserNotificationCenter.current().notificationSettings()
+            let prefs = NotificationPrefs.current
+            var r = Hermesh_Local_V1_ReportActivityRequest()
+            r.awake = active
+            r.alerts = s.authorizationStatus == .authorized && s.alertSetting == .enabled && prefs.questions && prefs.results && prefs.herReplies && prefs.herRequests
+            let _: Hermesh_Local_V1_ReportActivityResponse? = try? await api.call("ReportActivity", r, timeout: 5)
         }
     }
 
@@ -885,8 +932,13 @@ final class AppModel {
             UserDefaults.standard.removeObject(forKey: Guide.key) // the guide is the owner's
             UserDefaults.standard.removeObject(forKey: Guide.stepKey)
             UserDefaults.standard.removeObject(forKey: "sessions.readState")
+            var prefs = NotificationPrefs.current // what the owner agreed to was for their devices, not the next one's
+            prefs.onlyInUse = false
+            prefs.save()
         }
+        activity = nil
         readState = nil
+        seenTold = [:]
         unreadSessionIDs = []
         conversations.forgetAll()
         drafts.forgetAll()
@@ -898,6 +950,7 @@ final class AppModel {
         await refreshStatus()
         phase = .ready
         begin()
+        await consumePendingLinksOnReady()
         await askForNotifications()
     }
 
@@ -933,6 +986,37 @@ final class AppModel {
         syncedBadgeItems = items
         NoticeKey.badgeItems = items
         UNUserNotificationCenter.current().setBadgeCount(items.count) { _ in }
+    }
+
+    /// Clears the notifications `done` says the owner has dealt with, and what they added to the badge.
+    func takeBackNotices(_ done: ([AnyHashable: Any]) -> Bool) async {
+        let center = UNUserNotificationCenter.current()
+        let shown = await center.deliveredNotifications().map { (id: $0.request.identifier, info: Push.info($0)) }
+        let gone = shown.filter { done($0.info) }
+        guard !gone.isEmpty else { return }
+        center.removeDeliveredNotifications(withIdentifiers: gone.map(\.id))
+        let left = Set(shown.filter { !done($0.info) }.compactMap { NoticeSettled.badgeItem($0.info) })
+        let items = NoticeKey.badgeItems.subtracting(Set(gone.compactMap { NoticeSettled.badgeItem($0.info) }).subtracting(left))
+        guard items != NoticeKey.badgeItems else { return }
+        syncedBadgeItems = items
+        NoticeKey.badgeItems = items
+        try? await center.setBadgeCount(items.count)
+    }
+
+    /// Clears the notifications dealt with, here or on another device, while the app is open. The wait is for
+    /// the world to show what a notification just told of, and for several changes to make one look.
+    private func tidyNotices() {
+        guard !isDemo, active, tidyTask == nil else { return }
+        tidyTask = Task {
+            try? await Task.sleep(for: .seconds(2))
+            tidyTask = nil
+            guard active, phase == .ready, sync == nil else { return }
+            let byID = Dictionary(sessions.map { ($0.sessionID, $0) }, uniquingKeysWith: { a, _ in a })
+            let codes = Set(pairings.map(\.code))
+            await takeBackNotices {
+                NoticeSettled.settled($0, sessions: byID, pairingCodes: codes, machines: machines, seen: seenTold)
+            }
+        }
     }
 
     func noteHerRead(_ machineID: String) {
@@ -1025,7 +1109,11 @@ final class AppModel {
             sheet = nil
             drawerOpen = false
             if !sessions.contains(where: { $0.sessionID == session }) { await listFirstPage() }
-            open(.session(session))
+            if path.last == .session(session) || (path.isEmpty && root == .session(session)) {
+                openSession(session)
+            } else {
+                open(.session(session))
+            }
         } else if let machine = info["her"] as? String {
             openHer(machineID: machine)
         } else if let machine = info["machine"] as? String, !machine.isEmpty {
@@ -1044,6 +1132,14 @@ final class AppModel {
 
     private func begin() {
         flushNetworkChange()
+        if api != nil, !isDemo, activityTask == nil {
+            activityTask = Task {
+                while !Task.isCancelled {
+                    reportActivity()
+                    try? await Task.sleep(for: .seconds(10))
+                }
+            }
+        }
         guard api != nil, watchTask == nil else { return }
         watchTask = Task { await watch() }
         clockTask = Task { await clock() }
@@ -1229,7 +1325,22 @@ final class AppModel {
         if nextDevices != devices { devices = nextDevices }
         let nextProjects = upsert(r.reset ? [] : projects, r.projects, removed: r.removedProjects.map { "\($0.machineID)/\($0.projectID)" }, key: { "\($0.machineID)/\($0.projectID)" })
         if nextProjects != projects { projects = nextProjects }
+        if r.reset || r.hasActivity {
+            let on = activity?.on == true
+            let next = r.hasActivity ? r.activity : nil
+            if next != activity { activity = next }
+            if !on, next?.on == true { reportActivity() }
+        }
+        let prevSharedWithMe = sharing.sharedWithMe
         if r.hasSharing, r.sharing != sharing { sharing = r.sharing }
+        let evictedShared: [String] = if r.hasSharing {
+            prevSharedWithMe
+                .filter { s in !s.sessionID.isEmpty && !r.sharing.sharedWithMe.contains(where: { $0.sessionID == s.sessionID }) && !activeMachineIDs.contains(s.machineID) }
+                .map(\.sessionID)
+        } else {
+            []
+        }
+        let deletedSessionIDs = evictedShared.isEmpty ? r.deletedSessionIds : r.deletedSessionIds + evictedShared
         for p in r.pairings { lookedUpPairings.removeValue(forKey: p.code) }
         for code in r.removedPairingCodes { lookedUpPairings.removeValue(forKey: code) }
         lookedUpPairings = lookedUpPairings.filter { !$0.value.hasExpiresAt || $0.value.expiresAt.date > Date() }
@@ -1249,16 +1360,16 @@ final class AppModel {
         if nextUnreachable != unreachable { unreachable = nextUnreachable }
         if r.reset {
             let readNow = Set(machines.filter { $0.online && $0.unreachable.isEmpty && !$0.syncing }.map(\.machineID))
-            heldSessions = mergeSessions(resetSessions(heldSessions, r.sessions, next: r.hasNext ? r.next : nil, readNow: readNow), [], deleted: r.deletedSessionIds)
+            heldSessions = mergeSessions(resetSessions(heldSessions, r.sessions, next: r.hasNext ? r.next : nil, readNow: readNow), [], deleted: deletedSessionIDs)
             reconcileArchiveUpdates(r.sessions)
-            reconcileReadState(deletedIDs: r.deletedSessionIds)
+            reconcileReadState(deletedIDs: deletedSessionIDs)
             if active {
                 sweepGitStatus(resetCooldown: true)
             }
-        } else if !r.sessions.isEmpty || !r.deletedSessionIds.isEmpty {
-            heldSessions = mergeSessions(heldSessions, r.sessions, deleted: r.deletedSessionIds)
+        } else if !r.sessions.isEmpty || !deletedSessionIDs.isEmpty {
+            heldSessions = mergeSessions(heldSessions, r.sessions, deleted: deletedSessionIDs)
             reconcileArchiveUpdates(r.sessions)
-            reconcileReadState(deletedIDs: r.deletedSessionIds)
+            reconcileReadState(deletedIDs: deletedSessionIDs)
         }
         if !r.reset && active {
             for mid in newlyReadyMachineIDs {
@@ -1273,11 +1384,12 @@ final class AppModel {
             herKeptVersion = r.herKeptVersion
             her.reloadKept()
         }
-        r.deletedSessionIds.forEach(conversations.forget)
-        r.deletedSessionIds.forEach(drafts.forget(sessionID:))
-        r.deletedSessionIds.forEach(sessionFiles.forget)
+        deletedSessionIDs.forEach(conversations.forget)
+        deletedSessionIDs.forEach(drafts.forget(sessionID:))
+        deletedSessionIDs.forEach(sessionFiles.forget)
         if watched { saveSoon() }
         syncBadge()
+        tidyNotices()
         // Status-only snapshots before joining know no machines yet. Choose from the initialized owner's first
         // snapshot: with none, Work has the way to a first machine. Enabled Her wins over an old Not Now choice.
         if r.reset && status.initialized && !status.signedOut && !startSettled {
@@ -1818,14 +1930,34 @@ final class AppModel {
         }
     }
 
+    private func consumePendingLinksOnReady() async {
+        if let shareURL = pendingShareInvite {
+            pendingShareInvite = nil
+            sheet = .acceptShare(shareURL.absoluteString)
+        }
+        if let url = onboardingLink {
+            if ShareLinks.isInvite(url) {
+                onboardingLink = nil
+                sheet = .acceptShare(url.absoluteString)
+            } else if let code = PairingLink.code(url) {
+                onboardingLink = nil
+                await openPairingCode(code)
+            }
+        }
+    }
+
     /// A link the app was opened with: a pairing code (a scanned machine,
     /// an agent's link) once set up, else onboarding's.
     func open(_ url: URL) {
         if phase == .ready, let code = PairingLink.code(url) {
             Task { await openPairingCode(code) }
-        } else if phase == .ready, ShareLinks.isInvite(url) {
+        } else if ShareLinks.isInvite(url) {
             // Someone's invite to observe a session (docs/collaboration.md §3.2).
-            sheet = .acceptShare(url.absoluteString)
+            if phase == .ready {
+                sheet = .acceptShare(url.absoluteString)
+            } else {
+                pendingShareInvite = url
+            }
         } else if phase == .ready, InviteLink(url) != nil {
             // A computer's QR, scanned with the Camera once this iPhone joined: nothing to do.
             show(String(localized: "This iPhone has already joined"))

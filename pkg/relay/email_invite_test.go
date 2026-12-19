@@ -107,8 +107,9 @@ func TestEmailInvite(t *testing.T) {
 	}
 }
 
-// What waits is bounded, not what is sent: ten at first; one taken stops
-// counting; one withdrawn counts until it expires; each approved raises it.
+// What waits is bounded, not what is sent: ten at first; one pending or
+// withdrawn counts until approved or expired; each approved frees its slot and
+// raises the bound by two.
 func TestEmailInviteQuota(t *testing.T) {
 	w := newWorld(t)
 	a, b := w.newPerson("An"), w.newPerson("Bo")
@@ -135,15 +136,18 @@ func TestEmailInviteQuota(t *testing.T) {
 	if _, err := a.invite("of_x", "px@example.com"); code(err) != connect.CodeResourceExhausted {
 		t.Fatalf("withdrawing freed a place: %v", err)
 	}
-	// Taken: it stops counting. Approved: two more may wait.
+	// Taken (pending approval): still counts until approved. Approved: frees its place and adds two more.
 	if err := b.take(a, "of_1", w.mails[1].Key); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.invite("of_x", "px@example.com"); err != nil {
-		t.Fatalf("after one was taken: %v", err)
+	if _, err := a.invite("of_x", "px@example.com"); code(err) != connect.CodeResourceExhausted {
+		t.Fatalf("merely taking freed a place before approval: %v", err)
 	}
 	if _, err := a.owner.PublishShare(bg, &relayv1.PublishShareRequest{Share: a.share("sh_1", b, m.MachineID(), "s1", 1), OfferId: "of_1"}); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := a.invite("of_x", "px@example.com"); err != nil {
+		t.Fatalf("after approving: %v", err)
 	}
 	for _, i := range []int{20, 21} {
 		if _, err := a.invite(fmt.Sprintf("of_%d", i), fmt.Sprintf("p%d@example.com", i)); err != nil {

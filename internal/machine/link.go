@@ -247,7 +247,12 @@ func (n *Machine) tunnelPrincipal(sub *identity.Subject) *Principal {
 	}
 	if sub.Kind == identity.SubjectVisitor {
 		sh := sub.Share
-		return &Principal{Kind: PrincipalVisitor, Share: sh, sessions: func() map[string]identityv1.ShareRole { return n.visitorSessions(sh) }}
+		return &Principal{
+			Kind:         PrincipalVisitor,
+			Share:        sh,
+			sessions:     func() map[string]identityv1.ShareRole { return n.visitorSessions(sh) },
+			shareChanged: n.shareChangedChan,
+		}
 	}
 	if sub.Kind != identity.SubjectOwnerDevice {
 		return nil
@@ -300,6 +305,10 @@ func (n *Machine) serveTunnel(ctx context.Context, raw net.Conn, via string, dir
 	t := &tunnel{principal: p, conn: tc}
 	n.mu.Lock()
 	n.tunnels[t] = struct{}{}
+	if p.Kind == PrincipalVisitor {
+		n.lastCollaborators = n.collaboratingLocked()
+		n.validShareIDs = n.validSharesLocked()
+	}
 	n.mu.Unlock()
 	defer func() {
 		n.mu.Lock()
@@ -342,6 +351,10 @@ func (n *Machine) serveQUICTunnel(ctx context.Context, qconn *quic.Conn, via str
 	t := &tunnel{principal: p, conn: quicCloser{qconn}}
 	n.mu.Lock()
 	n.tunnels[t] = struct{}{}
+	if p.Kind == PrincipalVisitor {
+		n.lastCollaborators = n.collaboratingLocked()
+		n.validShareIDs = n.validSharesLocked()
+	}
 	n.mu.Unlock()
 	defer func() {
 		n.mu.Lock()
@@ -366,7 +379,7 @@ func (c quicCloser) Close() error { return c.q.CloseWithError(0, "closed") }
 
 func (n *Machine) handler() http.Handler {
 	mux := http.NewServeMux()
-	opts := connect.WithHandlerOptions(connect.WithInterceptors(n.authInterceptor()), transport.NoCompression)
+	opts := connect.WithHandlerOptions(connect.WithInterceptors(n.authInterceptor(), hideSeenFrom{hide: notOwner}), transport.NoCompression)
 	mux.Handle(sessionv1connect.NewSessionServiceHandler(newMachineSessionService(n), opts))
 	mux.Handle(machinev1connect.NewMachineServiceHandler(&machineService{n: n}, opts))
 	mux.Handle(machinev1connect.NewMachineAdminServiceHandler(&adminService{n: n}, opts))
@@ -374,6 +387,12 @@ func (n *Machine) handler() http.Handler {
 	mux.Handle(screenv1connect.NewScreenServiceHandler(&screenService{n: n}, opts))
 	mux.Handle("/her/console/", n.herConsole())
 	return mux
+}
+
+// notOwner says whether the caller is another than the owner's device.
+func notOwner(ctx context.Context) bool {
+	p := principalFrom(ctx)
+	return p == nil || p.Kind != PrincipalOwner
 }
 
 var errUnauthenticated = errors.New("unauthenticated")

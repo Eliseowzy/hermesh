@@ -317,7 +317,7 @@ func rv4Setup(t *testing.T) (o *Owner, machA, machB *machine.Machine, proxyB *rv
 	proxyB = newRv4Proxy(t, srv.URL)
 
 	startMachine := func(name, repo, relayURL string) *machine.Machine {
-		m, err := machine.Open(machine.Config{DataDir: filepath.Join(dir, "m_"+name), Drivers: map[string]runtime.Driver{"scripted": scripted.NewDriver()}})
+		m, err := machine.Open(machine.Config{DataDir: filepath.Join(dir, "m_"+name), TestRelayOnly: true, Drivers: map[string]runtime.Driver{"scripted": scripted.NewDriver()}})
 		if err != nil {
 			t.Fatal(err)
 		}

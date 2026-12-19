@@ -139,7 +139,11 @@ func (o configOption) values() []modelChoice {
 	}
 	walk(o.Options, "")
 	groupsByName := map[string]map[string]bool{}
+	flatByName := map[string]int{}
 	for _, e := range raw {
+		if e.choice.Name != "" && e.group == "" {
+			flatByName[e.choice.Name]++
+		}
 		if e.choice.Name != "" && e.group != "" {
 			if groupsByName[e.choice.Name] == nil {
 				groupsByName[e.choice.Name] = map[string]bool{}
@@ -150,12 +154,26 @@ func (o configOption) values() []modelChoice {
 	out := make([]modelChoice, len(raw))
 	for i, e := range raw {
 		c := e.choice
-		if c.Name != "" && len(groupsByName[c.Name]) > 1 && e.group != "" {
+		switch {
+		case e.group != "" && len(groupsByName[c.Name]) > 1:
 			c.Name = c.Name + " · " + e.group
+		case e.group == "" && flatByName[c.Name] > 1:
+			if provider := choiceProvider(c.Value); provider != "" && !strings.HasPrefix(strings.ToLower(c.Name), strings.ToLower(provider)+"/") {
+				c.Name = c.Name + " · " + provider
+			}
 		}
 		out[i] = c
 	}
 	return out
+}
+
+// choiceProvider is the provider part of a flat provider/model choice value.
+func choiceProvider(value string) string {
+	provider, model, ok := strings.Cut(value, "/")
+	if !ok || provider == "" || model == "" || strings.ContainsAny(provider, "[]\" ") {
+		return ""
+	}
+	return provider
 }
 
 func (o configOption) current() string {

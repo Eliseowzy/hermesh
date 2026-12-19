@@ -20,7 +20,7 @@ extension HermeshUITests {
         try XCTContext.runActivity(named: "a place: replies paused, a person blocked, its conversation cleared") { _ in try channelsPlace() }
         try XCTContext.runActivity(named: "a wrong Telegram token is refused in Telegram's words") { _ in try channelsWrongToken() }
         try XCTContext.runActivity(named: "Feishu by QR: scanned, the app is not ready yet, then disconnected") { _ in try channelsFeishu(feishu) }
-        try XCTContext.runActivity(named: "the places in the menu: named after the place, never unread, cleared rather than renamed") { _ in try channelsMenu() }
+        try XCTContext.runActivity(named: "the places in the menu: named after the place, never unread, renameable, cleared rather than deleted") { _ in try channelsMenu() }
         try XCTContext.runActivity(named: "a place's conversation: who asked, where, and what was said before") { _ in try channelsConversation() }
     }
 
@@ -195,11 +195,11 @@ extension HermeshUITests {
         let release = drawer.descendants(matching: .any)["session-发版群"].firstMatch
         XCTAssertTrue(needs.exists && release.frame.minY > needs.frame.minY, "发版群 needs the owner")
         herShot("Channels: the places in the menu")
-        // Its menu clears it; there is no renaming a place.
+        // Its menu allows renaming and clears rather than deleting.
         front.press(forDuration: 1.2)
         let delete = app.buttons["删除…"].firstMatch
         XCTAssertTrue(delete.waitForExistence(timeout: 5) && app.buttons["归档"].exists)
-        XCTAssertFalse(app.buttons["重命名"].exists, "a place keeps its name")
+        XCTAssertTrue(app.buttons["重命名"].exists, "a place can be renamed")
         herShot("Channels: a place's menu")
         delete.tap()
         XCTAssertTrue(text("清空「前端组」的对话？").waitForExistence(timeout: 10), "deleting is clearing")

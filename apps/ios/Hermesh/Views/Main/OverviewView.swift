@@ -22,6 +22,8 @@ struct OverviewView: View {
     @AppStorage("hideSecondDevice") private var hideSecondDevice = false
     @AppStorage(Guide.key) private var guide = ""
     @State private var notificationsOff = false
+    @State private var notificationsOn = false
+    @AppStorage(NotificationPrefs.onlyInUseTold) private var onlyInUseTold = false
     /// The node of the map picked.
     @State private var picked: String?
     /// The card in front of the deck, and where it was among the others.
@@ -43,7 +45,7 @@ struct OverviewView: View {
         let showLimitDot = model.stats.segment != .limits && hasUnseenLow
         let list = needs(team: team, pairings: model.pairings.map(\.code), shareRequests: model.shareRequestsHere.map(\.offerID),
                          shareInvites: model.sharing.invitesForMe.map(\.offerID), expiring: model.expiringClients.map(\.grantID), guide: step != nil,
-                         herOff: herEnvironments(model.machines).isEmpty, notificationsOff: notificationsOff, secondDevice: onlyDevice)
+                         herOff: herEnvironments(model.machines).isEmpty, notificationsOff: notificationsOff, onlyInUse: canStayQuiet, secondDevice: onlyDevice)
         let map = linkMap(senders: model.clients.filter { !$0.revoked }.map { MapSender(clientID: $0.clientID, title: model.senderName($0.clientID)) },
                           environments: model.machines.map { m in
                               MapEnvironment(machineID: m.machineID, title: m.machineName, local: m.local, online: m.online || m.local,
@@ -109,7 +111,9 @@ struct OverviewView: View {
         .refreshable { if stats.segment == .usage { await stats.load(model.api, now: Date()) } }
         .task(id: phase) {
             guard phase == .active, !model.isDemo else { return }
-            notificationsOff = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+            notificationsOff = status == .denied
+            notificationsOn = status == .authorized
         }
         // The deck keeps its place as what needs the owner comes and goes.
         // What just came to wait on the owner goes in front.
@@ -162,6 +166,12 @@ struct OverviewView: View {
         }
     }
 
+    /// Worth telling of: a Mac of theirs may notify in this device's place, and they have not been told.
+    private var canStayQuiet: Bool {
+        !model.isDemo && !onlyInUseTold && notificationsOn && model.activity != nil && !NotificationPrefs.current.onlyInUse
+            && model.devices.contains { !$0.thisDevice && $0.platform == "macos" }
+    }
+
     /// Once the first machine joins, while this phone is the only device that
     /// can approve.
     private var onlyDevice: Bool {
@@ -171,8 +181,8 @@ struct OverviewView: View {
     /// The nodes of the map a need is about, and its session's line.
     private func about(_ need: Need?, team: TeamState) -> (nodes: Set<String>, line: String?) {
         switch need {
-        case .question(let id), .failed(let id):
-            guard let s = (team.waiting + team.failed).first(where: { $0.sessionID == id }) else { return ([], nil) }
+        case .question(let id), .proposals(let id), .failed(let id):
+            guard let s = (team.waiting + team.running + team.failed + team.finished).first(where: { $0.sessionID == id }) else { return ([], nil) }
             let a = LinkMap.sender(s.createdBy), b = LinkMap.environment(s.machineID)
             return ([a, b], LinkMap.line(sender: a, environment: b))
         case .expiring(let id):

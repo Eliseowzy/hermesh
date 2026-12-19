@@ -251,6 +251,7 @@
     "lines": "Lines {{line}}–{{end}}",
     "notFound": "File not found",
     "outside": "This file is outside the session’s folder and can’t be opened here",
+    "notShared": "This file isn’t part of the shared session and can’t be opened here",
     "binary": "This file isn’t text, so it isn’t shown here",
     "tooLarge": "This file is {{size}}, too large to show here",
     "offline": "{{machine}} can’t be reached right now",

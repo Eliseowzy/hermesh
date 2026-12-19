@@ -196,6 +196,11 @@ func (n *Machine) acceptShares(in *relayv1.MachineShares) {
 	// versions held now count as superseded.
 	n.mu.Lock()
 	wasCollaborating := n.collaboratingLocked()
+	for k, v := range n.lastCollaborators {
+		if v > wasCollaborating[k] {
+			wasCollaborating[k] = v
+		}
+	}
 	n.mu.Unlock()
 	var kept []*identityv1.Signed
 	shares := map[string]*identityv1.Share{}
@@ -274,6 +279,9 @@ func (n *Machine) acceptShares(in *relayv1.MachineShares) {
 		}
 	}
 	stopped := n.roleChangesLocked(wasCollaborating)
+	n.lastCollaborators = n.collaboratingLocked()
+	n.validShareIDs = n.validSharesLocked()
+	n.notifySharesChangedLocked()
 	n.mu.Unlock()
 	n.saveShares()
 	for _, t := range close {
@@ -313,15 +321,98 @@ func (n *Machine) pushShares(pushed []*identityv1.Signed) (applied bool) {
 	return true
 }
 
+func (n *Machine) shareChangedChan() <-chan struct{} {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.shareCh == nil {
+		n.shareCh = make(chan struct{})
+	}
+	return n.shareCh
+}
+
+func (n *Machine) notifySharesChangedLocked() {
+	if n.shareCh != nil {
+		close(n.shareCh)
+	}
+	n.shareCh = make(chan struct{})
+}
+
+func (n *Machine) validSharesLocked() map[string]bool {
+	out := map[string]bool{}
+	for _, sh := range n.shares {
+		if sh != nil && n.shareProblemLocked(sh) == nil {
+			out[sh.GetShareId()] = true
+		}
+	}
+	for t := range n.tunnels {
+		if t.principal.Kind == PrincipalVisitor && t.principal.Share != nil && n.shareProblemLocked(t.principal.Share) == nil {
+			out[t.principal.Share.GetShareId()] = true
+		}
+	}
+	return out
+}
+
 func (n *Machine) collaboratingLocked() map[[2]string]identityv1.ShareRole {
 	out := map[[2]string]identityv1.ShareRole{}
-	for _, sh := range n.shares {
+	add := func(sh *identityv1.Share) {
+		if sh == nil {
+			return
+		}
 		k := [2]string{sh.GetSessionId(), sh.GetPersonOwnerId()}
 		if kernel.Collaborates(sh.GetRole()) && n.shareProblemLocked(sh) == nil && sh.GetRole() > out[k] {
 			out[k] = sh.GetRole()
 		}
 	}
+	for _, sh := range n.shares {
+		add(sh)
+	}
+	for t := range n.tunnels {
+		if t.principal.Kind == PrincipalVisitor {
+			add(t.principal.Share)
+		}
+	}
 	return out
+}
+
+func (n *Machine) sweepExpired() {
+	n.mu.Lock()
+	var closeTunnels []*tunnel
+	var expiredClients []string
+	for t := range n.tunnels {
+		if t.principal.Kind == PrincipalClient && n.grantProblemLocked(t.principal.Grant) != nil {
+			closeTunnels = append(closeTunnels, t)
+			if t.principal.ClientID != "" && !slices.Contains(expiredClients, t.principal.ClientID) {
+				expiredClients = append(expiredClients, t.principal.ClientID)
+			}
+		}
+		if t.principal.Kind == PrincipalVisitor && n.shareProblemLocked(t.principal.Share) != nil && n.newerHeldLocked(t.principal.Share) == nil {
+			closeTunnels = append(closeTunnels, t)
+		}
+	}
+	stopped := n.roleChangesLocked(n.lastCollaborators)
+	n.lastCollaborators = n.collaboratingLocked()
+	curValid := n.validSharesLocked()
+	sharesChanged := !maps.Equal(curValid, n.validShareIDs)
+	n.validShareIDs = curValid
+	if sharesChanged || len(closeTunnels) > 0 || len(stopped) > 0 {
+		n.notifySharesChangedLocked()
+	}
+	n.mu.Unlock()
+
+	for _, t := range closeTunnels {
+		_ = t.conn.Close()
+	}
+	if len(stopped) > 0 {
+		n.endPersonWork(stopped)
+	}
+	if n.sessions != nil {
+		for _, cid := range expiredClients {
+			n.sessions.InterruptByClient(context.Background(), cid)
+		}
+	}
+	if sharesChanged || len(closeTunnels) > 0 || len(stopped) > 0 {
+		n.changes().kick()
+	}
 }
 
 // roleChange is a person whose work in a session must change with their
@@ -410,6 +501,8 @@ func (n *Machine) loadShares() {
 		}
 	}
 	n.shares = shares
+	n.lastCollaborators = n.collaboratingLocked()
+	n.validShareIDs = n.validSharesLocked()
 	if b, _ := n.st.Get(kShareSeen); len(b) > 0 {
 		json.Unmarshal(b, &n.shareSeen)
 	}

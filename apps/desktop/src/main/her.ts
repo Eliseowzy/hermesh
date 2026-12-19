@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { i18n } from "../shared/i18n";
-import { consoleURL, opensOutside } from "../shared/herConsole";
+import { consoleURL } from "../shared/herConsole";
 import { connectorPage, signInChatGpt, signInConnector, type ChatGptSignIn, type ConnectorSignIn, type SignInDeps } from "../shared/herSignin";
 import { socketPath } from "./paths";
 
@@ -143,9 +143,17 @@ function reopen(key: string) {
 // HER_TEST_CHATGPT_BASE only as a debug build).
 const testChatGpt = !app.isPackaged ? process.env.HERMESH_TEST_CHATGPT_BASE : undefined;
 
+function isHttpsPage(url: string): boolean {
+  try {
+    return new URL(url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 /** Signs in to ChatGPT for a machine's Her (shared/herSignin.ts): only an https page goes to the browser. */
 export function signInHerChatGpt(machineId: string): Promise<ChatGptSignIn> {
-  const opens = (url: string) => opensOutside(url) || (!!testChatGpt && url.startsWith(`${testChatGpt}/`));
+  const opens = (url: string) => isHttpsPage(url) || (!!testChatGpt && url.startsWith(`${testChatGpt}/`));
   return signInFor(machineId, machineId, opens, signInChatGpt);
 }
 

@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from "electron";
 import path from "node:path";
 import type { Command, MenuItem, MenuState, PageRect, Preferences, TerminalCommand } from "../shared/bridge";
+import { isExternalWebUrl } from "../shared/externalUrl";
 import { i18n } from "../shared/i18n";
 import { openComputerPermission } from "./computer";
 import { daemonInfo, quitForRelaunch, startBackgroundService, stopBackgroundService } from "./daemon";
@@ -121,7 +122,7 @@ export function registerIPC() {
   });
   ipcMain.on("window-mode", (e, m) => trusted(e) && (m === "onboarding" || m === "main") && setMode(m));
   ipcMain.on("open-external", (e, url: string) => {
-    if (trusted(e) && typeof url === "string" && url.startsWith("https://")) shell.openExternal(url);
+    if (trusted(e) && typeof url === "string" && isExternalWebUrl(url)) shell.openExternal(url);
   });
   ipcMain.on("menu-state", (e, s: MenuState) => {
     if (!trusted(e) || BrowserWindow.fromWebContents(e.sender) !== mainWindow()) return;

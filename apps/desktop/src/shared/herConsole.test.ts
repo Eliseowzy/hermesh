@@ -19,13 +19,15 @@ test("a console's address is http on 127.0.0.1 with a port, as hermeshd gives it
   }
 });
 
-test("the console's window stays on its origin; https links go to the browser", () => {
+test("the console's window stays on its origin; http/https links go to the browser", () => {
   const c = consoleURL("http://127.0.0.1:53111/her/m_1/4f2a/")!;
   assert.equal(inConsole(c, "http://127.0.0.1:53111/her/m_1/4f2a/models"), true);
   assert.equal(inConsole(c, "http://127.0.0.1:53112/her/m_1/4f2a/"), false);
   assert.equal(inConsole(c, "https://chatgpt.com/auth"), false);
   assert.equal(inConsole(c, "not a url"), false);
   assert.equal(opensOutside("https://auth.openai.com/authorize?x=1"), true);
-  assert.equal(opensOutside("http://example.com/"), false);
+  assert.equal(opensOutside("http://example.com/"), true);
   assert.equal(opensOutside("file:///tmp/x"), false);
+  assert.equal(opensOutside("javascript:alert(1)"), false);
+  assert.equal(opensOutside("data:text/html,hi"), false);
 });

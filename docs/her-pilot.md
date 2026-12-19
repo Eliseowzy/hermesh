@@ -39,7 +39,7 @@
 
 | 已核对的事实 | 本方案决定 |
 |---|---|
-| [现有 cua_pilot](../her/crates/her-core/src/desktop/pilot.rs) 使用 Her 工具上下文和表单参数。[workflow](../her/crates/her-core/src/desktop/pilot/workflow.rs) 检查填入、点击、确认。[realtime](../her/crates/her-core/src/desktop/pilot/realtime.rs) 已区分两种供应商 | 保留原工具、配置和运行语义。迁移短引用、观察后执行、回读、连接复用的设计和测试思路。新助手不能依赖表单字段、数字答案、按钮文案或 Her 的授权 |
+| 现有 `cua_pilot` 原型（`her-core` 桌面 `pilot.rs`）使用 Her 工具上下文和表单参数，`workflow.rs` 检查填入、点击、确认，`realtime.rs` 已区分两种供应商 | 保留原工具、配置和运行语义。迁移短引用、观察后执行、回读、连接复用的设计和测试思路。新助手不能依赖表单字段、数字答案、按钮文案或 Her 的授权 |
 | [打包脚本](../apps/desktop/scripts/agent-desktop.mjs) 锁定 1.0.2。核对本地 arm64 缓存指纹后，运行该版 `--version` 返回 1.0.2，`mcp --help` 返回 `unrecognized subcommand 'mcp'`。旧常驻工具的 start 会调用 mcp | 区分研发机器和发行包。不能将研究环境的常驻 MCP 当发版依赖。这里未改旧工具，旧工具的打包差异应独立跟踪 |
 | [her-desktop](../her/crates/her-desktop/src/lib.rs) 封装 CLI。agent-desktop 1.0.2 支持按引用操作和光标，但有磁盘快照命名空间，外部程序开始执行后很难在最终派发前复查用户接管 | 一期在常驻 Swift 进程内实现**受限的窗口 AX 操作**，只实现第 6 节的动作。以 agent-desktop 行为做对照测试，不拷贝整套驱动。代价是自行维护 AX 兼容矩阵。将来只有内存引用、取消、最终派发检查均等价时才切换实现，严禁运行中双驱动重试 |
 | [hermesh-screen](../apps/screen/macos/Package.swift) 服务远控，具有屏幕视频和系统级输入。[Signer](../apps/signer/macos/Package.swift) 是已有的独立原生应用先例 | 沿用 SwiftPM、签名、打包和父子进程生命周期的工程方式。Pilot 不开远控票据，不接远控流，不进入签名服务，不接入 daemon |

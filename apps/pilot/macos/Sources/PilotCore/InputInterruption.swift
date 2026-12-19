@@ -279,3 +279,16 @@ public final class SharedPointerState: @unchecked Sendable {
         lock.withLock { modelPosition }
     }
 }
+
+public struct EscapePair {
+    private var previous: TimeInterval?
+    public init() {}
+    public mutating func push(at time: TimeInterval) -> Bool {
+        if let previous, time >= previous, time - previous <= 0.45 {
+            self.previous = nil
+            return true
+        }
+        previous = time
+        return false
+    }
+}

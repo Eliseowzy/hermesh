@@ -10,25 +10,14 @@ case "${HERMESH_ARCH:-$(uname -m)}" in
   universal) archs=(--arch arm64 --arch x86_64) ;;
   *) exit 2 ;;
 esac
-product=HerPilot
-extra=()
-if [[ "${2:-}" == "assistant" ]]; then
-  product=PilotAssistant
-  extra=(--entitlements Audio.entitlements)
-fi
+product=PilotAssistant
 swift build -c release "${archs[@]}" --product "$product"
 bin="$(swift build -c release "${archs[@]}" --show-bin-path)"
 mkdir -p "$app/Contents/MacOS"
 cp "$bin/$product" "$app/Contents/MacOS/$product"
 cp Info.plist "$app/Contents/Info.plist"
-if [[ "$product" == "PilotAssistant" ]]; then
-  plist="$app/Contents/Info.plist"
-  plutil -replace CFBundleIdentifier -string com.hermesh.app.pilot "$plist"
-  plutil -replace CFBundleExecutable -string "$product" "$plist"
-  plutil -insert NSMicrophoneUsageDescription -string "Her Pilot records your voice only when you choose to speak." "$plist"
-fi
 identity="${HERMESH_SIGNING_IDENTITY:--}"
 timestamp=--timestamp
 if [[ "$identity" == "-" ]]; then timestamp=--timestamp=none; fi
-codesign --force --options runtime "$timestamp" --sign "$identity" ${extra[@]+"${extra[@]}"} "$app"
+codesign --force --options runtime "$timestamp" --sign "$identity" --entitlements Audio.entitlements "$app"
 codesign --verify --strict "$app"

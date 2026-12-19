@@ -167,3 +167,9 @@ import PilotCore
         Issue.record("Expected click boundary to take precedence over pointer defer")
     }
 }
+
+@Test func escapeTiming() {
+    var pair = EscapePair()
+    let results = [1.0, 1.6, 1.8, 1.9].map { pair.push(at: $0) }
+    #expect(results == [false, false, true, false])
+}

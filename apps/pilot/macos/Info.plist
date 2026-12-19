@@ -2,12 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleIdentifier</key><string>com.hermesh.app.pilot.lab</string>
-  <key>CFBundleExecutable</key><string>HerPilot</string>
+  <key>CFBundleIdentifier</key><string>com.hermesh.app.pilot</string>
+  <key>CFBundleExecutable</key><string>PilotAssistant</string>
   <key>CFBundleName</key><string>Her Pilot</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Her Pilot records your voice only when you choose to speak.</string>
 </dict>
 </plist>

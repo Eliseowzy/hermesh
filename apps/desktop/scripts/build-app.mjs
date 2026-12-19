@@ -225,7 +225,7 @@ fs.cpSync(path.join(pdfium[0], "licenses"), path.join(licenses, "PDFium"), { rec
 fs.copyFileSync(path.join(pdfium[0], "LICENSE"), path.join(licenses, "PDFium/pdfium-binaries.txt"));
 sh("ditto", [signerApp, path.join(contents, "Helpers/Hermesh Signer.app")]);
 step("building Her Pilot");
-sh(path.join(root, "apps/pilot/macos/build.sh"), [path.join(contents, "Helpers"), "assistant"], {
+sh(path.join(root, "apps/pilot/macos/build.sh"), [path.join(contents, "Helpers")], {
   env: { ...process.env, HERMESH_ARCH: arch, HERMESH_SIGNING_IDENTITY: identity },
 });
 fs.copyFileSync(path.join(desktop, "build/com.hermesh.app.daemon.plist"), path.join(contents, "Library/LaunchAgents/com.hermesh.app.daemon.plist"));

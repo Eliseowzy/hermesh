@@ -31,7 +31,7 @@ Her Pilot 用一个全双工实时模型操作这台 Mac：屏幕画面和你的
 桌面端 macOS 构建把助手放入 `Contents/Helpers/Her Pilot.app`。它由 Electron 通过管道启动，不独立双击运行。开发模式下先在仓库根目录运行以下命令。
 
 ```sh
-(cd apps/pilot/macos && swift test && ./build.sh .build/assistant assistant)
+(cd apps/pilot/macos && swift test && ./build.sh .build/assistant)
 "apps/pilot/macos/.build/assistant/Her Pilot.app/Contents/MacOS/PilotAssistant" --panel-test
 go test -v ./e2e -run '^TestDesktop$/^pilot$' -count=1 -timeout 12m
 ```
@@ -48,48 +48,3 @@ DASHSCOPE_API_KEY=... Tests/Live/run.sh "搜索5条今日新闻总结成摘要�
 PILOT_SERVICE=openai OPENAI_API_KEY=... PILOT_TRACE_DIR=/tmp/pilot-traces Tests/Live/run.sh "找一下阿里巴巴云计算的新闻"
 PILOT_SERVICE=gemini GEMINI_API_KEY=... PILOT_TRACE_DIR=/tmp/pilot-traces Tests/Live/run.sh "找一下阿里巴巴云计算的新闻"
 ```
-
-## 双窗实验
-
-[一期方案](../../../docs/her-pilot.md) 的 P0 测试程序。仅面向 macOS 14 及以上版本。默认模式下两个窗口属于同一进程，右侧动作固定为按下本应用的「下一条」并读取实际滚动位置。没有模型、网络请求、全局按键监听、屏幕采集或其他应用的控制权。左侧是临时文稿，关闭任一窗口都会退出并丢弃内容。
-
-在仓库根目录执行以下命令。默认构建本机架构并进行 ad hoc 签名。双窗实验不随桌面端打包。
-
-```sh
-cd apps/pilot/macos
-swift test
-./build.sh .build/lab
-open ".build/lab/Her Pilot.app"
-```
-
-## 手动检查
-
-1. 把光标放在左窗，点击文稿右上角「开始」（也可点击右窗「开始」）。蓝紫指针应定位「下一条」，列表每次滚动一项。系统鼠标应保持原位。
-2. 在左窗使用中文输入法，保持候选列表展开，待右窗滚动后选字。检查输入、选区和焦点。
-3. 在右窗资料区点击或滚动。状态应变为暂停，等待多轮不应自动恢复。点「继续」从当前内容重新开始。
-4. 将两窗重叠或切到其他应用。重新并排并点回左窗后手动继续。实验只检查两窗重叠、窗口可见状态及按钮命中，尚不能证明任意局部遮挡都可检测。
-5. 在应用内双按 Esc 或点停止，指针应消失，不可重启旧任务。需再次测试时退出重开。
-
-## 自动检查
-
-下列命令会在登录的图形会话中短暂激活两个测试窗口并自动退出。它检查开始按钮、穿透光标、原生控件操作、滚动位置、模拟中文组字、编辑选区、接管和过期动作。测试运行时避免操作测试窗口。
-
-```sh
-".build/lab/Her Pilot.app/Contents/MacOS/HerPilot" --self-test
-```
-
-退出码 0 表示通过。2 表示缺少适用屏幕，3 表示指针或可见性检查失败，4 表示原生操作、选区或焦点异常，5–8 为事件、接管或停止异常，9–10 为组字异常，11 表示文稿标题栏按钮不可见。
-
-跨应用 AX、真实输入法候选窗、原生 Split View、多显示器、正式签名安装包的权限归属及窗口外发隔离尚待单独验证。通过此实验不能解锁任何第三方应用操作。
-
-## 跨进程 AX 检查
-
-在已解锁的本地图形会话中运行以下命令。可在终端看到退出码。若系统没有切到测试窗口，可在提示出现时点击左侧文稿区域。请勿输入真实文稿，测试结束后两窗自动退出。
-
-```sh
-".build/lab/Her Pilot.app/Contents/MacOS/HerPilot" --cross-test
-```
-
-该模式启动同一个签名包的独立子进程，用随机标识绑定子进程唯一的资料窗按钮，不接收外部 PID。父进程只对该按钮执行一次 AXPress，通过测试控件的 AXHelp 回读滚动位置。接着在子进程内模拟一次鼠标接管，确认第二个操作被挡住且位置没有改变。输入或失焦可导致中止。子进程在父管道关闭或 10 秒后退出。
-
-仅使用已有辅助功能权限，不请求新权限，不向其他 App 发送输入。退出码 12 表示权限不足，13 表示中断，14 表示子进程启动失败，15 表示目标不唯一或不可读，16 表示编辑窗没有焦点，17–18 表示派发、回读或组字验证失败，19 表示接管测试失败。此结果只适用于该测试控件和进程组合。

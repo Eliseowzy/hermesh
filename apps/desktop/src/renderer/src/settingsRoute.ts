@@ -1,6 +1,6 @@
 // The settings window's pages (#settings/<page>[/<item>], docs/settings-environments.md §4.3).
 
-export const settingsPages = ["account", "general", "notifications", "providers", "projects", "her", "remote", "devices", "grants", "share", "env"] as const;
+export const settingsPages = ["account", "general", "notifications", "providers", "projects", "her", "remote", "devices", "grants", "share", "explore", "env"] as const;
 export type SettingsPage = (typeof settingsPages)[number];
 
 /** The pages that are this computer's own environment, as they are in the sidebar. */

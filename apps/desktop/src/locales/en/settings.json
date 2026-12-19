@@ -16,7 +16,16 @@
     "empty": "No local session workspaces on disk.",
     "kept": "Workspace kept at {{path}}. {{reason}}"
   },
+  "pilot": {
+    "name": "Her Pilot",
+    "description": "Experimental · Only on this Mac. Open from the sidebar when enabled.",
+    "provider": "Realtime model",
+    "privacy": "While running, it streams your screen to your chosen service and uses the mouse and keyboard. Any mouse or keyboard input from you stops it.",
+    "configure": "Configure…",
+    "unavailable": "Her Pilot could not start. Check your installation."
+  },
   "pages": {
+    "explore": "Explore",
     "general": "General",
     "notifications": "Notifications",
     "grants": "Access",

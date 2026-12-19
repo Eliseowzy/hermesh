@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocke
 import path from "node:path";
 import type { Command, MenuItem, MenuState, PageRect, Preferences, TerminalCommand } from "../shared/bridge";
 import { i18n } from "../shared/i18n";
+import { registerPilot } from "./pilot";
 import { openComputerPermission } from "./computer";
 import { daemonInfo, quitForRelaunch, startBackgroundService, stopBackgroundService } from "./daemon";
 import { cancelHerChatGpt, cancelHerConnector, herConsoleURL, herFilesKept, reopenHerChatGpt, reopenHerConnector, readHerFile, saveHerFile, signInHerChatGpt, signInHerConnector } from "./her";
@@ -97,6 +98,7 @@ const terminalCommands: Record<TerminalCommand, string> = {
 };
 
 export function registerIPC() {
+  if (process.platform === "darwin" && Number.parseInt(process.getSystemVersion(), 10) >= 14) registerPilot(trusted);
   ipcMain.on("open-settings", (e, tab?: string) => trusted(e) && showSettings(typeof tab === "string" ? tab : undefined));
   // From the settings window: open a session or narrow search in the main window.
   ipcMain.on("show-in-main", (e, f: { grant?: unknown; machine?: unknown; session?: unknown; her?: unknown }) => {

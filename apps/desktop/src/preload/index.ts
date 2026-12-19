@@ -40,6 +40,10 @@ const bridge: Bridge = {
   preferredLight: (arg("preferred-light") || "light") as LightPalette,
   preferredDark: (arg("preferred-dark") || "dark") as DarkPalette,
   macos: process.platform === "darwin" ? Number.parseInt(process.getSystemVersion(), 10) : 0,
+  ...(process.platform === "darwin" && Number.parseInt(process.getSystemVersion(), 10) >= 14 ? {
+    pilot: (op: string) => ipcRenderer.invoke("pilot", op),
+    onPilotEnabled: (cb: (on: boolean) => void) => listen("pilot-enabled", cb),
+  } : {}),
   openComputerPermission: (kind: ComputerPermission) => ipcRenderer.send("open-computer-permission", kind),
   openRemoteDesktop: (machineId: string) => ipcRenderer.send("open-remote-desktop", machineId),
   openScreenWindow: (machineId: string, title: string) => ipcRenderer.send("open-screen-window", machineId, title),

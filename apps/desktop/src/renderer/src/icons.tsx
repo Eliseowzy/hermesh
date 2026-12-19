@@ -14,6 +14,8 @@ import { fileAppearance, type FileGlyph } from "@hermesh/her-client";
 // Line icons drawn on a 16×16 grid (from the design prototype).
 
 const paths: Record<string, string> = {
+  flask: '<path d="M6 1.5h4M6.7 2v4L2 13q-.6 1.5 1 1.5h10q1.6 0 1-1.5L9.3 6V2M5 9h6"/>',
+  pilot: '<path d="M2 2l12 6-5.5 1L6 14z"/>',
   arrowD: "<path d=\"M8 2v8M5 7l3 3 3-3M3 11v3h10v-3\"/>",
   grid: "<rect x=\"2.8\" y=\"2.8\" width=\"3.9\" height=\"3.9\" rx=\"1.1\"/><rect x=\"9.3\" y=\"2.8\" width=\"3.9\" height=\"3.9\" rx=\"1.1\"/><rect x=\"2.8\" y=\"9.3\" width=\"3.9\" height=\"3.9\" rx=\"1.1\"/><rect x=\"9.3\" y=\"9.3\" width=\"3.9\" height=\"3.9\" rx=\"1.1\"/>",
   search: "<circle cx=\"7.3\" cy=\"7.3\" r=\"5.3\"/><path d=\"M14 14l-2.9-2.9\"/>",

@@ -13,6 +13,7 @@ import { useNow, useStore, type Store } from "./store";
 import { Account } from "./settings/Account";
 import { Devices } from "./settings/Devices";
 import { Environment, NoLocalMachine, envItemTitle, useDaemon } from "./settings/Environment";
+import { Explore } from "./settings/Explore";
 import { General } from "./settings/General";
 import { Grants, GrantsConnect, GrantsHelp } from "./settings/Grants";
 import { Notifications } from "./settings/Notifications";
@@ -47,7 +48,7 @@ export function SettingsWindow() {
   const [forward, setForward] = useState<string[]>([]);
   // A machine only sets what is this Mac's: no devices, no grants, no sharing, no Her, and no other machine.
   const only = st.status?.machineOnly === true;
-  const shown: SettingsPage = only && (page === "grants" || page === "devices" || page === "share" || page === "her") ? "general" : page;
+  const shown: SettingsPage = page === "explore" && !window.hermesh?.pilot ? "account" : only && (page === "grants" || page === "devices" || page === "share" || page === "her") ? "general" : page;
   const local = st.machines.find((m) => m.local);
   const localId = local?.machineId;
   useWatchPendingAgents(local);
@@ -163,6 +164,7 @@ export function SettingsWindow() {
           {!only && navItem("devices", "devices")}
           {!only && navItem("grants", "key", soon > 0 && <span className="set-soon">{t("expiringSoon", { count: soon })}</span>)}
           {!only && canShare(st.sharing) && navItem("share", "share")}
+          {window.hermesh?.pilot && navItem("explore", "flask")}
           {!only && (
             <div className="set-head">
               {t("pages.envs")}
@@ -195,6 +197,7 @@ export function SettingsWindow() {
           {shown === "grants" && !item && <GrantsConnect />}
         </div>
         <div className="set-body">
+          {shown === "explore" && <Explore />}
           {shown === "general" && !isLocalPage && <General go={(s) => nav(`env/this/${s}`)} />}
           {shown === "remote" && <RemoteControl />}
           {isLocalPage && (envItem ? <Environment key={`local/${shown}`} item={envItem} go={go} openGrants={only ? undefined : () => open("grants")} /> : <NoLocalMachine />)}

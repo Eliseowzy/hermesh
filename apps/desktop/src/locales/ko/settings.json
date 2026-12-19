@@ -16,7 +16,16 @@
     "empty": "디스크에 세션 로컬 워크스페이스가 없습니다.",
     "kept": "{{path}} 워크스페이스를 유지했습니다. {{reason}}"
   },
+  "pilot": {
+    "name": "Her Pilot",
+    "description": "실험 기능 · 이 Mac에서만 사용합니다. 활성화하면 사이드바에서 열 수 있습니다.",
+    "provider": "실시간 모델",
+    "privacy": "실행 중에는 화면을 선택한 서비스로 실시간 전송하고 마우스와 키보드를 조작합니다. 마우스나 키보드를 직접 움직이면 멈춥니다.",
+    "configure": "설정…",
+    "unavailable": "Her Pilot을 실행할 수 없습니다. 설치 상태를 확인하세요."
+  },
   "pages": {
+    "explore": "탐색",
     "general": "일반",
     "notifications": "알림",
     "grants": "액세스 권한",

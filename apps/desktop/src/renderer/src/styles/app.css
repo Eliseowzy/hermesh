@@ -570,6 +570,10 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .side-foot .chev{transform:rotate(180deg);transition:transform .2s cubic-bezier(.2,0,0,1),color .12s}
 .side-foot[aria-expanded="true"] .chev{transform:none;color:var(--l1)}
 /* the account menu: opens upward from the foot, as wide as it */
+.acct:has(.pilot-open){display:flex;gap:4px;align-items:center}
+.acct:has(.pilot-open) .side-foot{flex:1;min-width:0}
+.pilot-open{height:34px;width:34px;display:grid;place-items:center;border:0;border-radius:var(--r-md);background:var(--fill);color:var(--l1)}
+.pilot-open:hover{background:var(--fill2)}
 .acct{position:relative;flex:none;border-top:.5px solid var(--sep);padding:6px 8px}
 .acct-menu{position:absolute;left:8px;right:8px;bottom:calc(100% + 4px);z-index:10;background:var(--menu-solid);border-radius:var(--r-card);box-shadow:0 0 0 .5px var(--menu-bd),0 12px 32px rgba(0,0,0,.24),0 2px 6px rgba(0,0,0,.08);padding:5px;transform-origin:50% 100%;animation:menuup .18s cubic-bezier(.2,0,0,1)}
 @keyframes menuup{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}

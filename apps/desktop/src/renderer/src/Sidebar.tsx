@@ -34,6 +34,7 @@ import { SharedWithMe } from "./share/SharedList";
 import { canShare, sharedWithCount } from "./share/model";
 import { openSharePanel } from "./commands";
 import { forgetSessionDraft } from "./session/draftMemory";
+import { usePilot } from "./settings/Explore";
 import { accountFootModel, type AccountFootModel } from "./accountFoot";
 import { clearStarArchive, noteStarArchive } from "./starModel";
 
@@ -1102,6 +1103,7 @@ function Sessions({ now }: { now: Date }) {
  * palette and the overview.
  */
 export function AccountMenu() {
+  const [pilot] = usePilot();
   const st = useStore();
   const { t } = useTranslation("common");
   // "key": opened from the keyboard, so the first item is chosen at once, as in a native menu.
@@ -1204,6 +1206,12 @@ export function AccountMenu() {
         </span>
         <Icon name="chevD" className="sm chev" />
       </button>
+      {pilot && <button className="pilot-open" title={i18n.t("settings:pilot.name")} aria-label={i18n.t("settings:pilot.name")}
+        onClick={() => {
+          void window.hermesh?.pilot?.("show").catch(() => false).then(ok => {
+            if (!ok) window.hermesh?.openSettings("explore");
+          });
+        }}><Icon name="pilot" /></button>}
     </div>
   );
 }

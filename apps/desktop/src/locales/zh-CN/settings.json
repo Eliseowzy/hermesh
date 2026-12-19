@@ -16,7 +16,16 @@
     "empty": "本机没有占用磁盘的会话工作区。",
     "kept": "已保留工作区 {{path}}。{{reason}}"
   },
+  "pilot": {
+    "name": "Her Pilot",
+    "description": "实验功能 · 仅限这台 Mac。启用后可从侧栏打开助手。",
+    "provider": "实时模型",
+    "privacy": "运行时会把屏幕画面实时发送给你选择的服务，并操作鼠标和键盘。你一动鼠标或键盘就会停止。",
+    "configure": "配置…",
+    "unavailable": "无法启动 Her Pilot，请检查安装。"
+  },
   "pages": {
+    "explore": "探索",
     "general": "通用",
     "notifications": "通知",
     "grants": "授权",

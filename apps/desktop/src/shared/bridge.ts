@@ -108,6 +108,8 @@ export type Bridge = {
   preferredDark?: DarkPalette;
   /** macOS's major version, 0 elsewhere: System Settings names its lists by it. */
   macos: number;
+  pilot?(op: "status" | "enable" | "disable" | "settings" | "show"): Promise<boolean>;
+  onPilotEnabled?(cb: (on: boolean) => void): () => void;
   /** Opens the pane of System Settings where the owner allows a computer use permission (main/computer.ts). */
   openComputerPermission(kind: ComputerPermission): void;
   /** Opens Remote Desktop for an environment in the main window (from Settings). */

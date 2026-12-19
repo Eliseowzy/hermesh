@@ -16,7 +16,16 @@
     "empty": "ディスク上にセッションのローカルワークスペースはありません。",
     "kept": "ワークスペース {{path}} を保持しました。{{reason}}"
   },
+  "pilot": {
+    "name": "Her Pilot",
+    "description": "実験機能 · この Mac のみ。有効にするとサイドバーから開けます。",
+    "provider": "リアルタイムモデル",
+    "privacy": "実行中は画面を選択したサービスにリアルタイムで送信し、マウスとキーボードを操作します。マウスやキーボードを操作すると停止します。",
+    "configure": "設定…",
+    "unavailable": "Her Pilot を起動できません。インストールを確認してください。"
+  },
   "pages": {
+    "explore": "探索",
     "general": "一般",
     "notifications": "通知",
     "grants": "アクセス権",

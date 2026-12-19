@@ -16,7 +16,16 @@
     "empty": "Keine lokalen Sitzungs-Arbeitsbereiche auf der Festplatte.",
     "kept": "Arbeitsbereich unter {{path}} behalten. {{reason}}"
   },
+  "pilot": {
+    "name": "Her Pilot",
+    "description": "Experimentell · Nur auf diesem Mac. Nach Aktivierung in der Seitenleiste verfügbar.",
+    "provider": "Echtzeitmodell",
+    "privacy": "Während der Ausführung wird der Bildschirm live an den gewählten Dienst gesendet und Maus und Tastatur werden gesteuert. Jede eigene Maus- oder Tastatureingabe hält es an.",
+    "configure": "Einrichten…",
+    "unavailable": "Her Pilot konnte nicht gestartet werden. Installation prüfen."
+  },
   "pages": {
+    "explore": "Entdecken",
     "general": "Allgemein",
     "notifications": "Mitteilungen",
     "grants": "Zugriff",

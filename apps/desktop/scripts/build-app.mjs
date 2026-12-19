@@ -177,7 +177,7 @@ const [built] = await packager({
   overwrite: true,
   protocols: [{ name: "Hermesh link", schemes: ["hermesh"] }],
   // The app's languages (src/locales), which macOS offers in System Settings' per-app language.
-  extendInfo: { CFBundleIconName: "AppIcon", LSMinimumSystemVersion: "14.0", NSHumanReadableCopyright: "Hermesh", CFBundleDevelopmentRegion: "en", CFBundleLocalizations: ["en", "zh_CN", "ja", "ko", "de"] },
+  extendInfo: { NSMicrophoneUsageDescription: "Her Pilot records audio only when you choose to speak.", CFBundleIconName: "AppIcon", LSMinimumSystemVersion: "14.0", NSHumanReadableCopyright: "Hermesh", CFBundleDevelopmentRegion: "en", CFBundleLocalizations: ["en", "zh_CN", "ja", "ko", "de"] },
 });
 const app = path.join(dist, "Hermesh.app");
 fs.rmSync(app, { recursive: true, force: true });
@@ -224,6 +224,10 @@ for (const name of ["OFL-Carlito.txt", "OFL-Caladea.txt"]) fs.copyFileSync(path.
 fs.cpSync(path.join(pdfium[0], "licenses"), path.join(licenses, "PDFium"), { recursive: true });
 fs.copyFileSync(path.join(pdfium[0], "LICENSE"), path.join(licenses, "PDFium/pdfium-binaries.txt"));
 sh("ditto", [signerApp, path.join(contents, "Helpers/Hermesh Signer.app")]);
+step("building Her Pilot");
+sh(path.join(root, "apps/pilot/macos/build.sh"), [path.join(contents, "Helpers"), "assistant"], {
+  env: { ...process.env, HERMESH_ARCH: arch, HERMESH_SIGNING_IDENTITY: identity },
+});
 fs.copyFileSync(path.join(desktop, "build/com.hermesh.app.daemon.plist"), path.join(contents, "Library/LaunchAgents/com.hermesh.app.daemon.plist"));
 fs.copyFileSync(path.join(desktop, "build/com.hermesh.app.power.plist"), path.join(contents, "Library/LaunchDaemons/com.hermesh.app.power.plist"));
 // A changed launch configuration makes ServiceManagement re-evaluate its

@@ -1,5 +1,5 @@
 import { GitState, PullRequestState, SessionStatus, type Session } from "@hermesh/proto/session";
-import { isActive, isHerConversation, needsAttention, updatedDate } from "./sessions";
+import { hasUntrackedPushedBranch, isActive, isHerConversation, needsAttention, sessionPullRequests, updatedDate } from "./sessions";
 
 export const GIT_REFRESH_BUDGET = 20;
 export const GIT_REFRESH_INSPECT_COOLDOWN_MS = 5_000;
@@ -24,16 +24,19 @@ export function needsGitRefresh(s: Session): boolean {
     return false;
   }
   const gs = s.gitStatus;
-  const prNum = gs?.prNumber ?? 0;
-  const hasPR = prNum > 0 || Boolean(gs?.prUrl);
+  const prs = sessionPullRequests(gs);
+  const hasPR = prs.length > 0;
   if (!s.projectId && !hasPR) return false;
 
   const st = gs?.state ?? GitState.UNSPECIFIED;
   if (st === GitState.DIRTY || st === GitState.UNPUSHED) return true;
 
-  const prState = gs?.prState ?? PullRequestState.UNSPECIFIED;
-  if (prState === PullRequestState.MERGED || prState === PullRequestState.CLOSED) return false;
-  if (prState === PullRequestState.OPEN || prState === PullRequestState.DRAFT || hasPR) return true;
+  if (prs.length > 0) {
+    const hasNonTerminalPR = prs.some(
+      (p) => p.state !== PullRequestState.MERGED && p.state !== PullRequestState.CLOSED,
+    );
+    return hasNonTerminalPR || hasUntrackedPushedBranch(gs, prs);
+  }
 
   return st === GitState.UNSPECIFIED || st === GitState.PUSHED;
 }
@@ -46,15 +49,14 @@ export function isRemotePendingGit(s: Session): boolean {
   const gs = s.gitStatus;
   const st = gs?.state ?? GitState.UNSPECIFIED;
   if (st === GitState.DIRTY || st === GitState.UNPUSHED) return false;
-  const prState = gs?.prState ?? PullRequestState.UNSPECIFIED;
-  if (prState === PullRequestState.MERGED || prState === PullRequestState.CLOSED) return false;
-  return (
-    prState === PullRequestState.OPEN ||
-    prState === PullRequestState.DRAFT ||
-    (gs?.prNumber ?? 0) > 0 ||
-    Boolean(gs?.prUrl) ||
-    st === GitState.PUSHED
-  );
+  const prs = sessionPullRequests(gs);
+  if (prs.length > 0) {
+    const hasNonTerminalPR = prs.some(
+      (p) => p.state !== PullRequestState.MERGED && p.state !== PullRequestState.CLOSED,
+    );
+    return hasNonTerminalPR || hasUntrackedPushedBranch(gs, prs);
+  }
+  return st === GitState.PUSHED;
 }
 
 export type GitRefreshSelectionOptions = {

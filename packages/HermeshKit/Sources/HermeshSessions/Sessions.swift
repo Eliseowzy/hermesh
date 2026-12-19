@@ -19,6 +19,95 @@ public enum GitMark: String, Equatable, Sendable {
     case pushed, draft, merged
 }
 
+public struct TrackedPullRequest: Equatable, Sendable {
+    public let url: String
+    public let number: UInt32
+    public let state: PullRequestState
+    public let title: String
+    public let baseRef: String
+    public let headRef: String
+    public let repoURL: String
+
+    public init(
+        url: String,
+        number: UInt32,
+        state: PullRequestState,
+        title: String = "",
+        baseRef: String = "",
+        headRef: String = "",
+        repoURL: String = ""
+    ) {
+        self.url = url
+        self.number = number
+        self.state = state
+        self.title = title
+        self.baseRef = baseRef
+        self.headRef = headRef
+        self.repoURL = repoURL
+    }
+}
+
+public extension GitStatus {
+    /// Every pull request tracked on this GitStatus in discovery order, falling back to
+    /// legacy scalar `pr_*` fields when `pullRequests` is empty (e.g. older machines).
+    var trackedPullRequests: [TrackedPullRequest] {
+        if !pullRequests.isEmpty {
+            let mapped = pullRequests.compactMap { pr -> TrackedPullRequest? in
+                guard pr.number > 0 || !pr.url.isEmpty else { return nil }
+                return TrackedPullRequest(
+                    url: pr.url,
+                    number: pr.number,
+                    state: pr.state,
+                    title: pr.title,
+                    baseRef: pr.baseRef,
+                    headRef: pr.headRef,
+                    repoURL: pr.repoURL
+                )
+            }
+            if !mapped.isEmpty { return mapped }
+        }
+        if prNumber > 0 || !prURL.isEmpty {
+            return [
+                TrackedPullRequest(
+                    url: prURL,
+                    number: prNumber,
+                    state: prState,
+                    title: prTitle,
+                    baseRef: targetRef,
+                    headRef: branch,
+                    repoURL: repoURL
+                ),
+            ]
+        }
+        return []
+    }
+
+    /// Highest-priority tracked pull request for rolled-up indicators
+    /// (open > draft > merged > closed; ties broken by the latest pull request).
+    var primaryTrackedPullRequest: TrackedPullRequest? {
+        var best: TrackedPullRequest?
+        var bestRank = 0
+        for pr in trackedPullRequests {
+            let rank = switch pr.state {
+            case .closed: 1
+            case .merged: 2
+            case .draft: 3
+            default: 4
+            }
+            if best == nil || rank >= bestRank {
+                best = pr
+                bestRank = rank
+            }
+        }
+        return best
+    }
+
+    func hasUntrackedPushedBranch(_ prs: [TrackedPullRequest]) -> Bool {
+        guard state == .pushed, !branch.isEmpty, !prs.isEmpty else { return false }
+        return prs.allSatisfy { !$0.headRef.isEmpty && $0.headRef != branch }
+    }
+}
+
 public enum DiffBlock: String, Equatable, Sendable {
     case add, del, empty
 }
@@ -96,13 +185,24 @@ public extension Session {
     /// code has been pushed to a remote, opened as a PR, or merged into the base branch.
     var gitMark: GitMark? {
         guard !needsAttention, !isActive, status != .unspecified, hasGitStatus else { return nil }
-        switch gitStatus.prState {
-        case .closed: return nil
-        case .merged: return .merged
-        case .draft where gitStatus.state == .pushed: return .draft
-        default: break
+        let st = gitStatus.state
+        if st == .dirty || st == .unpushed { return nil }
+        let prs = gitStatus.trackedPullRequests
+        if gitStatus.hasUntrackedPushedBranch(prs) { return .pushed }
+        if let primary = gitStatus.primaryTrackedPullRequest {
+            switch primary.state {
+            case .closed:
+                return nil
+            case .merged:
+                return .merged
+            case .draft:
+                if st == .pushed { return .draft }
+                return prs.contains(where: { $0.state == .merged }) ? .merged : nil
+            default:
+                return (st == .pushed || st == .merged) ? .pushed : nil
+            }
         }
-        return switch gitStatus.state {
+        return switch st {
         case .pushed: .pushed
         case .merged: .merged
         default: nil

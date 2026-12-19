@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { hasGitDeliveryBox } from "@hermesh/core";
+import { hasGitDeliveryBox, hasUntrackedPushedBranch, primarySessionPullRequest, sessionPullRequests } from "@hermesh/core";
 import { GitState, PullRequestState, type Session } from "@hermesh/proto/session";
 import { GitDeliveryBox } from "../GitDeliveryBox";
 import { resolveGitLinks, splitMiddleEllipsis, type GitDeliveryKind, type PullRequestKind } from "../gitLinks";
@@ -170,8 +170,12 @@ export function SessionGitCapsule({
 
   const gs = s.gitStatus;
   const gitState = gs?.state ?? GitState.UNSPECIFIED;
-  const prNum = gs?.prNumber ?? 0;
-  const prState = gs?.prState ?? PullRequestState.UNSPECIFIED;
+  const prs = sessionPullRequests(gs);
+  const untrackedPushed = hasUntrackedPushedBranch(gs, prs);
+  const primaryPr = !untrackedPushed ? primarySessionPullRequest(prs) : undefined;
+  const prNum = primaryPr?.number ?? 0;
+  const prState = primaryPr?.state ?? PullRequestState.UNSPECIFIED;
+  const prCount = prs.filter((p) => p.number > 0).length;
 
   const diff = s.progress?.diffStat;
   const filesChanged = diff?.filesChanged ?? 0;
@@ -241,7 +245,7 @@ export function SessionGitCapsule({
     };
   }, [popoverOpen, s.sessionId, st]);
 
-  if (!branch && prNum <= 0 && !hasChanges) return null;
+  if (!branch && prCount <= 0 && !hasChanges) return null;
 
   const links = resolveGitLinks({
     kind: deliveryKind(gitState),
@@ -249,7 +253,7 @@ export function SessionGitCapsule({
     branch: branch || gs?.branch,
     targetRef: gs?.targetRef,
     headCommit: gs?.headCommit,
-    prUrl: gs?.prUrl,
+    prUrl: primaryPr?.url || (untrackedPushed ? undefined : gs?.prUrl),
     repoUrl: gs?.repoUrl,
   });
   const primaryGitUrl = links.prUrl || links.compareUrl || links.branchUrl || links.repoUrl;
@@ -257,7 +261,7 @@ export function SessionGitCapsule({
   let leftIcon: IconName = "branch";
   let leftTone = "";
   if (prNum > 0) {
-    if (prState === PullRequestState.MERGED || gitState === GitState.MERGED) {
+    if (prState === PullRequestState.MERGED || (prCount <= 1 && gitState === GitState.MERGED)) {
       leftIcon = "gitMerged";
       leftTone = "merged";
     } else if (prState === PullRequestState.DRAFT || prState === PullRequestState.CLOSED) {
@@ -361,6 +365,17 @@ export function SessionGitCapsule({
     </span>
   ) : null;
 
+  const prListSummary = prs
+    .filter((p) => p.number > 0)
+    .map((p) => `#${p.number}`)
+    .join(", ");
+  const capsuleTitle =
+    prNum > 0
+      ? branch
+        ? `${prListSummary || `#${prNum}`} · ${branch}`
+        : prListSummary || `#${prNum}`
+      : branch || ts("files.tree");
+
   return (
     <div className="gc-row" ref={wrapRef} data-testid="session-git-capsule">
       <div className="gc-track">
@@ -371,13 +386,16 @@ export function SessionGitCapsule({
           data-testid="session-git-capsule-branch"
           aria-haspopup="dialog"
           aria-expanded={popoverOpen}
-          title={prNum > 0 ? (branch ? `#${prNum} · ${branch}` : `#${prNum}`) : (branch || ts("files.tree"))}
+          title={capsuleTitle}
           onClick={handleLeftClick}
           onAuxClick={handleLeftAuxClick}
         >
           <Icon name={leftIcon} className={`gc-ic ${leftTone}`} />
           {prNum > 0 ? (
-            <span className="gc-pr">#{prNum}</span>
+            <>
+              <span className="gc-pr">#{prNum}</span>
+              {prCount > 1 && <span className="gc-pr-more">+{prCount - 1}</span>}
+            </>
           ) : branch ? (
             <BranchMiddleText text={branch} />
           ) : (

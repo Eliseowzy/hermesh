@@ -18,16 +18,17 @@ public extension Session {
             return false
         }
         let hasGS = hasGitStatus
-        let prNum = hasGS ? gitStatus.prNumber : 0
-        let hasPR = prNum > 0 || (hasGS && !gitStatus.prURL.isEmpty)
+        let prs = hasGS ? gitStatus.trackedPullRequests : []
+        let hasPR = !prs.isEmpty
         if projectID.isEmpty && !hasPR { return false }
 
         let st: GitState = hasGS ? gitStatus.state : .unspecified
         if st == .dirty || st == .unpushed { return true }
 
-        let prSt: PullRequestState = hasGS ? gitStatus.prState : .unspecified
-        if prSt == .merged || prSt == .closed { return false }
-        if prSt == .open || prSt == .draft || hasPR { return true }
+        if !prs.isEmpty {
+            let hasNonTerminalPR = prs.contains { $0.state != .merged && $0.state != .closed }
+            return hasNonTerminalPR || gitStatus.hasUntrackedPushedBranch(prs)
+        }
 
         return st == .unspecified || st == .pushed
     }
@@ -38,10 +39,12 @@ public extension Session {
         let hasGS = hasGitStatus
         let st: GitState = hasGS ? gitStatus.state : .unspecified
         if st == .dirty || st == .unpushed { return false }
-        let prSt: PullRequestState = hasGS ? gitStatus.prState : .unspecified
-        if prSt == .merged || prSt == .closed { return false }
-        let hasPR = hasGS && (gitStatus.prNumber > 0 || !gitStatus.prURL.isEmpty)
-        return prSt == .open || prSt == .draft || hasPR || st == .pushed
+        let prs = hasGS ? gitStatus.trackedPullRequests : []
+        if !prs.isEmpty {
+            let hasNonTerminalPR = prs.contains { $0.state != .merged && $0.state != .closed }
+            return hasNonTerminalPR || gitStatus.hasUntrackedPushedBranch(prs)
+        }
+        return st == .pushed
     }
 }
 

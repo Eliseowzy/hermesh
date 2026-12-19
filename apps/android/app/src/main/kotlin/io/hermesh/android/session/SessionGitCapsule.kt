@@ -84,6 +84,9 @@ import io.hermesh.android.ui.tap
 import io.hermesh.kit.L
 import io.hermesh.sessions.Session
 import io.hermesh.sessions.effectiveBranch
+import io.hermesh.sessions.hasUntrackedPushedBranch
+import io.hermesh.sessions.primaryTrackedPullRequest
+import io.hermesh.sessions.trackedPullRequests
 import java.net.URI
 import java.net.URLEncoder
 
@@ -198,7 +201,12 @@ fun SessionGitCapsule(
     val branch = knownBranch.ifEmpty { probedBranch.orEmpty() }
     val gs = session.gitStatus
     val gitState = if (session.hasGitStatus()) gs.state else GitState.GIT_STATE_UNSPECIFIED
-    val prNum = gs.prNumber
+    val prs = if (session.hasGitStatus()) gs.trackedPullRequests else emptyList()
+    val untrackedPushed = session.hasGitStatus() && gs.hasUntrackedPushedBranch(prs)
+    val primaryPr = if (untrackedPushed || !session.hasGitStatus()) null else gs.primaryTrackedPullRequest
+    val prNum = primaryPr?.number ?: 0
+    val prState = primaryPr?.state ?: PullRequestState.PULL_REQUEST_STATE_UNSPECIFIED
+    val prCount = prs.count { it.number > 0 }
 
     val diff = session.progress.diffStat
     val filesChanged = diff.filesChanged
@@ -217,10 +225,10 @@ fun SessionGitCapsule(
         }
     }
 
-    if (branch.isEmpty() && prNum <= 0 && !hasChanges) return
+    if (branch.isEmpty() && prCount <= 0 && !hasChanges) return
 
     val choices = if (onAsk != null && gs.membersCount == 0) {
-        GitQuickChoices.forState(gitState, prNum, gs.prState, branch.isNotEmpty())
+        GitQuickChoices.forState(gitState, prNum, prState, branch.isNotEmpty())
     } else {
         null
     }
@@ -282,7 +290,7 @@ fun SessionGitCapsule(
                     horizontalArrangement = Arrangement.spacedBy(5.5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LeftSegmentContent(branch, gs.prState, gitState, prNum)
+                    LeftSegmentContent(branch, prState, gitState, prNum, prCount)
                 }
             }
 
@@ -329,8 +337,16 @@ fun SessionGitCapsule(
         val live = model.session(session.sessionId) ?: session
         val liveGs = live.gitStatus
         val liveState = if (live.hasGitStatus()) liveGs.state else GitState.GIT_STATE_UNSPECIFIED
+        val livePrs = if (live.hasGitStatus()) liveGs.trackedPullRequests else emptyList()
+        val liveUntracked = live.hasGitStatus() && liveGs.hasUntrackedPushedBranch(livePrs)
+        val livePrimary = if (liveUntracked || !live.hasGitStatus()) null else liveGs.primaryTrackedPullRequest
         val liveChoices = if (onAsk != null && liveGs.membersCount == 0) {
-            GitQuickChoices.forState(liveState, liveGs.prNumber, liveGs.prState, branch.isNotEmpty())
+            GitQuickChoices.forState(
+                liveState,
+                livePrimary?.number ?: 0,
+                livePrimary?.state ?: PullRequestState.PULL_REQUEST_STATE_UNSPECIFIED,
+                branch.isNotEmpty(),
+            )
         } else {
             null
         }
@@ -398,12 +414,12 @@ private fun GitPopoverPopup(anchor: Rect, dismiss: () -> Unit, content: @Composa
 }
 
 @Composable
-private fun LeftSegmentContent(branch: String, prState: PullRequestState, gitState: GitState, prNum: Int) {
+private fun LeftSegmentContent(branch: String, prState: PullRequestState, gitState: GitState, prNum: Int, prCount: Int = 0) {
     val p = colors
     val dark = p.dark
     when {
         prNum > 0 -> {
-            if (prState == PullRequestState.PULL_REQUEST_STATE_MERGED || gitState == GitState.GIT_STATE_MERGED) {
+            if (prState == PullRequestState.PULL_REQUEST_STATE_MERGED || (prCount <= 1 && gitState == GitState.GIT_STATE_MERGED)) {
                 GitIcon(GitGlyph.MERGED, GitPalette.merged(dark), 13.5.dp, 1.45f)
             } else {
                 val tone = if (prState == PullRequestState.PULL_REQUEST_STATE_DRAFT || prState == PullRequestState.PULL_REQUEST_STATE_CLOSED) {
@@ -414,6 +430,15 @@ private fun LeftSegmentContent(branch: String, prState: PullRequestState, gitSta
                 GitIcon(GitGlyph.PUSHED, tone, 13.5.dp, 1.45f)
             }
             T("#$prNum", style = Type.caption.monospaced.monospacedDigits.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+            if (prCount > 1) {
+                T(
+                    "+${prCount - 1}",
+                    Modifier.background(p.fill2, Capsule).padding(horizontal = 4.5.dp, vertical = 1.dp),
+                    style = Type.caption2.monospaced.monospacedDigits.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Medium),
+                    color = p.secondaryLabel,
+                    maxLines = 1,
+                )
+            }
             if (gitState == GitState.GIT_STATE_DIRTY || gitState == GitState.GIT_STATE_UNPUSHED) {
                 val dotColor = if (gitState == GitState.GIT_STATE_DIRTY) GitPalette.dirty(dark) else GitPalette.unpushed(dark)
                 Box(Modifier.size(5.5.dp).background(dotColor, CircleShape))
@@ -471,11 +496,25 @@ private fun SessionGitPopoverCard(
     val dark = p.dark
     val gs = session.gitStatus
     val state = if (session.hasGitStatus()) gs.state else GitState.GIT_STATE_UNSPECIFIED
-    val tone = popoverTone(gs, state, dark, p.secondaryLabel)
-    val tinted = gs.membersCount == 0 && (
+    val trackedPrs = if (session.hasGitStatus()) gs.trackedPullRequests.filter { it.number > 0 } else emptyList()
+    val untrackedPushed = session.hasGitStatus() && gs.hasUntrackedPushedBranch(trackedPrs)
+    val primaryPr = if (untrackedPushed || !session.hasGitStatus()) null else gs.primaryTrackedPullRequest
+    val mixedMultiPr = state != GitState.GIT_STATE_DIRTY && state != GitState.GIT_STATE_UNPUSHED &&
+        !untrackedPushed && trackedPrs.size > 1 &&
+        trackedPrs.map {
+            when (it.state) {
+                PullRequestState.PULL_REQUEST_STATE_MERGED -> 1
+                PullRequestState.PULL_REQUEST_STATE_DRAFT, PullRequestState.PULL_REQUEST_STATE_CLOSED -> 2
+                else -> 3
+            }
+        }.toSet().size > 1
+    val tone = popoverTone(gs, state, untrackedPushed, primaryPr, dark, p.secondaryLabel)
+    val pNum = primaryPr?.number ?: 0
+    val pSt = primaryPr?.state ?: PullRequestState.PULL_REQUEST_STATE_UNSPECIFIED
+    val tinted = gs.membersCount == 0 && !mixedMultiPr && (
         state == GitState.GIT_STATE_DIRTY || state == GitState.GIT_STATE_UNPUSHED ||
             state == GitState.GIT_STATE_PUSHED || state == GitState.GIT_STATE_MERGED ||
-            (gs.prNumber > 0 && gs.prState != PullRequestState.PULL_REQUEST_STATE_DRAFT && gs.prState != PullRequestState.PULL_REQUEST_STATE_CLOSED)
+            (pNum > 0 && pSt != PullRequestState.PULL_REQUEST_STATE_DRAFT && pSt != PullRequestState.PULL_REQUEST_STATE_CLOSED)
         )
     val surface = if (dark) Color(0xFF242428) else Color(0xFFFCFCFE)
     val cardBg = if (tinted) tone.copy(alpha = if (dark) 0.11f else 0.075f).compositeOver(surface) else surface
@@ -504,6 +543,7 @@ private fun SessionGitPopoverCard(
             onCopyBranch = if (branch.isNotEmpty()) onCopyBranch else null,
             onOpenGitHub = if (choices != null && link != null) ({ onOpenGitHub(link.second) }) else null,
             openGitHubLabel = if (choices != null) link?.first else null,
+            onOpenPullRequest = if (trackedPrs.size > 1) onOpenGitHub else null,
         )
 
         if (choices != null) {
@@ -593,28 +633,41 @@ private fun DeliverySplitAction(
     }
 }
 
-private fun popoverTone(gs: hermesh.session.v1.SessionOuterClass.GitStatus, state: GitState, dark: Boolean, fallback: Color): Color = when {
+private fun popoverTone(
+    gs: hermesh.session.v1.SessionOuterClass.GitStatus,
+    state: GitState,
+    untrackedPushed: Boolean,
+    primaryPr: io.hermesh.sessions.TrackedPullRequest?,
+    dark: Boolean,
+    fallback: Color,
+): Color = when {
     state == GitState.GIT_STATE_DIRTY -> GitPalette.dirty(dark)
     state == GitState.GIT_STATE_UNPUSHED -> GitPalette.unpushed(dark)
-    gs.prState == PullRequestState.PULL_REQUEST_STATE_MERGED || state == GitState.GIT_STATE_MERGED -> GitPalette.merged(dark)
-    gs.prState == PullRequestState.PULL_REQUEST_STATE_DRAFT || gs.prState == PullRequestState.PULL_REQUEST_STATE_CLOSED -> fallback
-    state == GitState.GIT_STATE_PUSHED || gs.prNumber > 0 -> GitPalette.pushed(dark)
+    untrackedPushed -> GitPalette.pushed(dark)
+    primaryPr?.state == PullRequestState.PULL_REQUEST_STATE_MERGED || (gs.trackedPullRequests.isEmpty() && state == GitState.GIT_STATE_MERGED) -> GitPalette.merged(dark)
+    primaryPr?.state == PullRequestState.PULL_REQUEST_STATE_DRAFT || primaryPr?.state == PullRequestState.PULL_REQUEST_STATE_CLOSED -> fallback
+    state == GitState.GIT_STATE_PUSHED || (primaryPr?.number ?: 0) > 0 -> GitPalette.pushed(dark)
     else -> fallback
 }
 
 private fun resolveGitHubLink(session: Session, fallbackBranch: String): Pair<String, String>? {
     val gs = session.gitStatus
     val state = if (session.hasGitStatus()) gs.state else GitState.GIT_STATE_UNSPECIFIED
-    val prNum = gs.prNumber
-    val prUrl = httpsUrl(gs.prUrl)
-    if (prUrl != null && prNum > 0) {
-        return L("Open PR #%lld on GitHub", prNum) to prUrl
+    val prs = if (session.hasGitStatus()) gs.trackedPullRequests.filter { it.number > 0 } else emptyList()
+    val untrackedPushed = session.hasGitStatus() && gs.hasUntrackedPushedBranch(prs)
+    val primaryPr = if (untrackedPushed || !session.hasGitStatus()) null else gs.primaryTrackedPullRequest
+    if (prs.size <= 1 && primaryPr != null && primaryPr.number > 0) {
+        val prUrl = httpsUrl(primaryPr.url)
+        if (prUrl != null) return L("Open PR #%lld on GitHub", primaryPr.number) to prUrl
     }
-    val repoBase = httpsRepoBase(gs.repoUrl, gs.prUrl) ?: return null
+    if (prs.size > 1 && !untrackedPushed) return null
+    val repoBase = httpsRepoBase(gs.repoUrl, primaryPr?.url ?: gs.prUrl) ?: return null
     val effective = fallbackBranch.ifEmpty { gs.branch }
     if (effective.isEmpty()) return null
     val encoded = encodeGitRefPath(effective)
-    val prOpen = prNum > 0 && (gs.prState == PullRequestState.PULL_REQUEST_STATE_OPEN || gs.prState == PullRequestState.PULL_REQUEST_STATE_DRAFT)
+    val prNum = primaryPr?.number ?: 0
+    val prSt = primaryPr?.state ?: PullRequestState.PULL_REQUEST_STATE_UNSPECIFIED
+    val prOpen = prNum > 0 && (prSt == PullRequestState.PULL_REQUEST_STATE_OPEN || prSt == PullRequestState.PULL_REQUEST_STATE_DRAFT)
     if (state == GitState.GIT_STATE_PUSHED || prOpen) {
         return L("Open Branch on GitHub") to "$repoBase/tree/$encoded"
     }
@@ -624,8 +677,11 @@ private fun resolveGitHubLink(session: Session, fallbackBranch: String): Pair<St
 private fun resolveCompareUrl(session: Session, fallbackBranch: String): String? {
     val gs = session.gitStatus
     val state = if (session.hasGitStatus()) gs.state else GitState.GIT_STATE_UNSPECIFIED
+    val prs = if (session.hasGitStatus()) gs.trackedPullRequests else emptyList()
+    val untrackedPushed = session.hasGitStatus() && gs.hasUntrackedPushedBranch(prs)
+    val activePrNum = if (untrackedPushed) 0 else (gs.primaryTrackedPullRequest?.number ?: 0)
     val effective = fallbackBranch.ifEmpty { gs.branch }
-    if (state != GitState.GIT_STATE_PUSHED || gs.prNumber != 0 || effective.isEmpty() || effective == "main" || effective == "master") return null
+    if (state != GitState.GIT_STATE_PUSHED || activePrNum != 0 || effective.isEmpty() || effective == "main" || effective == "master") return null
     val repoBase = httpsRepoBase(gs.repoUrl, gs.prUrl) ?: return null
     return "$repoBase/compare/${encodeGitRefPath(effective)}?expand=1"
 }

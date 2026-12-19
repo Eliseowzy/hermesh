@@ -398,7 +398,7 @@ struct SessionGitPreviewCard: View {
             if showExcerpt, let excerpt = s.searchExcerpt {
                 excerptBox(excerpt)
             }
-            if (s.hasGitStatus && !gs.members.isEmpty) || (gitState != .unspecified && gitState != .clean) || gs.prNumber > 0 {
+            if (s.hasGitStatus && !gs.members.isEmpty) || (gitState != .unspecified && gitState != .clean) || !gs.trackedPullRequests.isEmpty {
                 SessionGitDeliveryBox(session: s, fallbackBranch: branch)
             } else if showExcerpt && !branch.isEmpty {
                 HStack(spacing: 5) {
@@ -485,6 +485,7 @@ struct SessionGitDeliveryBox: View {
     var onCopyBranch: (() -> Void)?
     var onOpenGitHub: (() -> Void)?
     var openGitHubLabel: String?
+    var onOpenPullRequest: ((URL) -> Void)?
 
     var body: some View {
         if session.hasGitStatus && !session.gitStatus.members.isEmpty {
@@ -495,76 +496,192 @@ struct SessionGitDeliveryBox: View {
         }
     }
 
+    private struct PrRowSpec: Identifiable {
+        let id: String
+        let number: Int
+        let state: PullRequestState
+        let tone: Color
+        let toneKey: String
+        let label: String
+        let url: URL?
+    }
+
+    private func describePr(_ pr: TrackedPullRequest, fallbackTarget: String) -> PrRowSpec {
+        let num = Int(pr.number)
+        let target = pr.baseRef.isEmpty ? (fallbackTarget.isEmpty ? "main" : fallbackTarget) : pr.baseRef
+        let url: URL? = {
+            let trimmed = pr.url.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.hasPrefix("https://"), let parsed = URL(string: trimmed), parsed.host != nil else { return nil }
+            return parsed
+        }()
+        switch pr.state {
+        case .closed:
+            return PrRowSpec(id: "\(pr.url)#\(num)", number: num, state: .closed, tone: .secondary, toneKey: "clean", label: String(localized: "PR #\(num) · Closed"), url: url)
+        case .merged:
+            return PrRowSpec(id: "\(pr.url)#\(num)", number: num, state: .merged, tone: GitPalette.merged(colorScheme), toneKey: "merged", label: String(localized: "PR #\(num) · Merged into \(target)"), url: url)
+        case .draft:
+            return PrRowSpec(id: "\(pr.url)#\(num)", number: num, state: .draft, tone: .secondary, toneKey: "clean", label: String(localized: "PR #\(num) · Draft"), url: url)
+        default:
+            return PrRowSpec(id: "\(pr.url)#\(num)", number: num, state: .open, tone: GitPalette.pushed(colorScheme), toneKey: "pushed", label: String(localized: "PR #\(num) · Open"), url: url)
+        }
+    }
+
+    @ViewBuilder private func diffSummaryView(ins: UInt32, del: UInt32) -> some View {
+        HStack(spacing: 4) {
+            Text("+\(ins)").foregroundStyle(GitPalette.pushed(colorScheme))
+            Text("−\(del)").foregroundStyle(GitPalette.deletion(colorScheme))
+            HStack(spacing: 1.5) {
+                ForEach(Array(diffBarBlocks(insertions: ins, deletions: del).enumerated()), id: \.offset) { _, block in
+                    RoundedRectangle(cornerRadius: 1.3, style: .continuous)
+                        .fill(diffBlockColor(block))
+                        .frame(width: 6, height: 6)
+                }
+            }
+            .padding(.leading, 1)
+            .accessibilityHidden(true)
+        }
+        .font(.system(size: 11, weight: .medium, design: .monospaced))
+        .monospacedDigit()
+    }
+
+    @ViewBuilder private func prHeadlineRow(_ row: PrRowSpec, isFirst: Bool, diffShown: Bool, ins: UInt32, del: UInt32, hasHeaderTools: Bool) -> some View {
+        HStack(spacing: 6) {
+            if let url = row.url, let onOpenPullRequest {
+                Button {
+                    onOpenPullRequest(url)
+                } label: {
+                    HStack(spacing: 6) {
+                        GitStateGlyph(state: row.state == .merged ? .merged : .pushed, color: row.tone)
+                            .frame(width: 14, height: 14)
+                            .accessibilityHidden(true)
+                        Text(verbatim: row.label)
+                            .font(embedded ? .footnote.weight(.semibold) : .caption.weight(.semibold))
+                            .foregroundStyle(row.tone)
+                            .lineLimit(1)
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(row.tone.opacity(0.75))
+                            .accessibilityHidden(true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: row.label))
+                .accessibilityIdentifier(isFirst ? "session-git-preview-state" : "session-git-preview-pr-\(row.number)")
+            } else {
+                GitStateGlyph(state: row.state == .merged ? .merged : .pushed, color: row.tone)
+                    .frame(width: 14, height: 14)
+                    .accessibilityHidden(true)
+                Text(verbatim: row.label)
+                    .font(embedded ? .footnote.weight(.semibold) : .caption.weight(.semibold))
+                    .foregroundStyle(row.tone)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier(isFirst ? "session-git-preview-state" : "session-git-preview-pr-\(row.number)")
+            }
+            if isFirst && diffShown {
+                diffSummaryView(ins: ins, del: del)
+            }
+            if isFirst && hasHeaderTools {
+                headerTools
+            }
+        }
+    }
+
     @ViewBuilder private var single: some View {
         let gs = session.gitStatus
         let state = session.hasGitStatus ? gs.state : .unspecified
         let branch = !gs.branch.isEmpty ? gs.branch : fallbackBranch
-        let spec = gitSpec(gs: gs, state: state, hasRepo: !branch.isEmpty || gs.prNumber > 0)
+        let prs = gs.trackedPullRequests
+        let untrackedPushed = gs.hasUntrackedPushedBranch(prs)
+        let prRows = prs.filter { $0.number > 0 }.map { describePr($0, fallbackTarget: gs.targetRef) }
+        let workspaceOverridesPr = state == .dirty || state == .unpushed || untrackedPushed
+        let settledMultiPr = !workspaceOverridesPr && prRows.count > 1
+        let secondaryPrRows = workspaceOverridesPr ? prRows : []
+        let spec = gitSpec(gs: gs, state: state, hasRepo: !branch.isEmpty || !prRows.isEmpty, untrackedPushed: untrackedPushed)
+        let mixedMultiTones = settledMultiPr && Set(prRows.map(\.toneKey)).count > 1
         let diff = session.progress.diffStat
         let ins = diff.insertions
         let del = diff.deletions
         let diffShown = showDiff && (ins > 0 || del > 0)
         let boxShape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-        let linkedPrLabel = linkedPullRequestLabel(gs: gs, state: state)
         let hasHeaderTools = onCopyBranch != nil || onOpenGitHub != nil
+        let primaryPr = untrackedPushed ? nil : gs.primaryTrackedPullRequest
 
         let glyphState: GitState = if state == .dirty || state == .unpushed {
             state
-        } else if gs.prState == .merged || state == .merged {
+        } else if untrackedPushed {
+            .pushed
+        } else if primaryPr?.state == .merged || state == .merged {
             .merged
-        } else if gs.prNumber > 0 {
+        } else if (primaryPr?.number ?? 0) > 0 {
             .pushed
         } else {
             state
         }
         VStack(alignment: .leading, spacing: embedded ? 7 : 6) {
-            HStack(spacing: 6) {
-                if branch.isEmpty && gs.prNumber == 0 && state == .unspecified {
-                    Image(systemName: "folder")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                } else {
-                    GitStateGlyph(state: glyphState, color: spec.tone)
-                        .frame(width: 14, height: 14)
-                        .accessibilityHidden(true)
+            if settledMultiPr {
+                ForEach(Array(prRows.enumerated()), id: \.element.id) { idx, row in
+                    prHeadlineRow(row, isFirst: idx == 0, diffShown: diffShown, ins: ins, del: del, hasHeaderTools: hasHeaderTools)
                 }
-                Text(spec.label)
-                    .font(embedded ? .footnote.weight(.semibold) : .caption.weight(.semibold))
-                    .foregroundStyle(spec.tone)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityIdentifier("session-git-preview-state")
-                if diffShown {
-                    HStack(spacing: 4) {
-                        Text("+\(ins)").foregroundStyle(GitPalette.pushed(colorScheme))
-                        Text("−\(del)").foregroundStyle(GitPalette.deletion(colorScheme))
-                        HStack(spacing: 1.5) {
-                            ForEach(Array(diffBarBlocks(insertions: ins, deletions: del).enumerated()), id: \.offset) { _, block in
-                                RoundedRectangle(cornerRadius: 1.3, style: .continuous)
-                                    .fill(diffBlockColor(block))
-                                    .frame(width: 6, height: 6)
-                            }
-                        }
-                        .padding(.leading, 1)
-                        .accessibilityHidden(true)
+            } else {
+                HStack(spacing: 6) {
+                    if branch.isEmpty && prRows.isEmpty && state == .unspecified {
+                        Image(systemName: "folder")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    } else {
+                        GitStateGlyph(state: glyphState, color: spec.tone)
+                            .frame(width: 14, height: 14)
+                            .accessibilityHidden(true)
                     }
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .monospacedDigit()
-                }
-                if hasHeaderTools {
-                    headerTools
+                    Text(spec.label)
+                        .font(embedded ? .footnote.weight(.semibold) : .caption.weight(.semibold))
+                        .foregroundStyle(spec.tone)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("session-git-preview-state")
+                    if diffShown {
+                        diffSummaryView(ins: ins, del: del)
+                    }
+                    if hasHeaderTools {
+                        headerTools
+                    }
                 }
             }
-            if let linkedPrLabel {
-                HStack(spacing: 5) {
-                    GitStateGlyph(state: gs.prState == .merged ? .merged : .pushed, color: .secondary)
-                        .frame(width: 12.5, height: 12.5)
-                        .accessibilityHidden(true)
-                    Text(verbatim: linkedPrLabel)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+            ForEach(secondaryPrRows) { row in
+                if let url = row.url, let onOpenPullRequest {
+                    Button {
+                        onOpenPullRequest(url)
+                    } label: {
+                        HStack(spacing: 5) {
+                            GitStateGlyph(state: row.state == .merged ? .merged : .pushed, color: row.tone)
+                                .frame(width: 12.5, height: 12.5)
+                                .accessibilityHidden(true)
+                            Text(verbatim: row.label)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(row.toneKey == "clean" ? AnyShapeStyle(.primary) : AnyShapeStyle(row.tone))
+                                .lineLimit(1)
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    HStack(spacing: 5) {
+                        GitStateGlyph(state: row.state == .merged ? .merged : .pushed, color: row.tone)
+                            .frame(width: 12.5, height: 12.5)
+                            .accessibilityHidden(true)
+                        Text(verbatim: row.label)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(row.toneKey == "clean" ? AnyShapeStyle(.primary) : AnyShapeStyle(row.tone))
+                            .lineLimit(1)
+                    }
                 }
             }
             if !branch.isEmpty {
@@ -612,12 +729,12 @@ struct SessionGitDeliveryBox: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             if !embedded {
-                boxShape.fill(spec.background)
+                boxShape.fill(mixedMultiTones ? Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.045) : spec.background)
             }
         }
         .overlay {
             if !embedded {
-                boxShape.strokeBorder(spec.border, lineWidth: 0.5)
+                boxShape.strokeBorder(mixedMultiTones ? Color.primary.opacity(0.08) : spec.border, lineWidth: 0.5)
             }
         }
     }
@@ -655,38 +772,39 @@ struct SessionGitDeliveryBox: View {
         .padding(.trailing, -2)
     }
 
-    private func linkedPullRequestLabel(gs: GitStatus, state: GitState) -> String? {
-        let prNum = Int(gs.prNumber)
-        guard prNum > 0, state == .dirty || state == .unpushed else { return nil }
-        switch gs.prState {
-        case .closed:
-            return String(localized: "PR #\(prNum) · Closed")
-        case .merged:
-            let target = gs.targetRef.isEmpty ? "main" : gs.targetRef
-            return String(localized: "PR #\(prNum) · Merged into \(target)")
-        case .draft:
-            return String(localized: "PR #\(prNum) · Draft")
-        default:
-            return String(localized: "PR #\(prNum) · Open")
-        }
-    }
-
     private func groupGitBox(_ gs: GitStatus) -> some View {
         let boxShape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         return VStack(alignment: .leading, spacing: 7) {
             ForEach(gs.members, id: \.projectID) { m in
                 let st = m.status.state
-                let spec = gitSpec(gs: m.status, state: st, hasRepo: true)
+                let prs = m.status.trackedPullRequests.filter { $0.number > 0 }
+                let untracked = m.status.hasUntrackedPushedBranch(prs)
+                let spec = gitSpec(gs: m.status, state: st, hasRepo: true, untrackedPushed: untracked)
+                let prRows = prs.map { describePr($0, fallbackTarget: m.status.targetRef) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: m.projectID).font(.caption.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
-                    HStack(spacing: 5) {
-                        GitStateGlyph(state: st, color: st == .clean ? .secondary : spec.tone)
-                            .frame(width: 12, height: 12)
-                            .accessibilityHidden(true)
-                        Text(st == .clean || st == .unspecified ? String(localized: "No changes") : spec.label)
-                            .font(.caption)
-                            .foregroundStyle(st == .clean || st == .unspecified ? AnyShapeStyle(.secondary) : AnyShapeStyle(spec.tone))
-                            .lineLimit(1)
+                    if st != .dirty && st != .unpushed && !untracked && prRows.count > 1 {
+                        ForEach(prRows) { row in
+                            HStack(spacing: 5) {
+                                GitStateGlyph(state: row.state == .merged ? .merged : .pushed, color: row.tone)
+                                    .frame(width: 12, height: 12)
+                                    .accessibilityHidden(true)
+                                Text(verbatim: row.label)
+                                    .font(.caption)
+                                    .foregroundStyle(row.tone)
+                                    .lineLimit(1)
+                            }
+                        }
+                    } else {
+                        HStack(spacing: 5) {
+                            GitStateGlyph(state: st, color: st == .clean ? .secondary : spec.tone)
+                                .frame(width: 12, height: 12)
+                                .accessibilityHidden(true)
+                            Text(st == .clean || st == .unspecified ? String(localized: "No changes") : spec.label)
+                                .font(.caption)
+                                .foregroundStyle(st == .clean || st == .unspecified ? AnyShapeStyle(.secondary) : AnyShapeStyle(spec.tone))
+                                .lineLimit(1)
+                        }
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -732,7 +850,7 @@ struct SessionGitDeliveryBox: View {
         let hint: String
     }
 
-    private func gitSpec(gs: GitStatus, state: GitState, hasRepo: Bool) -> GitBoxSpec {
+    private func gitSpec(gs: GitStatus, state: GitState, hasRepo: Bool, untrackedPushed: Bool = false) -> GitBoxSpec {
         let dark = colorScheme == .dark
         if !hasRepo && state == .unspecified {
             return GitBoxSpec(
@@ -752,9 +870,11 @@ struct SessionGitDeliveryBox: View {
                 hint: hint
             )
         }
-        let prNum = Int(gs.prNumber)
-        if state != .dirty && state != .unpushed && prNum > 0 {
-            switch gs.prState {
+        let primaryPr = untrackedPushed ? nil : gs.primaryTrackedPullRequest
+        let prNum = Int(primaryPr?.number ?? 0)
+        let prState = primaryPr?.state ?? .unspecified
+        if state != .dirty && state != .unpushed && !untrackedPushed && prNum > 0 {
+            switch prState {
             case .closed:
                 return GitBoxSpec(
                     tone: .secondary,
@@ -764,7 +884,8 @@ struct SessionGitDeliveryBox: View {
                     hint: String(localized: "Closed on GitHub without merging")
                 )
             case .merged:
-                let target = gs.targetRef.isEmpty ? "main" : gs.targetRef
+                let baseRef = primaryPr?.baseRef ?? ""
+                let target = baseRef.isEmpty ? (gs.targetRef.isEmpty ? "main" : gs.targetRef) : baseRef
                 return semantic(
                     GitPalette.merged(colorScheme),
                     label: String(localized: "PR #\(prNum) · Merged into \(target)"),

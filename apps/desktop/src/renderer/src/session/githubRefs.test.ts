@@ -114,4 +114,44 @@ describe("githubRefs PrRegistry", () => {
     assert.equal(reg.getSync(k404)?.found, false);
     assert.equal(reg.getSync(k404)?.state, "unknown");
   });
+
+  it("seeds all pull requests from a multi-PR session gitStatus", () => {
+    const reg = createPrRegistry(async () => ({ pullRequests: [] }));
+    const k284 = prEntityKey("github.com", "hermeshai", "hermesh", 284);
+    const k285 = prEntityKey("github.com", "hermeshai", "hermesh", 285);
+
+    reg.syncSessions([
+      {
+        gitStatus: {
+          state: 4,
+          prNumber: 285,
+          prState: 1,
+          prUrl: "https://github.com/hermeshai/hermesh/pull/285",
+          pullRequests: [
+            {
+              number: 284,
+              url: "https://github.com/hermeshai/hermesh/pull/284",
+              state: 3,
+              title: "Telegram: auto-title unnamed DM topics",
+              baseRef: "main",
+              headRef: "fix/telegram-topic-titles",
+            },
+            {
+              number: 285,
+              url: "https://github.com/hermeshai/hermesh/pull/285",
+              state: 1,
+              title: "Channels/Her: stop mirroring owner app prompts",
+              baseRef: "main",
+              headRef: "fix/telegram-dm-thread-mirror-and-routing",
+            },
+          ],
+        },
+      },
+    ]);
+
+    assert.equal(reg.getSync(k284)?.state, "merged");
+    assert.equal(reg.getSync(k284)?.title, "Telegram: auto-title unnamed DM topics");
+    assert.equal(reg.getSync(k285)?.state, "open");
+    assert.equal(reg.getSync(k285)?.title, "Channels/Her: stop mirroring owner app prompts");
+  });
 });

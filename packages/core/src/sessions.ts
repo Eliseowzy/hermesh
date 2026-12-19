@@ -1,5 +1,5 @@
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
-import { FailureKind, GitState, PullRequestState, SessionStatus, type Question, type Session, type SessionCursor } from "@hermesh/proto/session";
+import { FailureKind, GitState, PullRequestState, SessionStatus, type GitStatus, type Question, type Session, type SessionCursor } from "@hermesh/proto/session";
 import { codingAgentTitle } from "./agents";
 import { isYesterday, sameDay, withinWeek } from "./calendar";
 import { t } from "./i18n";
@@ -60,6 +60,90 @@ export function isInterruptible(s: Session): boolean {
 
 export type GitMark = "pushed" | "draft" | "merged";
 
+export type TrackedPullRequest = {
+  url: string;
+  number: number;
+  state: PullRequestState;
+  title: string;
+  baseRef: string;
+  headRef: string;
+  repoUrl: string;
+};
+
+/**
+ * Returns every pull request tracked on a GitStatus in discovery order, falling back
+ * to the legacy scalar `pr_*` fields when `pullRequests` is empty (e.g. older machines).
+ */
+export function sessionPullRequests(gs: GitStatus | undefined): TrackedPullRequest[] {
+  if (!gs) return [];
+  if (gs.pullRequests.length > 0) {
+    const out: TrackedPullRequest[] = [];
+    for (const pr of gs.pullRequests) {
+      if (pr.number <= 0 && !pr.url) continue;
+      out.push({
+        url: pr.url,
+        number: pr.number,
+        state: pr.state,
+        title: pr.title,
+        baseRef: pr.baseRef,
+        headRef: pr.headRef,
+        repoUrl: pr.repoUrl,
+      });
+    }
+    if (out.length > 0) return out;
+  }
+  if (gs.prNumber > 0 || gs.prUrl) {
+    return [
+      {
+        url: gs.prUrl,
+        number: gs.prNumber,
+        state: gs.prState,
+        title: gs.prTitle,
+        baseRef: gs.targetRef,
+        headRef: gs.branch,
+        repoUrl: gs.repoUrl,
+      },
+    ];
+  }
+  return [];
+}
+
+function pullRequestPriority(state: PullRequestState): number {
+  switch (state) {
+    case PullRequestState.CLOSED:
+      return 1;
+    case PullRequestState.MERGED:
+      return 2;
+    case PullRequestState.DRAFT:
+      return 3;
+    case PullRequestState.OPEN:
+    case PullRequestState.UNSPECIFIED:
+      return 4;
+  }
+}
+
+/**
+ * Picks the highest-priority tracked pull request for rolled-up indicators
+ * (open > draft > merged > closed; ties broken by the latest pull request).
+ */
+export function primarySessionPullRequest(prs: readonly TrackedPullRequest[]): TrackedPullRequest | undefined {
+  let best: TrackedPullRequest | undefined;
+  let bestRank = 0;
+  for (const pr of prs) {
+    const rank = pullRequestPriority(pr.state);
+    if (!best || rank >= bestRank) {
+      best = pr;
+      bestRank = rank;
+    }
+  }
+  return best;
+}
+
+export function hasUntrackedPushedBranch(gs: GitStatus | undefined, prs: readonly TrackedPullRequest[]): boolean {
+  if (!gs || gs.state !== GitState.PUSHED || !gs.branch || prs.length === 0) return false;
+  return prs.every((p) => Boolean(p.headRef) && p.headRef !== gs.branch);
+}
+
 /**
  * The sidebar row's delivered-code mark: shown only when a settled session's
  * code has been pushed to a remote, opened as a PR, or merged into the base branch.
@@ -67,16 +151,28 @@ export type GitMark = "pushed" | "draft" | "merged";
  */
 export function sessionGitMark(s: Session): GitMark | null {
   if (needsAttention(s) || isActive(s) || s.status === SessionStatus.UNSPECIFIED) return null;
-  const prState = s.gitStatus?.prState ?? PullRequestState.UNSPECIFIED;
-  if (prState === PullRequestState.CLOSED) return null;
-  if (prState === PullRequestState.MERGED) return "merged";
-  if (prState === PullRequestState.DRAFT && s.gitStatus?.state === GitState.PUSHED) return "draft";
-  switch (s.gitStatus?.state) {
+  const gs = s.gitStatus;
+  const st = gs?.state ?? GitState.UNSPECIFIED;
+  if (st === GitState.DIRTY || st === GitState.UNPUSHED) return null;
+  const prs = sessionPullRequests(gs);
+  if (hasUntrackedPushedBranch(gs, prs)) return "pushed";
+  const primary = primarySessionPullRequest(prs);
+  if (primary) {
+    if (primary.state === PullRequestState.CLOSED) return null;
+    if (primary.state === PullRequestState.MERGED) return "merged";
+    if (primary.state === PullRequestState.DRAFT) {
+      if (st === GitState.PUSHED) return "draft";
+      return prs.some((p) => p.state === PullRequestState.MERGED) ? "merged" : null;
+    }
+    return st === GitState.PUSHED || st === GitState.MERGED ? "pushed" : null;
+  }
+  switch (st) {
     case GitState.PUSHED:
       return "pushed";
     case GitState.MERGED:
       return "merged";
-    default:
+    case GitState.CLEAN:
+    case GitState.UNSPECIFIED:
       return null;
   }
 }
@@ -131,7 +227,7 @@ export {
  * Pure Q&A or read-only review sessions (CLEAN without a bound PR) omit the noisy Git box.
  */
 export function hasGitDeliveryBox(s: Session): boolean {
-  if ((s.gitStatus?.prNumber ?? 0) > 0) return true;
+  if (sessionPullRequests(s.gitStatus).length > 0 || (s.gitStatus?.members.length ?? 0) > 0) return true;
   const st = s.gitStatus?.state ?? GitState.UNSPECIFIED;
   return st !== GitState.UNSPECIFIED && st !== GitState.CLEAN;
 }

@@ -25,6 +25,16 @@ export type PrRequestItem = {
   number: number;
 };
 
+export type SessionTrackedPrLike = {
+  number?: number;
+  url?: string;
+  state?: number;
+  title?: string;
+  baseRef?: string;
+  headRef?: string;
+  repoUrl?: string;
+};
+
 export type SessionGitStatusLike = {
   state?: number;
   branch?: string;
@@ -34,6 +44,8 @@ export type SessionGitStatusLike = {
   prUrl?: string;
   prState?: number;
   prTitle?: string;
+  pullRequests?: readonly SessionTrackedPrLike[];
+  members?: ReadonlyArray<{ status?: SessionGitStatusLike }>;
 };
 
 export type SessionLike = {
@@ -123,30 +135,64 @@ export function createPrRegistry(resolveRpc: ResolvePullRequestsFn): PrRegistry 
   const l1Seeds = new Map<string, PrEntityInfo>();
   let seenSessions = new WeakSet<object>();
 
-  function extractSeed(gs: SessionGitStatusLike | undefined): { key: string; info: PrEntityInfo } | null {
-    if (!gs) return null;
+  function extractSeeds(gs: SessionGitStatusLike | undefined): Array<{ key: string; info: PrEntityInfo }> {
+    if (!gs) return [];
+    const out: Array<{ key: string; info: PrEntityInfo }> = [];
     if (gs.repoUrl) {
       const repoParsed = parseGitRepoUrl(gs.repoUrl);
       if (repoParsed) hosts.add(repoParsed.host);
     }
-    const num = gs.prNumber ?? 0;
-    if (num <= 0 || !gs.prUrl) return null;
-    const prRepo = parseGitRepoUrl(gs.prUrl);
-    if (!prRepo) return null;
-    hosts.add(prRepo.host);
-    const key = prEntityKey(prRepo.host, prRepo.owner, prRepo.repo, num);
-    const state = mapProtoPrState(gs.prState, gs.state);
-    const prev = store.get(key) ?? l1Seeds.get(key);
-    const title = gs.prTitle?.trim() || prev?.title || "";
-    const info: PrEntityInfo = {
-      found: true,
-      state,
-      title,
-      url: gs.prUrl,
-      ...(gs.targetRef ? { baseRef: gs.targetRef } : prev?.baseRef ? { baseRef: prev.baseRef } : {}),
-      ...(gs.branch ? { headRef: gs.branch } : prev?.headRef ? { headRef: prev.headRef } : {}),
+    if (gs.members && gs.members.length > 0) {
+      for (const m of gs.members) {
+        out.push(...extractSeeds(m.status));
+      }
+    }
+    const pushSeed = (
+      num: number,
+      url: string | undefined,
+      rawState: number | undefined,
+      fallbackGitState: number | undefined,
+      rawTitle: string | undefined,
+      baseRef: string | undefined,
+      headRef: string | undefined,
+    ) => {
+      if (num <= 0 || !url) return;
+      const prRepo = parseGitRepoUrl(url);
+      if (!prRepo) return;
+      hosts.add(prRepo.host);
+      const key = prEntityKey(prRepo.host, prRepo.owner, prRepo.repo, num);
+      const state = mapProtoPrState(rawState, fallbackGitState);
+      const prev = store.get(key) ?? l1Seeds.get(key);
+      const title = rawTitle?.trim() || prev?.title || "";
+      const info: PrEntityInfo = {
+        found: true,
+        state,
+        title,
+        url,
+        ...(baseRef ? { baseRef } : prev?.baseRef ? { baseRef: prev.baseRef } : {}),
+        ...(headRef ? { headRef } : prev?.headRef ? { headRef: prev.headRef } : {}),
+      };
+      out.push({ key, info });
     };
-    return { key, info };
+
+    if (gs.pullRequests && gs.pullRequests.length > 0) {
+      const singleFallbackState = gs.pullRequests.length === 1 ? gs.state : undefined;
+      for (const pr of gs.pullRequests) {
+        pushSeed(
+          pr.number ?? 0,
+          pr.url,
+          pr.state,
+          singleFallbackState,
+          pr.title,
+          pr.baseRef || undefined,
+          pr.headRef || undefined,
+        );
+      }
+      return out;
+    }
+
+    pushSeed(gs.prNumber ?? 0, gs.prUrl, gs.prState, gs.state, gs.prTitle, gs.targetRef, gs.branch);
+    return out;
   }
 
   const store = createKeyedEntityStore<PrRequestItem, PrEntityInfo>({
@@ -225,39 +271,39 @@ export function createPrRegistry(resolveRpc: ResolvePullRequestsFn): PrRegistry 
     },
 
     seedGitStatusSilently(gs: SessionGitStatusLike | undefined) {
-      const seeded = extractSeed(gs);
-      if (!seeded) return;
-      const prev = l1Seeds.get(seeded.key);
-      if (
-        prev &&
-        prev.state === seeded.info.state &&
-        prev.title === seeded.info.title &&
-        prev.url === seeded.info.url
-      ) {
-        return;
+      for (const seeded of extractSeeds(gs)) {
+        const prev = l1Seeds.get(seeded.key);
+        if (
+          prev &&
+          prev.state === seeded.info.state &&
+          prev.title === seeded.info.title &&
+          prev.url === seeded.info.url
+        ) {
+          continue;
+        }
+        l1Seeds.set(seeded.key, seeded.info);
       }
-      l1Seeds.set(seeded.key, seeded.info);
     },
 
     syncSessions(sessions: readonly SessionLike[]) {
       for (const s of sessions) {
         if (seenSessions.has(s)) continue;
         seenSessions.add(s);
-        const seeded = extractSeed(s.gitStatus);
-        if (!seeded) continue;
-        const prevL1 = l1Seeds.get(seeded.key);
-        const prevStore = store.get(seeded.key);
-        const current = prevStore ?? prevL1;
-        if (
-          current &&
-          current.state === seeded.info.state &&
-          current.title === seeded.info.title &&
-          current.url === seeded.info.url
-        ) {
-          continue;
+        for (const seeded of extractSeeds(s.gitStatus)) {
+          const prevL1 = l1Seeds.get(seeded.key);
+          const prevStore = store.get(seeded.key);
+          const current = prevStore ?? prevL1;
+          if (
+            current &&
+            current.state === seeded.info.state &&
+            current.title === seeded.info.title &&
+            current.url === seeded.info.url
+          ) {
+            continue;
+          }
+          l1Seeds.set(seeded.key, seeded.info);
+          store.set(seeded.key, seeded.info, seeded.info.title ? undefined : 0);
         }
-        l1Seeds.set(seeded.key, seeded.info);
-        store.set(seeded.key, seeded.info, seeded.info.title ? undefined : 0);
       }
       if (l1Seeds.size > 4000) {
         const dropCount = l1Seeds.size - 3000;

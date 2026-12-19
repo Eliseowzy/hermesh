@@ -33,14 +33,17 @@ val Session.needsGitRefresh: Boolean
             status == SessionStatus.SESSION_STATUS_UNSPECIFIED
         ) return false
         val hasGs = hasGitStatus()
-        val prNum = if (hasGs) gitStatus.prNumber else 0
-        val hasPr = prNum > 0 || (hasGs && gitStatus.prUrl.isNotEmpty())
+        val prs = if (hasGs) gitStatus.trackedPullRequests else emptyList()
+        val hasPr = prs.isNotEmpty()
         if (projectId.isEmpty() && !hasPr) return false
         val st = if (hasGs) gitStatus.state else GitState.GIT_STATE_UNSPECIFIED
         if (st == GitState.GIT_STATE_DIRTY || st == GitState.GIT_STATE_UNPUSHED) return true
-        val prSt = if (hasGs) gitStatus.prState else PullRequestState.PULL_REQUEST_STATE_UNSPECIFIED
-        if (prSt == PullRequestState.PULL_REQUEST_STATE_MERGED || prSt == PullRequestState.PULL_REQUEST_STATE_CLOSED) return false
-        if (prSt == PullRequestState.PULL_REQUEST_STATE_OPEN || prSt == PullRequestState.PULL_REQUEST_STATE_DRAFT || hasPr) return true
+        if (prs.isNotEmpty()) {
+            val hasNonTerminal = prs.any {
+                it.state != PullRequestState.PULL_REQUEST_STATE_MERGED && it.state != PullRequestState.PULL_REQUEST_STATE_CLOSED
+            }
+            return hasNonTerminal || gitStatus.hasUntrackedPushedBranch(prs)
+        }
         return st == GitState.GIT_STATE_UNSPECIFIED || st == GitState.GIT_STATE_PUSHED
     }
 
@@ -50,11 +53,14 @@ val Session.isRemotePendingGit: Boolean
         val hasGs = hasGitStatus()
         val st = if (hasGs) gitStatus.state else GitState.GIT_STATE_UNSPECIFIED
         if (st == GitState.GIT_STATE_DIRTY || st == GitState.GIT_STATE_UNPUSHED) return false
-        val prSt = if (hasGs) gitStatus.prState else PullRequestState.PULL_REQUEST_STATE_UNSPECIFIED
-        if (prSt == PullRequestState.PULL_REQUEST_STATE_MERGED || prSt == PullRequestState.PULL_REQUEST_STATE_CLOSED) return false
-        val hasPr = hasGs && (gitStatus.prNumber > 0 || gitStatus.prUrl.isNotEmpty())
-        return prSt == PullRequestState.PULL_REQUEST_STATE_OPEN || prSt == PullRequestState.PULL_REQUEST_STATE_DRAFT || hasPr ||
-            st == GitState.GIT_STATE_PUSHED
+        val prs = if (hasGs) gitStatus.trackedPullRequests else emptyList()
+        if (prs.isNotEmpty()) {
+            val hasNonTerminal = prs.any {
+                it.state != PullRequestState.PULL_REQUEST_STATE_MERGED && it.state != PullRequestState.PULL_REQUEST_STATE_CLOSED
+            }
+            return hasNonTerminal || gitStatus.hasUntrackedPushedBranch(prs)
+        }
+        return st == GitState.GIT_STATE_PUSHED
     }
 
 /**

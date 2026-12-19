@@ -1,10 +1,25 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { diffBarBlocks, hasGitDeliveryBox } from "@hermesh/core";
+import {
+  diffBarBlocks,
+  hasGitDeliveryBox,
+  hasUntrackedPushedBranch,
+  primarySessionPullRequest,
+  sessionPullRequests,
+  type TrackedPullRequest,
+} from "@hermesh/core";
 import { GitState, PullRequestState, type GitStatus, type Session } from "@hermesh/proto/session";
 import { Icon, type IconName } from "./icons";
-import { resolveGitDisplay, resolveGitLinks, resolvePendingLinkedPr, splitMiddleEllipsis, type GitDeliveryKind, type PullRequestKind } from "./gitLinks";
+import {
+  parseGitRepoUrl,
+  resolveGitDisplay,
+  resolveGitLinks,
+  sanitizeHttpsUrl,
+  splitMiddleEllipsis,
+  type GitDeliveryKind,
+  type PullRequestKind,
+} from "./gitLinks";
 
 function RefLabel({ text, render }: { text: string; render?: (s: string) => ReactNode }) {
   if (render) return <span className="shover-ref-t">{render(text)}</span>;
@@ -47,6 +62,74 @@ function pullRequestKind(prNum: number, prState: PullRequestState): PullRequestK
   }
 }
 
+type PrRowPresentation = {
+  key: string;
+  number: number;
+  tone: "pushed" | "merged" | "clean";
+  icon: IconName;
+  label: string;
+  url?: string;
+  tooltip: string;
+  crossRepo: boolean;
+  repoSlug?: string;
+};
+
+function describeTrackedPr(
+  pr: TrackedPullRequest,
+  fallbackTarget: string | undefined,
+  localRepoUrl: string | undefined,
+  projectId: string,
+  t: TFunction<"common">,
+): PrRowPresentation {
+  const target = pr.baseRef || fallbackTarget || "main";
+  let tone: "pushed" | "merged" | "clean" = "pushed";
+  let icon: IconName = "gitPushed";
+  let label = "";
+  if (pr.state === PullRequestState.CLOSED) {
+    tone = "clean";
+    label = t("git.prClosed", { number: pr.number });
+  } else if (pr.state === PullRequestState.MERGED) {
+    tone = "merged";
+    icon = "gitMerged";
+    label = t("git.prMerged", { number: pr.number, target });
+  } else if (pr.state === PullRequestState.DRAFT) {
+    tone = "clean";
+    label = t("git.prDraft", { number: pr.number });
+  } else {
+    tone = "pushed";
+    label = t("git.prOpen", { number: pr.number });
+  }
+
+  const url = sanitizeHttpsUrl(pr.url);
+  const prRepo = parseGitRepoUrl(url);
+  const localRepo = parseGitRepoUrl(localRepoUrl);
+  const project = projectId.trim().toLowerCase();
+  const crossRepo = Boolean(
+    prRepo &&
+      (localRepo
+        ? localRepo.canonicalUrl.toLowerCase() !== prRepo.canonicalUrl.toLowerCase()
+        : project && prRepo.repo.toLowerCase() !== project),
+  );
+
+  const tipParts: string[] = [];
+  if (pr.number > 0) tipParts.push(t("git.openPrOnGitHub", { number: pr.number }));
+  if (pr.title) tipParts.push(pr.title);
+  if (pr.headRef && pr.baseRef) tipParts.push(`${pr.headRef} → ${pr.baseRef}`);
+  else if (pr.headRef) tipParts.push(pr.headRef);
+
+  return {
+    key: url || `#${pr.number}`,
+    number: pr.number,
+    tone,
+    icon,
+    label,
+    ...(url ? { url } : {}),
+    tooltip: tipParts.join(" · ") || url || label,
+    crossRepo,
+    ...(prRepo ? { repoSlug: prRepo.slug } : {}),
+  };
+}
+
 /**
  * Shared Git delivery summary box used by the sidebar hover card, the
  * search preview pane and the composer's branch popover: status + diff bar,
@@ -87,8 +170,12 @@ export function GitDeliveryBox({
   if ((gs?.members.length ?? 0) > 0) return <GroupGitBox s={s} headerActions={headerActions} />;
 
   const gitState = gs?.state ?? GitState.UNSPECIFIED;
-  const prNum = gs?.prNumber ?? 0;
-  const prState = gs?.prState ?? PullRequestState.UNSPECIFIED;
+  const prs = sessionPullRequests(gs);
+  const untrackedPushed = hasUntrackedPushedBranch(gs, prs);
+  const primaryPr = !untrackedPushed ? primarySessionPullRequest(prs) : undefined;
+  const prNum = primaryPr?.number ?? 0;
+  const prState = primaryPr?.state ?? PullRequestState.UNSPECIFIED;
+  const prUrl = primaryPr?.url ?? "";
   const diff = s.progress?.diffStat;
   const ins = diff?.insertions ?? 0;
   const del = diff?.deletions ?? 0;
@@ -100,19 +187,19 @@ export function GitDeliveryBox({
     branch: gs?.branch,
     targetRef: gs?.targetRef,
     headCommit: gs?.headCommit,
-    prUrl: gs?.prUrl,
+    prUrl,
     repoUrl: gs?.repoUrl,
   };
   const refDisplay = resolveGitDisplay(linkInput);
   const links = resolveGitLinks(linkInput);
-  const linkedPr = resolvePendingLinkedPr({
-    kind: linkInput.kind,
-    prNumber: prNum,
-    prKind: linkInput.prKind,
-    prUrl: gs?.prUrl,
-    repoUrl: gs?.repoUrl,
-    projectId: s.projectId,
-  });
+
+  const prRows = prs
+    .filter((p) => p.number > 0)
+    .map((p) => describeTrackedPr(p, gs?.targetRef, gs?.repoUrl, s.projectId, t));
+  const workspaceOverridesPr =
+    gitState === GitState.DIRTY || gitState === GitState.UNPUSHED || untrackedPushed;
+  const settledMultiPr = !workspaceOverridesPr && prRows.length > 1;
+  const secondaryPrRows = workspaceOverridesPr ? prRows : [];
 
   let gitTone = "clean";
   let gitIcon: IconName = "check";
@@ -128,6 +215,11 @@ export function GitDeliveryBox({
     gitIcon = "gitUnpushed";
     gitLabel = t("git.hoverUnpushed", { count: Math.max(1, gs?.commitsAhead ?? 1) });
     gitHint = t("git.hintUnpushed");
+  } else if (untrackedPushed) {
+    gitTone = "pushed";
+    gitIcon = "gitPushed";
+    gitLabel = t("git.hoverPushed");
+    gitHint = t("git.hintPushed", { target: refDisplay.hintTarget });
   } else if (prNum > 0 && prState === PullRequestState.CLOSED) {
     gitTone = "clean";
     gitIcon = "gitPushed";
@@ -136,7 +228,7 @@ export function GitDeliveryBox({
   } else if (gitState === GitState.MERGED || prState === PullRequestState.MERGED) {
     gitTone = "merged";
     gitIcon = "gitMerged";
-    const target = gs?.targetRef || "main";
+    const target = primaryPr?.baseRef || gs?.targetRef || "main";
     gitLabel = prNum > 0 ? t("git.prMerged", { number: prNum, target }) : t("git.hoverMerged", { target });
     gitHint = t("git.hintMerged", { target });
   } else if (prNum > 0 && prState === PullRequestState.DRAFT) {
@@ -156,7 +248,9 @@ export function GitDeliveryBox({
     gitHint = t("git.hintPushed", { target: refDisplay.hintTarget });
   }
 
-  if (!gitLabel) return null;
+  if (!gitLabel && !settledMultiPr) return null;
+
+  const mixedMultiTones = settledMultiPr && new Set(prRows.map((r) => r.tone)).size > 1;
 
   const openExternal = (e: ReactMouseEvent<HTMLAnchorElement>, url: string) => {
     e.preventDefault();
@@ -174,68 +268,85 @@ export function GitDeliveryBox({
   };
 
   const filesChanged = diff?.filesChanged ?? 0;
-
-  const linkedPrLabel = linkedPr
-    ? linkedPr.kind === "closed"
-      ? t("git.prClosed", { number: linkedPr.number })
-      : linkedPr.kind === "merged"
-        ? t("git.prMerged", { number: linkedPr.number, target: gs?.targetRef || "main" })
-        : linkedPr.kind === "draft"
-          ? t("git.prDraft", { number: linkedPr.number })
-          : t("git.prOpen", { number: linkedPr.number })
-    : "";
+  const diffNode = blocks && (
+    <span className="shover-diff" title={filesChanged > 0 ? t("git.diffFiles", { count: filesChanged }) : undefined}>
+      <span className="shover-add">+{ins}</span>
+      <span className="shover-del">−{del}</span>
+      <span className="shover-dbar" aria-hidden="true">
+        {blocks.map((b, i) => <i key={i} className={`shover-sq ${b === "empty" ? "" : b}`} />)}
+      </span>
+    </span>
+  );
 
   return (
-    <div className={`shover-git ${gitTone}`}>
-      <div className="shover-git-top">
-        <Icon name={gitIcon} />
-        {links.prUrl && !linkedPr ? (
-          <a
-            className="shover-state shover-state-link"
-            href={links.prUrl}
-            target="_blank"
-            rel="noreferrer"
-            title={prNum > 0 ? t("git.openPrOnGitHub", { number: prNum }) : links.prUrl}
-            onClick={(e) => openExternal(e, links.prUrl!)}
-          >
-            <span className="shover-state-t">{gitLabel}</span>
-            <Icon name="ext" className="shover-ext" />
-          </a>
-        ) : (
-          <span className="shover-state">{gitLabel}</span>
-        )}
-        {blocks && (
-          <span className="shover-diff" title={filesChanged > 0 ? t("git.diffFiles", { count: filesChanged }) : undefined}>
-            <span className="shover-add">+{ins}</span>
-            <span className="shover-del">−{del}</span>
-            <span className="shover-dbar" aria-hidden="true">
-              {blocks.map((b, i) => <i key={i} className={`shover-sq ${b === "empty" ? "" : b}`} />)}
-            </span>
-          </span>
-        )}
-        {headerActions}
-      </div>
-      {linkedPr && (
-        <div className="shover-row shover-row-pr">
-          <Icon name={linkedPr.kind === "merged" ? "gitMerged" : "gitPushed"} className="sm" />
-          {linkedPr.url ? (
+    <div className={`shover-git ${gitTone}${mixedMultiTones ? " shover-multi-pr" : ""}`}>
+      {settledMultiPr ? (
+        prRows.map((row, idx) => (
+          <div key={row.key} className={`shover-git-top shover-pr-head ${row.tone}`}>
+            <Icon name={row.icon} />
+            {row.url ? (
+              <a
+                className="shover-state shover-state-link"
+                href={row.url}
+                target="_blank"
+                rel="noreferrer"
+                title={row.tooltip}
+                onClick={(e) => openExternal(e, row.url!)}
+              >
+                <span className="shover-state-t">{row.label}</span>
+                {row.crossRepo && row.repoSlug && <code className="shover-pr-repo">{row.repoSlug}</code>}
+                <Icon name="ext" className="shover-ext" />
+              </a>
+            ) : (
+              <span className="shover-state" title={row.tooltip}>{row.label}</span>
+            )}
+            {idx === 0 && diffNode}
+            {idx === 0 && headerActions}
+          </div>
+        ))
+      ) : (
+        <div className="shover-git-top">
+          <Icon name={gitIcon} />
+          {links.prUrl && secondaryPrRows.length === 0 ? (
             <a
-              className="shover-pr-link"
-              href={linkedPr.url}
+              className="shover-state shover-state-link"
+              href={links.prUrl}
               target="_blank"
               rel="noreferrer"
-              title={t("git.openPrOnGitHub", { number: linkedPr.number })}
-              onClick={(e) => openExternal(e, linkedPr.url!)}
+              title={prRows[0]?.tooltip ?? (prNum > 0 ? t("git.openPrOnGitHub", { number: prNum }) : links.prUrl)}
+              onClick={(e) => openExternal(e, links.prUrl!)}
             >
-              <span className="shover-pr-label">{linkedPrLabel}</span>
-              {linkedPr.crossRepo && linkedPr.repoSlug && <code className="shover-pr-repo">{linkedPr.repoSlug}</code>}
+              <span className="shover-state-t">{gitLabel}</span>
               <Icon name="ext" className="shover-ext" />
             </a>
           ) : (
-            <span className="shover-pr-label">{linkedPrLabel}</span>
+            <span className="shover-state">{gitLabel}</span>
           )}
+          {diffNode}
+          {headerActions}
         </div>
       )}
+      {secondaryPrRows.map((row) => (
+        <div key={row.key} className={`shover-row shover-row-pr ${row.tone}`}>
+          <Icon name={row.icon} className="sm" />
+          {row.url ? (
+            <a
+              className="shover-pr-link"
+              href={row.url}
+              target="_blank"
+              rel="noreferrer"
+              title={row.tooltip}
+              onClick={(e) => openExternal(e, row.url!)}
+            >
+              <span className="shover-pr-label">{row.label}</span>
+              {row.crossRepo && row.repoSlug && <code className="shover-pr-repo">{row.repoSlug}</code>}
+              <Icon name="ext" className="shover-ext" />
+            </a>
+          ) : (
+            <span className="shover-pr-label" title={row.tooltip}>{row.label}</span>
+          )}
+        </div>
+      ))}
       {refDisplay.branchLabel && (
         <div className="shover-row shover-row-branch">
           <Icon name="branch" className="sm" />
@@ -337,26 +448,51 @@ export function GitDeliveryBox({
   );
 }
 
-/** A repository's state in one line, as the single box's head says it, or that it has no changes. */
-function memberState(gs: GitStatus | undefined, t: TFunction<"common">): { tone: string; icon: IconName; label: string } {
+/** A repository's state lines: each tracked pull request when multiple exist, else its single delivery line. */
+function memberStates(
+  gs: GitStatus | undefined,
+  projectId: string,
+  t: TFunction<"common">,
+): Array<{ key: string; tone: string; icon: IconName; label: string; url?: string }> {
   const state = gs?.state ?? GitState.UNSPECIFIED;
-  const pr = gs?.prNumber ?? 0;
-  const prState = gs?.prState ?? PullRequestState.UNSPECIFIED;
-  if (state === GitState.DIRTY) return { tone: "dirty", icon: "gitDirty", label: t("git.hoverDirty", { count: Math.max(1, gs?.dirtyFiles ?? 1) }) };
-  if (state === GitState.UNPUSHED) return { tone: "unpushed", icon: "gitUnpushed", label: t("git.hoverUnpushed", { count: Math.max(1, gs?.commitsAhead ?? 1) }) };
-  if (pr > 0 && prState === PullRequestState.CLOSED) return { tone: "clean", icon: "gitPushed", label: t("git.prClosed", { number: pr }) };
-  if (state === GitState.MERGED || prState === PullRequestState.MERGED) {
-    const target = gs?.targetRef || "main";
-    return { tone: "merged", icon: "gitMerged", label: pr > 0 ? t("git.prMerged", { number: pr, target }) : t("git.hoverMerged", { target }) };
+  const prs = sessionPullRequests(gs);
+  const untrackedPushed = hasUntrackedPushedBranch(gs, prs);
+  const prRows = prs
+    .filter((p) => p.number > 0)
+    .map((p) => {
+      const d = describeTrackedPr(p, gs?.targetRef, gs?.repoUrl, projectId, t);
+      return { key: d.key, tone: d.tone, icon: d.icon, label: d.label, ...(d.url ? { url: d.url } : {}) };
+    });
+
+  if (state === GitState.DIRTY) {
+    return [
+      { key: "dirty", tone: "dirty", icon: "gitDirty", label: t("git.hoverDirty", { count: Math.max(1, gs?.dirtyFiles ?? 1) }) },
+      ...prRows,
+    ];
   }
-  if (pr > 0) return { tone: prState === PullRequestState.DRAFT ? "clean" : "pushed", icon: "gitPushed", label: t(prState === PullRequestState.DRAFT ? "git.prDraft" : "git.prOpen", { number: pr }) };
-  if (state === GitState.PUSHED) return { tone: "pushed", icon: "gitPushed", label: t("git.hoverPushed") };
-  return { tone: "none", icon: "check", label: t("git.noChanges") };
+  if (state === GitState.UNPUSHED) {
+    return [
+      { key: "unpushed", tone: "unpushed", icon: "gitUnpushed", label: t("git.hoverUnpushed", { count: Math.max(1, gs?.commitsAhead ?? 1) }) },
+      ...prRows,
+    ];
+  }
+  if (untrackedPushed) {
+    return [{ key: "pushed", tone: "pushed", icon: "gitPushed", label: t("git.hoverPushed") }, ...prRows];
+  }
+  if (prRows.length > 0) return prRows;
+  if (state === GitState.MERGED) {
+    const target = gs?.targetRef || "main";
+    return [{ key: "merged", tone: "merged", icon: "gitMerged", label: t("git.hoverMerged", { target }) }];
+  }
+  if (state === GitState.PUSHED) {
+    return [{ key: "pushed", tone: "pushed", icon: "gitPushed", label: t("git.hoverPushed") }];
+  }
+  return [{ key: "none", tone: "none", icon: "check", label: t("git.noChanges") }];
 }
 
 /**
  * A project group session's box (docs/project-groups.md §3.6): each repository it took, on a plain ground, its
- * state (or pull request) the only coloured line; the one branch they share under the list, once.
+ * state (or pull requests) coloured per line; the one branch they share under the list, once.
  */
 function GroupGitBox({ s, headerActions }: { s: Session; headerActions?: ReactNode }) {
   const { t } = useTranslation("common");
@@ -371,22 +507,23 @@ function GroupGitBox({ s, headerActions }: { s: Session; headerActions?: ReactNo
     <div className="shover-git shover-group" data-testid="hover-group-git">
       <ul className="shover-repos">
         {gs.members.map((m) => {
-          const st = memberState(m.status, t);
-          const url = m.status?.prUrl;
+          const states = memberStates(m.status, m.projectId, t);
           return (
-            <li key={m.projectId} className={`shover-repo ${st.tone}`}>
+            <li key={m.projectId} className="shover-repo">
               <span className="shover-repo-name">{m.projectId}</span>
-              <span className="shover-repo-state">
-                <Icon name={st.icon} className="sm" />
-                {url ? (
-                  <a href={url} target="_blank" rel="noreferrer" onClick={(e) => open(e, url)}>
-                    {st.label}
-                    <Icon name="ext" className="shover-ext" />
-                  </a>
-                ) : (
-                  <span>{st.label}</span>
-                )}
-              </span>
+              {states.map((st) => (
+                <span key={st.key} className={`shover-repo-state ${st.tone}`}>
+                  <Icon name={st.icon} className="sm" />
+                  {st.url ? (
+                    <a href={st.url} target="_blank" rel="noreferrer" onClick={(e) => open(e, st.url!)}>
+                      {st.label}
+                      <Icon name="ext" className="shover-ext" />
+                    </a>
+                  ) : (
+                    <span>{st.label}</span>
+                  )}
+                </span>
+              ))}
             </li>
           );
         })}

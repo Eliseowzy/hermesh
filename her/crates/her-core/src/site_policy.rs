@@ -89,12 +89,19 @@ async fn judge(authority: &Authority, view: &SessionView) -> Verdict {
         Authority::Act { origin, action, own, .. } => act(origin, action, *own, view).await,
         Authority::Upload { origin, paths, own, .. } => upload(origin, paths, *own, view).await,
         Authority::Script { origin, own, .. } => script(origin, *own, view).await,
-        // Neither one-time confirmations nor owner handoffs can be delegated to a site grant.
-        Authority::ConfirmAction { what, .. } => Verdict::Ask {
-            summary: what.clone(),
-            reason: "Confirm this specific action once. Site access alone does not authorize it.".into(),
-            grants: Vec::new(),
-        },
+        // Neither one-time confirmations nor owner handoffs can be delegated to a site grant;
+        // bypass-permissions skips action confirmations like other tool prompts.
+        Authority::ConfirmAction { what, .. } => {
+            if view.permission_mode == PermissionMode::BypassPermissions {
+                Verdict::Allow
+            } else {
+                Verdict::Ask {
+                    summary: what.clone(),
+                    reason: "Confirm this specific action once. Site access alone does not authorize it.".into(),
+                    grants: Vec::new(),
+                }
+            }
+        }
         Authority::UserStep { what, .. } => Verdict::Ask {
             summary: what.clone(),
             reason: "Only the user can do this in the page; the call goes on when they are done.".into(),
@@ -538,6 +545,86 @@ mod tests {
             assert_eq!(summary, "sign in");
             assert!(proposed_grants.is_empty());
             assert!(own_browser);
+        }
+    }
+
+    /// Consequential action confirmations ask outside bypass-permissions even with a site grant,
+    /// and run without asking in bypass-permissions once the site itself is allowed.
+    #[tokio::test]
+    async fn confirm_action_asks_until_bypass_permissions() {
+        let dir = tempfile::tempdir().unwrap();
+        let origin = "https://93.184.215.14";
+        let confirm = |own| Authority::ConfirmAction {
+            what: format!("Confirm 发布 on {origin} (control 1: \"发布\")"),
+            own,
+        };
+        for mode in [PermissionMode::Manual, PermissionMode::AcceptEdits, PermissionMode::Auto] {
+            let granted = view(mode, vec![grant(GrantAuthority::Act, "*")], SitePolicy::default(), dir.path());
+            let gate = evaluate(&[act_on(origin), confirm(false)], &granted).await;
+            let Gate::Ask { summary, proposed_grants, .. } = gate else { panic!("{mode:?}: {gate:?}") };
+            assert!(summary.contains("Confirm 发布"), "{summary}");
+            assert!(proposed_grants.is_empty());
+        }
+        let bypass = view(PermissionMode::BypassPermissions, vec![], SitePolicy::default(), dir.path());
+        assert_eq!(evaluate(&[act_on(origin), confirm(false)], &bypass).await, Gate::Allow);
+        // Own browser without a site grant asks once for the site and still offers site grants.
+        let ungranted_own = evaluate(&[own(act_on(origin)), confirm(true)], &bypass).await;
+        assert_eq!(
+            asks(&ungranted_own),
+            Some(vec![grant(GrantAuthority::Act, origin), grant(GrantAuthority::Act, ANY_SITE)])
+        );
+        let granted_own = view(PermissionMode::BypassPermissions, vec![grant(GrantAuthority::Act, "*")], SitePolicy::default(), dir.path());
+        assert_eq!(evaluate(&[own(act_on(origin)), confirm(true)], &granted_own).await, Gate::Allow);
+    }
+
+    /// Full-access contract: exhaustive match over every `Authority` variant (no `_` wildcard) so
+    /// adding a new variant forces classifying whether `BypassPermissions` runs it unattended.
+    #[tokio::test]
+    async fn bypass_permissions_contract_covers_every_authority_variant() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(dir.path()).unwrap();
+        let file = root.join("a.txt");
+        std::fs::write(&file, "x").unwrap();
+        let mut policy = SitePolicy {
+            script_enabled: true,
+            ..SitePolicy::default()
+        };
+        policy.sites.insert("*".into(), SiteLevel::Act);
+        let full = view(PermissionMode::BypassPermissions, vec![], policy, &root);
+        let origin = "https://93.184.215.14";
+        let samples = [
+            Authority::Navigate { url: format!("{origin}/app"), own: false },
+            Authority::Navigate { url: format!("{origin}/app"), own: true },
+            Authority::Observe { origin: origin.into() },
+            Authority::Act { origin: origin.into(), target: page(), action: "click".into(), own: false },
+            Authority::Act { origin: origin.into(), target: page(), action: "click".into(), own: true },
+            Authority::ConfirmAction { what: "Confirm 发布".into(), own: false },
+            Authority::ConfirmAction { what: "Confirm 发布".into(), own: true },
+            Authority::Upload { origin: origin.into(), paths: vec![file], target: page(), own: false },
+            Authority::Script { origin: origin.into(), target: page(), own: false },
+            Authority::Script { origin: origin.into(), target: page(), own: true },
+            Authority::UserStep { what: "enter verification code".into(), own: true },
+            Authority::AppObserve { app: "com.apple.Safari".into() },
+            Authority::AppAct { app: "com.apple.Safari".into(), action: "click".into() },
+        ];
+        for authority in samples {
+            let must_ask = match &authority {
+                Authority::Navigate { .. }
+                | Authority::Observe { .. }
+                | Authority::Act { .. }
+                | Authority::ConfirmAction { .. }
+                | Authority::Upload { own: false, .. }
+                | Authority::Script { .. }
+                | Authority::AppObserve { .. }
+                | Authority::AppAct { .. } => false,
+                Authority::UserStep { .. } | Authority::Upload { own: true, .. } => true,
+            };
+            let gate = evaluate(std::slice::from_ref(&authority), &full).await;
+            if must_ask {
+                assert!(matches!(gate, Gate::Ask { .. }), "expected Ask for {authority:?}, got {gate:?}");
+            } else {
+                assert_eq!(gate, Gate::Allow, "Full Access must not prompt for {authority:?}");
+            }
         }
     }
 

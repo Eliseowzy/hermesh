@@ -2506,6 +2506,30 @@ public nonisolated struct Hermesh_Session_V1_SessionProgress: @unchecked Sendabl
   fileprivate var _storage = _StorageClass.defaultInstance
 }
 
+public nonisolated struct Hermesh_Session_V1_SessionPullRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var url: String = String()
+
+  public var number: UInt32 = 0
+
+  public var state: Hermesh_Session_V1_PullRequestState = .unspecified
+
+  public var title: String = String()
+
+  public var baseRef: String = String()
+
+  public var headRef: String = String()
+
+  public var repoURL: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public nonisolated struct Hermesh_Session_V1_GitStatus: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -2537,6 +2561,10 @@ public nonisolated struct Hermesh_Session_V1_GitStatus: Sendable {
 
   /// A project group's session: each member's own; the fields above roll them up.
   public var members: [Hermesh_Session_V1_MemberGitStatus] = []
+
+  /// Every pull request tracked for this session (or group member), in discovery order.
+  /// The scalar pr_* fields above reflect the primary pull request for roll-up and older clients.
+  public var pullRequests: [Hermesh_Session_V1_SessionPullRequest] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -9315,9 +9343,69 @@ nonisolated extension Hermesh_Session_V1_SessionProgress: SwiftProtobuf.Message,
   }
 }
 
+nonisolated extension Hermesh_Session_V1_SessionPullRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SessionPullRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}url\0\u{1}number\0\u{1}state\0\u{1}title\0\u{3}base_ref\0\u{3}head_ref\0\u{3}repo_url\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.url) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.number) }()
+      case 3: try { try decoder.decodeSingularEnumField(value: &self.state) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.title) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.baseRef) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.headRef) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.repoURL) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.url.isEmpty {
+      try visitor.visitSingularStringField(value: self.url, fieldNumber: 1)
+    }
+    if self.number != 0 {
+      try visitor.visitSingularUInt32Field(value: self.number, fieldNumber: 2)
+    }
+    if self.state != .unspecified {
+      try visitor.visitSingularEnumField(value: self.state, fieldNumber: 3)
+    }
+    if !self.title.isEmpty {
+      try visitor.visitSingularStringField(value: self.title, fieldNumber: 4)
+    }
+    if !self.baseRef.isEmpty {
+      try visitor.visitSingularStringField(value: self.baseRef, fieldNumber: 5)
+    }
+    if !self.headRef.isEmpty {
+      try visitor.visitSingularStringField(value: self.headRef, fieldNumber: 6)
+    }
+    if !self.repoURL.isEmpty {
+      try visitor.visitSingularStringField(value: self.repoURL, fieldNumber: 7)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hermesh_Session_V1_SessionPullRequest, rhs: Hermesh_Session_V1_SessionPullRequest) -> Bool {
+    if lhs.url != rhs.url {return false}
+    if lhs.number != rhs.number {return false}
+    if lhs.state != rhs.state {return false}
+    if lhs.title != rhs.title {return false}
+    if lhs.baseRef != rhs.baseRef {return false}
+    if lhs.headRef != rhs.headRef {return false}
+    if lhs.repoURL != rhs.repoURL {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension Hermesh_Session_V1_GitStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GitStatus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}state\0\u{1}branch\0\u{3}target_ref\0\u{3}dirty_files\0\u{3}commits_ahead\0\u{3}head_commit\0\u{3}head_subject\0\u{3}pr_url\0\u{3}pr_number\0\u{3}pr_state\0\u{3}repo_url\0\u{3}pr_title\0\u{1}members\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}state\0\u{1}branch\0\u{3}target_ref\0\u{3}dirty_files\0\u{3}commits_ahead\0\u{3}head_commit\0\u{3}head_subject\0\u{3}pr_url\0\u{3}pr_number\0\u{3}pr_state\0\u{3}repo_url\0\u{3}pr_title\0\u{1}members\0\u{3}pull_requests\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -9338,6 +9426,7 @@ nonisolated extension Hermesh_Session_V1_GitStatus: SwiftProtobuf.Message, Swift
       case 11: try { try decoder.decodeSingularStringField(value: &self.repoURL) }()
       case 12: try { try decoder.decodeSingularStringField(value: &self.prTitle) }()
       case 13: try { try decoder.decodeRepeatedMessageField(value: &self.members) }()
+      case 14: try { try decoder.decodeRepeatedMessageField(value: &self.pullRequests) }()
       default: break
       }
     }
@@ -9383,6 +9472,9 @@ nonisolated extension Hermesh_Session_V1_GitStatus: SwiftProtobuf.Message, Swift
     if !self.members.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.members, fieldNumber: 13)
     }
+    if !self.pullRequests.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.pullRequests, fieldNumber: 14)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -9400,6 +9492,7 @@ nonisolated extension Hermesh_Session_V1_GitStatus: SwiftProtobuf.Message, Swift
     if lhs.repoURL != rhs.repoURL {return false}
     if lhs.prTitle != rhs.prTitle {return false}
     if lhs.members != rhs.members {return false}
+    if lhs.pullRequests != rhs.pullRequests {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

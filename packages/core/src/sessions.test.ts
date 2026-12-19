@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { DiffStatSchema, FailureKind, FailureSchema, GitState, GitStatusSchema, HerSourceSchema, PullRequestState, SessionCursorSchema, SessionStatus, UsageSchema, type Session } from "@hermesh/proto/session";
+import { DiffStatSchema, FailureKind, FailureSchema, GitState, GitStatusSchema, HerSourceSchema, PullRequestState, SessionCursorSchema, SessionPullRequestSchema, SessionStatus, UsageSchema, type Session } from "@hermesh/proto/session";
 import { describe, expect, test } from "vitest";
 import {
   createdDate,
@@ -29,6 +29,7 @@ import {
   selectGitRefreshBatch,
   sessionFilter,
   sessionGitMark,
+  sessionPullRequests,
   sessionSections,
   sessionsNeedingGitRefresh,
   sessionView,
@@ -654,5 +655,59 @@ describe("git status marks and diff bar", () => {
     await sched.inspect("pr1");
     expect(calls.length).toBe(4);
     sched.dispose();
+  });
+
+  test("multi-PR sessions keep tracking every PR and roll up active state until all PRs settle", () => {
+    const multi = session("multi", SessionStatus.IDLE);
+    multi.gitStatus = create(GitStatusSchema, {
+      state: GitState.PUSHED,
+      branch: "fix/dm-routing",
+      targetRef: "main",
+      prNumber: 285,
+      prUrl: "https://github.com/hermeshai/hermesh/pull/285",
+      prState: PullRequestState.OPEN,
+      pullRequests: [
+        create(SessionPullRequestSchema, {
+          number: 284,
+          url: "https://github.com/hermeshai/hermesh/pull/284",
+          state: PullRequestState.MERGED,
+          title: "Telegram: auto-title unnamed DM topics",
+          baseRef: "main",
+          headRef: "fix/topic-titles",
+        }),
+        create(SessionPullRequestSchema, {
+          number: 285,
+          url: "https://github.com/hermeshai/hermesh/pull/285",
+          state: PullRequestState.OPEN,
+          title: "Channels/Her: stop mirroring owner app prompts",
+          baseRef: "main",
+          headRef: "fix/dm-routing",
+        }),
+      ],
+    });
+    expect(sessionPullRequests(multi.gitStatus).map((p) => p.number)).toEqual([284, 285]);
+    expect(sessionGitMark(multi)).toBe("pushed");
+    expect(needsGitRefresh(multi)).toBe(true);
+    expect(hasGitDeliveryBox(multi)).toBe(true);
+
+    // Even if the newer PR merges while an earlier PR is still OPEN, the session stays active/refreshable.
+    multi.gitStatus.pullRequests[0]!.state = PullRequestState.OPEN;
+    multi.gitStatus.pullRequests[1]!.state = PullRequestState.MERGED;
+    expect(sessionGitMark(multi)).toBe("pushed");
+    expect(needsGitRefresh(multi)).toBe(true);
+
+    // When one PR is closed without merging and another is merged, the session mark shows merged (not null).
+    multi.gitStatus.pullRequests[0]!.state = PullRequestState.CLOSED;
+    multi.gitStatus.pullRequests[1]!.state = PullRequestState.MERGED;
+    multi.gitStatus.state = GitState.MERGED;
+    expect(sessionGitMark(multi)).toBe("merged");
+    expect(needsGitRefresh(multi)).toBe(false);
+
+    // When all PRs are merged, but a brand-new branch is pushed without a PR yet, keep refreshing & pushed mark.
+    multi.gitStatus.pullRequests[0]!.state = PullRequestState.MERGED;
+    multi.gitStatus.state = GitState.PUSHED;
+    multi.gitStatus.branch = "fix/part-3";
+    expect(sessionGitMark(multi)).toBe("pushed");
+    expect(needsGitRefresh(multi)).toBe(true);
   });
 });

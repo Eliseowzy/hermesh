@@ -63,6 +63,7 @@ import {
   parseTransientRetry,
   pendingRequestOf,
   pickAgentMachine,
+  sessionPullRequests,
   projectOnMachine,
   projectWorktree,
   providersForRole,
@@ -2274,9 +2275,9 @@ export function SessionPage() {
     [activeSessionId, sessionMachine, sessionMachineLocal, sessionMachineOnline, sessionMachineLabel, observing, running],
   );
   seedSessionGitStatus(currentSession?.gitStatus);
-  const sessionRepoUrl = currentSession?.gitStatus?.repoUrl ?? "";
-  const sessionPrUrl = currentSession?.gitStatus?.prUrl ?? "";
-  const sessionPrNumber = currentSession?.gitStatus?.prNumber ?? 0;
+  const currentGitStatus = currentSession?.gitStatus;
+  const sessionRepoUrl = currentGitStatus?.repoUrl ?? "";
+  const sessionPrUrl = currentGitStatus?.prUrl ?? "";
   const learnedPrsBySession = useRef(new Map<string, Map<number, string>>());
   const gitMarkdownCtx = useMemo<GitAutolinkContext | null>(() => {
     if (!activeSessionId) return null;
@@ -2290,10 +2291,12 @@ export function SessionPage() {
       learnedPrsBySession.current.set(activeSessionId, learned);
     }
     const repoInfo = parseGitRepoUrl(sessionRepoUrl) ?? parseGitRepoUrl(sessionPrUrl);
-    if (sessionPrNumber > 0 && sessionPrUrl) {
-      const prRepo = parseGitRepoUrl(sessionPrUrl);
-      if (prRepo) {
-        learned.set(sessionPrNumber, `https://${prRepo.host}/${prRepo.slug}/pull/${sessionPrNumber}`);
+    for (const pr of sessionPullRequests(currentGitStatus)) {
+      if (pr.number > 0 && pr.url) {
+        const prRepo = parseGitRepoUrl(pr.url);
+        if (prRepo) {
+          learned.set(pr.number, `https://${prRepo.host}/${prRepo.slug}/pull/${pr.number}`);
+        }
       }
     }
     return {
@@ -2303,7 +2306,7 @@ export function SessionPage() {
       knownHosts: knownGitHubHosts(),
       learnedPrs: learned,
     };
-  }, [activeSessionId, sessionRepoUrl, sessionPrUrl, sessionPrNumber]);
+  }, [activeSessionId, currentGitStatus, sessionRepoUrl, sessionPrUrl]);
   const rows = useMemo(
     () => rowsOf(steps, ends, failure).map((r) => (writing.has(r.it.seq) ? { ...r, live: true } : r)),
     [steps, ends, failure?.message, writing],

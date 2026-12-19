@@ -678,6 +678,38 @@ func ask(_ s: inout Session) {
     closedPR.gitStatus.prState = .closed
     #expect(closedPR.gitMark == nil)
     #expect(sessionsNeedingGitRefresh([draftPR, closedPR]) == ["prDraft"])
+
+    // Multi-PR sessions track every PR and keep active mark/refresh while any PR remains non-terminal.
+    var multiPR = withGit("multiPR", state: .pushed)
+    multiPR.gitStatus.branch = "fix/dm-routing"
+    var pr284 = Hermesh_Session_V1_SessionPullRequest()
+    pr284.number = 284
+    pr284.url = "https://github.com/hermeshai/hermesh/pull/284"
+    pr284.state = .merged
+    pr284.headRef = "fix/topic-titles"
+    pr284.baseRef = "main"
+    var pr285 = Hermesh_Session_V1_SessionPullRequest()
+    pr285.number = 285
+    pr285.url = "https://github.com/hermeshai/hermesh/pull/285"
+    pr285.state = .open
+    pr285.headRef = "fix/dm-routing"
+    pr285.baseRef = "main"
+    multiPR.gitStatus.pullRequests = [pr284, pr285]
+    #expect(multiPR.gitStatus.trackedPullRequests.map(\.number) == [284, 285])
+    #expect(multiPR.gitMark == .pushed)
+    #expect(multiPR.needsGitRefresh)
+
+    multiPR.gitStatus.pullRequests[0].state = .closed
+    multiPR.gitStatus.pullRequests[1].state = .merged
+    multiPR.gitStatus.state = .merged
+    #expect(multiPR.gitMark == .merged)
+    #expect(!multiPR.needsGitRefresh)
+
+    multiPR.gitStatus.pullRequests[0].state = .merged
+    multiPR.gitStatus.state = .pushed
+    multiPR.gitStatus.branch = "fix/part-3"
+    #expect(multiPR.gitMark == .pushed)
+    #expect(multiPR.needsGitRefresh)
 }
 
 @Test func pausedQueueAndDaemonRestartFailureSemantics() {

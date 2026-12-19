@@ -111,7 +111,12 @@ struct SessionGitCapsule: View {
 
     private var gs: GitStatus { session.gitStatus }
     private var gitState: GitState { session.hasGitStatus ? gs.state : .unspecified }
-    private var prNum: Int { Int(gs.prNumber) }
+    private var prs: [TrackedPullRequest] { session.hasGitStatus ? gs.trackedPullRequests : [] }
+    private var untrackedPushed: Bool { session.hasGitStatus && gs.hasUntrackedPushedBranch(prs) }
+    private var primaryPr: TrackedPullRequest? { untrackedPushed ? nil : (session.hasGitStatus ? gs.primaryTrackedPullRequest : nil) }
+    private var prNum: Int { Int(primaryPr?.number ?? 0) }
+    private var prState: PullRequestState { primaryPr?.state ?? .unspecified }
+    private var prCount: Int { prs.filter { $0.number > 0 }.count }
 
     private var diff: Hermesh_Session_V1_DiffStat { session.progress.diffStat }
     private var filesChanged: Int { Int(diff.filesChanged) }
@@ -121,7 +126,7 @@ struct SessionGitCapsule: View {
 
     private var choices: GitQuickChoices? {
         guard onAsk != nil, gs.members.isEmpty else { return nil }
-        return GitQuickChoices(state: gitState, prNumber: prNum, prState: gs.prState, hasBranch: !branch.isEmpty)
+        return GitQuickChoices(state: gitState, prNumber: prNum, prState: prState, hasBranch: !branch.isEmpty)
     }
 
     /// Desktop card width, narrowed when the capsule's row is tighter so the popover never crowds screen edges or Duo's side bar.
@@ -143,7 +148,7 @@ struct SessionGitCapsule: View {
     }
 
     var body: some View {
-        if !branch.isEmpty || prNum > 0 || hasChanges {
+        if !branch.isEmpty || prCount > 0 || hasChanges {
             capsuleRow
                 .task(id: "\(session.sessionID):\(knownBranch):\(projectPath):\(session.status.rawValue)") {
                     probedBranch = nil
@@ -276,13 +281,13 @@ struct SessionGitCapsule: View {
         let stroke = StrokeStyle(lineWidth: 1.55, lineCap: .round, lineJoin: .round)
         HStack(spacing: 6) {
             if prNum > 0 {
-                if gs.prState == .merged || gitState == .merged {
+                if prState == .merged || (prCount <= 1 && gitState == .merged) {
                     GitMergedIcon()
                         .stroke(GitPalette.merged(colorScheme), style: stroke)
                         .frame(width: 15, height: 15)
                         .accessibilityHidden(true)
                 } else {
-                    let tone: Color = (gs.prState == .draft || gs.prState == .closed) ? .secondary : GitPalette.pushed(colorScheme)
+                    let tone: Color = (prState == .draft || prState == .closed) ? .secondary : GitPalette.pushed(colorScheme)
                     GitPushedIcon()
                         .stroke(tone, style: stroke)
                         .frame(width: 15, height: 15)
@@ -294,6 +299,16 @@ struct SessionGitCapsule: View {
                     .monospacedDigit()
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
+                if prCount > 1 {
+                    Text(verbatim: "+\(prCount - 1)")
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .padding(.horizontal, 4.5)
+                        .padding(.vertical, 1.5)
+                        .background(Palette.fill2, in: Capsule())
+                        .fixedSize(horizontal: true, vertical: false)
+                }
                 if gitState == .dirty || gitState == .unpushed {
                     Circle()
                         .fill(gitState == .dirty ? GitPalette.dirty(colorScheme) : GitPalette.unpushed(colorScheme))
@@ -413,17 +428,25 @@ private struct SessionGitPopoverCard: View {
     let onCopyBranch: () -> Void
 
     private var effectiveBranch: String { !branch.isEmpty ? branch : session.gitStatus.branch }
+    private var trackedPrs: [TrackedPullRequest] { session.hasGitStatus ? session.gitStatus.trackedPullRequests.filter { $0.number > 0 } : [] }
+    private var untrackedPushed: Bool { session.hasGitStatus && session.gitStatus.hasUntrackedPushedBranch(trackedPrs) }
+    private var primaryPr: TrackedPullRequest? { untrackedPushed ? nil : (session.hasGitStatus ? session.gitStatus.primaryTrackedPullRequest : nil) }
 
-    /// The pull request, or the branch once GitHub has it.
+    /// The pull request (when single), or the branch once GitHub has it.
     private var githubLink: (label: String, url: URL)? {
         let gs = session.gitStatus
         let state = session.hasGitStatus ? gs.state : .unspecified
-        let prNum = Int(gs.prNumber)
-        if let prURL = Self.httpsURL(gs.prURL), prNum > 0 {
-            return (String(localized: "Open PR #\(prNum) on GitHub"), prURL)
+        if trackedPrs.count <= 1, let pr = primaryPr, pr.number > 0, let prURL = Self.httpsURL(pr.url) {
+            return (String(localized: "Open PR #\(Int(pr.number)) on GitHub"), prURL)
         }
-        guard let repoBase = Self.httpsRepoBase(repoURL: gs.repoURL, prURL: gs.prURL), !effectiveBranch.isEmpty else { return nil }
-        if state == .pushed || (prNum > 0 && (gs.prState == .open || gs.prState == .draft)),
+        if trackedPrs.count > 1 && !untrackedPushed {
+            return nil
+        }
+        let fallbackPrURL = primaryPr?.url ?? gs.prURL
+        guard let repoBase = Self.httpsRepoBase(repoURL: gs.repoURL, prURL: fallbackPrURL), !effectiveBranch.isEmpty else { return nil }
+        let prNum = Int(primaryPr?.number ?? 0)
+        let prSt = primaryPr?.state ?? .unspecified
+        if state == .pushed || (prNum > 0 && (prSt == .open || prSt == .draft)),
            let url = URL(string: "\(repoBase)/tree/\(Self.encodeGitRefPath(effectiveBranch))") {
             return (String(localized: "Open Branch on GitHub"), url)
         }
@@ -434,19 +457,20 @@ private struct SessionGitPopoverCard: View {
     private var compareURL: URL? {
         let gs = session.gitStatus
         let state = session.hasGitStatus ? gs.state : .unspecified
-        guard state == .pushed, gs.prNumber == 0, effectiveBranch != "main", effectiveBranch != "master",
+        let activePrNum = untrackedPushed ? 0 : (primaryPr?.number ?? 0)
+        guard state == .pushed, activePrNum == 0, effectiveBranch != "main", effectiveBranch != "master",
               let repoBase = Self.httpsRepoBase(repoURL: gs.repoURL, prURL: gs.prURL) else { return nil }
         return URL(string: "\(repoBase)/compare/\(Self.encodeGitRefPath(effectiveBranch))?expand=1")
     }
 
     private var tone: Color {
-        let gs = session.gitStatus
-        let state = session.hasGitStatus ? gs.state : .unspecified
+        let state = session.hasGitStatus ? session.gitStatus.state : .unspecified
         if state == .dirty { return GitPalette.dirty(colorScheme) }
         if state == .unpushed { return GitPalette.unpushed(colorScheme) }
-        if gs.prState == .merged || state == .merged { return GitPalette.merged(colorScheme) }
-        if gs.prState == .draft || gs.prState == .closed { return .secondary }
-        if state == .pushed || gs.prNumber > 0 { return GitPalette.pushed(colorScheme) }
+        if untrackedPushed { return GitPalette.pushed(colorScheme) }
+        if primaryPr?.state == .merged || (trackedPrs.isEmpty && state == .merged) { return GitPalette.merged(colorScheme) }
+        if primaryPr?.state == .draft || primaryPr?.state == .closed { return .secondary }
+        if state == .pushed || (primaryPr?.number ?? 0) > 0 { return GitPalette.pushed(colorScheme) }
         return .secondary
     }
 
@@ -454,8 +478,20 @@ private struct SessionGitPopoverCard: View {
         let gs = session.gitStatus
         let state = session.hasGitStatus ? gs.state : .unspecified
         guard gs.members.isEmpty else { return .clear }
+        if state != .dirty && state != .unpushed && !untrackedPushed && trackedPrs.count > 1 {
+            let toneKinds = Set(trackedPrs.map { pr -> Int in
+                switch pr.state {
+                case .merged: 1
+                case .draft, .closed: 2
+                default: 3
+                }
+            })
+            if toneKinds.count > 1 { return .clear }
+        }
+        let pNum = primaryPr?.number ?? 0
+        let pSt = primaryPr?.state ?? .unspecified
         let colored = state == .dirty || state == .unpushed || state == .pushed || state == .merged
-            || (gs.prNumber > 0 && gs.prState != .draft && gs.prState != .closed)
+            || (pNum > 0 && pSt != .draft && pSt != .closed)
         guard colored else { return .clear }
         return tone.opacity(colorScheme == .dark ? 0.11 : 0.075)
     }
@@ -471,7 +507,8 @@ private struct SessionGitPopoverCard: View {
                 embedded: true,
                 onCopyBranch: branch.isEmpty ? nil : onCopyBranch,
                 onOpenGitHub: choices != nil ? link.map { l in { onOpenGitHub(l.url) } } : nil,
-                openGitHubLabel: choices != nil ? link?.label : nil
+                openGitHubLabel: choices != nil ? link?.label : nil,
+                onOpenPullRequest: trackedPrs.count > 1 ? onOpenGitHub : nil
             )
 
             if let choices {

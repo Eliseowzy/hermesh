@@ -44,13 +44,17 @@ import io.hermesh.android.ui.tap
 import io.hermesh.kit.L
 import io.hermesh.sessions.DiffBlock
 import io.hermesh.sessions.SessionExcerpt
+import io.hermesh.sessions.TrackedPullRequest
 import io.hermesh.sessions.clockText
 import io.hermesh.sessions.createdDate
 import io.hermesh.sessions.diffBarBlocks
 import io.hermesh.sessions.displayTitle
 import io.hermesh.sessions.effectiveBranch
+import io.hermesh.sessions.hasUntrackedPushedBranch
 import io.hermesh.sessions.listTime
+import io.hermesh.sessions.primaryTrackedPullRequest
 import io.hermesh.sessions.searchExcerpt
+import io.hermesh.sessions.trackedPullRequests
 import io.hermesh.sessions.turnStartedDate
 import io.hermesh.sessions.updatedDate
 import java.time.Duration
@@ -89,7 +93,7 @@ fun SessionGitPreviewCard(session: Session, placeLine: String, showExcerpt: Bool
         if (s.hasGitStatus() && gs.membersCount > 0) {
             // A project group session's: each repository's own state, the one branch once (docs/project-groups.md §3.5).
             GroupGitBox(s, gs)
-        } else if ((gitState != GitState.GIT_STATE_UNSPECIFIED && gitState != GitState.GIT_STATE_CLEAN) || gs.prNumber > 0) {
+        } else if ((gitState != GitState.GIT_STATE_UNSPECIFIED && gitState != GitState.GIT_STATE_CLEAN) || gs.trackedPullRequests.isNotEmpty()) {
             SessionGitDeliveryBox(s, branch)
         } else if (showExcerpt && branch.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -124,6 +128,38 @@ private data class Quad(val title: String, val tone: Color, val bg: Color, val b
 
 private class GitBoxSpec(val tone: Color, val background: Color, val border: Color, val label: String, val hint: String)
 
+private data class PrRowSpec(
+    val key: String,
+    val number: Int,
+    val state: PullRequestState,
+    val tone: Color,
+    val toneKey: String,
+    val label: String,
+    val url: String?,
+)
+
+private fun sanitizePrHttpsUrl(raw: String): String? {
+    val s = raw.trim()
+    if (!s.startsWith("https://")) return null
+    val host = runCatching { java.net.URI(s).host }.getOrNull()
+    return if (!host.isNullOrEmpty()) s else null
+}
+
+private fun describeTrackedPr(pr: TrackedPullRequest, fallbackTarget: String, dark: Boolean, secondary: Color): PrRowSpec {
+    val target = pr.baseRef.ifEmpty { fallbackTarget.ifEmpty { "main" } }
+    val url = sanitizePrHttpsUrl(pr.url)
+    return when (pr.state) {
+        PullRequestState.PULL_REQUEST_STATE_CLOSED ->
+            PrRowSpec("${pr.url}#${pr.number}", pr.number, pr.state, secondary, "clean", L("PR #%lld · Closed", pr.number), url)
+        PullRequestState.PULL_REQUEST_STATE_MERGED ->
+            PrRowSpec("${pr.url}#${pr.number}", pr.number, pr.state, GitPalette.merged(dark), "merged", L("PR #%lld · Merged into %@", pr.number, target), url)
+        PullRequestState.PULL_REQUEST_STATE_DRAFT ->
+            PrRowSpec("${pr.url}#${pr.number}", pr.number, pr.state, secondary, "clean", L("PR #%lld · Draft", pr.number), url)
+        else ->
+            PrRowSpec("${pr.url}#${pr.number}", pr.number, pr.state, GitPalette.pushed(dark), "pushed", L("PR #%lld · Open", pr.number), url)
+    }
+}
+
 /** Shared Git delivery summary card used by both `SessionGitPreviewCard` and `SessionGitCapsule`. */
 @Composable
 fun SessionGitDeliveryBox(
@@ -135,6 +171,7 @@ fun SessionGitDeliveryBox(
     onCopyBranch: (() -> Unit)? = null,
     onOpenGitHub: (() -> Unit)? = null,
     openGitHubLabel: String? = null,
+    onOpenPullRequest: ((String) -> Unit)? = null,
 ) {
     val gs = s.gitStatus
     if (s.hasGitStatus() && gs.membersCount > 0) {
@@ -145,67 +182,118 @@ fun SessionGitDeliveryBox(
     val dark = p.dark
     val state = if (s.hasGitStatus()) gs.state else GitState.GIT_STATE_UNSPECIFIED
     val branch = gs.branch.ifEmpty { fallbackBranch }
-    val hasRepo = branch.isNotEmpty() || gs.prNumber > 0
-    val spec = gitSpec(s, gs, state, hasRepo)
+    val prs = gs.trackedPullRequests
+    val untrackedPushed = gs.hasUntrackedPushedBranch(prs)
+    val prRows = prs.filter { it.number > 0 }.map { describeTrackedPr(it, gs.targetRef, dark, p.secondaryLabel) }
+    val workspaceOverridesPr = state == GitState.GIT_STATE_DIRTY || state == GitState.GIT_STATE_UNPUSHED || untrackedPushed
+    val settledMultiPr = !workspaceOverridesPr && prRows.size > 1
+    val secondaryPrRows = if (workspaceOverridesPr) prRows else emptyList()
+    val hasRepo = branch.isNotEmpty() || prRows.isNotEmpty()
+    val spec = gitSpec(s, gs, state, hasRepo, untrackedPushed)
+    val mixedMultiTones = settledMultiPr && prRows.map { it.toneKey }.toSet().size > 1
     val diff = s.progress.diffStat
     val ins = diff.insertions
     val del = diff.deletions
     val diffShown = showDiff && (ins > 0 || del > 0)
-    val glyph = gitGlyph(gs, state)
-    val linkedPrLabel = linkedPullRequestLabel(gs, state)
+    val glyph = gitGlyph(gs, state, untrackedPushed)
     val hasHeaderTools = onCopyBranch != null || onOpenGitHub != null
     val shape = Rounded(9.dp)
+    val bgColor = if (mixedMultiTones) p.label.copy(alpha = if (dark) 0.06f else 0.045f) else spec.background
+    val bdColor = if (mixedMultiTones) p.label.copy(alpha = 0.08f) else spec.border
     val containerModifier = if (embedded) {
         Modifier.fillMaxWidth()
     } else {
-        Modifier.fillMaxWidth().background(spec.background, shape).border(0.5.dp, spec.border, shape).padding(horizontal = 10.dp, vertical = 9.dp)
+        Modifier.fillMaxWidth().background(bgColor, shape).border(0.5.dp, bdColor, shape).padding(horizontal = 10.dp, vertical = 9.dp)
     }
+
+    @Composable
+    fun DiffSummary() {
+        val mono = Type.caption.monospaced.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            T("+$ins", style = mono, color = GitPalette.pushed(dark))
+            T("−$del", style = mono, color = GitPalette.deletion(dark))
+            Row(Modifier.padding(start = 1.dp), horizontalArrangement = Arrangement.spacedBy(1.5.dp)) {
+                for (b in diffBarBlocks(ins, del)) {
+                    Box(
+                        Modifier.size(6.dp).background(
+                            when (b) {
+                                DiffBlock.Add -> GitPalette.pushed(dark)
+                                DiffBlock.Del -> GitPalette.deletion(dark)
+                                DiffBlock.Empty -> p.label.copy(alpha = if (dark) 0.14f else 0.12f)
+                            },
+                            Rounded(1.3.dp),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
     Column(
         containerModifier,
         verticalArrangement = Arrangement.spacedBy(if (embedded) 7.dp else 6.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!hasRepo && state == GitState.GIT_STATE_UNSPECIFIED) {
-                Sym("folder", 13.dp, color = p.secondaryLabel)
-            } else {
-                GitIcon(glyph, spec.tone, 14.dp, 1.4f)
-            }
-            T(
-                spec.label,
-                Modifier.weight(1f).testTag("session-git-preview-state"),
-                style = if (embedded) Type.footnote.semibold else Type.caption.semibold,
-                color = spec.tone,
-                maxLines = 1,
-            )
-            if (diffShown) {
-                val mono = Type.caption.monospaced.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    T("+$ins", style = mono, color = GitPalette.pushed(dark))
-                    T("−$del", style = mono, color = GitPalette.deletion(dark))
-                    Row(Modifier.padding(start = 1.dp), horizontalArrangement = Arrangement.spacedBy(1.5.dp)) {
-                        for (b in diffBarBlocks(ins, del)) {
-                            Box(
-                                Modifier.size(6.dp).background(
-                                    when (b) {
-                                        DiffBlock.Add -> GitPalette.pushed(dark)
-                                        DiffBlock.Del -> GitPalette.deletion(dark)
-                                        DiffBlock.Empty -> p.label.copy(alpha = if (dark) 0.14f else 0.12f)
-                                    },
-                                    Rounded(1.3.dp),
-                                ),
-                            )
+        if (settledMultiPr) {
+            prRows.forEachIndexed { idx, row ->
+                val prGlyph = if (row.state == PullRequestState.PULL_REQUEST_STATE_MERGED) GitGlyph.MERGED else GitGlyph.PUSHED
+                val tag = if (idx == 0) "session-git-preview-state" else "session-git-preview-pr-${row.number}"
+                val rowTap = if (onOpenPullRequest != null && row.url != null) {
+                    Modifier.tap(id = tag, label = row.label) { onOpenPullRequest(row.url) }
+                } else {
+                    Modifier
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        rowTap.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GitIcon(prGlyph, row.tone, 14.dp, 1.4f)
+                        T(
+                            row.label,
+                            Modifier.weight(1f, fill = false).then(if (onOpenPullRequest == null || row.url == null) Modifier.testTag(tag) else Modifier),
+                            style = if (embedded) Type.footnote.semibold else Type.caption.semibold,
+                            color = row.tone,
+                            maxLines = 1,
+                        )
+                        if (onOpenPullRequest != null && row.url != null) {
+                            Sym("arrow.up.right", 11.dp, color = row.tone.copy(alpha = 0.78f))
                         }
                     }
+                    if (idx == 0 && diffShown) DiffSummary()
+                    if (idx == 0 && hasHeaderTools) HeaderTools(onOpenGitHub = onOpenGitHub, openGitHubLabel = openGitHubLabel, onCopyBranch = onCopyBranch)
                 }
             }
-            if (hasHeaderTools) {
-                HeaderTools(onOpenGitHub = onOpenGitHub, openGitHubLabel = openGitHubLabel, onCopyBranch = onCopyBranch)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!hasRepo && state == GitState.GIT_STATE_UNSPECIFIED) {
+                    Sym("folder", 13.dp, color = p.secondaryLabel)
+                } else {
+                    GitIcon(glyph, spec.tone, 14.dp, 1.4f)
+                }
+                T(
+                    spec.label,
+                    Modifier.weight(1f).testTag("session-git-preview-state"),
+                    style = if (embedded) Type.footnote.semibold else Type.caption.semibold,
+                    color = spec.tone,
+                    maxLines = 1,
+                )
+                if (diffShown) DiffSummary()
+                if (hasHeaderTools) HeaderTools(onOpenGitHub = onOpenGitHub, openGitHubLabel = openGitHubLabel, onCopyBranch = onCopyBranch)
             }
         }
-        if (linkedPrLabel != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                GitIcon(if (gs.prState == PullRequestState.PULL_REQUEST_STATE_MERGED) GitGlyph.MERGED else GitGlyph.PUSHED, p.secondaryLabel, 12.5.dp, 1.3f)
-                T(linkedPrLabel, style = Type.caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = p.label, maxLines = 1)
+        for (row in secondaryPrRows) {
+            val prGlyph = if (row.state == PullRequestState.PULL_REQUEST_STATE_MERGED) GitGlyph.MERGED else GitGlyph.PUSHED
+            val textColor = if (row.toneKey == "clean") p.label else row.tone
+            val rowMod = if (onOpenPullRequest != null && row.url != null) {
+                Modifier.tap(id = "session-git-preview-pr-${row.number}", label = row.label) { onOpenPullRequest(row.url) }
+            } else {
+                Modifier
+            }
+            Row(rowMod, horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                GitIcon(prGlyph, row.tone, 12.5.dp, 1.3f)
+                T(row.label, style = Type.caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = textColor, maxLines = 1)
+                if (onOpenPullRequest != null && row.url != null) Sym("arrow.up.right", 10.5.dp, color = p.secondaryLabel)
             }
         }
         if (branch.isNotEmpty()) {
@@ -259,23 +347,16 @@ private fun HeaderTools(onOpenGitHub: (() -> Unit)?, openGitHubLabel: String?, o
     }
 }
 
-private fun linkedPullRequestLabel(gs: GitStatus, state: GitState): String? {
-    val pr = gs.prNumber
-    if (pr <= 0 || (state != GitState.GIT_STATE_DIRTY && state != GitState.GIT_STATE_UNPUSHED)) return null
-    return when (gs.prState) {
-        PullRequestState.PULL_REQUEST_STATE_CLOSED -> L("PR #%lld · Closed", pr)
-        PullRequestState.PULL_REQUEST_STATE_MERGED -> L("PR #%lld · Merged into %@", pr, gs.targetRef.ifEmpty { "main" })
-        PullRequestState.PULL_REQUEST_STATE_DRAFT -> L("PR #%lld · Draft", pr)
-        else -> L("PR #%lld · Open", pr)
+private fun gitGlyph(gs: GitStatus, state: GitState, untrackedPushed: Boolean = false): GitGlyph {
+    if (state == GitState.GIT_STATE_DIRTY) return GitGlyph.DIRTY
+    if (state == GitState.GIT_STATE_UNPUSHED) return GitGlyph.UNPUSHED
+    if (untrackedPushed) return GitGlyph.PUSHED
+    val primary = gs.primaryTrackedPullRequest
+    return when {
+        primary?.state == PullRequestState.PULL_REQUEST_STATE_MERGED || state == GitState.GIT_STATE_MERGED -> GitGlyph.MERGED
+        (primary?.number ?: 0) > 0 || state == GitState.GIT_STATE_PUSHED -> GitGlyph.PUSHED
+        else -> GitGlyph.CHECK
     }
-}
-
-private fun gitGlyph(gs: GitStatus, state: GitState) = when {
-    state == GitState.GIT_STATE_DIRTY -> GitGlyph.DIRTY
-    state == GitState.GIT_STATE_UNPUSHED -> GitGlyph.UNPUSHED
-    gs.prState == PullRequestState.PULL_REQUEST_STATE_MERGED || state == GitState.GIT_STATE_MERGED -> GitGlyph.MERGED
-    gs.prNumber > 0 || state == GitState.GIT_STATE_PUSHED -> GitGlyph.PUSHED
-    else -> GitGlyph.CHECK
 }
 
 @Composable
@@ -293,13 +374,26 @@ private fun GroupGitBox(s: Session, gs: GitStatus, embedded: Boolean = false, on
     ) {
         for (m in gs.membersList) {
             val st = m.status.state
-            val spec = gitSpec(s, m.status, st, hasRepo = true)
+            val prs = m.status.trackedPullRequests.filter { it.number > 0 }
+            val untracked = m.status.hasUntrackedPushedBranch(prs)
+            val spec = gitSpec(s, m.status, st, hasRepo = true, untrackedPushed = untracked)
             val clean = st == GitState.GIT_STATE_CLEAN || st == GitState.GIT_STATE_UNSPECIFIED
+            val prRows = prs.map { describeTrackedPr(it, m.status.targetRef, p.dark, p.secondaryLabel) }
             Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 T(m.projectId, style = Type.caption.semibold, maxLines = 1)
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    GitIcon(gitGlyph(m.status, st), if (clean) p.secondaryLabel else spec.tone, 12.dp, 1.3f)
-                    T(if (clean) L("No changes") else spec.label, style = Type.caption, color = if (clean) p.secondaryLabel else spec.tone, maxLines = 1)
+                if (st != GitState.GIT_STATE_DIRTY && st != GitState.GIT_STATE_UNPUSHED && !untracked && prRows.size > 1) {
+                    for (row in prRows) {
+                        val rowGlyph = if (row.state == PullRequestState.PULL_REQUEST_STATE_MERGED) GitGlyph.MERGED else GitGlyph.PUSHED
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            GitIcon(rowGlyph, row.tone, 12.dp, 1.3f)
+                            T(row.label, style = Type.caption, color = row.tone, maxLines = 1)
+                        }
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        GitIcon(gitGlyph(m.status, st, untracked), if (clean) p.secondaryLabel else spec.tone, 12.dp, 1.3f)
+                        T(if (clean) L("No changes") else spec.label, style = Type.caption, color = if (clean) p.secondaryLabel else spec.tone, maxLines = 1)
+                    }
                 }
             }
         }
@@ -330,18 +424,20 @@ private fun RefPill(ref: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun gitSpec(s: Session, gs: GitStatus, state: GitState, hasRepo: Boolean): GitBoxSpec {
+private fun gitSpec(s: Session, gs: GitStatus, state: GitState, hasRepo: Boolean, untrackedPushed: Boolean = false): GitBoxSpec {
     val p = colors
     val dark = p.dark
     fun semantic(c: Color, label: String, hint: String) = GitBoxSpec(c, c.copy(alpha = if (dark) 0.095f else 0.07f), c.copy(alpha = 0.16f), label, hint)
     fun quiet(label: String, hint: String) = GitBoxSpec(p.secondaryLabel, p.label.copy(alpha = if (dark) 0.05f else 0.04f), p.label.copy(alpha = 0.08f), label, hint)
     if (!hasRepo && state == GitState.GIT_STATE_UNSPECIFIED) return quiet(L("Not a git repository"), "")
-    val pr = gs.prNumber
-    if (state != GitState.GIT_STATE_DIRTY && state != GitState.GIT_STATE_UNPUSHED && pr > 0) {
-        return when (gs.prState) {
+    val primary = if (untrackedPushed) null else gs.primaryTrackedPullRequest
+    val pr = primary?.number ?: 0
+    val prSt = primary?.state ?: PullRequestState.PULL_REQUEST_STATE_UNSPECIFIED
+    if (state != GitState.GIT_STATE_DIRTY && state != GitState.GIT_STATE_UNPUSHED && !untrackedPushed && pr > 0) {
+        return when (prSt) {
             PullRequestState.PULL_REQUEST_STATE_CLOSED -> quiet(L("PR #%lld · Closed", pr), L("Closed on GitHub without merging"))
             PullRequestState.PULL_REQUEST_STATE_MERGED -> {
-                val target = gs.targetRef.ifEmpty { "main" }
+                val target = (primary?.baseRef ?: "").ifEmpty { gs.targetRef.ifEmpty { "main" } }
                 semantic(GitPalette.merged(dark), L("PR #%lld · Merged into %@", pr, target), L("Changes are already in %@", target))
             }
             PullRequestState.PULL_REQUEST_STATE_DRAFT -> quiet(L("PR #%lld · Draft", pr), L("Waiting for review or merge on GitHub"))

@@ -13,7 +13,7 @@ Full action reports include up to five recent fetch/XHR outcomes and a pending c
 
 ## Confirm consequential actions and hand off credentials
 
-Site access does not authorize a detected checkout, payment, deletion or publication. Her inspects control labels and destinations, asks for a single confirmation and checks the control again before dispatch. Use an individual `browser_act` call for this step. A batch stops at a later step needing approval, and a saved task cannot replay a confirmation. Without an approver, the action is refused. Labels and URLs are hints, so a site can still attach unexpected behavior to a generic button.
+Outside `bypass-permissions`, site access alone does not authorize a detected checkout, payment, deletion or publication. Her inspects control labels and destinations, asks for a single confirmation (unless `bypass-permissions` is active) and checks the control again before dispatch. Use an individual `browser_act` call for this step when confirmation is required. A batch stops at a later step needing approval, and a saved task cannot replay a confirmation. Without an approver, an unapproved action is refused. Labels and URLs are hints, so a site can still attach unexpected behavior to a generic button.
 
 Never put a password, verification code or PIN in tool arguments. Ordinary input is blocked for recognized sensitive fields. Use `ask_owner` where a secure card is available or let the owner take over the page. If neither is available, stop and explain which step needs the owner.
 

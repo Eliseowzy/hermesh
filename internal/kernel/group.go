@@ -746,14 +746,16 @@ func (e *Engine) groupGitStatus(ctx context.Context, sess *sessionv1.Session, ba
 	return out
 }
 
-// carryMemberPRs keeps each member's pull request from its previous status, as a session's
-// is kept from one refresh to the next.
+// carryMemberPRs keeps each member's pull requests from its previous status, as a session's
+// are kept from one refresh to the next.
 func carryMemberPRs(gs, prev *sessionv1.GitStatus) {
 	for _, m := range gs.Members {
 		for _, p := range prev.GetMembers() {
-			if ps := p.GetStatus(); p.ProjectId == m.ProjectId && ps.GetPrUrl() != "" {
-				m.Status = mergePRIntoGitStatus(m.Status, ps.PrUrl, ps.PrNumber, ps.PrState, ps.TargetRef, ps.Branch)
-				m.Status.PrTitle = ps.PrTitle
+			if p.ProjectId != m.ProjectId {
+				continue
+			}
+			if prevPRs := trackedPullRequestsFromStatus(p.GetStatus()); len(prevPRs) > 0 {
+				m.Status = mergePRsIntoGitStatus(m.Status, prevPRs, "")
 			}
 		}
 	}
@@ -761,14 +763,42 @@ func carryMemberPRs(gs, prev *sessionv1.GitStatus) {
 
 // attachMemberPR gives a pull request the agent opened to the member whose remote it is in.
 func attachMemberPR(gs *sessionv1.GitStatus, prURL string, prNum uint32) {
-	ref, ok := vcs.ParseGitHubPRURL(prURL)
-	if !ok {
-		return
-	}
-	for _, m := range gs.Members {
-		if strings.EqualFold(m.Status.GetRepoUrl(), ref.Repo.WebURL()) && m.Status.GetPrUrl() != prURL {
-			m.Status = mergePRIntoGitStatus(m.Status, prURL, prNum, sessionv1.PullRequestState_PULL_REQUEST_STATE_OPEN, "", "")
-			m.Status.PrTitle = ""
+	attachMemberPRs(gs, []*sessionv1.SessionPullRequest{{
+		Url:     prURL,
+		Number:  prNum,
+		State:   sessionv1.PullRequestState_PULL_REQUEST_STATE_OPEN,
+		RepoUrl: prRepoWebURL(prURL, ""),
+	}})
+}
+
+func attachMemberPRs(gs *sessionv1.GitStatus, prs []*sessionv1.SessionPullRequest) {
+	for _, pr := range prs {
+		if pr == nil || pr.Url == "" {
+			continue
+		}
+		ref, ok := vcs.ParseGitHubPRURL(pr.Url)
+		if !ok {
+			continue
+		}
+		repoWeb := ref.Repo.WebURL()
+		key := prCanonicalKey(pr.Url, pr.Number)
+		for _, m := range gs.Members {
+			if !strings.EqualFold(m.Status.GetRepoUrl(), repoWeb) {
+				continue
+			}
+			existing := trackedPullRequestsFromStatus(m.Status)
+			already := slices.ContainsFunc(existing, func(e *sessionv1.SessionPullRequest) bool {
+				return prCanonicalKey(e.GetUrl(), e.GetNumber()) == key
+			})
+			if !already {
+				cp := proto.Clone(pr).(*sessionv1.SessionPullRequest)
+				if cp.State == sessionv1.PullRequestState_PULL_REQUEST_STATE_UNSPECIFIED {
+					cp.State = sessionv1.PullRequestState_PULL_REQUEST_STATE_OPEN
+				}
+				cp.RepoUrl = repoWeb
+				existing = append(existing, cp)
+				m.Status = mergePRsIntoGitStatus(m.Status, existing, "")
+			}
 		}
 	}
 }
@@ -779,6 +809,10 @@ const memberPRKeySep = "\x00"
 // memberPRLookups are a group session's pull request lookups: each member's to follow, in its
 // own remote, by number or by the session's branch (§4.6).
 func (e *Engine) memberPRLookups(ctx context.Context, sess *sessionv1.Session, hosts map[string]bool) []vcs.PRLookup {
+	return e.memberPRLookupsWithForce(ctx, sess, hosts, false)
+}
+
+func (e *Engine) memberPRLookupsWithForce(ctx context.Context, sess *sessionv1.Session, hosts map[string]bool, force bool) []vcs.PRLookup {
 	members, err := e.GroupMembers(sess)
 	if err != nil {
 		return nil
@@ -786,27 +820,41 @@ func (e *Engine) memberPRLookups(ctx context.Context, sess *sessionv1.Session, h
 	var out []vcs.PRLookup
 	for _, ms := range sess.GetGitStatus().GetMembers() {
 		gs := ms.GetStatus()
-		if !prSyncWanted(gs) {
+		if !prSyncWantedFor(gs, force) {
 			continue
 		}
-		key := sess.SessionId + memberPRKeySep + ms.ProjectId
-		if ref, ok := vcs.ParseGitHubPRURL(gs.GetPrUrl()); ok {
-			if isAllowedPRHost(ref.Repo.Host, hosts) {
-				out = append(out, vcs.PRLookup{Key: key, Repo: ref.Repo, Number: ref.Number})
-			}
-			continue
-		}
-		if gs.GetBranch() == gs.GetTargetRef() {
-			continue
-		}
-		for _, m := range members {
-			if m.ProjectID != ms.ProjectId {
+		baseKey := sess.SessionId + memberPRKeySep + ms.ProjectId
+		prs := trackedPullRequestsFromStatus(gs)
+		var memberLookups []vcs.PRLookup
+		for i, pr := range prs {
+			if !force && (pr.State == sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED ||
+				pr.State == sessionv1.PullRequestState_PULL_REQUEST_STATE_CLOSED) {
 				continue
 			}
-			if repo, ok := vcs.OriginGitHubRepo(ctx, m.Repo, hosts); ok {
-				out = append(out, vcs.PRLookup{Key: key, Repo: repo, Branch: gs.GetBranch()})
+			if ref, ok := vcs.ParseGitHubPRURL(pr.Url); ok && isAllowedPRHost(ref.Repo.Host, hosts) {
+				key := baseKey
+				if len(memberLookups) > 0 || i > 0 {
+					key = fmt.Sprintf("%s\x01pr:%d", baseKey, i)
+				}
+				memberLookups = append(memberLookups, vcs.PRLookup{Key: key, Repo: ref.Repo, Number: ref.Number})
 			}
 		}
+		if gs.GetBranch() != "" && gs.GetBranch() != gs.GetTargetRef() &&
+			(len(prs) == 0 || (gs.GetState() == sessionv1.GitState_GIT_STATE_PUSHED && !hasPRForBranch(prs, gs.GetBranch()))) {
+			for _, m := range members {
+				if m.ProjectID != ms.ProjectId {
+					continue
+				}
+				if repo, ok := vcs.OriginGitHubRepo(ctx, m.Repo, hosts); ok {
+					key := baseKey
+					if len(memberLookups) > 0 {
+						key = baseKey + "\x01br"
+					}
+					memberLookups = append(memberLookups, vcs.PRLookup{Key: key, Repo: repo, Branch: gs.GetBranch()})
+				}
+			}
+		}
+		out = append(out, memberLookups...)
 	}
 	return out
 }
@@ -814,18 +862,25 @@ func (e *Engine) memberPRLookups(ctx context.Context, sess *sessionv1.Session, h
 // applyMemberPRs puts pull requests found for a group session's members on their statuses and
 // rolls them up again.
 func applyMemberPRs(gs *sessionv1.GitStatus, infos map[string]vcs.PRInfo) *sessionv1.GitStatus {
+	batches := make(map[string][]vcs.PRInfo, len(infos))
+	for pid, info := range infos {
+		batches[pid] = []vcs.PRInfo{info}
+	}
+	return applyMemberPRBatches(gs, batches)
+}
+
+func applyMemberPRBatches(gs *sessionv1.GitStatus, batches map[string][]vcs.PRInfo) *sessionv1.GitStatus {
 	next := proto.Clone(gs).(*sessionv1.GitStatus)
 	for _, m := range next.Members {
-		info, ok := infos[m.ProjectId]
-		if !ok {
+		infos := batches[m.ProjectId]
+		if len(infos) == 0 {
 			continue
 		}
-		title := m.Status.GetPrTitle()
-		if m.Status.GetPrUrl() != info.URL {
-			title = ""
+		prs := trackedPullRequestsFromStatus(m.Status)
+		for _, info := range infos {
+			prs = upsertPRInfo(prs, info)
 		}
-		m.Status = mergePRIntoGitStatus(m.Status, info.URL, info.Number, info.State, info.BaseRefName, info.HeadRefName)
-		m.Status.PrTitle = cmp.Or(info.Title, title)
+		m.Status = mergePRsIntoGitStatus(m.Status, prs, "")
 	}
 	rollUpGroup(next)
 	return next
@@ -840,14 +895,18 @@ func rollUpGroup(gs *sessionv1.GitStatus) {
 		if gitStateRank[m.Status.GetState()] > gitStateRank[gs.State] {
 			gs.State = m.Status.GetState()
 		}
-		if m.Status.GetPrUrl() != "" {
+		if len(trackedPullRequestsFromStatus(m.Status)) > 0 {
 			withPR = append(withPR, m.Status)
 		}
 	}
-	gs.PrUrl, gs.PrNumber, gs.PrState, gs.PrTitle, gs.RepoUrl = "", 0, sessionv1.PullRequestState_PULL_REQUEST_STATE_UNSPECIFIED, "", ""
+	gs.PrUrl, gs.PrNumber, gs.PrState, gs.PrTitle, gs.RepoUrl, gs.PullRequests = "", 0, sessionv1.PullRequestState_PULL_REQUEST_STATE_UNSPECIFIED, "", "", nil
 	if len(withPR) == 1 {
 		p := withPR[0]
-		gs.PrUrl, gs.PrNumber, gs.PrState, gs.PrTitle, gs.RepoUrl = p.PrUrl, p.PrNumber, p.PrState, p.PrTitle, p.RepoUrl
+		prs := trackedPullRequestsFromStatus(p)
+		gs.PullRequests = prs
+		if len(prs) == 1 {
+			gs.PrUrl, gs.PrNumber, gs.PrState, gs.PrTitle, gs.RepoUrl = p.PrUrl, p.PrNumber, p.PrState, p.PrTitle, p.RepoUrl
+		}
 	}
 }
 

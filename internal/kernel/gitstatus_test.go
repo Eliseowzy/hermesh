@@ -834,3 +834,244 @@ func TestInPlacePRBranchSyncAfterCheckoutBackToMain(t *testing.T) {
 		t.Fatalf("expected in_place session to adopt PR head branch, got strategy=%q branch=%q", got.GetWorkspaceStrategy().GetBranch(), got.GetBranch())
 	}
 }
+
+func TestEngineMultiPullRequestTrackingAndLegacyBackfill(t *testing.T) {
+	ctx := context.Background()
+
+	var mu sync.Mutex
+	pr284State := "MERGED"
+	pr285State := "OPEN"
+	var gqlCalls atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gqlCalls.Add(1)
+		var req struct {
+			Query string `json:"query"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+
+		mu.Lock()
+		s284, s285 := pr284State, pr285State
+		mu.Unlock()
+
+		data := map[string]map[string]any{}
+		curRepo := "r0"
+		for _, rawLine := range strings.Split(req.Query, "\n") {
+			line := strings.TrimSpace(rawLine)
+			if strings.HasPrefix(line, "r") && strings.Contains(line, ": repository(") {
+				alias, _, _ := strings.Cut(line, ":")
+				curRepo = strings.TrimSpace(alias)
+				data[curRepo] = map[string]any{}
+				continue
+			}
+			if strings.HasPrefix(line, "q") && strings.Contains(line, ": pullRequest(number: 284)") {
+				qAlias, _, _ := strings.Cut(line, ":")
+				data[curRepo][strings.TrimSpace(qAlias)] = map[string]any{
+					"number":      284,
+					"url":         "https://github.com/hermeshai/hermesh/pull/284",
+					"title":       "Telegram: auto-title unnamed DM topics",
+					"state":       s284,
+					"isDraft":     false,
+					"baseRefName": "main",
+					"headRefName": "fix/telegram-topic-titles",
+				}
+			} else if strings.HasPrefix(line, "q") && strings.Contains(line, ": pullRequest(number: 285)") {
+				qAlias, _, _ := strings.Cut(line, ":")
+				data[curRepo][strings.TrimSpace(qAlias)] = map[string]any{
+					"number":      285,
+					"url":         "https://github.com/hermeshai/hermesh/pull/285",
+					"title":       "Channels/Her: stop mirroring owner app prompts",
+					"state":       s285,
+					"isDraft":     false,
+					"baseRefName": "main",
+					"headRefName": "fix/telegram-dm-thread-mirror-and-routing",
+				}
+			} else if strings.HasPrefix(line, "q") && strings.Contains(line, ": pullRequests(") {
+				qAlias, _, _ := strings.Cut(line, ":")
+				data[curRepo][strings.TrimSpace(qAlias)] = map[string]any{"nodes": []any{}}
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	}))
+	defer srv.Close()
+
+	t.Setenv("HERMESH_GITHUB_GRAPHQL_URL", srv.URL)
+	t.Setenv("HERMESH_GITHUB_TEST_TOKEN", "gho_test")
+	t.Setenv("HERMESH_GITHUB_CACHE_TTL_MS", "0")
+
+	eng, _, _ := openTestEngine(t, t.TempDir(), time.Minute)
+	defer eng.Close()
+	owner := OwnerPrincipal("dev_owner", "Owner")
+
+	repo := initGitProject(t)
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v in %s: %v\n%s", args, dir, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	origin := filepath.Join(t.TempDir(), "origin.git")
+	git(repo, "init", "--bare", "-b", "main", origin)
+	git(repo, "remote", "add", "origin", origin)
+	git(repo, "push", "-u", "origin", "main")
+	git(repo, "remote", "set-url", "origin", "https://github.com/hermeshai/hermesh.git")
+	git(repo, "remote", "set-url", "--push", "origin", origin)
+
+	if err := eng.SyncWorkspace("hermesh", repo, "main", identityv1.Workspace_WORKSPACE_WORKTREE, "", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	waitCond := func(id string, desc string, pred func(*sessionv1.Session) bool) *sessionv1.Session {
+		t.Helper()
+		deadline := time.Now().Add(8 * time.Second)
+		for {
+			proj, err := eng.GetSession(ctx, owner, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if pred(proj.Session) {
+				return proj.Session
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out waiting for %s: status=%v git=%+v", desc, proj.Session.Status, proj.Session.GetGitStatus())
+			}
+			time.Sleep(15 * time.Millisecond)
+		}
+	}
+
+	// Turn 1: Agent creates PR #284 (already merged on GitHub).
+	started, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ProjectId:     "hermesh",
+		InitialPrompt: "run gh pr list --state all|https://github.com/hermeshai/hermesh/pull/283\nrun gh pr create --fill|https://github.com/hermeshai/hermesh/pull/284\nsay opened 284",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := started.Session.SessionId
+	s1 := waitCond(sid, "PR #284 merged", func(s *sessionv1.Session) bool {
+		gs := s.GetGitStatus()
+		return s.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE &&
+			len(gs.GetPullRequests()) == 1 &&
+			gs.GetPullRequests()[0].GetNumber() == 284 &&
+			gs.GetPullRequests()[0].GetState() == sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED &&
+			gs.GetState() == sessionv1.GitState_GIT_STATE_MERGED
+	})
+
+	// Intermediate state (like Turn 9): agent checks out a second branch and pushes before opening PR #285.
+	wt := s1.GetWorkspaceStrategy().GetWorktreePath()
+	git(wt, "checkout", "-b", "fix/telegram-dm-thread-mirror-and-routing")
+	if err := os.WriteFile(filepath.Join(wt, "part2.txt"), []byte("routing\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(wt, "-c", "user.name=T", "-c", "user.email=t@h.local", "add", "part2.txt")
+	git(wt, "-c", "user.name=T", "-c", "user.email=t@h.local", "commit", "-m", "fix: dm routing")
+	git(wt, "push", origin, "HEAD:refs/heads/fix/telegram-dm-thread-mirror-and-routing")
+	git(wt, "update-ref", "refs/remotes/origin/fix/telegram-dm-thread-mirror-and-routing", "HEAD")
+
+	refPushed, err := eng.RefreshGitStatusWithOptions(ctx, owner, &sessionv1.RefreshGitStatusRequest{
+		SessionIds: []string{sid},
+		SyncRemote: true,
+	})
+	if err != nil || len(refPushed.Sessions) != 1 {
+		t.Fatalf("RefreshGitStatus intermediate pushed branch: %v, %+v", err, refPushed)
+	}
+	gsMid := refPushed.Sessions[0].GetGitStatus()
+	if gsMid.GetState() != sessionv1.GitState_GIT_STATE_PUSHED ||
+		gsMid.GetBranch() != "fix/telegram-dm-thread-mirror-and-routing" ||
+		gsMid.GetPrNumber() != 0 ||
+		len(gsMid.GetPullRequests()) != 1 ||
+		gsMid.GetPullRequests()[0].GetNumber() != 284 {
+		t.Fatalf("expected new pushed branch to stay PUSHED while retaining PR #284 in pull_requests, got %+v", gsMid)
+	}
+
+	// Turn 2: Agent creates PR #285 on the second branch (OPEN while #284 is MERGED).
+	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{
+		SessionId: sid,
+		Text:      "run gh pr create --fill|https://github.com/hermeshai/hermesh/pull/285\nsay opened 285",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s2 := waitCond(sid, "both PR #284 (MERGED) and PR #285 (OPEN) tracked", func(s *sessionv1.Session) bool {
+		gs := s.GetGitStatus()
+		prs := gs.GetPullRequests()
+		return s.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE &&
+			len(prs) == 2 &&
+			prs[0].GetNumber() == 284 &&
+			prs[0].GetState() == sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED &&
+			prs[1].GetNumber() == 285 &&
+			prs[1].GetState() == sessionv1.PullRequestState_PULL_REQUEST_STATE_OPEN &&
+			prs[1].GetTitle() == "Channels/Her: stop mirroring owner app prompts"
+	})
+	// Rolled-up session state must reflect the still-OPEN PR #285 (PUSHED), not prematurely MERGED.
+	if s2.GetGitStatus().GetState() != sessionv1.GitState_GIT_STATE_PUSHED ||
+		s2.GetGitStatus().GetPrNumber() != 285 ||
+		s2.GetGitStatus().GetPrState() != sessionv1.PullRequestState_PULL_REQUEST_STATE_OPEN {
+		t.Fatalf("expected rolled-up status to prioritize open PR #285, got %+v", s2.GetGitStatus())
+	}
+
+	// Legacy backfill check: simulate a pre-upgrade session record on disk that only persisted scalar PR #285
+	// with empty PullRequests, and verify RefreshGitStatus backfills [#284, #285] in chronological order
+	// and resolves #284's MERGED state without mutating UpdatedAt.
+	updatedBefore := s2.UpdatedAt.AsTime()
+	_, err = eng.st.Mutate(func(tx *store.Tx) error {
+		cur, gErr := tx.GetSession(sid)
+		if gErr != nil {
+			return gErr
+		}
+		cur.GitStatus.PullRequests = nil
+		return tx.PutSessionPreserveUpdatedAt(cur)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	backfilledRes, err := eng.RefreshGitStatusWithOptions(ctx, owner, &sessionv1.RefreshGitStatusRequest{
+		SessionIds: []string{sid},
+		SyncRemote: true,
+	})
+	if err != nil || len(backfilledRes.Sessions) != 1 {
+		t.Fatalf("RefreshGitStatus legacy backfill failed: %v, %+v", err, backfilledRes)
+	}
+	bfSess := backfilledRes.Sessions[0]
+	if !bfSess.UpdatedAt.AsTime().Equal(updatedBefore) {
+		t.Fatalf("legacy backfill mutated UpdatedAt: got %v, want %v", bfSess.UpdatedAt.AsTime(), updatedBefore)
+	}
+	bfPRs := bfSess.GetGitStatus().GetPullRequests()
+	if len(bfPRs) != 2 ||
+		bfPRs[0].GetNumber() != 284 || bfPRs[0].GetState() != sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED ||
+		bfPRs[1].GetNumber() != 285 || bfPRs[1].GetState() != sessionv1.PullRequestState_PULL_REQUEST_STATE_OPEN {
+		t.Fatalf("unexpected backfilled PRs: %+v", bfPRs)
+	}
+
+	// Finally merge PR #285 on GitHub -> rolled-up status transitions to MERGED and further refreshes make 0 GraphQL calls.
+	mu.Lock()
+	pr285State = "MERGED"
+	mu.Unlock()
+
+	finalRes, err := eng.RefreshGitStatusWithOptions(ctx, owner, &sessionv1.RefreshGitStatusRequest{
+		SessionIds: []string{sid},
+		SyncRemote: true,
+	})
+	if err != nil || len(finalRes.Sessions) != 1 {
+		t.Fatalf("RefreshGitStatus final merge failed: %v, %+v", err, finalRes)
+	}
+	finalGS := finalRes.Sessions[0].GetGitStatus()
+	if finalGS.GetState() != sessionv1.GitState_GIT_STATE_MERGED ||
+		finalGS.GetPrState() != sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED ||
+		len(finalGS.GetPullRequests()) != 2 ||
+		finalGS.GetPullRequests()[1].GetState() != sessionv1.PullRequestState_PULL_REQUEST_STATE_MERGED {
+		t.Fatalf("expected all PRs and rolled-up status MERGED, got %+v", finalGS)
+	}
+	callsBefore := gqlCalls.Load()
+	if _, err := eng.RefreshGitStatus(ctx, owner, []string{sid}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(60 * time.Millisecond)
+	if gqlCalls.Load() != callsBefore {
+		t.Fatalf("expected 0 GraphQL requests once all tracked PRs are MERGED, got %d -> %d", callsBefore, gqlCalls.Load())
+	}
+}

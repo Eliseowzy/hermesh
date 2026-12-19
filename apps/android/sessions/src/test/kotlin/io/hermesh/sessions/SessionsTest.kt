@@ -546,6 +546,38 @@ class SessionsTest {
         val closedPR = withGit("prClosed", state = PUSHED).with { git(PUSHED, 71, PullRequestState.PULL_REQUEST_STATE_CLOSED) }
         assertNull(closedPR.gitMark)
         assertEquals(listOf("prDraft"), sessionsNeedingGitRefresh(listOf(draftPR, closedPR)))
+
+        val pr284 = SessionOuterClass.SessionPullRequest.newBuilder()
+            .setNumber(284)
+            .setUrl("https://github.com/hermeshai/hermesh/pull/284")
+            .setState(PullRequestState.PULL_REQUEST_STATE_MERGED)
+            .setBaseRef("main")
+            .setHeadRef("fix/topic-titles")
+            .build()
+        val pr285 = SessionOuterClass.SessionPullRequest.newBuilder()
+            .setNumber(285)
+            .setUrl("https://github.com/hermeshai/hermesh/pull/285")
+            .setState(PullRequestState.PULL_REQUEST_STATE_OPEN)
+            .setBaseRef("main")
+            .setHeadRef("fix/dm-routing")
+            .build()
+        val multiOpen = withGit("multiOpen", state = PUSHED).toBuilder().apply {
+            setGitStatus(gitStatus.toBuilder().setBranch("fix/dm-routing").addPullRequests(pr284).addPullRequests(pr285))
+        }.build()
+        assertEquals(listOf(284, 285), multiOpen.gitStatus.trackedPullRequests.map { it.number })
+        assertEquals(GitMark.Pushed, multiOpen.gitMark)
+        assertTrue(multiOpen.needsGitRefresh)
+
+        val multiClosedAndMerged = multiOpen.toBuilder().apply {
+            setGitStatus(
+                gitStatus.toBuilder()
+                    .setState(MERGED)
+                    .setPullRequests(0, pr284.toBuilder().setState(PullRequestState.PULL_REQUEST_STATE_CLOSED))
+                    .setPullRequests(1, pr285.toBuilder().setState(PullRequestState.PULL_REQUEST_STATE_MERGED)),
+            )
+        }.build()
+        assertEquals(GitMark.Merged, multiClosedAndMerged.gitMark)
+        assertFalse(multiClosedAndMerged.needsGitRefresh)
     }
 
     @Test fun pausedQueueAndDaemonRestartFailureSemantics() {

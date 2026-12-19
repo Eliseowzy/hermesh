@@ -27,6 +27,72 @@ typealias SessionCursor = SessionOuterClass.SessionCursor
 
 enum class GitMark { Pushed, Draft, Merged }
 
+data class TrackedPullRequest(
+    val url: String,
+    val number: Int,
+    val state: PullRequestState,
+    val title: String = "",
+    val baseRef: String = "",
+    val headRef: String = "",
+    val repoUrl: String = "",
+)
+
+val SessionOuterClass.GitStatus.trackedPullRequests: List<TrackedPullRequest>
+    get() {
+        if (pullRequestsCount > 0) {
+            val mapped = pullRequestsList.mapNotNull { pr ->
+                if (pr.number <= 0 && pr.url.isEmpty()) return@mapNotNull null
+                TrackedPullRequest(
+                    url = pr.url,
+                    number = pr.number,
+                    state = pr.state,
+                    title = pr.title,
+                    baseRef = pr.baseRef,
+                    headRef = pr.headRef,
+                    repoUrl = pr.repoUrl,
+                )
+            }
+            if (mapped.isNotEmpty()) return mapped
+        }
+        if (prNumber > 0 || prUrl.isNotEmpty()) {
+            return listOf(
+                TrackedPullRequest(
+                    url = prUrl,
+                    number = prNumber,
+                    state = prState,
+                    title = prTitle,
+                    baseRef = targetRef,
+                    headRef = branch,
+                    repoUrl = repoUrl,
+                ),
+            )
+        }
+        return emptyList()
+    }
+
+val SessionOuterClass.GitStatus.primaryTrackedPullRequest: TrackedPullRequest?
+    get() {
+        var best: TrackedPullRequest? = null
+        var bestRank = 0
+        for (pr in trackedPullRequests) {
+            val rank = when (pr.state) {
+                PullRequestState.PULL_REQUEST_STATE_CLOSED -> 1
+                PullRequestState.PULL_REQUEST_STATE_MERGED -> 2
+                PullRequestState.PULL_REQUEST_STATE_DRAFT -> 3
+                else -> 4
+            }
+            if (best == null || rank >= bestRank) {
+                best = pr
+                bestRank = rank
+            }
+        }
+        return best
+    }
+
+fun SessionOuterClass.GitStatus.hasUntrackedPushedBranch(prs: List<TrackedPullRequest>): Boolean =
+    state == GitState.GIT_STATE_PUSHED && branch.isNotEmpty() && prs.isNotEmpty() &&
+        prs.all { it.headRef.isNotEmpty() && it.headRef != branch }
+
 enum class DiffBlock { Add, Del, Empty }
 
 /** A timestamp's instant; null for an unset timestamp. */
@@ -97,13 +163,24 @@ val Session.herParentId: String?
 val Session.gitMark: GitMark?
     get() {
         if (needsAttention || isActive || status == SessionStatus.SESSION_STATUS_UNSPECIFIED || !hasGitStatus()) return null
-        when (gitStatus.prState) {
-            PullRequestState.PULL_REQUEST_STATE_CLOSED -> return null
-            PullRequestState.PULL_REQUEST_STATE_MERGED -> return GitMark.Merged
-            PullRequestState.PULL_REQUEST_STATE_DRAFT -> if (gitStatus.state == GitState.GIT_STATE_PUSHED) return GitMark.Draft
-            else -> {}
+        val st = gitStatus.state
+        if (st == GitState.GIT_STATE_DIRTY || st == GitState.GIT_STATE_UNPUSHED) return null
+        val prs = gitStatus.trackedPullRequests
+        if (gitStatus.hasUntrackedPushedBranch(prs)) return GitMark.Pushed
+        val primary = gitStatus.primaryTrackedPullRequest
+        if (primary != null) {
+            return when (primary.state) {
+                PullRequestState.PULL_REQUEST_STATE_CLOSED -> null
+                PullRequestState.PULL_REQUEST_STATE_MERGED -> GitMark.Merged
+                PullRequestState.PULL_REQUEST_STATE_DRAFT -> when {
+                    st == GitState.GIT_STATE_PUSHED -> GitMark.Draft
+                    prs.any { it.state == PullRequestState.PULL_REQUEST_STATE_MERGED } -> GitMark.Merged
+                    else -> null
+                }
+                else -> if (st == GitState.GIT_STATE_PUSHED || st == GitState.GIT_STATE_MERGED) GitMark.Pushed else null
+            }
         }
-        return when (gitStatus.state) {
+        return when (st) {
             GitState.GIT_STATE_PUSHED -> GitMark.Pushed
             GitState.GIT_STATE_MERGED -> GitMark.Merged
             else -> null

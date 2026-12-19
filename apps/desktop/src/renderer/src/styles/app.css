@@ -478,14 +478,18 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .shover-git.merged{--git-c:var(--gh-merge);background:var(--gh-merge-bg);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-merge) 16%,transparent)}
 .shover-git.unpushed{--git-c:var(--gh-ahead);background:var(--gh-ahead-bg);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-ahead) 16%,transparent)}
 .shover-git.dirty{--git-c:var(--gh-dirty);background:var(--gh-dirty-bg);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gh-dirty) 16%,transparent)}
-/* A project group session's: its repositories on a plain ground, only each state line coloured (GitDeliveryBox.tsx). */
-.shover-git.shover-group{background:var(--fill);box-shadow:inset 0 0 0 .5px var(--sep)}
+/* A project group session's (or mixed-state multi-PR session's): plain ground, each state line coloured (GitDeliveryBox.tsx). */
+.shover-git.shover-group,.shover-git.shover-multi-pr{background:var(--fill);box-shadow:inset 0 0 0 .5px var(--sep)}
+.shover-pr-head.pushed{--git-c:var(--gh-push)}
+.shover-pr-head.merged{--git-c:var(--gh-merge)}
+.shover-pr-head.clean{--git-c:var(--l2)}
 .shover-repos{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:6px}
-.shover-repo{--git-c:var(--l3);display:flex;flex-direction:column;gap:1px;min-width:0}
-.shover-repo.pushed{--git-c:var(--gh-push)}
-.shover-repo.merged{--git-c:var(--gh-merge)}
-.shover-repo.unpushed{--git-c:var(--gh-ahead)}
-.shover-repo.dirty{--git-c:var(--gh-dirty)}
+.shover-repo{--git-c:var(--l3);display:flex;flex-direction:column;gap:2px;min-width:0}
+.shover-repo.pushed,.shover-repo-state.pushed{--git-c:var(--gh-push)}
+.shover-repo.merged,.shover-repo-state.merged{--git-c:var(--gh-merge)}
+.shover-repo.unpushed,.shover-repo-state.unpushed{--git-c:var(--gh-ahead)}
+.shover-repo.dirty,.shover-repo-state.dirty{--git-c:var(--gh-dirty)}
+.shover-repo-state.clean{--git-c:var(--l2)}
 .shover-repo-name{font-size:12px;font-weight:var(--font-weight-medium);color:var(--l1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .shover-repo-state{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--git-c);min-width:0}
 .shover-repo-state a{color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:3px}
@@ -528,6 +532,8 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .shover-sha.is-link{display:inline-flex;align-items:center;gap:2px;text-decoration:none;cursor:pointer;border-radius:3px;padding:0 2px;margin:0 -2px;transition:color .12s,background .12s}
 .shover-sha.is-link:hover{color:var(--l1);background:var(--fill2);text-decoration:underline;text-underline-offset:2px}
 .shover-sha.is-link:hover .shover-ext{opacity:1;transform:translate(.5px,-.5px)}
+.shover-row-pr.pushed>.ic,.shover-row-pr.pushed .shover-pr-link,.shover-row-pr.pushed .shover-pr-label{color:var(--gh-push)}
+.shover-row-pr.merged>.ic,.shover-row-pr.merged .shover-pr-link,.shover-row-pr.merged .shover-pr-label{color:var(--gh-merge)}
 .shover-row-pr .shover-pr-link{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:100%;color:var(--l1);text-decoration:none;cursor:pointer;border-radius:4px;outline-offset:2px}
 .shover-row-pr .shover-pr-link:hover .shover-pr-label{text-decoration:underline;text-underline-offset:2px}
 .shover-row-pr .shover-pr-link:hover .shover-ext{opacity:1;transform:translate(.5px,-.5px)}

@@ -1016,7 +1016,7 @@ async fn browser_act_reuses_a_verified_task_and_returns_drift_to_the_model() {
 
 #[tokio::test]
 async fn checkout_needs_a_fresh_confirmation_even_with_a_site_grant() {
-    let Some(mut h) = harness(PermissionMode::BypassPermissions, true, &[("ORIGIN", "act")]).await else { return };
+    let Some(mut h) = harness(PermissionMode::Auto, true, &[("ORIGIN", "act")]).await else { return };
     h.api.push(Script::tool_call("open", "browser_navigate", json!({ "url": format!("{}/orders", h.origin) })));
     h.api.push(Script::text("opened"));
     run(&mut h.kernel, "review").await;
@@ -1037,6 +1037,14 @@ async fn checkout_needs_a_fresh_confirmation_even_with_a_site_grant() {
         until(&mut h.kernel, |m| matches!(m, EventMsg::TaskCompleted { .. })).await;
         assert_eq!(beats(&h.origin, "ordered"), sent);
     }
+
+    // Switching to Full Access (BypassPermissions) runs consequential actions without asking.
+    h.kernel.submit(Op::SetPermissionMode { mode: PermissionMode::BypassPermissions }).await.unwrap();
+    h.api.push(Script::tool_call("bypass", "browser_act", args));
+    h.api.push(Script::text("done"));
+    let result = run(&mut h.kernel, "submit order").await;
+    assert!(!asked(&result.events));
+    assert_eq!(beats(&h.origin, "ordered"), 2);
     h.kernel.shutdown().await;
 }
 

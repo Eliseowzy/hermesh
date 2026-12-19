@@ -430,19 +430,23 @@ test("a session linked to a GitHub PR shows draft, open, and remote merge states
   await expect(refRow.locator(".smeta [role=img]")).toHaveCount(0);
 
   // Creating a PR via `gh pr create` binds the session even when the session's own worktree has 0 commits (cross-repo workflow).
-  await cli(
-    "session",
-    "start",
-    "--project",
-    "demo",
-    "--agent",
-    "gemini",
-    "--title",
-    "跨仓提交PR",
-    "--prompt",
-    "shell echo https://github.com/hermeshai/hermesh/pull/71 && echo gh pr create --fill\nsay PR 已创建",
-    "--wait",
-  );
+  const crossPrSession = JSON.parse(
+    await cli(
+      "session",
+      "start",
+      "--project",
+      "demo",
+      "--agent",
+      "gemini",
+      "--title",
+      "跨仓提交PR",
+      "--prompt",
+      "shell echo https://github.com/hermeshai/hermesh/pull/71 && echo gh pr create --fill\nsay PR 已创建",
+      "--wait",
+      "-o",
+      "json",
+    ),
+  ).session as { session_id: string };
   const prRow = list.getByRole("listitem").filter({ hasText: "跨仓提交PR" });
   await expect(prRow).toBeVisible();
   await prRow.click();
@@ -508,6 +512,67 @@ test("a session linked to a GitHub PR shows draft, open, and remote merge states
     await expect(card).toContainText("PR #71 · 已合并至 main", { timeout: 3_000 });
   }).toPass({ timeout: 15_000 });
   await expect(card).toContainText("代码改动已合入 main");
+  await page.locator(".side-h").hover();
+
+  // Opening a second PR (#72, OPEN) in the SAME session tracks both #71 (Merged) and #72 (Open):
+  // sidebar row shows the single rolled-up active pushed mark, hover card lists every PR with its
+  // own status & link, and the composer capsule shows `#72 +1` with both PRs in its popover.
+  await setPR({
+    key: "hermeshai/hermesh#72",
+    number: 72,
+    url: "https://github.com/hermeshai/hermesh/pull/72",
+    title: "Telegram: follow-up DM routing fix",
+    state: "OPEN",
+    isDraft: false,
+    baseRefName: "main",
+  });
+  await cli(
+    "session",
+    "send",
+    crossPrSession.session_id,
+    "--message",
+    "shell echo https://github.com/hermeshai/hermesh/pull/72 && echo gh pr create --fill\nsay 第二个 PR 已创建",
+    "--wait",
+  );
+  await prRow.click();
+  await page.locator(".side-h").hover();
+  await expect(prRow.getByRole("img", { name: "已推送" })).toBeVisible({ timeout: 10_000 });
+  await expect(async () => {
+    await page.locator(".side-h").hover();
+    await prRow.hover();
+    await expect(card).toContainText("PR #71 · 已合并至 main", { timeout: 3_000 });
+    await expect(card).toContainText("PR #72 · 已开启", { timeout: 3_000 });
+  }).toPass({ timeout: 15_000 });
+  await page.locator(".side-h").hover();
+
+  const capsuleBtn = page.getByTestId("session-git-capsule-branch");
+  await expect(capsuleBtn).toContainText("#72");
+  await expect(capsuleBtn).toContainText("+1");
+  await capsuleBtn.click();
+  const popover = page.getByTestId("session-git-popover");
+  await expect(popover).toContainText("PR #71 · 已合并至 main");
+  await expect(popover).toContainText("PR #72 · 已开启");
+  await page.keyboard.press("Escape");
+
+  // Once PR #72 also merges, the sidebar row rolls up to Merged while keeping both PRs listed.
+  await setPR({
+    key: "hermeshai/hermesh#72",
+    number: 72,
+    url: "https://github.com/hermeshai/hermesh/pull/72",
+    title: "Telegram: follow-up DM routing fix",
+    state: "MERGED",
+    isDraft: false,
+    baseRefName: "main",
+  });
+  await page.waitForTimeout(5100);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(prRow.getByRole("img", { name: "已合并" })).toBeVisible({ timeout: 10_000 });
+  await expect(async () => {
+    await page.locator(".side-h").hover();
+    await prRow.hover();
+    await expect(card).toContainText("PR #71 · 已合并至 main", { timeout: 3_000 });
+    await expect(card).toContainText("PR #72 · 已合并至 main", { timeout: 3_000 });
+  }).toPass({ timeout: 15_000 });
   await page.locator(".side-h").hover();
 
   // A dirty session with a linked cross-repo PR keeps the uncommitted warning as primary

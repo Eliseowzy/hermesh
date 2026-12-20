@@ -1,3 +1,5 @@
 - **Think before coding:** State assumptions and trade-offs explicitly. When a requirement is ambiguous, ask rather than guessing; push back if a simpler approach exists.
 - **Simplicity & surgical scope:** Solve only what was asked with the least code—no speculative abstractions, flags, or impossible-case handling. Touch only lines required by the task; mention unrelated dead code instead of deleting it.
 - **Verify end-to-end:** Define verifiable checks before editing and test real user-facing entrypoints alongside unit tests. Run `make lint` before calling work done.
+- **Office integration:** Implement reusable editor features in BetterOffice first. Keep menus, shortcuts, file names and save feedback there. Hermesh owns native dialogs, disk I/O, drafts and collaboration. Push and verify the BetterOffice commit before updating Hermesh's pinned SDK and engine references.
+- **Evaluation reports:** Report whether the user's task succeeded. Check the actual actions and answer meaning, and count formatting differences as failures only when the task requires a specific format. Keep raw grader scores and adjudication notes in audit files only.

@@ -163,6 +163,13 @@ final class HerChat {
     @ObservationIgnored var signInStarted: Set<String> = []
     /// Pictures Her sent, read from the machine, by path; nil for one that can't be shown.
     var pictures: [String: UIImage?] = [:]
+    /// Where the owner left off in Her's files, on any device (reading/list), by what each is kept by
+    /// (docs/her-reading.md §3), with the places left here and not sent yet over them.
+    private(set) var places: [String: Int] = [:]
+    /// Places left here that could not be sent: they go with the next list read.
+    @ObservationIgnored private var unsentPlaces: [String: JSON] = [:]
+    /// The file put away part way, as a row over the box: tapped, it opens where it was left.
+    var putAway: HerFile?
     /// What the owner wrote and has not sent.
     var draft = HerDraft() {
         didSet {
@@ -755,6 +762,32 @@ final class HerChat {
     /// page that saw it is leaving, and its hold on the environment's connection with it.
     func seeDeliveries(bot: String, upTo seq: Int) async {
         _ = try? await callAlone("deliveries/seen", ["bot_id": .string(bot), "seq": .number(Double(seq))])
+    }
+
+    /// Where the owner left off in Her's files, read again when her row says a place moved; places left here and not
+    /// sent yet go first.
+    func loadPlaces(bot: String) async {
+        for (key, p) in unsentPlaces where (try? await callAlone("reading/set", p)) != nil {
+            unsentPlaces[key] = nil
+        }
+        guard let list = try? await callAlone("reading/list", ["bot_id": .string(bot)]) else { return }
+        var next = herReadingPlaces(list)
+        for (key, p) in unsentPlaces { next[key] = p["at"].int }
+        places = next
+    }
+
+    /// The owner left a file at `at` (ten-thousandths): kept here at once, and on Her's machine for every device.
+    func leave(_ f: HerFile, at: Int) {
+        guard let bot = bot?.id else { return }
+        let key = f.readingKey
+        places[key] = at
+        var fields: [String: JSON] = ["bot_id": .string(bot), "path": .string(f.path), "at": .number(Double(at))]
+        if let sha = f.sha256 { fields["sha256"] = .string(sha) }
+        let p = JSON.object(fields)
+        unsentPlaces[key] = p
+        Task {
+            if (try? await callAlone("reading/set", p)) != nil, unsentPlaces[key] == p { unsentPlaces[key] = nil }
+        }
     }
 
     /// A request to her on a connection of its own (HerCall without one): it goes at once, without waiting for the

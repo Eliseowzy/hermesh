@@ -8,6 +8,12 @@ import type { Store } from "./store";
 // pages change: only a window too narrow changes it. What gave way can
 // still be asked for: it then shows over the conversation instead of beside
 // it (a peek) until it is put away, or the selection changes.
+//
+// A panel beside the conversation (Her's files, a session's side panel) can ask for the sidebar's room while it is
+// open (docs/her-reading.md §2.3): where the window cannot hold the sidebar, the conversation and the panel at their
+// widths, the sidebar gives way, and comes back when the panel goes; an enlarged panel has the window to itself.
+// What the person does wins: the sidebar brought back stays while that panel is open, and brought back while a panel
+// is enlarged it stays in every enlarged panel, until they put it away there.
 
 /** Widths (px): the sidebar's default and drag bounds, the room the info card keeps on the conversation's right. */
 export const sidebarWidth = 288;
@@ -25,6 +31,28 @@ export function clampSidebarWidth(width: number, windowWidth?: number): number {
   return Math.round(Math.min(max, Math.max(sidebarMin, width)));
 }
 
+/** Why the sidebar gives way to a panel beside the conversation: no room for the three, or the panel enlarged. */
+export type SideYield = "beside" | "max" | null;
+
+/** Whether a panel beside the conversation has the sidebar give way, as the person's choices have it. */
+const yielded = (st: Pick<Store, "sideYield" | "sideKept" | "sideInMax">) => (st.sideYield === "beside" && !st.sideKept) || (st.sideYield === "max" && !st.sideInMax);
+
+/** What a panel of width `panel` beside a conversation of at least `conversation` asks of the sidebar now. */
+export function sideYieldFor(st: Pick<Store, "width" | "sidebarWidth">, open: boolean, max: boolean, conversation: number, panel: number): SideYield {
+  if (!open) return null;
+  if (max) return "max";
+  return st.width < clampSidebarWidth(st.sidebarWidth) + conversation + panel ? "beside" : null;
+}
+
+/** Tells the window what the panel asks of the sidebar, and that it asks nothing once it goes. */
+export function useSidebarYield(st: Store, want: SideYield) {
+  const { sideYield, set } = st;
+  useEffect(() => {
+    if (sideYield !== want) set(want ? { sideYield: want } : { sideYield: null, sideKept: false });
+  }, [want, sideYield, set]);
+  useEffect(() => () => set({ sideYield: null, sideKept: false }), [set]);
+}
+
 /** What is over the conversation for now, though there is no room for it beside it. */
 export type Peek = "sidebar" | "card" | null;
 
@@ -36,11 +64,12 @@ export type Layout = {
 };
 
 /** The layout at the window's width, as the person's choices and the peek have it. */
-export function layoutOf(st: Pick<Store, "sidebar" | "inspector" | "peek" | "width"> & { sidebarWidth?: number }): Layout {
+export function layoutOf(st: Pick<Store, "sidebar" | "inspector" | "peek" | "width"> & Partial<Pick<Store, "sideYield" | "sideKept" | "sideInMax">> & { sidebarWidth?: number }): Layout {
   const sw = st.sidebarWidth === undefined ? sidebarWidth : clampSidebarWidth(st.sidebarWidth);
   const width = st.width;
   const sidebarFits = width >= sw + conversationMin;
-  const sidebar = sidebarFits ? (st.sidebar ? "docked" : "hidden") : st.peek === "sidebar" ? "over" : "hidden";
+  const gave = yielded({ sideYield: st.sideYield ?? null, sideKept: !!st.sideKept, sideInMax: !!st.sideInMax });
+  const sidebar = sidebarFits ? (st.sidebar && !gave ? "docked" : "hidden") : st.peek === "sidebar" ? "over" : "hidden";
   const content = width - (sidebar === "docked" ? sw : 0);
   // The card gives way first: where the expanded sidebar has room, the card has too.
   const cardFits = sidebarFits && content >= conversationMin + cardRoom;
@@ -57,10 +86,18 @@ export function usePeekEnd(st: Store) {
   }, [ended, st.set]);
 }
 
-/** Shows or hides the sidebar: beside the conversation when there is room (the person's choice, kept), else over it for now. */
+/**
+ * Shows or hides the sidebar: beside the conversation when there is room (the person's choice, kept), else over it for
+ * now. Where a panel had it give way, showing it is kept for that panel (for every enlarged one, when enlarged), and
+ * hiding it again gives the room back to the panel.
+ */
 export function setSidebar(st: Store, show: boolean) {
-  const fits = layoutOf({ ...st, sidebar: true, peek: null }).sidebar === "docked";
-  st.set(fits ? { sidebar: show, peek: null } : { peek: show ? "sidebar" : null });
+  const fits = layoutOf({ ...st, sidebar: true, sideYield: null, peek: null }).sidebar === "docked";
+  if (!fits) return st.set({ peek: show ? "sidebar" : null });
+  if (show && st.sidebar && yielded(st)) return st.set(st.sideYield === "max" ? { sideInMax: true, peek: null } : { sideKept: true, peek: null });
+  if (!show && st.sideYield === "max" && st.sideInMax) return st.set({ sideInMax: false, peek: null });
+  if (!show && st.sideYield === "beside" && st.sideKept) return st.set({ sideKept: false, peek: null });
+  st.set({ sidebar: show, peek: null });
 }
 
 /** Shows or hides the info card, the background tasks put away: kept beside the conversation when there is room, else over it for now. */

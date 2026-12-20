@@ -33,6 +33,16 @@ extension DemoService {
         case "DeleteHerWaiting":
             herWaiting.removeAll { $0.id == r["id"] as? String }
             return try Hermesh_Local_V1_DeleteHerWaitingResponse().jsonUTF8Data()
+        case "HerDownload":
+            // A file she sent, brought here: long enough to read part way, put away and pick up again.
+            let name = ((r["path"] as? String ?? "file.md") as NSString).lastPathComponent
+            let dir = URL(fileURLWithPath: r["localDir"] as? String ?? NSTemporaryDirectory())
+            let to = dir.appendingPathComponent(name)
+            let text = name.hasSuffix(".md")
+                ? "# \(name)\n\n" + (1 ... 80).map { "第 \($0) 段：读到一半收起来，处理完对话再回来接着读。" }.joined(separator: "\n\n")
+                : (1 ... 200).map { "echo \($0)" }.joined(separator: "\n")
+            try Data(text.utf8).write(to: to)
+            return try Hermesh_Local_V1_HerDownloadResponse.with { $0.localPath = to.path }.jsonUTF8Data()
         default:
             return nil
         }

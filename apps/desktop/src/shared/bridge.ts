@@ -178,6 +178,8 @@ export type Bridge = {
   revealSessionFile(file: SessionFileRef): Promise<boolean>;
   /** Saves a file from an assistant's folder on its machine to Downloads, and shows it there; `sha`: a file Her sent, from this computer's copy when it has one. */
   saveHerFile(machineId: string, botId: string, path: string, sha?: string): Promise<void>;
+  /** macOS's share menu for a file from an assistant's folder, at `at` in the window (nothing elsewhere); `sha`: a file Her sent. */
+  shareHerFile(machineId: string, botId: string, path: string, sha?: string, at?: { x: number; y: number }): Promise<void>;
   /** A file from an assistant's folder on its machine, read whole to show in the window (a PDF); with `sha`, a file Her sent, kept on this computer by its hash once read (docs/her-deliverables.md §4.5). */
   readHerFile(machineId: string, botId: string, path: string, sha?: string): Promise<Uint8Array>;
   /** Which of the files Her sent this computer keeps, by their hash: [hash, name] each. */

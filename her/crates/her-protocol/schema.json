@@ -665,6 +665,12 @@
       "$ref": "#/definitions/ProvidersUpdateParams"
     },
     {
+      "$ref": "#/definitions/ReadingListResult"
+    },
+    {
+      "$ref": "#/definitions/ReadingSetParams"
+    },
+    {
       "$ref": "#/definitions/ResourceReadParams"
     },
     {
@@ -2310,6 +2316,12 @@
         },
         "pinned": {
           "type": "boolean"
+        },
+        "reading_latest": {
+          "description": "The latest place left in a file (`reading/set`): the places changed when this moves.",
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
         },
         "routines": {
           "description": "Its routines, oldest first (docs/kernel/routine-design.md §8).",
@@ -18699,6 +18711,100 @@
         }
       ]
     },
+    "ReadingListResult": {
+      "description": "Result of `reading/list`: the latest places left, the latest first, at most 500.",
+      "properties": {
+        "places": {
+          "items": {
+            "$ref": "#/definitions/ReadingPlace"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "places"
+      ],
+      "type": "object"
+    },
+    "ReadingPlace": {
+      "description": "A place left in a file (`reading/list`).",
+      "properties": {
+        "at": {
+          "description": "In ten-thousandths: 10000 is the end.",
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "page": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "seq": {
+          "description": "Grows with every place left: the latest is the bot's `reading_latest`.",
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "path",
+        "seq"
+      ],
+      "type": "object"
+    },
+    "ReadingSetParams": {
+      "description": "Where the owner left off in a file the bot sent (docs/her-reading.md §3): what every device opens it at, and what a file's card says of it.",
+      "properties": {
+        "at": {
+          "description": "How far through it, in ten-thousandths: 10000 is its end.",
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "bot_id": {
+          "type": "string"
+        },
+        "page": {
+          "description": "The page a PDF was left at, from 1.",
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "path": {
+          "description": "The file, as sent: where it was, and its content's SHA-256 when known. One content is one file to read, wherever it was sent from; without the hash, the path is.",
+          "type": "string"
+        },
+        "sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "bot_id",
+        "path"
+      ],
+      "type": "object"
+    },
     "Rect": {
       "description": "A rectangle on a page: `x0 < x1`, `y0 < y1`.",
       "properties": {
@@ -24602,6 +24708,14 @@
       "params": "ProvidersUpdateParams",
       "result": "ProvidersAddResult"
     },
+    "reading/list": {
+      "params": "BotIdParams",
+      "result": "ReadingListResult"
+    },
+    "reading/set": {
+      "params": "ReadingSetParams",
+      "result": "Empty"
+    },
     "resource/read": {
       "params": "ResourceReadParams",
       "result": "ResourceReadResult"
@@ -24949,6 +25063,8 @@
       "providers/add": "experimental",
       "providers/remove": "experimental",
       "providers/update": "experimental",
+      "reading/list": "stable",
+      "reading/set": "stable",
       "resource/read": "stable",
       "server/shutdown": "stable",
       "session/archive": "stable",

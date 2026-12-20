@@ -307,7 +307,8 @@
       "gone": "삭제됨",
       "count_other": "파일 {{count}}개",
       "clear": "모든 출처 보기"
-    }
+    },
+    "readTo": "{{pct}}% 읽음"
   },
   "pdf": {
     "at": "{{page}}페이지",
@@ -358,7 +359,13 @@
     "wrongPassword": "비밀번호가 올바르지 않습니다. 다시 시도하세요.",
     "unlock": "열기",
     "showPassword": "비밀번호 보기",
-    "hidePassword": "비밀번호 가리기"
+    "hidePassword": "비밀번호 가리기",
+    "share": "공유",
+    "shareTo": "공유…",
+    "enlarge": "확대",
+    "restore": "원래 크기로",
+    "showPanel": "사이드 패널 보기",
+    "hidePanel": "사이드 패널 가리기"
   },
   "composer": {
     "label": "메시지",

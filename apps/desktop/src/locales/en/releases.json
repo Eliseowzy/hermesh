@@ -3,6 +3,20 @@
     "improvements": [],
     "fixes": []
   },
+  "0.8.3": {
+    "improvements": [
+      "Read files sent by Her right beside the conversation and pick up where you left off on any device: on Desktop, Markdown and plain-text files now open as tabs alongside PDFs with Hide/Show Side Panel, Enlarge view and macOS Share; on iPhone, the header steps aside as you read and pulling a file down leaves a quick-resume bar above Her's composer, while file cards show reading progress across devices.",
+      "Coding sessions now track and display every pull request linked to the task across Desktop, iOS and Android: sidebar rows keep a single rolled-up status mark while hover cards, search and long-press previews, and the composer Git popover list each PR with its live status and GitHub link (showing #primary +N when multiple PRs exist).",
+      "Telegram private-chat topics with placeholder names now auto-generate titles and sync them back to Telegram; edits made to Telegram topic names stay in sync, and Her channel sessions can be renamed directly across Desktop, iOS and Android.",
+      "Smoother, lower-CPU reply streaming on Desktop: removed a page-wide CSS :has() selector, batched streaming deltas into paced frames, fixed the line reveal gate timer on slow streams, and switched newly revealed lines to compositor-friendly opacity fades.",
+      "Her in Full Access mode now honors bypass-permissions for consequential browser actions without interrupting for confirmation prompts (while keeping single-shot confirmation in Manual, Accept Edits and Auto modes); added an opt-in experimental cua_run batched desktop automation tool ([desktop] run = true) to cut multi-step round-trips."
+    ],
+    "fixes": [
+      "Clicking http:// links in Desktop conversations now opens them in your browser alongside https:// links (while continuing to reject unsafe protocols), and fixed a 5px visual gap above sticky group headers in Desktop dropdown menus.",
+      "Fixed a false \"Can't reach\" connection error on iOS when taking more than a second to pick a model for Her by keeping the environment connection open inside a dedicated model-picker page.",
+      "Fixed Her chat channels echoing app-sent prompts as owner bot bubbles in private Telegram DM threads, preserved inline images in mirrored messages instead of sending blank bubbles, and prevented non-main conversations from overwriting Her's cached main snapshot or reusing another conversation's open connection."
+    ]
+  },
   "0.8.2": {
     "improvements": [
       "Project icons in the Desktop sidebar and New Session view: automatically detected locally from each repository's own assets with fallback colored initial tiles, plus a picker panel to choose another found icon or color, toggle initials, reset to automatic, or rescan.",

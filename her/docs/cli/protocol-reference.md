@@ -75,6 +75,8 @@ Protocol version 2. Generated from `her protocol schema` by `tools/gen-protocol-
 | `opencode/status` | — | `OpenCodeStatus` |  |
 | `pdf/read` | `PdfReadParams` | `PdfReadResult` | Read-only PDF access for a device attached to a bot. Never returns tokens or passwords. |
 | `pdf/translate` | `PdfTranslateParams` | `ModelsTitleResult` |  |
+| `reading/list` | `BotIdParams` | `ReadingListResult` | Parameters of `bots/avatar`, `bots/read`, `bots/unread`, `bots/clear`, `bots/delete`, `bots/memory` and `bots/memory_clear`. |
+| `reading/set` | `ReadingSetParams` | `Empty` | Where the owner left off in a file the bot sent (docs/her-reading.md §3): what every device opens it at, and what a file's card says of it. |
 | `resource/read` | `ResourceReadParams` | `ResourceReadResult` |  |
 | `server/shutdown` | — | `Empty` | The result of methods that return nothing: `{}`. |
 | `session/archive` | `SessionIdParams` | `Empty` | Parameters of `session/detach`, `session/close` and `session/delete`. |

@@ -307,7 +307,8 @@
       "gone": "已删除",
       "count": "{{count}} 个文件",
       "clear": "看全部来源"
-    }
+    },
+    "readTo": "读到 {{pct}}%"
   },
   "pdf": {
     "at": "第 {{page}} 页",
@@ -358,7 +359,13 @@
     "wrongPassword": "密码不对，再试一次。",
     "unlock": "打开",
     "showPassword": "显示密码",
-    "hidePassword": "隐藏密码"
+    "hidePassword": "隐藏密码",
+    "share": "分享",
+    "shareTo": "分享…",
+    "enlarge": "放大",
+    "restore": "还原",
+    "showPanel": "展开侧边面板",
+    "hidePanel": "收起侧边面板"
   },
   "composer": {
     "label": "消息",

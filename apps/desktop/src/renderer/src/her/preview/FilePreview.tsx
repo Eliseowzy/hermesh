@@ -2,7 +2,7 @@ import { OfficeClose } from "../../OfficeChat";
 import { herAnswers } from "../../skew";
 import { OfficeView, offlineTransport, WorkbookRecovery } from "../../OfficeView";
 import { officeFormat } from "../../../../shared/office.ts";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { readSent } from "@hermesh/her-client";
@@ -23,9 +23,11 @@ import "./preview.css";
 
 /** The files a tile opens here rather than saving them to Downloads. */
 export const previews = (name: string) => !!officeFormat(name) || isPdf(name) || isMarkdown(name) || isText(name);
-const isPdf = (name: string) => /\.pdf$/i.test(name);
-const isMarkdown = (name: string) => /\.(md|markdown)$/i.test(name);
-const isText = (name: string) => /\.txt$/i.test(name);
+export const isPdf = (name: string) => /\.pdf$/i.test(name);
+export const isMarkdown = (name: string) => /\.(md|markdown)$/i.test(name);
+export const isText = (name: string) => /\.txt$/i.test(name);
+/** The files that read beside the conversation (her/preview/ReadingPanel.tsx), not over the window. */
+export const readsBeside = (name: string) => isPdf(name) || isMarkdown(name) || isText(name);
 
 export function FilePreview({ scope, path, snapshot, name, onSave, onClose }: { scope: FileScope; path: string; snapshot?: string; name: string; onSave: () => void; onClose: () => void }) {
   const { t } = useTranslation("her");
@@ -91,8 +93,11 @@ function BinaryBody({ scope, path, snapshot, name }: { scope: FileScope; path: s
   return <PdfView bytes={read} name={name} />;
 }
 
-/** Markdown or plain text, read through the assistant's connection: as it reads, or its source. */
-function TextBody({ scope, path, snapshot, name, source }: { scope: FileScope; path: string; snapshot?: string; name: string; source: boolean }) {
+/**
+ * Markdown or plain text, read through the assistant's connection: as it reads, or its source. `scroller` is what
+ * scrolls it, and `onShown` is told once its words are laid out.
+ */
+export function TextBody({ scope, path, snapshot, name, source, scroller, onShown }: { scope: FileScope; path: string; snapshot?: string; name: string; source: boolean; scroller?: Ref<HTMLDivElement>; onShown?: () => void }) {
   const { t } = useTranslation("her");
   const [read, setRead] = useState<FilesReadResult | { error: string } | null>(null);
   useEffect(() => {
@@ -107,12 +112,18 @@ function TextBody({ scope, path, snapshot, name, source }: { scope: FileScope; p
       live = false;
     };
   }, [scope.rpc, scope.session, path, snapshot]);
+  const shown = !!read && !("error" in read) && read.kind !== "too_large";
+  const told = useRef(onShown);
+  told.current = onShown;
+  useLayoutEffect(() => {
+    if (shown) told.current?.();
+  }, [shown]);
   if (!read) return <Loading />;
   if ("error" in read) return <div className="fpv-msg">{t("preview.failed", { name, error: read.error })}</div>;
   if (read.kind === "too_large") return <div className="fpv-msg">{t("preview.tooLarge", { size: sizeText(read.size) })}</div>;
   const text = read.text ?? "";
   return (
-    <div className="fpv-read">
+    <div className="fpv-read" ref={scroller}>
       <div className="fpv-col">{source ? <pre className="fpv-text sel-text">{text}</pre> : <Markdown text={text} mode="document" />}</div>
     </div>
   );

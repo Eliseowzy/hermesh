@@ -312,7 +312,8 @@
       "count_one": "{{count}} Datei",
       "count_other": "{{count}} Dateien",
       "clear": "Alle Quellen anzeigen"
-    }
+    },
+    "readTo": "{{pct}} % gelesen"
   },
   "pdf": {
     "at": "Seite {{page}}",
@@ -363,7 +364,13 @@
     "wrongPassword": "Falsches Passwort. Bitte erneut versuchen.",
     "unlock": "Öffnen",
     "showPassword": "Passwort einblenden",
-    "hidePassword": "Passwort ausblenden"
+    "hidePassword": "Passwort ausblenden",
+    "share": "Teilen",
+    "shareTo": "Teilen …",
+    "enlarge": "Vergrößern",
+    "restore": "Wiederherstellen",
+    "showPanel": "Seitenleiste einblenden",
+    "hidePanel": "Seitenleiste ausblenden"
   },
   "composer": {
     "label": "Nachricht",

@@ -105,6 +105,8 @@ public struct HerFile: Equatable, Sendable {
     /// The copy her kept of it as it was when sent (docs/her-deliverables.md §4.1), absolute. Nil from a her that
     /// keeps none, and for a file too large.
     public var snapshot: String?
+    /// Its content's SHA-256, when her knew it: what the place it was read to is kept by (docs/her-reading.md §3).
+    public var sha256: String? = nil
 
     /// What to read of it: the copy, as it was when sent, when her kept one; else the file where it is now.
     public var source: String { snapshot ?? path }
@@ -375,7 +377,8 @@ func delivered(_ c: HerCall, _ state: CallState, _ result: HerResult?) -> HerIte
 private func filesOf(_ r: HerResult?) -> [HerFile] {
     (r?.details["files"].array ?? []).compactMap { f in
         f["path"].string.map {
-            HerFile(path: $0, name: baseName($0), size: f["size"].int ?? 0, image: f["image"].bool == true, snapshot: f["snapshot"].string.flatMap { $0.isEmpty ? nil : $0 })
+            HerFile(path: $0, name: baseName($0), size: f["size"].int ?? 0, image: f["image"].bool == true, snapshot: f["snapshot"].string.flatMap { $0.isEmpty ? nil : $0 },
+                    sha256: f["sha256"].string.flatMap { $0.isEmpty ? nil : $0 })
         }
     }
 }

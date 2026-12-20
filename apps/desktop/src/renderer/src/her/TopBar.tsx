@@ -44,7 +44,11 @@ export function TopBar({ view, task, greet = false, onGreetEnd }: { view?: Sessi
         <Capsule view={view} name={bot?.name ?? "Her"} />
       </div>
       <span className="bhead-gap" />
-      {!!pdf?.tabs.length && <button className="tb no-drag" aria-pressed={pdf.host?.visible} onClick={() => pdf.host?.visible ? her.setPanel(null) : pdf.host?.show()}>PDF</button>}
+      {!!pdf?.tabs.length && !pdf.host?.visible && (
+        <button className="tb no-drag" aria-label={t("preview.showPanel")} title={t("preview.showPanel")} data-testid="her-reading-show" onClick={() => pdf.host?.show()}>
+          <Icon name="panelRight" />
+        </button>
+      )}
       {bot && <ProgressButton view={view} task={task} />}
       <MoreMenu task={task} />
     </div>

@@ -80,8 +80,14 @@
 .office-view>.sfv-bar :is(input,select){color:var(--msg);background:var(--field);border:1px solid var(--field-bd);border-radius:6px;padding:5px 8px}
 .office-view>.sfv-bar input{flex:1;min-width:100px}
 
-/* The PDF panel shares the conversation's available width. */
-.her .her-panel.pdf-panel{width:54%;min-width:0;flex:none}
+/* Files read beside the conversation: a line of prose and its margins, the conversation keeping 400 beside it; the
+   window to the file alone when enlarged, or too narrow for both. */
+.her .her-panel.pdf-panel{width:min(720px,calc(100% - 400px));min-width:0;flex:none}
+.her.reading-whole>.scol{display:none}
+.her.reading-whole .her-panel.pdf-panel{width:auto;flex:1;border-left:0}
+/* With the sidebar away, its button and the window's controls sit at the file's top left, as over a conversation. */
+.noside .her.reading-whole .pdf-panel .fpv-head{padding-left:117px}
+html[data-platform=win] .noside .her.reading-whole .pdf-panel .fpv-head,html[data-platform=linux] .noside .her.reading-whole .pdf-panel .fpv-head{padding-left:76px}
 .pdf-panel .fpv-head{padding:0 6px}
 .pdf-tabs,.pdf-tabs>div,.pdf-note header,.pdf-card,.pdf-card button,.pdf-translation header{display:flex;align-items:center;gap:6px;min-width:0}
 .pdf-tabs{flex:1;overflow-x:auto;scrollbar-width:none}

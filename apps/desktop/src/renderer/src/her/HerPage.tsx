@@ -1,5 +1,7 @@
 import { PdfContext, usePdfWorkspace } from "../PdfChat";
-import { PdfPanel } from "./preview/PdfPanel";
+import { ReadingPanel } from "./preview/ReadingPanel";
+import { ReadingContext, useReadingPlaces } from "./reading";
+import { sideYieldFor, useSidebarYield } from "../layout";
 import { OfficeChatProvider } from "../OfficeChat";
 import { useNoticeTarget } from "../useNoticeTarget";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -191,7 +193,17 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
   const progress = !!bot && (task ? !!convProgress : sel.kind === "progress");
   const progressTask = task ? convProgress?.task : sel.kind === "progress" ? sel.task : undefined;
   const shown = bot && !progress ? panel : null;
-  const pdf = usePdfWorkspace(key, id, { session: conv.session ?? "", rpc: conv.rpc, visible: shown?.kind === "pdf", show: () => setPanel({ kind: "pdf" }) });
+  const pdf = usePdfWorkspace(key, id, { session: conv.session ?? "", rpc: conv.rpc, visible: shown?.kind === "reading", show: () => setPanel({ kind: "reading" }) });
+  // Files read beside the conversation (docs/her-reading.md §2): enlarged, or where the window has no room for both,
+  // the file has the window; else the sidebar gives way where the three don't fit.
+  const [max, setMax] = useState(false);
+  const readingOpen = shown?.kind === "reading";
+  const narrow = st.width < readingRoom.conversation + readingRoom.least;
+  useSidebarYield(st, sideYieldFor(st, readingOpen, max || narrow, readingRoom.conversation, readingRoom.panel));
+  useEffect(() => {
+    if (!readingOpen) setMax(false);
+  }, [readingOpen]);
+  const places = useReadingPlaces(call, id, bot?.id, bot?.reading_latest ?? 0);
   const chatVisible = !progress && !sheet && !st.sheet && !st.searching && !st.peek && !!conv.view;
   useNoticeTarget(chatVisible && bot ? (task ? `session:${task.sessionId}` : `her:${id}:${bot.id}`) : undefined);
   useEnvSwitching(envs, id, choose, !task && !progress && envs.length > 1);
@@ -201,7 +213,8 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
     <HerContext.Provider value={her}>
       <PdfContext.Provider value={pdf}>
       <OfficeChatProvider conv={conv} op={op} quote={text => putInComposer(key, text)}>
-      <div className={`her ${shown ? "bgopen" : ""} ${entering ? `enter-${entering}` : ""}`}>
+      <ReadingContext.Provider value={places}>
+      <div className={`her ${shown ? "bgopen" : ""} ${readingOpen && (max || narrow) ? "reading-whole" : ""} ${entering ? `enter-${entering}` : ""}`}>
         <div className="scol">
           {progress ? (
             <Progress bot={bot} conv={conv} op={op} task={progressTask} />
@@ -229,7 +242,7 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
             onClose={() => setPanel(null)}
           />
         )}
-        {bot && shown?.kind === "pdf" && <PdfPanel bot={bot.id} close={() => setPanel(null)} />}
+        {bot && readingOpen && <ReadingPanel bot={bot.id} max={max} takesPage={narrow} onMax={setMax} close={() => setPanel(null)} />}
         {bot && shown?.kind === "files" && <DeliveriesPanel bot={bot} kept={kept?.deliveries ?? null} onBack={home} onClose={() => setPanel(null)} />}
         {bot && shown?.kind === "skills" && <SkillsPage onBack={home} onClose={() => setPanel(null)} />}
         {bot && shown?.kind === "skill" && <SkillPage key={shown.dir} dir={shown.dir} onBack={() => setPanel({ kind: "skills" })} onClose={() => setPanel(null)} />}
@@ -249,11 +262,15 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
         {sheet?.kind === "computer" && <ComputerSheet />}
         {sheet?.kind === "add" && <AddEnvironmentSheet />}
       </div>
+      </ReadingContext.Provider>
       </OfficeChatProvider>
       </PdfContext.Provider>
     </HerContext.Provider>
   );
 }
+
+/** The widths of reading beside Her's conversation: what the conversation keeps, the panel's own (a line of prose and its margins), and the least it narrows to before it takes the window. */
+const readingRoom = { conversation: 400, panel: 720, least: 480 };
 
 /** In place of the conversation while the environment has none to show: Her starting there, failing to, or the machine away. */
 function EnvStatus({ machine }: { machine: Machine }) {

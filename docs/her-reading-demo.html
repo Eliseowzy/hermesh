@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Her 文件阅读 · 放大 / 收起 / 分享 Demo</title>
+<style>
+:root{
+  --font-ios:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;
+  --font-mac:"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  --mono:"Google Sans Code",ui-monospace,"SF Mono",Menlo,monospace;
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+[data-theme=light]{
+  --page:#e8eaf0;--page-fg:#1b1c22;--page-fg2:#60636f;--page-card:#ffffff;--page-bd:rgba(0,0,0,.08);
+  --win:#ffffff;--win2:#f4f4f7;--side:#f3f4f7;--side-sel:#e5ecf7;--side-fg:#202127;--side-sel-fg:#14161c;
+  --l1:rgba(0,0,0,.88);--l2:rgba(0,0,0,.54);--l3:rgba(0,0,0,.34);--l4:rgba(0,0,0,.13);
+  --sep:rgba(0,0,0,.08);--fill:rgba(0,0,0,.045);--fill2:rgba(0,0,0,.08);
+  --menu:rgba(252,252,253,.97);--menu-sh:0 0 0 .5px rgba(0,0,0,.10),0 14px 36px rgba(15,20,40,.16),0 3px 10px rgba(15,20,40,.07);
+  --accent:#3d5bff;--accent-t:#314ee8;--accent-bg:rgba(61,91,255,.10);--link:#2563eb;
+  --shadow-win:0 0 0 .5px rgba(0,0,0,.18),0 24px 68px rgba(10,20,50,.22),0 8px 22px rgba(10,20,50,.10);
+  --i-bg:#fbfbfc;--i-surface:#f2f2f7;--i-glass:rgba(255,255,255,.86);--i-glass-bd:rgba(0,0,0,.08);--i-reply:#f1f2f6;
+  --bezel:#191a1f;--scrim:rgba(0,0,0,.22);
+}
+[data-theme=dark]{
+  --page:#0d0e12;--page-fg:#ececf1;--page-fg2:#989aa8;--page-card:#18191f;--page-bd:rgba(255,255,255,.085);
+  --win:#1e1e21;--win2:#29292d;--side:#232328;--side-sel:rgba(255,255,255,.10);--side-fg:rgba(255,255,255,.80);--side-sel-fg:#ffffff;
+  --l1:rgba(255,255,255,.90);--l2:rgba(255,255,255,.55);--l3:rgba(255,255,255,.32);--l4:rgba(255,255,255,.14);
+  --sep:rgba(255,255,255,.085);--fill:rgba(255,255,255,.05);--fill2:rgba(255,255,255,.088);
+  --menu:rgba(40,40,46,.97);--menu-sh:0 0 0 .5px rgba(255,255,255,.12),0 18px 42px rgba(0,0,0,.56),0 4px 12px rgba(0,0,0,.34);
+  --accent:#4a66ff;--accent-t:#8fa2ff;--accent-bg:rgba(74,102,255,.20);--link:#6f9bff;
+  --shadow-win:0 0 0 .5px rgba(255,255,255,.13),0 26px 72px rgba(0,0,0,.62),0 8px 22px rgba(0,0,0,.36);
+  --i-bg:#0c0c0e;--i-surface:#1c1c1f;--i-glass:rgba(44,44,50,.86);--i-glass-bd:rgba(255,255,255,.11);--i-reply:#1c1c20;
+  --bezel:#282930;--scrim:rgba(0,0,0,.46);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--page-fg);font:13.5px/1.5 var(--font-mac);min-height:100vh;padding-bottom:72px;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+input{font:inherit;color:inherit}
+svg{display:block;flex:none}
+h1,h2,h3,h4,p,ul{margin:0;padding:0}
+
+/* ---------- The demo's own page ---------- */
+.hdr{max-width:1540px;margin:0 auto;padding:18px 24px 12px}
+.hdr h1{font-size:19px;font-weight:650;letter-spacing:-.01em}
+.hdr p{color:var(--page-fg2);font-size:13px;max-width:980px;margin-top:4px}
+.wrap{max-width:1540px;margin:0 auto;padding:10px 24px;display:flex;gap:22px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
+.col{display:flex;flex-direction:column;align-items:center;gap:10px;min-width:0;max-width:100%}
+.steps{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:100%}
+.step{height:28px;padding:0 11px;border-radius:8px;background:var(--page-card);border:1px solid var(--page-bd);font-size:12px;color:var(--page-fg);display:inline-flex;align-items:center;gap:6px}
+.step:hover{border-color:var(--accent);color:var(--accent-t)}
+.step b{font-weight:600;color:var(--page-fg2)}
+.cap{font-size:12.5px;color:var(--page-fg2);text-align:center;min-height:19px}
+.cap b{color:var(--page-fg);font-weight:600}
+.notes{max-width:1130px;margin:22px auto 0;padding:0 24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.ncard{background:var(--page-card);border:1px solid var(--page-bd);border-radius:13px;padding:15px 18px;font-size:13px;line-height:1.62}
+.ncard h3{font-size:14px;font-weight:650;margin-bottom:6px}
+.ncard ul{padding-left:17px;color:var(--page-fg2)}
+.ncard li{margin:5px 0}
+.ncard b{color:var(--page-fg);font-weight:600}
+.ncard code{font:12px var(--mono);background:var(--fill2);padding:1px 5px;border-radius:5px;color:var(--page-fg)}
+.ctl{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--page-card) 94%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--page-bd);padding:8px 18px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:center;font-size:12.5px;z-index:90}
+.ctl .g{display:flex;gap:4px;align-items:center}
+.ctl .g b{color:var(--page-fg2);font-weight:500;margin-right:2px}
+.ctl button{padding:4px 10px;border-radius:7px;background:var(--fill2);color:var(--page-fg)}
+.ctl button.on{background:var(--accent);color:#fff;font-weight:550}
+.toast{position:fixed;bottom:60px;left:50%;transform:translateX(-50%) translateY(12px);background:#111216;color:#fff;border:1px solid rgba(255,255,255,.14);padding:7px 15px;border-radius:99px;font-size:12.5px;box-shadow:0 10px 28px rgba(0,0,0,.38);opacity:0;pointer-events:none;transition:all .2s var(--ease);z-index:120;max-width:calc(100vw - 32px);text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ---------- Mac window ---------- */
+.mac{width:1240px;height:680px;border-radius:13px;background:var(--win);color:var(--l1);box-shadow:var(--shadow-win);display:flex;overflow:hidden;font:13.5px/1.48 var(--font-mac);position:relative;flex:none}
+/* The sidebar gives its room up in one motion with the panel's coming, and takes it back the same way. */
+.mside{width:230px;flex:none;background:var(--side);box-shadow:inset -.5px 0 0 var(--sep);overflow:hidden;user-select:none;transition:width .22s var(--ease)}
+.mside-in{width:230px;height:100%;display:flex;flex-direction:column}
+.mac.noside .mside{width:0}
+.side-top{height:44px;display:flex;align-items:center;padding:0 8px 0 76px;gap:6px;flex:none}
+.lights{position:absolute;left:14px;top:16px;z-index:60;display:flex;gap:7px}
+.side-float{position:absolute;left:74px;top:8px;z-index:60;display:none}
+.mac.noside .side-float{display:inline-flex;animation:popIn .2s var(--ease)}
+.mac.noside.max .fpv-head{padding-left:110px}
+.lights i{width:11.5px;height:11.5px;border-radius:50%;background:#ff5f57}
+.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.tb{height:28px;min-width:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:var(--l2);padding:0 6px;gap:5px;position:relative;flex:none}
+.tb:hover,.tb.on{background:var(--fill2);color:var(--l1)}
+.side-search{margin-left:auto}
+.side-nav{padding:10px 8px 8px;display:flex;flex-direction:column;gap:4px;flex:none}
+.nav-i{display:flex;align-items:center;gap:8px;height:32px;padding:0 9px;border-radius:8px;font-size:13.5px;color:var(--side-fg);width:100%;text-align:left}
+.nav-i.sel{background:var(--side-sel);color:var(--side-sel-fg);font-weight:500}
+.side-h{padding:12px 12px 4px 17px;font-size:12px;color:var(--l3)}
+.slist{flex:1;padding:0 8px;overflow:hidden}
+.srow{display:block;padding:7px 9px;border-radius:8px;font-size:13px;color:var(--side-fg)}
+.srow b{display:block;font-weight:450;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow small{display:block;font-size:11.5px;color:var(--l3);margin-top:1px}
+
+.mmain{flex:1 0 400px;min-width:0;display:flex;flex-direction:column;position:relative;background:var(--win)}
+.mac.max .mmain{display:none}
+.mhead{flex:none;height:86px;display:flex;align-items:flex-start;gap:4px;padding:9px 12px;position:relative}
+.mhead .sp{flex:1}
+.mid{position:absolute;left:76px;right:76px;top:7px;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.mcap{margin-top:-11px;height:28px;padding:0 13px;border-radius:14px;background:var(--win2);box-shadow:0 0 0 .5px var(--sep),0 3px 10px rgba(0,0,0,.16);display:inline-flex;align-items:center;font-size:12.5px;font-weight:500}
+[data-theme=light] .mcap{background:rgba(255,255,255,.92)}
+.chat{flex:1;min-height:0;overflow-y:auto;padding:10px 24px 14px;display:flex;flex-direction:column;gap:10px}
+.chat-spacer{flex:1}
+.bub{max-width:84%;padding:10px 14px;border-radius:15px;font-size:13.5px;line-height:1.58}
+.bub.her{align-self:flex-start;background:var(--win2);box-shadow:inset 0 0 0 .5px var(--sep)}
+.bub.me{align-self:flex-end;background:var(--accent);color:#fff;max-width:74%}
+.bfiles{margin:8px 0 2px;border-radius:10px;overflow:hidden;background:var(--fill);box-shadow:inset 0 0 0 .5px var(--sep);width:230px;max-width:100%}
+.tile{width:100%;height:52px;display:flex;align-items:center;gap:10px;padding:0 12px 0 9px;text-align:left;position:relative}
+.tile:hover{background:var(--fill)}
+.tile+.tile::before{content:"";position:absolute;top:0;left:53px;right:0;height:.5px;background:var(--sep)}
+.fic{width:34px;height:34px;border-radius:8px;background:var(--fill2);display:grid;place-items:center;color:var(--l2);flex:none}
+.tile-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.tile-name{font-size:13.5px;font-weight:500;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile-kind{font-size:11.5px;line-height:15px;color:var(--l2);font-variant-numeric:tabular-nums}
+.cmp-wrap{flex:none;padding:4px 20px 15px}
+.cmp{height:42px;border-radius:14px;background:var(--win2);border:.5px solid var(--sep);display:flex;align-items:center;gap:7px;padding:0 7px}
+.cmp:focus-within{border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+.cmp-plus{width:28px;height:28px;border-radius:50%;background:var(--fill2);color:var(--l1);display:grid;place-items:center;flex:none}
+.cmp-in{flex:1;min-width:0;border:0;outline:0;background:none;font-size:13px;color:var(--l1)}
+.cmp-in::placeholder{color:var(--l3)}
+.cmp-send{width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;flex:none}
+
+/* The reading panel beside the conversation: today's PDF panel (54% of the page), now for Markdown and text too. */
+.rpanel{flex:0 1 720px;display:none;flex-direction:column;min-width:0;background:var(--win);border-left:.5px solid var(--sep);position:relative}
+.mac.open .rpanel{display:flex;animation:paneIn .18s var(--ease)}
+.mac.max .rpanel{flex:1;border-left:0;animation:none}
+.mac.page #macMax{display:none}
+@keyframes paneIn{from{opacity:0;transform:translateX(10px)}}
+.fpv-head{height:44px;flex:none;padding:0 6px;border-bottom:.5px solid var(--sep);display:flex;align-items:center;gap:2px}
+.rtabs{flex:1;min-width:0;display:flex;align-items:center;gap:2px;overflow:hidden}
+.rtab{flex:0 1 190px;min-width:64px;height:28px;display:flex;align-items:center;gap:5px;padding:0 4px 0 8px;border-radius:8px;font-size:12.5px;color:var(--l2);cursor:pointer;user-select:none}
+.rtab:hover{background:var(--fill)}
+.rtab.on{background:var(--fill2);color:var(--l1)}
+.rtab-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rtab-x{flex:none;width:18px;height:18px;display:grid;place-items:center;border-radius:5px;color:var(--l3);opacity:0}
+.rtab:hover .rtab-x,.rtab.on .rtab-x{opacity:1}
+.rtab-x:hover{background:var(--fill2);color:var(--l1)}
+.fpv-body{flex:1;min-height:0;overflow-y:auto;padding:18px 28px 40px}
+.fpv-col{max-width:660px;margin:0 auto}
+.fpv-src{margin:0;font:13px/1.6 var(--mono);color:var(--l1);white-space:pre-wrap;overflow-wrap:anywhere}
+.pop{position:absolute;z-index:55;right:66px;top:40px;width:188px;padding:5px;border-radius:10px;background:var(--menu);box-shadow:var(--menu-sh);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);animation:popIn .13s var(--ease)}
+@keyframes popIn{from{opacity:0;transform:scale(.96) translateY(-3px)}}
+.pmi{width:100%;height:30px;padding:0 9px;border-radius:6px;display:flex;align-items:center;gap:8px;text-align:left;font-size:13px;color:var(--l1)}
+.pmi:hover{background:var(--fill2)}
+.pmi svg{color:var(--l2)}
+
+/* A document as it reads. */
+.md h1{font-size:22px;line-height:1.32;font-weight:700;margin:0 0 12px;letter-spacing:-.01em}
+.md h2{font-size:17px;line-height:1.38;font-weight:650;margin:24px 0 8px}
+.md p{margin:0 0 13px}
+.md ul{padding-left:19px;margin:0 0 13px}
+.md li{margin:4px 0}
+.md blockquote{margin:0 0 14px;padding:2px 0 2px 13px;border-left:3px solid var(--l4);color:var(--l2)}
+.md table{width:100%;border-collapse:collapse;font-size:.92em;margin:0 0 14px}
+.md th,.md td{border:.5px solid var(--sep);padding:6px 9px;text-align:left}
+.md th{background:var(--fill);font-weight:600}
+.md b{font-weight:650}
+.fpv-col.md{font-size:14.5px;line-height:1.72}
+.sheet .md{font-size:16.5px;line-height:1.62}
+.sheet .md h1{font-size:23px}
+
+/* ---------- iPhone ---------- */
+.phone{width:358px;height:640px;border-radius:48px;background:var(--bezel);padding:8px;box-shadow:0 20px 52px rgba(0,0,0,.38);flex:none;font-family:var(--font-ios)}
+.scr{position:relative;width:100%;height:100%;border-radius:40px;overflow:hidden;background:#000;color:var(--l1)}
+.ipage{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--i-bg);transition:transform .32s var(--ease),border-radius .32s var(--ease),filter .32s}
+.phone.reading .ipage{transform:scale(.925) translateY(6px);border-radius:26px;filter:brightness(.6)}
+.sbar{height:38px;flex:none;display:flex;align-items:flex-end;justify-content:space-between;padding:0 26px 4px;font-weight:600;font-size:14px}
+.sbar i{width:22px;height:10px;border-radius:3px;border:1.2px solid var(--l2);position:relative;margin-bottom:3px}
+.sbar i::after{content:"";position:absolute;inset:1.3px;right:4px;background:var(--l1);border-radius:1px}
+.ihead{position:relative;flex:none;height:88px;padding:0 12px}
+.ibtns{display:flex;gap:7px;align-items:center}
+.ibtns .sp{flex:1}
+.gb{width:38px;height:38px;border-radius:50%;background:var(--i-glass);border:.5px solid var(--i-glass-bd);display:grid;place-items:center;color:var(--l1);flex:none}
+.iid{position:absolute;left:12px;right:12px;top:-2px;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.itag{margin-top:-11px;height:32px;padding:0 13px;border-radius:16px;background:var(--i-glass);border:.5px solid var(--i-glass-bd);box-shadow:0 3px 12px rgba(0,0,0,.15);display:inline-flex;align-items:center;font-size:13px;font-weight:600}
+.ichat{flex:1;min-height:0;overflow-y:auto;padding:8px 13px 10px;display:flex;flex-direction:column;gap:9px}
+.ibub{max-width:86%;padding:9px 13px;border-radius:18px;font-size:14.5px;line-height:1.48}
+.ibub.her{align-self:flex-start;background:var(--i-reply)}
+.ibub.me{align-self:flex-end;background:var(--accent);color:#fff}
+.ibub .bfiles{width:236px;border-radius:12px}
+.ibub .tile-name{font-size:14.5px}
+.ibub .tile-kind{font-size:12px}
+/* The row over Her's box: where the environment row stands, in its plain filled pills. */
+.iread{flex:none;display:none;align-items:center;gap:6px;padding:0 12px 2px}
+.phone.docked .iread{display:flex;animation:rowIn .26s var(--ease)}
+@keyframes rowIn{from{opacity:0;transform:translateY(10px)}}
+.ipill{height:32px;border-radius:16px;background:var(--i-surface);display:inline-flex;align-items:center;gap:6px;padding:0 11px;font-size:13px;font-weight:500;min-width:0}
+.ipill:active{opacity:.6}
+.ipill .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ipill .pg{flex:none;color:var(--l2);font-weight:400;font-variant-numeric:tabular-nums}
+.ipill svg{color:var(--l2)}
+.ipill.x{width:32px;padding:0;justify-content:center;flex:none}
+.icmp-wrap{flex:none;padding:6px 11px 18px}
+.icmp{height:44px;border-radius:22px;background:var(--i-glass);border:.5px solid var(--i-glass-bd);display:flex;align-items:center;gap:6px;padding:0 6px}
+.icmp .cmp-in{font-size:15px}
+.icmp .cmp-plus,.icmp .cmp-send{width:32px;height:32px}
+.home-ind{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);width:124px;height:5px;border-radius:3px;background:var(--l1);opacity:.7;z-index:45;pointer-events:none}
+
+/* The file's page: the sheet HerFilePage is today (Close, the name, Share). */
+.sheet{position:absolute;left:0;right:0;top:46px;bottom:0;border-radius:26px 26px 0 0;background:var(--i-bg);display:flex;flex-direction:column;overflow:hidden;transform:translateY(105%);transition:transform .34s var(--ease);z-index:30;box-shadow:0 -8px 30px rgba(0,0,0,.3)}
+[data-theme=dark] .sheet{background:#1a1a1d}
+.phone.reading .sheet{transform:none}
+.sheet.drag{transition:none}
+.snav{flex:none;height:58px;display:flex;align-items:center;gap:8px;padding:6px 12px 0;transition:height .22s var(--ease),opacity .18s;overflow:hidden;cursor:grab;touch-action:none;user-select:none}
+.sheet.bare .snav{height:0;opacity:0;padding-top:0}
+.snav b{flex:1;min-width:0;text-align:center;font-size:15.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sbody{flex:1;min-height:0;overflow-y:auto;padding:13px 20px 44px}
+</style>
+</head>
+<body>
+
+<header class="hdr">
+  <h1>Her 文件阅读 · 放大 / 收起 / 分享</h1>
+  <p>两边都能直接操作：点对话里的文件打开，滚动几屏，再试放大、收起、回来。阅读位置两边是同一份：在 Mac 上读到一半收起，iPhone 上的卡片跟着变，点开从那里接着读。每个窗口上方的按钮是快捷演示。只画了 Markdown；PDF、Office、iPad 和 Duo 展开态这一版没画。</p>
+</header>
+
+<main class="wrap">
+  <div class="col" id="macCol">
+    <div class="steps">
+      <button class="step" data-mac="open"><b>1</b>打开文件</button>
+      <button class="step" data-mac="max"><b>2</b>放大</button>
+      <button class="step" data-mac="hide"><b>3</b>收起</button>
+      <button class="step" data-mac="back"><b>4</b>回来接着读</button>
+    </div>
+    <div class="cap" id="macCap"></div>
+    <div class="mac" id="mac">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <button class="tb side-float" id="sideShow" title="显示侧边栏" aria-label="显示侧边栏" data-ic="sidebar"></button>
+      <aside class="mside"><div class="mside-in">
+        <div class="side-top">
+          <button class="tb" id="sideHide" title="隐藏侧边栏" aria-label="隐藏侧边栏" data-ic="sidebar"></button>
+          <span class="tb side-search" data-ic="search"></span>
+        </div>
+        <nav class="side-nav">
+          <div class="nav-i"><span data-ic="plus"></span>新建会话</div>
+          <div class="nav-i sel"><span data-cat="18"></span>Her</div>
+          <div class="nav-i"><span data-ic="grid"></span>概览</div>
+        </nav>
+        <div class="side-h">会话</div>
+        <div class="slist">
+          <div class="srow"><b>修复登录页重定向循环</b><small>hermesh · main</small></div>
+          <div class="srow"><b>整理竞品定价对比表</b><small>research</small></div>
+        </div>
+      </div></aside>
+
+      <div class="mmain">
+        <div class="mhead">
+          <span class="sp"></span>
+          <button class="tb" id="macPanelBtn" hidden></button>
+          <span class="tb" title="进展" data-ic="pulse" data-s="17"></span>
+          <span class="tb" title="更多" data-ic="more" data-s="17"></span>
+          <div class="mid"><span data-cat="54"></span><span class="mcap">Her</span></div>
+        </div>
+        <div class="chat" id="macChat"></div>
+        <div class="cmp-wrap">
+          <div class="cmp">
+            <span class="cmp-plus" data-ic="plus" data-s="15" data-w="2"></span>
+            <input class="cmp-in" id="macIn" placeholder="发消息给 Her" autocomplete="off">
+            <button class="cmp-send" data-send="mac" data-ic="up" data-s="15" data-w="2.3" aria-label="发送"></button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="rpanel" id="macPanel">
+        <div class="fpv-head">
+          <div class="rtabs" id="macTabs"></div>
+          <button class="tb" id="macSrc" title="源码" aria-label="源码" data-ic="code"></button>
+          <button class="tb" id="macShare" title="分享" aria-label="分享" data-ic="share"></button>
+          <button class="tb" id="macMax"></button>
+          <button class="tb" id="macHide" title="收起侧边面板" aria-label="收起侧边面板" data-ic="panelRight"></button>
+        </div>
+        <div class="fpv-body" id="macBody"></div>
+        <div class="pop" id="macMenu" hidden>
+          <button class="pmi" data-menu="share"><span data-ic="share" data-s="14"></span>分享…</button>
+          <button class="pmi" data-menu="save"><span data-ic="save" data-s="14"></span>存到“下载”</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <div class="col" id="iosCol">
+    <div class="steps">
+      <button class="step" data-ios="open"><b>1</b>打开</button>
+      <button class="step" data-ios="dock"><b>2</b>下拉收起</button>
+      <button class="step" data-ios="back"><b>3</b>回来</button>
+    </div>
+    <div class="phone" id="phone">
+      <div class="scr">
+        <div class="ipage">
+          <div class="sbar"><span>13:50</span><i></i></div>
+          <div class="ihead">
+            <div class="ibtns">
+              <span class="gb" data-ic="menu" data-s="18"></span>
+              <span class="sp"></span>
+              <span class="gb" data-ic="pulse" data-s="18"></span>
+              <span class="gb" data-ic="more" data-s="18"></span>
+            </div>
+            <div class="iid"><span data-cat="62"></span><span class="itag">Her</span></div>
+          </div>
+          <div class="ichat" id="iosChat"></div>
+          <div class="iread" id="iosRead">
+            <button class="ipill" id="iosPill" style="flex:0 1 auto"></button>
+            <span style="flex:1"></span>
+            <button class="ipill x" id="iosPillX" aria-label="关闭" data-ic="x" data-s="13" data-w="2.4"></button>
+          </div>
+          <div class="icmp-wrap">
+            <div class="icmp">
+              <span class="cmp-plus" data-ic="plus" data-s="16" data-w="2"></span>
+              <input class="cmp-in" id="iosIn" placeholder="发消息给 Her" autocomplete="off">
+              <button class="cmp-send" data-send="ios" data-ic="up" data-s="15" data-w="2.3" aria-label="发送"></button>
+            </div>
+          </div>
+        </div>
+        <div class="sheet" id="sheet">
+          <div class="snav" id="snav">
+            <button class="gb" id="iosClose" aria-label="关闭" data-ic="x" data-s="16" data-w="2.3"></button>
+            <b id="iosTitle"></b>
+            <button class="gb" id="iosShare" aria-label="分享" data-ic="share" data-s="17" data-w="2"></button>
+          </div>
+          <div class="sbody" id="iosBody"></div>
+        </div>
+        <div class="home-ind"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<section class="notes">
+  <div class="ncard">
+    <h3>Mac</h3>
+    <ul>
+      <li><b>开在对话旁，不再弹浮窗。</b>沿用今天 PDF 面板的位置，多个文件是标签。</li>
+      <li><b>放大 / 还原</b>：侧边栏和对话都让开，窗口里只剩文件，正文保持阅读宽度居中。Esc 还原。</li>
+      <li><b>收起侧边面板</b>：标签和每个文件读到的位置都留着。顶栏出现“展开侧边面板”按钮，只在有打开的文件时出现。</li>
+      <li><b>分享</b>：菜单里是“分享…”（macOS 系统分享菜单）和“存到“下载””。原来单独的下载按钮并进来了。</li>
+    </ul>
+  </div>
+  <div class="ncard">
+    <h3>iPhone</h3>
+    <ul>
+      <li><b>还是今天那一页</b>：关闭、文件名、分享。没有全屏按钮。</li>
+      <li><b>往下读，导航栏让开</b>；往回滑一点就回来。</li>
+      <li><b>下拉 = 收起</b>：输入框上方留一行，和环境那一行同一个位置、同一种实心胶囊。点它回到原位，× 去掉这一行。</li>
+      <li><b>× = 关闭</b>：不留这一行，但位置照样记着，从对话里再点开还在原处。</li>
+      <li><b>文件卡片上写着读到哪</b>：离开后第二行是“28 KB · 读到 51%”。没打开过和读完了都只写大小。Mac 一样。</li>
+      <li>网页里用鼠标按住导航栏往下拖来模拟下拉。</li>
+    </ul>
+  </div>
+  <div class="ncard">
+    <h3>Mac 的布局跟着窗口宽度走</h3>
+    <ul>
+      <li>三样东西各要的宽度：侧边栏 230，对话至少 400，文件 720（正文 660 加两边留白）。</li>
+      <li><b>1360 及以上</b>：三栏都放得下，打开文件什么都不动。</li>
+      <li><b>880 到 1360</b>（默认窗口 1240 在这一档）：打开文件时侧边栏让开，和面板进来是同一个动作；收起面板，侧边栏回来。</li>
+      <li><b>880 以下</b>：文件直接占满窗口，没有“放大”按钮。</li>
+      <li><b>只还原自己动过的</b>：侧边栏本来就是你隐藏的，收起面板后它不会冒出来。</li>
+      <li><b>你的操作优先</b>：并排读的时候手动把侧边栏点出来，它就留着，文件那一栏让出宽度，直到面板收起。</li>
+      <li><b>放大时的选择会被记住</b>：放大后手动把侧边栏点出来，以后每次放大都带着侧边栏，直到你在放大时再把它收掉。</li>
+      <li><b>会话侧面板用同一套规则</b>：放大后只剩内容；宽度不够时侧边栏先让、面板再变窄。它的面板最少只要 420，所以默认窗口下和今天一样。</li>
+      <li>侧边栏隐藏时左上角是“显示侧边栏”按钮，有任务在等你时上面的橙点照旧。</li>
+      <li>面板左边缘可拖动调宽度（会话侧面板已有），这一版没画。</li>
+    </ul>
+  </div>
+  <div class="ncard">
+    <h3>阅读位置跨设备</h3>
+    <ul>
+      <li><b>存在 Her 那台机器上</b>，按文件内容记（同一份文件的每个版本各记各的），和“看过哪些文件”存在一处。</li>
+      <li><b>离开时才写</b>：收起、关闭、切标签、应用退到后台。读的过程中不写；开着没动过的那一页离开时也不写，免得盖掉另一台设备刚读到的位置。</li>
+      <li><b>打开时才用</b>：正开着的那一页不会被另一台设备拖走，下次打开才跳到最新位置。</li>
+      <li><b>以最后一次离开为准</b>，不取“读得最远的”，这样回头重读也算数。</li>
+      <li><b>不跨设备的</b>：Mac 上开着哪些标签、是否放大、iPhone 输入框上方那一行。</li>
+      <li>机器离线时先记在本机，连上后再交给 Her。</li>
+    </ul>
+  </div>
+  <div class="ncard">
+    <h3>这一版新增的东西</h3>
+    <ul>
+      <li>新文案只有两处：Mac 菜单里的 <code>分享…</code>，文件卡片和 iPhone 那一行里的 <code>读到 51%</code>。其余都是现有文案。</li>
+      <li>新数据只有一项：每个文件的阅读位置，存在 Her 所在的机器上，各设备共用。今天只有 PDF 在本机记页码。</li>
+      <li>Her 顶栏多一个按钮，用会话顶栏已有的侧边面板图标。</li>
+      <li>新行为一项：侧边栏按窗口宽度自动让开和回来。今天侧边栏只有手动显示、隐藏。</li>
+      <li>Windows 和 Linux 没有系统分享菜单，“分享…”那一项要换成别的，这一版没画。</li>
+    </ul>
+  </div>
+</section>
+
+<div class="ctl">
+  <div class="g" data-k="plat"><b>平台</b><button data-v="both" class="on">Mac + iPhone</button><button data-v="mac">Mac</button><button data-v="ios">iPhone</button></div>
+  <div class="g" data-k="win"><b>Mac 窗口宽度</b><button data-v="1440">1440</button><button data-v="1240" class="on">1240（默认）</button><button data-v="860">860</button></div>
+  <div class="g" data-k="theme"><b>外观</b><button data-v="dark" class="on">深色</button><button data-v="light">浅色</button></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const P = {
+  sidebar: "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9 5v14",
+  panelRight: "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM15 5v14",
+  search: "M11 4.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM16 16l4 4",
+  plus: "M12 5v14M5 12h14",
+  grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  pulse: "M3 12h4l2.5-6 4 12 2.5-6H21",
+  up: "M12 19V5M6 11l6-6 6 6",
+  x: "M6 6l12 12M18 6L6 18",
+  menu: "M4 7h16M4 12h16M4 17h16",
+  code: "M8 8l-4 4 4 4M16 8l4 4-4 4",
+  share: "M12 15V4M8 7.5l4-4 4 4M7 11H5.5A1.5 1.5 0 0 0 4 12.5v6A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 18.5 11H17",
+  save: "M12 4v11M8 11.5l4 4 4-4M5 20h14",
+  expand: "M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7",
+  shrink: "M20 4l-6 6M14 5v5h5M4 20l6-6M10 19v-5H5",
+  file: "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M9 13h6M9 17h6",
+};
+const ic = (n, s = 16, w = 1.7) => n === "more"
+  ? `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg>`
+  : `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"><path d="${P[n]}"/></svg>`;
+
+let catSeq = 0;
+function cat(size) {
+  const id = "cg" + (catSeq++);
+  const small = size <= 24;
+  const ear = `<path d="M30 53L26 25L50 37Z" fill="#cbd3fb" stroke="#cbd3fb" stroke-width="8" stroke-linejoin="round"/>`;
+  const apart = small ? 12.5 : 11.5;
+  const eye = (x) => `<ellipse cx="${x}" cy="64" rx="${small ? 5.2 : 4.1}" ry="${small ? 5.9 : 4.7}" fill="#3c2f3a"/>${small ? "" : `<circle cx="${x + 1.3}" cy="62.4" r="1.25" fill="#fff"/>`}`;
+  return `<svg width="${size}" height="${size}" viewBox="8 16 104 104">
+    <defs><radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="44" cy="50" r="72"><stop offset="0" stop-color="#f1f3ff"/><stop offset=".55" stop-color="#d7ddff"/><stop offset="1" stop-color="#b3bcf2"/></radialGradient></defs>
+    ${ear}<g transform="translate(120 0) scale(-1 1)">${ear}</g>
+    <path d="M60 30C84 30 100 48 103 72C106 96 92 110 60 110C28 110 14 96 17 72C20 48 36 30 60 30Z" fill="url(#${id})"/>
+    <path d="M46 47H74C86 47 92 55 92 65.5C92 80 82 88 60 88C38 88 28 80 28 65.5C28 55 34 47 46 47Z" fill="#fafbff"/>
+    ${small ? "" : `<ellipse cx="37" cy="73" rx="6.5" ry="4.4" fill="#ffa3be" opacity=".5"/><ellipse cx="83" cy="73" rx="6.5" ry="4.4" fill="#ffa3be" opacity=".5"/>`}
+    ${eye(60 - apart)}${eye(60 + apart)}
+    ${small ? "" : `<path d="M55.2 71.2q2.4 3.3 4.8 0q2.4 3.3 4.8 0" fill="none" stroke="#3c2f3a" stroke-width="2.1" stroke-linecap="round"/>`}
+  </svg>`;
+}
+document.querySelectorAll("[data-ic]").forEach((el) => { el.insertAdjacentHTML("afterbegin", ic(el.dataset.ic, +(el.dataset.s || 16), +(el.dataset.w || 1.7))); });
+document.querySelectorAll("[data-cat]").forEach((el) => { el.innerHTML = cat(+el.dataset.cat); });
+
+/* The files: made-up reports, as blocks, so each shows both as it reads and as its source. */
+const DOCS = {
+  q3: { name: "Q3-竞品分析.md", size: "28 KB", blocks: [
+    ["h1", "Q3 竞品分析报告"],
+    ["q", "**结论摘要**：四家竞品中有三家在 Q3 上调了团队档单价，平均上调 12%；我们的团队档仍比同档均值低 18%，有提价或扩充权益的空间。"],
+    ["h2", "一、市场概览"],
+    ["p", "本季度主要竞争对手一致采取了“低门槛个人版获客，团队席位与安全合规增购”的双层策略。个人版的价格几乎没有变化，变化集中在团队档和企业档。"],
+    ["p", "从公开的更新日志看，三家把原本只在企业档提供的单点登录下放到了团队档，同时把审计日志保留期从 30 天延长到 90 天，以此支撑提价。"],
+    ["h2", "二、四家套餐横向对比"],
+    ["table", [["厂商", "入门档", "专业档", "团队档（每席）"], ["竞品甲", "¥99", "¥299", "¥189"], ["竞品乙", "¥89", "¥329", "¥209"], ["竞品丙", "¥109", "¥279", "¥179"], ["我们", "¥99", "¥289", "¥159"]]],
+    ["p", "入门档四家基本持平，差异在一成以内。专业档里竞品乙最贵，但它把用量上限提高了一倍，按单位用量算反而最便宜。"],
+    ["h2", "三、权益变化"],
+    ["ul", ["**单点登录**：甲、乙、丙均已下放到团队档，我们仍只在企业档提供。", "**审计日志**：甲、乙延长到 90 天，丙维持 30 天，我们是 30 天。", "**用量上限**：乙翻倍，其余不变。", "**优先支持**：四家都只在企业档提供。"]],
+    ["p", "权益上我们落后的只有单点登录一项，但它恰好是团队客户在采购评审里最常问到的一项。"],
+    ["h2", "四、客户侧的反馈"],
+    ["p", "销售记录里，过去一个季度有 14 个团队客户在续约沟通中提到了单点登录，其中 5 个明确表示这是他们考虑更换供应商的原因。价格本身被提到 3 次，都是在询问年付折扣。"],
+    ["p", "这说明团队客户对当前价格并不敏感，对合规类权益更敏感。"],
+    ["h2", "五、三种定价方案"],
+    ["ul", ["**方案一，只补权益**：单点登录和 90 天审计日志纳入团队档，价格不变。流失风险最低，但放弃了提价空间。", "**方案二，补权益并提价**：同上，新签约团队档调整到 ¥179 每席，老客户续约维持原价一年。", "**方案三，拆出合规包**：团队档不变，另设合规增购包 ¥39 每席。结构更复杂，销售解释成本高。"]],
+    ["h2", "六、建议动作"],
+    ["p", "建议采用方案二。在保持个人入门档 ¥99 不变的前提下，把单点登录与审计日志纳入团队档标配，新签约团队单价调整到 ¥179 每席，仍比三家竞品的均值低 7%。"],
+    ["p", "老客户续约维持原价一年，一年后统一到新价格，并提前 60 天通知。"],
+    ["h2", "七、风险与待确认"],
+    ["ul", ["单点登录下放后，企业档的差异只剩优先支持和专属部署，需要确认企业档是否也要调整。", "竞品丙尚未调价，如果它选择不跟进，价差会缩小到 0。", "本报告的价格取自各家官网公开页面，未包含渠道折扣。"]],
+  ] },
+  talk: { name: "客户访谈纪要.md", size: "9 KB", blocks: [
+    ["h1", "客户访谈纪要"],
+    ["p", "上周一共访谈了 6 家团队客户，每家 40 分钟左右。下面按主题归类，每条后面标了提到的客户数。"],
+    ["h2", "一、采购流程"],
+    ["ul", ["安全评审是最长的一环，平均两到三周。（5 家）", "评审问卷里单点登录是必答项。（4 家）", "希望能直接下载合规材料，而不是找销售要。（3 家）"]],
+    ["h2", "二、日常使用"],
+    ["ul", ["管理员最常做的事是加人和减人，希望能批量操作。（4 家）", "按项目查看用量的需求比按人查看更多。（3 家）", "移动端主要用来看通知，很少发起新任务。（5 家）"]],
+    ["h2", "三、对价格的看法"],
+    ["p", "没有客户主动提到价格偏高。两家询问了年付折扣，一家希望按实际活跃人数计费。"],
+    ["h2", "四、后续跟进"],
+    ["ul", ["给 4 家发单点登录的排期说明。", "合规材料下载页进入下个迭代的评估。", "两周后回访批量管理的原型。"]],
+  ] },
+};
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const inl = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+const docHtml = (id) => DOCS[id].blocks.map(([k, v]) =>
+  k === "h1" ? `<h1>${inl(v)}</h1>` : k === "h2" ? `<h2>${inl(v)}</h2>` : k === "p" ? `<p>${inl(v)}</p>` :
+  k === "q" ? `<blockquote>${inl(v)}</blockquote>` : k === "ul" ? `<ul>${v.map((i) => `<li>${inl(i)}</li>`).join("")}</ul>` :
+  `<table>${v.map((r, n) => `<tr>${r.map((c) => n ? `<td>${inl(c)}</td>` : `<th>${inl(c)}</th>`).join("")}</tr>`).join("")}</table>`).join("");
+const docSource = (id) => DOCS[id].blocks.map(([k, v]) =>
+  k === "h1" ? `# ${v}` : k === "h2" ? `## ${v}` : k === "p" ? v : k === "q" ? `> ${v}` : k === "ul" ? v.map((i) => `- ${i}`).join("\n") :
+  v.map((r, n) => `| ${r.join(" | ")} |` + (n ? "" : `\n|${r.map(() => " --- ").join("|")}|`)).join("\n")).join("\n\n");
+
+/* The conversation, the same on both. */
+const TALK = [
+  ["me", "把 Q3 竞品分析更新一版，结论放最前面"],
+  ["her", "最前面加了一页结论摘要，三条核心结论都配了量化数字：", "q3"],
+  ["me", "顺便把上周的客户访谈整理一下"],
+  ["her", "整理好了，按主题归了类：", "talk"],
+];
+const tile = (id) => `<div class="bfiles"><button class="tile" data-open="${id}"><span class="fic">${ic("file", 18)}</span><span class="tile-text"><span class="tile-name">${DOCS[id].name}</span><span class="tile-kind" data-kind="${id}">${DOCS[id].size}</span></span></button></div>`;
+const $ = (id) => document.getElementById(id);
+/* A file's card says how far it was read, once it was left part-way: nothing before it is opened, nothing once it is read to the end. */
+/* How far through each file the owner is, 0 to 1: kept with Her, so the Mac and the iPhone read the same one. */
+const READ = {};
+const pct = (id) => Math.round((READ[id] || 0) * 100);
+const progress = (id) => (pct(id) > 0 && pct(id) < 100 ? `读到 ${pct(id)}%` : "");
+/* Leaving a file writes where it was left; every card of it, on both, then says so. A page that is open is not moved. */
+function leave(id, el) {
+  const room = el.scrollHeight - el.clientHeight;
+  // Only a page that was read in writes: one left open and untouched must not undo what another device read since.
+  if (Math.abs(el.scrollTop - el.opened) < 2) return;
+  el.opened = el.scrollTop;
+  READ[id] = room > 0 ? el.scrollTop / room : 1;
+  document.querySelectorAll(`[data-kind="${id}"]`).forEach((k) => { k.textContent = DOCS[id].size + (progress(id) ? ` · ${progress(id)}` : ""); });
+  if (typeof iosRow === "function") iosRow();
+}
+const resume = (id, el) => { el.scrollTop = (READ[id] || 0) * (el.scrollHeight - el.clientHeight); el.opened = el.scrollTop; };
+function fillChat(el, cls) {
+  el.innerHTML = `<div class="chat-spacer"></div>` + TALK.map(([who, text, file]) => `<div class="${cls} ${who}">${esc(text)}${file ? tile(file) : ""}</div>`).join("");
+  el.scrollTop = el.scrollHeight;
+}
+fillChat($("macChat"), "bub");
+fillChat($("iosChat"), "ibub");
+function say(side, cls) {
+  const input = $(side + "In"), text = input.value.trim();
+  if (!text) return;
+  const chat = $(side + "Chat");
+  chat.insertAdjacentHTML("beforeend", `<div class="${cls} me">${esc(text)}</div>`);
+  input.value = "";
+  chat.scrollTop = chat.scrollHeight;
+}
+document.querySelectorAll("[data-send]").forEach((b) => b.addEventListener("click", () => say(b.dataset.send, b.dataset.send === "mac" ? "bub" : "ibub")));
+["mac", "ios"].forEach((side) => $(side + "In").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) say(side, side === "mac" ? "bub" : "ibub"); }));
+
+let toastTimer;
+function toast(msg) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+/* ---------- Mac: the panel beside the conversation ---------- */
+const M = { tabs: [], active: null, open: false, max: false, source: false, at: {}, width: 1240, side: true, sideKept: false, sideInMax: false };
+/* What the window has room for, by its width: the sidebar 230, the conversation 400 at least, a page to read 720.
+   1360 and wider holds all three. Under that the sidebar gives way while a file is open; under 880 the file takes the page. */
+const ALL = 230 + 400 + 720, TWO = 400 + 480;
+const takesPage = () => M.max || M.width < TWO;
+/* Enlarged, the window holds the file alone, unless the owner once brought the sidebar back there: that is kept, for every
+   time after, until they put it away again. Beside the conversation it gives way by width, or stays for as long as the panel does. */
+const sideShown = () => M.side && (!M.open || (takesPage() ? M.sideInMax : M.sideKept || M.width >= ALL));
+const mac = $("mac"), macBody = $("macBody");
+function macKeep() {
+  if (!M.active || !M.open) return;
+  if (M.source) M.at[M.active] = macBody.scrollTop;
+  else leave(M.active, macBody);
+}
+function macFit() {
+  mac.style.width = M.width + "px";
+  mac.style.zoom = Math.min(1, (document.documentElement.clientWidth - 48) / M.width);
+}
+function macDraw() {
+  macFit();
+  mac.classList.toggle("open", M.open);
+  mac.classList.toggle("max", M.open && takesPage());
+  mac.classList.toggle("page", M.width < TWO);
+  mac.classList.toggle("noside", !sideShown());
+  $("macCap").innerHTML = M.width >= ALL ? `<b>${M.width} 宽</b>：三栏都放得下，打开文件时侧边栏不动；放大时才让开`
+    : M.width >= TWO ? `<b>${M.width} 宽</b>：三栏放不下，打开文件时侧边栏让开，收起后回来`
+    : `<b>${M.width} 宽</b>：对话和文件并排也放不下，文件直接占满窗口`;
+  if (M.sideInMax) $("macCap").innerHTML += " · 已记住：放大时显示侧边栏";
+  const btn = $("macPanelBtn");
+  btn.hidden = !M.tabs.length;
+  btn.className = "tb" + (M.open ? " on" : "");
+  btn.title = M.open ? "收起侧边面板" : "展开侧边面板";
+  btn.setAttribute("aria-label", btn.title);
+  btn.innerHTML = ic("panelRight", 17);
+  const mx = $("macMax");
+  mx.title = M.max ? "还原" : "放大";
+  mx.setAttribute("aria-label", mx.title);
+  mx.innerHTML = ic(M.max ? "shrink" : "expand", 16);
+  $("macSrc").classList.toggle("on", M.source);
+  $("macSrc").title = M.source ? "预览" : "源码";
+  $("macTabs").innerHTML = M.tabs.map((id) => `<div class="rtab ${id === M.active ? "on" : ""}" data-tab="${id}" title="${DOCS[id].name}">${ic("file", 14)}<span class="rtab-t">${DOCS[id].name}</span><button class="rtab-x" data-shut="${id}" aria-label="关闭 ${DOCS[id].name}">${ic("x", 11, 2.2)}</button></div>`).join("");
+  if (!M.active) return;
+  macBody.innerHTML = M.source ? `<div class="fpv-col"><pre class="fpv-src">${esc(docSource(M.active))}</pre></div>` : `<div class="fpv-col md">${docHtml(M.active)}</div>`;
+  if (M.source) macBody.scrollTop = M.at[M.active] || 0;
+  else resume(M.active, macBody);
+}
+function macOpen(id) {
+  macKeep();
+  if (!M.tabs.includes(id)) M.tabs.push(id);
+  M.active = id;
+  M.open = true;
+  macDraw();
+}
+function macShut(id) {
+  macKeep();
+  const i = M.tabs.indexOf(id);
+  M.tabs.splice(i, 1);
+  if (M.active === id) M.active = M.tabs[Math.min(i, M.tabs.length - 1)] ?? null;
+  if (!M.tabs.length) { M.open = false; M.max = false; M.sideKept = false; }
+  macDraw();
+}
+function macShow(open) { macKeep(); M.open = open; if (!open) M.sideKept = false; $("macMenu").hidden = true; macDraw(); }
+/* The owner's own word on the sidebar outlasts the layout's: shown by hand while reading, it stays until the panel is put away. */
+$("sideShow").addEventListener("click", () => {
+  macKeep();
+  if (!M.side) M.side = true;
+  else if (takesPage()) M.sideInMax = true;
+  else M.sideKept = true;
+  macDraw();
+});
+$("sideHide").addEventListener("click", () => {
+  macKeep();
+  if (M.open && takesPage() && M.sideInMax) M.sideInMax = false;
+  else if (M.open && M.sideKept) M.sideKept = false;
+  else M.side = false;
+  macDraw();
+});
+addEventListener("resize", macFit);
+$("macChat").addEventListener("click", (e) => { const t = e.target.closest("[data-open]"); if (t) macOpen(t.dataset.open); });
+$("macTabs").addEventListener("click", (e) => {
+  const shut = e.target.closest("[data-shut]"), tab = e.target.closest("[data-tab]");
+  if (shut) macShut(shut.dataset.shut);
+  else if (tab && tab.dataset.tab !== M.active) macOpen(tab.dataset.tab);
+});
+$("macPanelBtn").addEventListener("click", () => macShow(!M.open));
+$("macHide").addEventListener("click", () => macShow(false));
+$("macMax").addEventListener("click", () => { macKeep(); M.max = !M.max; macDraw(); });
+$("macSrc").addEventListener("click", () => { macKeep(); M.source = !M.source; macDraw(); });
+$("macShare").addEventListener("click", (e) => { e.stopPropagation(); $("macMenu").hidden = !$("macMenu").hidden; });
+$("macMenu").addEventListener("click", (e) => {
+  const item = e.target.closest("[data-menu]");
+  if (!item) return;
+  $("macMenu").hidden = true;
+  toast(item.dataset.menu === "share" ? "这里弹出 macOS 的系统分享菜单：隔空投送、邮件、信息、备忘录等" : `已存到“下载”：${DOCS[M.active].name}`);
+});
+document.addEventListener("click", () => { $("macMenu").hidden = true; });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && M.open && M.max) { macKeep(); M.max = false; macDraw(); } });
+document.querySelectorAll("[data-mac]").forEach((b) => b.addEventListener("click", () => {
+  const step = b.dataset.mac;
+  if (step === "open") { M.max = false; macOpen("q3"); }
+  else if (!M.tabs.length) toast("先打开一个文件");
+  else if (step === "max") { macKeep(); M.open = true; M.max = true; macDraw(); }
+  else if (step === "hide") macShow(false);
+  else macShow(true);
+}));
+macDraw();
+
+/* ---------- iPhone: the file's page, pulled down to a row over Her's box ---------- */
+const I = { file: null, docked: null };
+const phone = $("phone"), sheet = $("sheet"), iosBody = $("iosBody");
+/* The row over Her's box follows the same number; a file read to its end elsewhere needs no row. */
+function iosRow() {
+  if (I.docked && pct(I.docked) >= 100) I.docked = null;
+  phone.classList.toggle("docked", !!I.docked);
+  if (I.docked) $("iosPill").innerHTML = `${ic("file", 15)}<span class="nm">${DOCS[I.docked].name}</span><span class="pg">· 读到 ${pct(I.docked)}%</span>`;
+}
+function iosOpen(id) {
+  I.file = id;
+  I.docked = null;
+  $("iosTitle").textContent = DOCS[id].name;
+  iosBody.innerHTML = `<div class="md">${docHtml(id)}</div>`;
+  sheet.classList.remove("bare");
+  sheet.style.transform = "";
+  phone.classList.remove("docked");
+  phone.classList.add("reading");
+  resume(id, iosBody);
+  last = iosBody.scrollTop;
+}
+function iosLeave(dock) {
+  if (!I.file) return;
+  const id = I.file;
+  I.file = null;
+  I.docked = dock ? id : null;
+  leave(id, iosBody);
+  iosRow();
+  sheet.style.transform = "";
+  phone.classList.remove("reading");
+}
+$("iosChat").addEventListener("click", (e) => { const t = e.target.closest("[data-open]"); if (t) iosOpen(t.dataset.open); });
+$("iosClose").addEventListener("click", () => iosLeave(false));
+$("iosShare").addEventListener("click", () => toast("这里弹出系统分享面板：隔空投送、微信、邮件、存储到“文件”等"));
+$("iosPill").addEventListener("click", () => I.docked && iosOpen(I.docked));
+$("iosPillX").addEventListener("click", () => { I.docked = null; iosRow(); });
+/* Reading down, the bar steps aside; a little way back up and it returns. */
+let last = 0;
+iosBody.addEventListener("scroll", () => {
+  const y = iosBody.scrollTop;
+  if (y > last + 4 && y > 60) sheet.classList.add("bare");
+  else if (y < last - 4 || y < 20) sheet.classList.remove("bare");
+  last = y;
+});
+/* Pulled down by its bar: past a third of the way it becomes the row; short of that it springs back. */
+let from = null;
+$("snav").addEventListener("pointerdown", (e) => {
+  if (e.target.closest("button")) return;
+  from = e.clientY;
+  sheet.classList.add("drag");
+  $("snav").setPointerCapture(e.pointerId);
+});
+$("snav").addEventListener("pointermove", (e) => { if (from !== null) sheet.style.transform = `translateY(${Math.max(0, e.clientY - from)}px)`; });
+const drop = (e) => {
+  if (from === null) return;
+  const far = e.clientY - from;
+  from = null;
+  sheet.classList.remove("drag");
+  if (far > 110) iosLeave(true);
+  else sheet.style.transform = "";
+};
+$("snav").addEventListener("pointerup", drop);
+$("snav").addEventListener("pointercancel", drop);
+document.querySelectorAll("[data-ios]").forEach((b) => b.addEventListener("click", () => {
+  const step = b.dataset.ios;
+  if (step === "open") iosOpen("q3");
+  else if (step === "dock") I.file ? iosLeave(true) : toast("先打开一个文件");
+  else I.docked ? iosOpen(I.docked) : toast("先打开一个文件，再下拉收起");
+}));
+
+/* ---------- The demo's own controls ---------- */
+document.querySelectorAll(".ctl .g").forEach((g) => g.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  g.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+  if (g.dataset.k === "theme") document.documentElement.dataset.theme = b.dataset.v;
+  else if (g.dataset.k === "win") { macKeep(); M.width = +b.dataset.v; macDraw(); if (M.active && M.open) resume(M.active, macBody); }
+  else {
+    $("macCol").style.display = b.dataset.v === "ios" ? "none" : "";
+    $("iosCol").style.display = b.dataset.v === "mac" ? "none" : "";
+  }
+}));
+</script>
+</body>
+</html>

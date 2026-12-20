@@ -34,7 +34,7 @@ import { FailureCard, PastFailure } from "./Failure";
 import { HerTurnRail } from "./HerTurnRail";
 import { messageTime, momentText, timeLine } from "./format";
 import { Question, SentFiles, useSaveFile, type FileScope } from "./Messages";
-import { FilePreview, previews } from "./preview/FilePreview";
+import { FilePreview, previews, readsBeside } from "./preview/FilePreview";
 import { QuoteCard, quoteOf, ReplyButton, Replying } from "./reply";
 import { addQuote, flashWords, QuotesTray, quotesAreMarks, SelectionPill, sendsAlone, useMarkedWords } from "../quoting";
 import { Onboarding, useOnboarding } from "./ModelOnboarding";
@@ -647,7 +647,7 @@ function UserBubble({ item, fresh, line, scope }: { item: Extract<BotItem, { kin
   const [jump, setJump] = useState<OfficeEdit>();
   const { t: label } = useTranslation("session");
   const pdf = usePdf();
-  // PDFs open beside the conversation. Other previews open over the window.
+  // PDFs, Markdown and text open beside the conversation. Office files open over the window.
   const [shown, setShown] = useState<string | null>(null);
   // A message hermeshd delivered names its files after its words.
   const raw = item.files.length === 0 ? splitAttached(item.text) : { text: item.text, files: item.files };
@@ -664,7 +664,7 @@ function UserBubble({ item, fresh, line, scope }: { item: Extract<BotItem, { kin
         <Tile key={i} name={t("chat.image")} src={`data:${im.mime_type};base64,${im.data}`} />
       ))}
       {said.files.map((f) => (
-        <Tile key={f} name={baseName(f)} views={previews(f)} onOpen={pdf && /\.pdf$/i.test(f) ? () => pdf.open({ path: f }) : previews(f) ? () => setShown(f) : undefined} />
+        <Tile key={f} name={baseName(f)} views={previews(f)} onOpen={pdf && readsBeside(f) ? () => pdf.open({ path: f }) : previews(f) ? () => setShown(f) : undefined} />
       ))}
     </div>
   );

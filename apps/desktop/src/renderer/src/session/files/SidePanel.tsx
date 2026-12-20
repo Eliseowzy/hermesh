@@ -5,6 +5,7 @@ import { fileView, pageTabTitle } from "@hermesh/her-client";
 import type { Checkpoint } from "@hermesh/proto/session";
 import { FileIcon, Icon } from "../../icons";
 import { machineName } from "../../Sidebar";
+import { sideYieldFor, useSidebarYield } from "../../layout";
 import { useStore } from "../../store";
 import { ChangesBar, ChangesBody, useChangesState } from "./ChangesView";
 import { FilesHomeContext, FilesRunContext, sizeText, type FilesHome } from "./files";
@@ -22,6 +23,8 @@ import { Tree } from "./Tree";
 
 /** What the conversation keeps beside the panel at least. */
 const conversationRoom = () => 320;
+/** The panel's own least width as it opens (files.css): the sidebar gives way where the three would not fit. */
+const panelOpening = 420;
 
 const isPageTab = (x: Tab) => x.kind === "page" || (x.kind === "attachment" && fileView(x.file.path) === "page");
 const tabLabel = (x: Tab, treeLabel: string, changesLabel: string) =>
@@ -47,6 +50,9 @@ export function SidePanel({
   const { panel, width, resizing, style, grip } = usePanelWidth("hermesh.filePanelWidth", conversationRoom);
   const add = useRef<HTMLButtonElement>(null);
   const wasRunning = useRef(running);
+  const st = useStore();
+  // Enlarged, the window holds the panel alone; beside the conversation, the sidebar gives way where all three can't fit.
+  useSidebarYield(st, sideYieldFor(st, p.open, p.max, conversationRoom(), panelOpening));
 
   // The folder read again when a turn ends, and when the window comes back (deferred while hidden or while a cold remote tunnel opens).
   useEffect(() => {

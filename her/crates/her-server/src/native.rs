@@ -1029,6 +1029,24 @@ impl NativeProtocol {
                 }
                 Err(err) => conn.send_error(Some(id), &err),
             },
+            method::READING_SET => match her_rpc::params::<her_protocol::bot::ReadingSetParams>(params) {
+                Ok(p) => {
+                    let (conn, id) = (conn.clone(), id.clone());
+                    tokio::spawn(async move {
+                        conn.send(reply(&id, server.reading_set(p).await.map(|()| json!({}))));
+                    });
+                }
+                Err(err) => conn.send_error(Some(id), &err),
+            },
+            method::READING_LIST => match her_rpc::params::<her_protocol::bot::BotIdParams>(params) {
+                Ok(p) => {
+                    let (conn, id) = (conn.clone(), id.clone());
+                    tokio::spawn(async move {
+                        conn.send(reply(&id, server.reading_list(p).await.map(|r| json!(r))));
+                    });
+                }
+                Err(err) => conn.send_error(Some(id), &err),
+            },
             method::DELIVERIES_SOURCES => match her_rpc::params::<her_protocol::bot::DeliveriesSourcesParams>(params) {
                 Ok(p) => {
                     let (conn, id) = (conn.clone(), id.clone());

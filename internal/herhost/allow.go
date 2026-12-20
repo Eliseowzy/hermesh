@@ -30,6 +30,8 @@ func init() {
 		"xlsx/watch", "xlsx/cells", "xlsx/open", "xlsx/capabilities", "xlsx/recover", "xlsx/reset", "xlsx/merge", "xlsx/sync", "xlsx/structure", "xlsx/undo", "xlsx/redo", "xlsx/save",
 		// The files an assistant sent, in a list of their own (docs/her-deliverables.md §4.3).
 		"deliveries/list", "deliveries/seen", "deliveries/sources",
+		// Where the owner left off in those files, for every device (docs/her-reading.md §3).
+		"reading/set", "reading/list",
 		// The owner's answer to a secure card (docs/her-secure-cards.md §3.3).
 		"cards/answer",
 		// Whether computer use can work there, with macOS's permissions as her finds them.

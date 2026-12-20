@@ -22,7 +22,7 @@ import {
   type SessionReadState,
   type SessionView,
 } from "@hermesh/core";
-import { clampSidebarWidth, sidebarWidth as defaultSidebarWidth, type Peek } from "./layout";
+import { clampSidebarWidth, sidebarWidth as defaultSidebarWidth, type Peek, type SideYield } from "./layout";
 import { useFirstRunDone, useProgress } from "./firstrun/progress";
 import { notNow, setNotNow, startPage } from "./start";
 import { useWorld } from "./useWorld";
@@ -158,6 +158,12 @@ type UI = {
   sidebar: boolean;
   sidebarWidth: number;
   peek: Peek;
+  /** A panel beside the conversation wants the sidebar's room (layout.ts `useSidebarYield`): beside it, or enlarged. */
+  sideYield: SideYield;
+  /** The person brought the sidebar back while a panel beside the conversation had it give way, for as long as the panel is open. */
+  sideKept: boolean;
+  /** The person brought the sidebar back while a panel was enlarged: every enlarged panel keeps it, until they put it away there. */
+  sideInMax: boolean;
   view: SessionView;
   viewChosen: boolean;
   archived: boolean;
@@ -340,6 +346,9 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
     sidebar: true,
     sidebarWidth: defaultSidebarWidth,
     peek: null,
+    sideYield: null,
+    sideKept: false,
+    sideInMax: saved("sideInMax", false),
     view: defaultView(),
     viewChosen: false,
     archived: false,
@@ -408,6 +417,7 @@ export function HermeshProvider({ children }: { children: ReactNode }) {
 
   const set = useCallback((patch: Partial<UI>) => {
     if (patch.inspector !== undefined) save("inspector", patch.inspector);
+    if (patch.sideInMax !== undefined) save("sideInMax", patch.sideInMax);
     setUI((u) => ({ ...u, ...patch }));
   }, []);
 

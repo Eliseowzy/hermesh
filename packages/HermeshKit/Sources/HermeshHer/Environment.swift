@@ -37,6 +37,8 @@ public struct HerBot: Equatable, Sendable {
     /// send there: the list changed when it moves.
     public var newDeliveries: Int
     public var deliveriesLatest: Int
+    /// The latest place the owner left in one of its files (reading/set): the places changed when it moves.
+    public var readingLatest: Int
 
     public init?(_ j: JSON) {
         guard let id = j["id"].string else { return nil }
@@ -51,6 +53,7 @@ public struct HerBot: Equatable, Sendable {
         routinesError = j["routines_error"].text
         newDeliveries = j["new_deliveries"].int ?? 0
         deliveriesLatest = j["deliveries_latest"].int ?? 0
+        readingLatest = j["reading_latest"].int ?? 0
     }
 }
 

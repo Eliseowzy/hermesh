@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { usesSidebarMaterial, windowBackgroundOf } from "../shared/appearance";
+import { isExternalWebUrl } from "../shared/externalUrl";
 import { consoleURL, inConsole, opensOutside } from "../shared/herConsole";
 import { i18n } from "../shared/i18n";
 import { activePalette, preferences } from "./notify";
@@ -62,7 +63,7 @@ function secure(win: BrowserWindow) {
     if (!ours(url)) e.preventDefault();
   });
   wc.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith("https://")) shell.openExternal(url);
+    if (isExternalWebUrl(url)) shell.openExternal(url);
     return { action: "deny" };
   });
   // Its titles go grey while another window has the focus, as macOS titles do.

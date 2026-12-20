@@ -312,7 +312,8 @@
       "count_one": "{{count}} file",
       "count_other": "{{count}} files",
       "clear": "Show All Sources"
-    }
+    },
+    "readTo": "Read {{pct}}%"
   },
   "pdf": {
     "at": "Page {{page}}",
@@ -363,7 +364,13 @@
     "wrongPassword": "Wrong password. Try again.",
     "unlock": "Open",
     "showPassword": "Show Password",
-    "hidePassword": "Hide Password"
+    "hidePassword": "Hide Password",
+    "share": "Share",
+    "shareTo": "Share…",
+    "enlarge": "Expand",
+    "restore": "Restore",
+    "showPanel": "Show Side Panel",
+    "hidePanel": "Hide Side Panel"
   },
   "composer": {
     "label": "Message",

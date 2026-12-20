@@ -1,12 +1,12 @@
 import { createClient } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-node";
 import { LocalService } from "@hermesh/proto/local";
-import { app, shell } from "electron";
+import { app, BrowserWindow, shell, ShareMenu } from "electron";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { i18n } from "../shared/i18n";
-import { consoleURL, opensOutside } from "../shared/herConsole";
+import { consoleURL } from "../shared/herConsole";
 import { connectorPage, signInChatGpt, signInConnector, type ChatGptSignIn, type ConnectorSignIn, type SignInDeps } from "../shared/herSignin";
 import { socketPath } from "./paths";
 
@@ -90,6 +90,21 @@ export async function readHerFile(machineId: string, botId: string, file: string
   }
 }
 
+/**
+ * macOS's share menu for one of an assistant's files, at `at` in `window`: the file is this Mac's copy of what Her
+ * sent when it has one (read into it first), else fetched into a folder of its own that stays, since the app it is
+ * shared to reads it later.
+ */
+export async function shareHerFile(window: BrowserWindow | null, machineId: string, botId: string, file: string, sha: string | undefined, at: { x: number; y: number } | undefined): Promise<void> {
+  let local = cached(machineId, sha, file);
+  if (local && !(await exists(local))) await readHerFile(machineId, botId, file, sha);
+  if (!local || !(await exists(local))) {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hermesh-share-"));
+    local = (await localService().herDownload({ machineId, botId, path: file, localDir: dir })).localPath;
+  }
+  new ShareMenu({ filePaths: [local] }).popup({ window: window ?? undefined, ...(at && { x: Math.round(at.x), y: Math.round(at.y) }) });
+}
+
 /** Which of these files Her sent this Mac keeps, by their hash: [hash, name] each. */
 export async function herFilesKept(machineId: string, files: [string, string][]): Promise<string[]> {
   const kept = await Promise.all(files.map(async ([sha, name]) => ((await exists(cached(machineId, sha, name))) ? sha : null)));
@@ -143,9 +158,17 @@ function reopen(key: string) {
 // HER_TEST_CHATGPT_BASE only as a debug build).
 const testChatGpt = !app.isPackaged ? process.env.HERMESH_TEST_CHATGPT_BASE : undefined;
 
+function isHttpsPage(url: string): boolean {
+  try {
+    return new URL(url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 /** Signs in to ChatGPT for a machine's Her (shared/herSignin.ts): only an https page goes to the browser. */
 export function signInHerChatGpt(machineId: string): Promise<ChatGptSignIn> {
-  const opens = (url: string) => opensOutside(url) || (!!testChatGpt && url.startsWith(`${testChatGpt}/`));
+  const opens = (url: string) => isHttpsPage(url) || (!!testChatGpt && url.startsWith(`${testChatGpt}/`));
   return signInFor(machineId, machineId, opens, signInChatGpt);
 }
 

@@ -176,7 +176,7 @@ public struct HerDeliveredFile: Equatable, Sendable, Identifiable {
 
     /// What to read of a version: its copy, as it was sent, when there is one; else where the file is.
     public func file(_ v: HerDelivery) -> HerFile {
-        HerFile(path: path, name: name, size: v.size, image: kind == .image, snapshot: v.snapshot)
+        HerFile(path: path, name: name, size: v.size, image: kind == .image, snapshot: v.snapshot, sha256: v.sha256)
     }
 
     /// The quote a reply to a version carries: its message, quoted in part as the file's name and Her's words.

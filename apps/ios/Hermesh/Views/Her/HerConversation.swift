@@ -175,7 +175,14 @@ struct HerConversation: View {
                 // bar's soft edge stays on the box alone and what scrolls under this row is not blurred; and "to the
                 // end", laid out past it, keeps its place over the box.
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !archived && asking == nil && elsewhere { HerEnvBar(machine: machine, far: far).readingColumn(ReadingWidth.composer) }
+                    if !archived && asking == nil {
+                        VStack(spacing: 0) {
+                            if let f = chat.putAway { HerPutAway(chat: chat, file: f) { reopen(f) } }
+                            if elsewhere { HerEnvBar(machine: machine, far: far) }
+                        }
+                        .readingColumn(ReadingWidth.composer)
+                        .animation(.easeOut(duration: 0.22), value: chat.putAway?.readingKey)
+                    }
                 }
                 .overlay(alignment: .bottom) {
                     if !archived {
@@ -203,7 +210,19 @@ struct HerConversation: View {
             }
         }
         .quickLookPreview($preview)
-        .sheet(item: $page) { HerFilePage(file: $0) }
+        .sheet(item: $page) { t in
+            HerFilePage(file: t, start: t.file.flatMap { chat.places[$0.readingKey] }) { at, how in
+                guard let f = t.file else { return }
+                if let at { chat.leave(f, at: at) }
+                // Put away part way, a row over the box brings it back; closed, or read to its end, nothing stays.
+                let end = (chat.places[f.readingKey] ?? 0) >= herReadEnd
+                switch how {
+                case .putAway: chat.putAway = end ? nil : f
+                case .closed: if chat.putAway?.readingKey == f.readingKey { chat.putAway = nil }
+                case .background: break
+                }
+            }
+        }
         .sheet(item: $selecting) { from in
             HerSelectText(text: from.text) { picked in chat.reply(herQuote(ref: from.id, own: from.own, whole: from.text, selected: picked)) }
         }
@@ -211,6 +230,10 @@ struct HerConversation: View {
             MarkSheet(quote: q, name: chat.bot?.name ?? "Her") { chat.keepMark(q, note: $0) }
         }
         .onChange(of: preview != nil || page != nil || selecting != nil) { _, on in if on { hideKeyboard() } }
+        // Where the owner left off in her files, on any device: read again when her row says a place moved.
+        .task(id: "\(chat.bot?.id ?? "")\u{0}\(chat.bot?.readingLatest ?? 0)\u{0}\(chat.envUp)") {
+            if let bot = chat.bot?.id { await chat.loadPlaces(bot: bot) }
+        }
         // Her's onboarding: begun when her says no model works there, or HerStatus says so for a while (it says
         // Her runs a moment before her has listed her models); done once the conversation opens on a model.
         .task(id: state == .noModel) {
@@ -254,6 +277,11 @@ extension HerConversation {
     /// Ensures the underlying UIScrollView sits at `.bottom` while `atEnd` is true (or within valid content bounds
     /// if a shorter snapshot replaced earlier history while scrolled up), even when SwiftUI drops a redundant
     /// `ScrollPosition(edge: .bottom)` or re-attaches the scroll view across windows/tabs.
+    /// The file put away, opened again where it was left.
+    private func reopen(_ f: HerFile) {
+        Task { await openHerFile(chat: chat, path: f.path, snapshot: f.snapshot, file: f, preview: $preview, page: $page) }
+    }
+
     private func alignScroll() {
         guard !userInteracting else { return }
         if atEnd {
@@ -364,6 +392,45 @@ private struct HerScrollFinder: UIViewRepresentable {
 @Observable private final class HerFar {
     var away = false
     var up = false
+}
+
+/// A file put away part way (docs/her-reading.md §2.2): its name and how far it was read, over the box where the
+/// environments are; tapped, it opens where it was left, and × lets it go.
+private struct HerPutAway: View {
+    let chat: HerChat
+    let file: HerFile
+    let open: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: open) {
+                HStack(spacing: 4) {
+                    Text(verbatim: file.name).lineLimit(1).truncationMode(.middle)
+                    if let pct = herReadPercent(chat.places[file.readingKey]) {
+                        Text(verbatim: "·").foregroundStyle(.secondary)
+                        Text("Read \(pct)%").foregroundStyle(.secondary).monospacedDigit().fixedSize()
+                    }
+                }
+                .font(.footnote.weight(.medium))
+                .padding(.horizontal, 11).frame(height: 32)
+                .background(Color(.secondarySystemBackground), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("her-put-away")
+            Button { chat.putAway = nil } label: {
+                Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .frame(width: 32, height: 32)
+                    .background(Color(.secondarySystemBackground), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Close"))
+            .accessibilityIdentifier("her-put-away-close")
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 18)
+        .padding(.bottom, 8)
+        .transition(.opacity.combined(with: .offset(y: 6)))
+    }
 }
 
 private struct HerEnvBar: View {
@@ -1144,7 +1211,12 @@ private struct HerFiles: View {
                                     .background(Palette.fill2, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(f.name).font(.subheadline.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                                    Text(ByteCountFormatter.string(fromByteCount: Int64(f.size), countStyle: .file)).font(.caption).foregroundStyle(.secondary)
+                                    let size = ByteCountFormatter.string(fromByteCount: Int64(f.size), countStyle: .file)
+                                    // Left part way, on any device: how far.
+                                    Group {
+                                        if let pct = herReadPercent(chat.places[f.readingKey]) { Text("\(size) · Read \(pct)%") } else { Text(verbatim: size) }
+                                    }
+                                    .font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer(minLength: 0)
                                 if opening == f.path { ProgressView() }
@@ -1193,7 +1265,7 @@ private struct HerFiles: View {
         guard opening == nil else { return }
         opening = f.path
         Task {
-            await openHerFile(chat: chat, path: f.path, snapshot: f.snapshot, preview: $preview, page: $page)
+            await openHerFile(chat: chat, path: f.path, snapshot: f.snapshot, file: f, preview: $preview, page: $page)
             opening = nil
         }
     }
@@ -1202,11 +1274,11 @@ private struct HerFiles: View {
 /// A file on Her's machine, brought here when tapped: Markdown and code to read on a page of the app's, the rest (a
 /// PDF, a document) for Quick Look to preview and save. `snapshot`: the copy her kept of a file she sent, brought in
 /// its place.
-@MainActor func openHerFile(chat: HerChat, path: String, snapshot: String? = nil, sha256: String? = nil, preview: Binding<URL?>, page: Binding<HerFileText?>) async {
+@MainActor func openHerFile(chat: HerChat, path: String, snapshot: String? = nil, sha256: String? = nil, file: HerFile? = nil, preview: Binding<URL?>, page: Binding<HerFileText?>) async {
     guard let url = await chat.download(path, snapshot: snapshot, sha256: sha256) else { return }
     let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? .max
     if let kind = HerFileKind(name: url.lastPathComponent, size: size), let text = try? String(contentsOf: url, encoding: .utf8) {
-        page.wrappedValue = HerFileText(url: url, text: text, kind: kind)
+        page.wrappedValue = HerFileText(url: url, text: text, kind: kind, file: file)
     } else {
         preview.wrappedValue = url
     }

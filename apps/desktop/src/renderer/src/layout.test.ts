@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cardRoom, clampSidebarWidth, conversationMin, layoutOf, setCard, sidebarMax, sidebarMin, sidebarWidth, type Peek } from "./layout.ts";
+import { cardRoom, clampSidebarWidth, conversationMin, layoutOf, setCard, setSidebar, sideYieldFor, sidebarMax, sidebarMin, sidebarWidth, type Peek, type SideYield } from "./layout.ts";
 import type { Store } from "./store.tsx";
 
 const at = (width: number, peek: Peek = null, sidebar = true, inspector = true, sw?: number) => layoutOf({ width, peek, sidebar, inspector, sidebarWidth: sw });
@@ -68,4 +68,42 @@ test("layoutOf: respects a custom resized sidebar width", () => {
   assert.deepEqual(at(1190, null, true, true, 360), { sidebar: "docked", card: "docked" });
   // Narrower sidebar (220) fits at 800 (220 + 560 = 780).
   assert.deepEqual(at(800, null, true, true, 220), { sidebar: "docked", card: "hidden" });
+});
+
+test("sideYieldFor: the sidebar gives way where it, the conversation and the panel don't fit, and to an enlarged panel", () => {
+  const st = (width: number) => ({ width, sidebarWidth });
+  // Her's files: 288 + 400 + 720 = 1408.
+  assert.equal(sideYieldFor(st(1408), true, false, 400, 720), null);
+  assert.equal(sideYieldFor(st(1407), true, false, 400, 720), "beside");
+  assert.equal(sideYieldFor(st(1240), true, true, 400, 720), "max");
+  assert.equal(sideYieldFor(st(1240), false, true, 400, 720), null);
+  // A session's side panel: 288 + 320 + 420 = 1028, so the default window keeps its sidebar.
+  assert.equal(sideYieldFor(st(1240), true, false, 320, 420), null);
+  assert.equal(sideYieldFor(st(1000), true, false, 320, 420), "beside");
+});
+
+test("layoutOf / setSidebar: a panel's give-way, and the person's choice over it", () => {
+  type S = { width: number; sidebar: boolean; inspector: boolean; peek: Peek; sideYield: SideYield; sideKept: boolean; sideInMax: boolean };
+  let s: S = { width: 1240, sidebar: true, inspector: true, peek: null, sideYield: "beside", sideKept: false, sideInMax: false };
+  const store = () => ({ ...s, set: (p: Partial<S>) => (s = { ...s, ...p }) }) as unknown as Store;
+  assert.equal(layoutOf(s).sidebar, "hidden");
+  // Brought back beside the panel: kept while it is open; put away again: the panel has the room.
+  setSidebar(store(), true);
+  assert.deepEqual([s.sidebar, s.sideKept, layoutOf(s).sidebar], [true, true, "docked"]);
+  setSidebar(store(), false);
+  assert.deepEqual([s.sidebar, s.sideKept, layoutOf(s).sidebar], [true, false, "hidden"]);
+  // Enlarged: hidden, and brought back it stays in every enlarged panel until put away there.
+  s = { ...s, sideYield: "max" };
+  assert.equal(layoutOf(s).sidebar, "hidden");
+  setSidebar(store(), true);
+  assert.deepEqual([s.sideInMax, layoutOf(s).sidebar], [true, "docked"]);
+  s = { ...s, sideYield: null };
+  assert.equal(layoutOf(s).sidebar, "docked");
+  s = { ...s, sideYield: "max" };
+  assert.equal(layoutOf(s).sidebar, "docked");
+  setSidebar(store(), false);
+  assert.deepEqual([s.sidebar, s.sideInMax, layoutOf(s).sidebar], [true, false, "hidden"]);
+  // Hidden by the person, nothing brings it back when the panel goes.
+  s = { ...s, sideYield: null, sidebar: false };
+  assert.equal(layoutOf(s).sidebar, "hidden");
 });

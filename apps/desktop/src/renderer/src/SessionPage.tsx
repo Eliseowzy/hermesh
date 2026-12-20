@@ -28,6 +28,7 @@ import {
   type MessageProposal,
   type ModelSelection,
   type ProviderInstance,
+  type SessionEvent,
   type SessionProjection,
   StartSessionRequestSchema,
   type StartSessionResponse,
@@ -292,6 +293,8 @@ function workspaceFor(place: Place | undefined, branches: Branches | undefined, 
 const keptProjections = new Map<string, SessionProjection>();
 const keepAtMost = 20;
 const PAGE_ITEM_LIMIT = 80;
+// Streamed text is put into the page this often at most: one render for the deltas of a window, not one per delta.
+const DELTA_BATCH_MS = 32;
 const purgedSessions = new Set<(id: string) => void>();
 
 export function forgetKeptProjection(id: string) {
@@ -1035,19 +1038,37 @@ export function SessionPage() {
           opened = setTimeout(() => {
             open = true;
           }, 1000);
-          for await (const ev of sessionApi.subscribeSession(
-            { sessionId: activeSessionId, afterSeq },
-            { signal: ctl.signal },
-          )) {
-            setFollowing(true);
-            open = true;
+          // Deltas wait for their window; any other event goes in at once, with the deltas before it.
+          let batch: SessionEvent[] = [];
+          let flushTimer: ReturnType<typeof setTimeout> | undefined;
+          const flush = () => {
+            clearTimeout(flushTimer);
+            flushTimer = undefined;
+            const evs = batch;
+            batch = [];
+            if (evs.length === 0 || ctl.signal.aborted) return;
             setProjection((prev) => {
-              const next = applySessionEvent(prev, ev);
+              const next = evs.reduce<SessionProjection | null>(applySessionEvent, prev);
               projectionRef.current = next;
-              rememberProjection(activeSessionId, next);
+              if (next) rememberProjection(activeSessionId, next);
               return next;
             });
-            if (ev.session?.interactionMode) setInteractionMode(ev.session.interactionMode);
+          };
+          try {
+            for await (const ev of sessionApi.subscribeSession(
+              { sessionId: activeSessionId, afterSeq },
+              { signal: ctl.signal },
+            )) {
+              setFollowing(true);
+              open = true;
+              batch.push(ev);
+              if (ev.type === "item.delta") flushTimer ??= setTimeout(flush, DELTA_BATCH_MS);
+              else flush();
+              if (ev.session?.interactionMode) setInteractionMode(ev.session.interactionMode);
+            }
+          } finally {
+            // What had arrived before the stream ended is the page's, before the next snapshot is read.
+            flush();
           }
         } catch (e) {
           if (e instanceof ConnectError && e.code === Code.NotFound) {

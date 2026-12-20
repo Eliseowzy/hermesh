@@ -386,6 +386,8 @@ export type BotSummary = {
   /** The files it sent since the owner last looked at the list of them (`deliveries/seen`). */
   new_deliveries?: number;
   pinned?: boolean;
+  /** The latest place left in a file (`reading/set`): the places changed when this moves. */
+  reading_latest?: number;
   /** Its routines, oldest first (docs/kernel/routine-design.md §8). */
   routines?: RoutineSummary[];
   /** Why routines cannot be used now: their database cannot be opened. `routines` is then empty. */
@@ -4295,6 +4297,34 @@ export type QueuedInput = {
 
 export type ReadDetail = "brief" | "full";
 
+/** Result of `reading/list`: the latest places left, the latest first, at most 500. */
+export type ReadingListResult = {
+  places: ReadingPlace[];
+};
+
+/** A place left in a file (`reading/list`). */
+export type ReadingPlace = {
+  /** In ten-thousandths: 10000 is the end. */
+  at: number;
+  page?: number | null;
+  path: string;
+  /** Grows with every place left: the latest is the bot's `reading_latest`. */
+  seq: number;
+  sha256?: string | null;
+};
+
+/** Where the owner left off in a file the bot sent (docs/her-reading.md §3): what every device opens it at, and what a file's card says of it. */
+export type ReadingSetParams = {
+  /** How far through it, in ten-thousandths: 10000 is its end. */
+  at: number;
+  bot_id: string;
+  /** The page a PDF was left at, from 1. */
+  page?: number | null;
+  /** The file, as sent: where it was, and its content's SHA-256 when known. One content is one file to read, wherever it was sent from; without the hash, the path is. */
+  path: string;
+  sha256?: string | null;
+};
+
 /** A rectangle on a page: `x0 < x1`, `y0 < y1`. */
 export type Rect = {
   x0: number;
@@ -5760,6 +5790,8 @@ export interface Methods {
   "providers/add": [ProvidersAddParams, ProvidersAddResult];
   "providers/remove": [ProviderIdParams, Empty];
   "providers/update": [ProvidersUpdateParams, ProvidersAddResult];
+  "reading/list": [BotIdParams, ReadingListResult];
+  "reading/set": [ReadingSetParams, Empty];
   "resource/read": [ResourceReadParams, ResourceReadResult];
   "server/shutdown": [Record<string, never>, Empty];
   "session/archive": [SessionIdParams, Empty];

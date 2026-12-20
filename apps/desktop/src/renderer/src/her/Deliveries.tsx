@@ -633,7 +633,7 @@ function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onC
               {n > 1 && ` · ${t("files.version", { n: n - version })}${version === 0 ? t("files.latestMark") : ""}`}
             </small>
           </span>
-          {kind === "pdf" && pdf && <button className="tb" aria-label={t("pdf.beside")} title={t("pdf.beside")} onClick={() => pdf.open({ path: file.path, snapshot: v.snapshot ?? undefined, sha256: v.sha256 ?? undefined })}><Icon name="panelRight" /></button>}
+          {(kind === "pdf" || inFlow) && pdf && <button className="tb" aria-label={t("pdf.beside")} title={t("pdf.beside")} onClick={() => pdf.open({ path: file.path, snapshot: v.snapshot ?? undefined, sha256: v.sha256 ?? undefined })}><Icon name="panelRight" /></button>}
           {kind === "markdown" && (
             <button
               className={`tb ${source ? "on" : ""}`}

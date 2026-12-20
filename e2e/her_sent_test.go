@@ -32,7 +32,8 @@ func TestHerDeliveries(t *testing.T) {
 
 	eventually(t, 30*time.Second, "the machine lists the three requests", func() bool {
 		methods := listedMachine(t, env.c, env.machine).GetHer().GetMethods()
-		return slices.Contains(methods, "deliveries/list") && slices.Contains(methods, "deliveries/seen") && slices.Contains(methods, "deliveries/sources")
+		return slices.Contains(methods, "deliveries/list") && slices.Contains(methods, "deliveries/seen") && slices.Contains(methods, "deliveries/sources") &&
+			slices.Contains(methods, "reading/set") && slices.Contains(methods, "reading/list")
 	})
 
 	type listed struct {
@@ -45,6 +46,7 @@ func TestHerDeliveries(t *testing.T) {
 				CallID   string `json:"call_id"`
 				Size     int    `json:"size"`
 				Snapshot string `json:"snapshot"`
+				Sha256   string `json:"sha256"`
 			} `json:"versions"`
 		} `json:"files"`
 		Seen int `json:"seen"`
@@ -65,6 +67,7 @@ func TestHerDeliveries(t *testing.T) {
 	row := func() (r struct {
 		New    int `json:"new_deliveries"`
 		Latest int `json:"deliveries_latest"`
+		Read   int `json:"reading_latest"`
 	}) {
 		t.Helper()
 		var all struct {
@@ -152,8 +155,23 @@ func TestHerDeliveries(t *testing.T) {
 		t.Fatalf("after the list was seen: %+v, seen %d", r, l.Seen)
 	}
 
-	// This Mac keeps the first page as her last answered it, with the mark
-	// seen moved: what the apps show while the machine is offline (§4.4).
+	// Read part way on one device, through the relay as a phone reaches her: every device opens it there, the
+	// same content from wherever it was sent, and Her's row says a place moved (docs/her-reading.md §3).
+	sha := report.Versions[0].Sha256
+	herCall(t, env, "", "reading/set", map[string]any{"bot_id": env.bot.ID, "path": report.Path, "sha256": sha, "at": 4200})
+	var places struct {
+		Places []struct {
+			Path   string `json:"path"`
+			Sha256 string `json:"sha256"`
+			At     int    `json:"at"`
+		} `json:"places"`
+	}
+	if err := json.Unmarshal(herCall(t, env, "", "reading/list", map[string]string{"bot_id": env.bot.ID}), &places); err != nil || len(places.Places) != 1 || places.Places[0].At != 4200 || places.Places[0].Sha256 != sha {
+		t.Fatalf("the places left: %+v (%v)", places, err)
+	}
+	if r := row(); r.Read == 0 {
+		t.Fatalf("Her's row after a place was left: %+v", r)
+	}
 	kept, err := env.c.GetHerConversation(ctx, &localv1.GetHerConversationRequest{MachineId: env.machine})
 	if err != nil {
 		t.Fatal(err)

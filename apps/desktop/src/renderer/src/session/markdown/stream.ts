@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Element, ElementContent, Root as HtmlRoot } from "hast";
 
-/** Duration of one row's left-to-right silk mask wipe (must match .md-wipe in markdown.css). */
+/** Duration of one row's fade-in (must match .md-wipe in markdown.css). */
 export const WIPE_MS = 680;
 /** Target visual width of one streamed prose row (~34 CJK chars or ~68 ASCII chars). */
 export const ROW_UNITS = 68;
@@ -123,8 +123,8 @@ const prefersReducedMotion = () =>
   typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * Releases a streaming reply one full visual row at a time so each row wipes left-to-right
- * as a silk wave; flushes synchronously the instant `streaming` turns false.
+ * Releases a streaming reply one full visual row at a time so each row fades in as one wave;
+ * flushes synchronously the instant `streaming` turns false.
  */
 export function useStreamText(text: string, streaming: boolean): { shown: string; animate: boolean } {
   const reduced = prefersReducedMotion();
@@ -133,6 +133,8 @@ export function useStreamText(text: string, streaming: boolean): { shown: string
   const wasStreaming = useRef(streaming && !reduced);
   const lastReleaseAt = useRef(0);
   const prevText = useRef(text);
+  // When the text past what is shown began to wait for a full row (0: none waits).
+  const gateSince = useRef(0);
 
   if (!text.startsWith(prevText.current.slice(0, shownLen))) {
     // Whole-draft replacement (e.g. reconnect or mid-turn reset).
@@ -157,7 +159,10 @@ export function useStreamText(text: string, streaming: boolean): { shown: string
   }, [streaming, reduced, text.length]);
 
   useEffect(() => {
-    if (!streaming || reduced || shownLen >= text.length) return;
+    if (!streaming || reduced || shownLen >= text.length) {
+      gateSince.current = 0;
+      return;
+    }
     const now = performance.now();
     const elapsed = now - lastReleaseAt.current;
     const cadence = text.length - shownLen > 260 ? FAST_CADENCE_MS : ROW_CADENCE_MS;
@@ -165,15 +170,19 @@ export function useStreamText(text: string, streaming: boolean): { shown: string
 
     if (readyCut !== null && elapsed >= cadence) {
       lastReleaseAt.current = now;
+      gateSince.current = 0;
       setShownLen(readyCut);
       return;
     }
+    if (readyCut !== null) gateSince.current = 0;
+    else if (!gateSince.current) gateSince.current = now;
 
-    const waitMs = readyCut !== null ? Math.max(12, cadence - elapsed) : GATE_WAIT_MS;
+    const waitMs = readyCut !== null ? Math.max(12, cadence - elapsed) : Math.max(12, GATE_WAIT_MS - (now - gateSince.current));
     const timer = setTimeout(() => {
       const cut = nextRowEnd(text, shownLen, readyCut === null);
       if (cut !== null && cut > shownLen) {
         lastReleaseAt.current = performance.now();
+        gateSince.current = 0;
         setShownLen(cut);
       }
     }, waitMs);
@@ -234,8 +243,8 @@ function wipeSpan(children: ElementContent[]): Element {
 
 /**
  * Rehype plugin that wraps newly revealed hast inline runs into `<span class="md-wipe">` waves:
- * - Consecutive inline siblings belonging to the same wave merge into ONE span so the silk gradient
- *   sweeps continuously across text, bold, links and inline code pills.
+ * - Consecutive inline siblings belonging to the same wave merge into ONE span so the row fades in
+ *   as one across text, bold, links and inline code pills.
  * - `<br>` stays outside spans so newline-separated lines wipe independently.
  * - `<code>` stays intact inside the span so `InlineCode` always receives a plain string child.
  * - Once all waves in the block expire, emits zero extra spans.
@@ -375,8 +384,8 @@ export function silkWipe(options: { state: SilkWipeState; now?: () => number }) 
 }
 
 /**
- * Tracks newly arrived lines inside a streaming fenced code block so each new line sweeps in
- * left-to-right and unwraps to static text once settled.
+ * Tracks newly arrived lines inside a streaming fenced code block so each new line fades in
+ * and unwraps to static text once settled.
  */
 export function useWipeLines(lineCount: number, animate: boolean): number {
   const [, setTick] = useState(0);

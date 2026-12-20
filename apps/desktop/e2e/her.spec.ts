@@ -337,12 +337,13 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await expect(routines).toBeHidden();
 
   // A PDF and a Markdown file, sent to Her with the composer's button and sent back (her-mock's attach): a tile
-  // opens the PDF beside the conversation and Markdown over the window. The PDF shows
+  // opens either beside the conversation, a tab each (docs/her-reading.md §2). The PDF shows
   // its pages, which can be searched, gone through by their pictures and zoomed; the Markdown reads as written
   // (its single line breaks are not a chat's), or as its source.
   const files = fs.mkdtempSync(path.join(os.tmpdir(), "hmfiles-"));
   fs.writeFileSync(path.join(files, "report.pdf"), pdf(["Hermesh preview page one", "The second page says hello"]));
-  fs.writeFileSync(path.join(files, "notes.md"), "# Notes\n\nline one\nline two\n\n- a point\n");
+  const paragraphs = Array.from({ length: 120 }, (_, i) => `第 ${i + 1} 段：读到一半收起来，回来接着读。`).join("\n\n");
+  fs.writeFileSync(path.join(files, "notes.md"), `# Notes\n\nline one\nline two\n\n- a point\n\n${paragraphs}\n`);
   const errors: string[] = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   const chooser = page.waitForEvent("filechooser");
@@ -366,7 +367,7 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await preview.locator(".dcp-thumb").nth(1).click();
   await expect(preview.getByRole("textbox", { name: "页码" })).toHaveValue("2");
   const scale = await preview.locator(".dcp-scale").textContent();
-  await preview.getByRole("button", { name: "放大" }).click();
+  await preview.locator(".dcp-zoom").getByRole("button", { name: "放大" }).click();
   await expect(preview.locator(".dcp-scale")).not.toHaveText(scale ?? "");
   await snap(page, "her-preview-pdf");
   // Esc closes the search first, then the preview.
@@ -374,16 +375,49 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await expect(preview.getByPlaceholder("搜索文档")).toBeHidden();
   await preview.locator(".dcp-scroll").press("Escape");
   await expect(preview).toBeHidden();
-  // The owner's own Markdown, from where it was uploaded on Her's machine.
-  await log.locator(".um").getByRole("button", { name: "查看 notes.md" }).click();
-  const notes = page.getByRole("dialog", { name: "notes.md" });
+  // The Markdown Her sent back, beside the conversation as it reads, or as its source.
+  const notesTile = sentBack.getByRole("button", { name: "查看 notes.md" });
+  await notesTile.click();
+  const notes = page.getByRole("complementary", { name: "notes.md" });
   await expect(notes.getByRole("heading", { name: "Notes" })).toBeVisible({ timeout: 30_000 });
+  await expect(composer).toBeVisible();
   await expect(notes.locator(".md p").first()).toHaveText(/line one\s+line two/);
   await expect(notes.locator(".md p br")).toHaveCount(0);
+  await expect(page.locator(".pdf-tabs [role=tab]")).toHaveCount(2);
   await snap(page, "her-preview-md");
   await notes.getByRole("button", { name: "源码" }).click();
   await expect(notes.locator(".fpv-text")).toContainText("# Notes");
-  await notes.getByRole("button", { name: "关闭预览" }).click();
+  await notes.getByRole("button", { name: "源码" }).click();
+  await expect(notes.locator(".fpv-text")).toHaveCount(0);
+  // Read part way and put away: its card says how far, and it opens there again (kept on Her's machine, for every device).
+  const reader = notes.locator(".fpv-read");
+  await expect(reader.locator(".md p").last()).toContainText("第 120 段");
+  await reader.evaluate((el) => {
+    el.scrollTop = (el.scrollHeight - el.clientHeight) * 0.6;
+    el.dispatchEvent(new Event("scroll"));
+  });
+  await notes.getByRole("button", { name: "收起侧边面板" }).click();
+  await expect(notes).toBeHidden();
+  await expect(notesTile).toContainText("读到 60%");
+  await expect(composer).toBeVisible();
+  // Put away, the top bar brings the files back as they were.
+  await page.getByRole("button", { name: "展开侧边面板" }).click();
+  await expect(notes.locator(".md p").last()).toContainText("第 120 段", { timeout: 30_000 });
+  await expect.poll(() => reader.evaluate((el) => Math.round((el.scrollTop / (el.scrollHeight - el.clientHeight)) * 100))).toBe(60);
+  // Enlarged, the file has the window: the conversation and the sidebar give way; Esc gives them back.
+  await notes.locator(".fpv-head").getByRole("button", { name: "放大" }).click();
+  await expect(composer).toBeHidden();
+  await expect(page.getByTestId("show-sidebar")).toBeVisible();
+  await snap(page, "her-reading-enlarged");
+  await reader.press("Escape");
+  await expect(composer).toBeVisible();
+  await expect(notes).toBeVisible();
+  await notes.getByRole("button", { name: "收起侧边面板" }).click();
+  await expect(notes).toBeHidden();
+  // The owner's own Markdown, from where it was uploaded on Her's machine, reads beside the conversation too.
+  await log.locator(".um").getByRole("button", { name: "查看 notes.md" }).click();
+  await expect(notes.getByRole("heading", { name: "Notes" })).toBeVisible({ timeout: 30_000 });
+  await notes.getByRole("button", { name: "收起侧边面板" }).click();
   await expect(notes).toBeHidden();
   expect(errors.filter((e) => /Content Security Policy|pdf/i.test(e))).toEqual([]);
 
@@ -434,9 +468,9 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await expect(attached).toHaveCount(0);
   await expect(log.locator(".bm").last()).toContainText("收到长文本", { timeout: 60_000 });
   await log.locator(".um").last().getByRole("button", { name: "查看 pasted-text.txt" }).click();
-  const pasted = page.getByRole("dialog", { name: "pasted-text.txt" });
+  const pasted = page.getByRole("complementary", { name: "pasted-text.txt" });
   await expect(pasted.locator(".fpv-text")).toContainText("第 1300 行：粘贴进来的一段长文本", { timeout: 30_000 });
-  await pasted.getByRole("button", { name: "关闭预览" }).click();
+  await pasted.getByRole("button", { name: "收起侧边面板" }).click();
   await expect(pasted).toBeHidden();
 
   // A connector Her asks for on a secure card (docs/her-secure-cards.md §4): the fixture's service, which signs in

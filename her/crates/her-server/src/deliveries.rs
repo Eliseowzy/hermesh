@@ -700,11 +700,14 @@ impl Deliveries {
     /// Each of `bots`' rows says what is new.
     async fn count(&self, db: &crate::db::Db, bots: &[String]) {
         let bots = bots.to_vec();
-        let counted = db.call(move |conn| bots.into_iter().map(|bot| counts(conn, &bot).map(|c| (bot, c))).collect::<rusqlite::Result<Vec<_>>>()).await;
+        let counted = db
+            .call(move |conn| bots.into_iter().map(|bot| Ok((counts(conn, &bot)?, crate::reading::latest(conn, &bot)?, bot))).collect::<rusqlite::Result<Vec<_>>>())
+            .await;
         match counted {
             Ok(counted) => {
-                for (bot, (new, latest)) in counted {
+                for ((new, latest), read, bot) in counted {
                     self.bots.set_deliveries(&bot, new, latest);
+                    self.bots.set_reading(&bot, read);
                 }
             }
             Err(err) => tracing::warn!("the sent files were not counted: {err}"),

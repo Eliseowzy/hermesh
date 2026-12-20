@@ -8,12 +8,13 @@ import { openPictureLightbox } from "../session/files/ImageLightbox";
 import { Tile } from "./Composer";
 import { useHer } from "./context";
 import { sizeText } from "./format";
-import { FilePreview, previews } from "./preview/FilePreview";
+import { FilePreview, previews, readsBeside } from "./preview/FilePreview";
+import { readPercent, useReading } from "./reading";
 
 // What an assistant sends besides words.
 // Its files are on its machine: pictures are read through the tunnel
-// to show (files/read), a PDF or Markdown opens over the window
-// (preview/FilePreview), other files are saved to Downloads on this Mac
+// to show (files/read), a PDF, Markdown or text beside the conversation
+// (preview/ReadingPanel), an Office file over the window (preview/FilePreview), other files are saved to Downloads on this Mac
 // (HerDownload) and shown there. Each is read from the copy her kept of it
 // as it was sent, when there is one (readSent).
 
@@ -62,7 +63,13 @@ export function SentFiles({ scope, files, text }: { scope: FileScope; files: Bot
   const others = files.filter((f) => !images.includes(f));
   const save = useSaveFile(scope.bot);
   const pdf = usePdf();
+  const reading = useReading();
   const [shown, setShown] = useState<BotFile | null>(null);
+  // A file left part way says how far, on any device.
+  const meta = (f: BotFile) => {
+    const pct = readPercent(reading?.placeOf(f));
+    return pct === null ? sizeText(f.size) : `${sizeText(f.size)} · ${t("files.readTo", { pct })}`;
+  };
   return (
     <div className="batt">
       {text !== undefined && (
@@ -74,7 +81,7 @@ export function SentFiles({ scope, files, text }: { scope: FileScope; files: Bot
       {others.length > 0 && (
         <div className="bfiles">
           {others.map((f, i) => (
-            <Tile key={i} name={f.name} meta={sizeText(f.size)} views={previews(f.name)} onOpen={() => (pdf && /\.pdf$/i.test(f.name) ? pdf.open(f) : previews(f.name) ? setShown(f) : void save(f.path, f.name, f.snapshot))} />
+            <Tile key={i} name={f.name} meta={meta(f)} views={previews(f.name)} onOpen={() => (pdf && readsBeside(f.name) ? pdf.open(f) : previews(f.name) ? setShown(f) : void save(f.path, f.name, f.snapshot))} />
           ))}
         </div>
       )}

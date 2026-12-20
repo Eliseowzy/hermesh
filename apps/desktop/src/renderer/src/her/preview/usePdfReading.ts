@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { END, useReading } from "../reading";
 import type { Anchor, PdfSelection } from "@hermesh/her-protocol";
 import { usePdf } from "../../PdfChat";
 import { bands, overlaps, pdfKey, type PdfPage, type PdfPart, type PdfSource } from "../../pdfContext";
@@ -108,6 +109,19 @@ export function usePdfReading(file: PdfSource, bytes: Uint8Array, pdf: pdfjs.PDF
     if (!remote && block && !known.blocks.has(block)) known.blocks.set(block, anchors[0]!);
     return { quote: { ...source, doc_id, sha256, page, text, block, anchors, to_page: more?.at(-1)?.page, region: !!rect, comment: comment.trim() || undefined }, png };
   };
+  // Where it was left, on this Mac while it is open here, else on any device; leaving it on another page keeps that one.
+  const shared = useReading();
+  const [initial] = useState(() => state?.pages.get(key) ?? shared?.placeOf(source)?.page ?? 1);
+  const last = useRef<{ page: number; pages: number } | null>(null);
+  useEffect(() => {
+    if (pdf) last.current = { page, pages: pdf.numPages };
+  }, [pdf, page]);
+  const leave = useRef(() => {});
+  leave.current = () => {
+    const l = last.current;
+    if (l && l.page !== initial) shared?.leave(source, { at: l.pages > 1 ? ((l.page - 1) / (l.pages - 1)) * END : END, page: l.page });
+  };
+  useEffect(() => () => leave.current(), []);
   const jump = chat?.jump && pdfKey(chat.jump.source) === key ? chat.jump : undefined;
-  return { chat, resolve, stale, jump, sha256: identity?.sha256, initial: state?.pages.get(key) ?? 1 };
+  return { chat, resolve, stale, jump, sha256: identity?.sha256, initial };
 }

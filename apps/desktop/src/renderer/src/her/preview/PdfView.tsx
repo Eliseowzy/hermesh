@@ -250,16 +250,24 @@ export function PdfView({ bytes, name, source = { path: name }, onAdded }: { byt
     v.currentPageNumber = current;
   }, [translate]);
 
-  // Fit to width stays fit to width as the window's width changes.
+  // Fit to width stays fit to width as the window's width changes: once the width settles, so a sidebar sliding away
+  // beside it lays the pages out once, not every frame (pdf.js gives up on a page laid out again mid-render).
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
+    let settle: ReturnType<typeof setTimeout> | undefined;
     const observer = new ResizeObserver(() => {
-      const v = viewer.current;
-      if (el.clientWidth && v && v.currentScaleValue === "page-width") v.currentScaleValue = "page-width";
+      clearTimeout(settle);
+      settle = setTimeout(() => {
+        const v = viewer.current;
+        if (el.clientWidth && v && v.currentScaleValue === "page-width") v.currentScaleValue = "page-width";
+      }, 120);
     });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      clearTimeout(settle);
+      observer.disconnect();
+    };
   }, []);
 
   // Chromium sends trackpad pinch as a control-modified wheel event. Keep the point

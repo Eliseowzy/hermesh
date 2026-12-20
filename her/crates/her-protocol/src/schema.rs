@@ -363,6 +363,8 @@ pub fn document() -> Value {
         (method::DELIVERIES_LIST, Some(name::<bot::DeliveriesListParams>(g)), name::<bot::DeliveriesListResult>(g)),
         (method::DELIVERIES_SEEN, Some(name::<bot::DeliveriesSeenParams>(g)), name::<api::Empty>(g)),
         (method::DELIVERIES_SOURCES, Some(name::<bot::DeliveriesSourcesParams>(g)), name::<bot::DeliveriesSourcesResult>(g)),
+        (method::READING_SET, Some(name::<bot::ReadingSetParams>(g)), name::<api::Empty>(g)),
+        (method::READING_LIST, Some(name::<bot::BotIdParams>(g)), name::<bot::ReadingListResult>(g)),
         (method::BOTS_ROUTINE, Some(name::<bot::BotRoutineParams>(g)), name::<bot::BotRoutineResult>(g)),
         (method::BOTS_ROUTINE_RUNS, Some(name::<bot::BotRoutineRunsParams>(g)), name::<bot::BotRoutineRunsResult>(g)),
         (method::BOTS_ROUTINE_RUN, Some(name::<bot::BotRoutineRunParams>(g)), name::<bot::BotRoutineRunResult>(g)),

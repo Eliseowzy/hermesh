@@ -155,6 +155,9 @@ pub struct BotSummary {
     /// this moves.
     #[serde(default, skip_serializing_if = "is_zero64")]
     pub deliveries_latest: u64,
+    /// The latest place left in a file (`reading/set`): the places changed when this moves.
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub reading_latest: u64,
 }
 
 /// Result of `bots/subscribe`.
@@ -420,6 +423,43 @@ pub struct DeliveriesSeenParams {
     pub bot_id: String,
     /// The highest `seq` the list showed. The mark never goes back.
     pub seq: u64,
+}
+
+/// Where the owner left off in a file the bot sent (docs/her-reading.md §3): what every device
+/// opens it at, and what a file's card says of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReadingSetParams {
+    pub bot_id: String,
+    /// The file, as sent: where it was, and its content's SHA-256 when known. One content is
+    /// one file to read, wherever it was sent from; without the hash, the path is.
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    /// How far through it, in ten-thousandths: 10000 is its end.
+    pub at: u32,
+    /// The page a PDF was left at, from 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<u32>,
+}
+
+/// A place left in a file (`reading/list`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReadingPlace {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    /// In ten-thousandths: 10000 is the end.
+    pub at: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<u32>,
+    /// Grows with every place left: the latest is the bot's `reading_latest`.
+    pub seq: u64,
+}
+
+/// Result of `reading/list`: the latest places left, the latest first, at most 500.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReadingListResult {
+    pub places: Vec<ReadingPlace>,
 }
 
 /// A file of a bot's memory besides `MEMORY.md`.

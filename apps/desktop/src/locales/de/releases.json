@@ -3,6 +3,20 @@
     "improvements": [],
     "fixes": []
   },
+  "0.8.3": {
+    "improvements": [
+      "Dateien von Her direkt neben dem Gespräch lesen und auf jedem Gerät genau dort weiterlesen, wo du aufgehört hast: Auf dem Desktop öffnen sich Markdown- und Textdateien nun wie PDFs als Tabs im Seitenpanel mit Aus-/Einblenden, Vergrößern und macOS-Teilen; auf dem iPhone weicht die Kopfleiste beim Lesen zurück, nach unten gezogene Dateien bleiben als Schnellleiste über Hers Eingabefeld griffbereit und Dateikarten zeigen den Lesefortschritt geräteübergreifend an.",
+      "Coding-Sitzungen verfolgen und zeigen jetzt alle verknüpften GitHub-Pull-Requests auf Desktop, iOS und Android: Die Seitenleiste behält ein kompaktes Gesamt-Statussymbol, während Hover-Karten, Such- und Long-Press-Vorschauen sowie das Git-Popover über dem Eingabefeld jeden PR mit Live-Status und GitHub-Link auflisten (mit #Haupt-PR +N bei mehreren PRs).",
+      "Telegram-Privat-Topics mit Platzhalternamen erhalten nun automatisch generierte Titel und werden nach Telegram zurücksynchronisiert; dort vorgenommene Umbenennungen bleiben synchron, und Her-Kanalsitzungen lassen sich auf Desktop, iOS und Android direkt umbenennen.",
+      "Ruhigeres, CPU-schonenderes Streaming von Antworten auf dem Desktop: eine seitenweite CSS-:has()-Regel wurde ersetzt, eingehende Text-Deltas werden taktweise gebündelt, der Timer der Zeilenfreigabe bei langsamen Streams korrigiert und neu eingeblendete Zeilen auf Compositor-freundliche Deckkraft-Übergänge umgestellt.",
+      "Her respektiert im Modus „Voller Zugriff“ nun das Überspringen von Bestätigungsabfragen auch bei folgenreichen Browser-Aktionen (während Manuell, Bearbeitungen annehmen und Auto weiterhin einzeln bestätigen lassen); zusätzlich steht mit cua_run ([desktop] run = true) ein optionales, experimentelles Batch-Werkzeug für Desktop-Aktionen zur Verfügung, das mehrstufige Abläufe deutlich verkürzt."
+    ],
+    "fixes": [
+      "Klicks auf http://-Links in Desktop-Gesprächen öffnen diese nun genau wie https://-Links im Browser (unsichere Protokolle bleiben blockiert); außerdem wurde eine 5-px-Lücke über fixierten Gruppenüberschriften in Desktop-Dropdown-Menüs behoben.",
+      "Fälschliche Verbindungsfehler („Nicht erreichbar“) auf iOS behoben, wenn die Modellauswahl für Her länger als eine Sekunde geöffnet blieb, indem die Umgebungsverbindung auf einer eigenen Modellauswahl-Seite aktiv gehalten wird.",
+      "Behoben, dass Her-Chat-Kanäle aus der App gesendete Nachrichten in privaten Telegram-DM-Threads erneut als Eigentümer-Blasen spiegelten; eingebettete Bilder in gespiegelten Nachrichten bleiben erhalten statt leere Blasen zu senden, und Nebenunterhaltungen überschreiben weder Hers zwischengespeicherten Haupt-Snapshot noch nutzen sie die offene Verbindung eines anderen Gesprächs."
+    ]
+  },
   "0.8.2": {
     "improvements": [
       "Projekt-Icons in der Desktop-Seitenleiste und auf der Seite „Neue Sitzung“: werden lokal aus den Dateien jedes Repositories erkannt (sonst als farbige Initialen-Kachel) und lassen sich über ein Auswahlpanel wechseln, umfärben, ohne Initialen anzeigen, auf automatisch zurücksetzen oder neu scannen.",

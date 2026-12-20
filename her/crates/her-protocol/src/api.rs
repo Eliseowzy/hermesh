@@ -292,6 +292,10 @@ pub mod method {
     pub const DELIVERIES_SEEN: &str = "deliveries/seen";
     /// Where the files in that list came from, to show one source's.
     pub const DELIVERIES_SOURCES: &str = "deliveries/sources";
+    /// The owner left off in a file the bot sent: every device opens it there.
+    pub const READING_SET: &str = "reading/set";
+    /// Where the owner left off in the bot's files.
+    pub const READING_LIST: &str = "reading/list";
     // A bot's routines (docs/kernel/routine-design.md §8). New ones and edits come from the chat.
     pub const BOTS_ROUTINE: &str = "bots/routine";
     pub const BOTS_ROUTINE_RUNS: &str = "bots/routine_runs";

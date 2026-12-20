@@ -1,11 +1,12 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from "electron";
 import path from "node:path";
 import type { Command, MenuItem, MenuState, PageRect, Preferences, TerminalCommand } from "../shared/bridge";
+import { isExternalWebUrl } from "../shared/externalUrl";
 import { i18n } from "../shared/i18n";
 import { registerPilot } from "./pilot";
 import { openComputerPermission } from "./computer";
 import { daemonInfo, quitForRelaunch, startBackgroundService, stopBackgroundService } from "./daemon";
-import { cancelHerChatGpt, cancelHerConnector, herConsoleURL, herFilesKept, reopenHerChatGpt, reopenHerConnector, readHerFile, saveHerFile, signInHerChatGpt, signInHerConnector } from "./her";
+import { cancelHerChatGpt, cancelHerConnector, herConsoleURL, herFilesKept, reopenHerChatGpt, reopenHerConnector, readHerFile, saveHerFile, shareHerFile, signInHerChatGpt, signInHerConnector } from "./her";
 import { preferences, resolveTerminalProxyEnv, setPreferences, world } from "./notify";
 import { sendScreenMessage, startScreenStream, stopScreenStream } from "./screen";
 import { closeSessionPage, openCheckedFolder, openSessionFolder, openSessionPage, openSessionPageInBrowser, placeSessionPage, quickLookSessionFile, refOf, revealSessionFile, saveSessionFile } from "./sessionFiles";
@@ -123,7 +124,7 @@ export function registerIPC() {
   });
   ipcMain.on("window-mode", (e, m) => trusted(e) && (m === "onboarding" || m === "main") && setMode(m));
   ipcMain.on("open-external", (e, url: string) => {
-    if (trusted(e) && typeof url === "string" && url.startsWith("https://")) shell.openExternal(url);
+    if (trusted(e) && typeof url === "string" && isExternalWebUrl(url)) shell.openExternal(url);
   });
   ipcMain.on("menu-state", (e, s: MenuState) => {
     if (!trusted(e) || BrowserWindow.fromWebContents(e.sender) !== mainWindow()) return;
@@ -319,6 +320,18 @@ export function registerIPC() {
       if (!m || !b || !p) throw new Error("no file");
       return saveHerFile(m, b, p, id(sha) ?? undefined);
     }),
+  );
+  ipcMain.handle(
+    "her-share-file",
+    (e: IpcMainInvokeEvent, machineId: unknown, botId: unknown, file: unknown, sha: unknown, at: unknown) =>
+      answer(async () => {
+        const [m, b, p] = [id(machineId), id(botId), id(file)];
+        if (!m || !b || !p) throw new Error("no file");
+        if (process.platform !== "darwin") return;
+        const point = at as { x?: unknown; y?: unknown } | null;
+        const where = point && typeof point.x === "number" && typeof point.y === "number" ? { x: point.x, y: point.y } : undefined;
+        await shareHerFile(BrowserWindow.fromWebContents(e.sender), m, b, p, id(sha) ?? undefined, where);
+      })(e),
   );
   ipcMain.handle(
     "her-read-file",

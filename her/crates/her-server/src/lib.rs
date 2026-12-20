@@ -49,6 +49,7 @@ mod custom_endpoints;
 mod customize;
 mod db;
 mod deliveries;
+mod reading;
 mod decks;
 mod desktop_status;
 mod docs;

@@ -159,6 +159,13 @@ debug = false
 [profile.dev.package.memchr]
 opt-level = 3
 
+# Window observations decode and resample every pixel of a Retina screenshot.
+[profile.dev.package.her-desktop]
+opt-level = 3
+
+[profile.dev.package.png]
+opt-level = 3
+
 # her-sheet's tests inflate, parse and deflate whole workbooks thousands of times; unoptimized
 # they take minutes.
 [profile.dev.package.her-sheet]

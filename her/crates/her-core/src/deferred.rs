@@ -114,13 +114,13 @@ impl Deferred {
                 tools,
             });
         }
-        if settings.desktop.on(app) {
+        if settings.desktop.on(app) && !settings.desktop.eager {
             groups.push(Group {
                 name: Cow::Borrowed(CUA),
                 summary: CUA_SUMMARY.into(),
                 environment: None,
                 guidelines: Vec::new(),
-                tools: crate::desktop::desktop_tools(settings.desktop.run),
+                tools: crate::desktop::configured_tools(&settings.desktop),
             });
         }
         if docs {
@@ -190,7 +190,7 @@ impl Deferred {
         if pool && (settings.browser.builtin_on(app) || settings.browser.yours_on(app)) {
             names.push(BROWSER);
         }
-        if settings.desktop.on(app) {
+        if settings.desktop.on(app) && !settings.desktop.eager {
             names.push(CUA);
         }
         if docs {

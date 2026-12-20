@@ -247,7 +247,8 @@ fn launch(launch: Launch) -> (Kernel, Arc<Session>) {
         starting.groups.extend(mesh.groups());
     }
     let deferred: crate::deferred::DeferredCell = Arc::new(Mutex::new(Arc::new(starting)));
-    let base_tools = mcp::base_tools(&launch.deps.tools, launch.mcp.as_ref(), &deferred, &shown);
+    let core = crate::desktop::with_eager_tools(&launch.deps.tools, &settings.desktop, embedded);
+    let base_tools = mcp::base_tools(&core, launch.mcp.as_ref(), &deferred, &shown);
     let skill_roots =
         crate::protected::skill_locations(&launch.config.skills, &launch.home, launch.deps.env.cwd());
     let tool_state = Arc::new(her_tools::SessionState::default());
@@ -639,9 +640,11 @@ fn starting_deferred(deps: &KernelDeps, system: &SystemCell, tree: bool) -> crat
 }
 
 /// The tools a session starts with, before MCP: what its prompt describes. The browsers' and
-/// computer use's are deferred, and their guidelines come with their definitions.
-fn starting_tools(deps: &KernelDeps, _system: &SystemCell) -> Arc<ToolRegistry> {
-    deps.tools.clone()
+/// computer use's are deferred by default, and their guidelines come with their definitions;
+/// `desktop.eager` puts the `cua` tools in the starting list directly.
+fn starting_tools(deps: &KernelDeps, system: &SystemCell) -> Arc<ToolRegistry> {
+    let embedded = deps.browser_pool.as_ref().is_some_and(|p| p.has_host());
+    crate::desktop::with_eager_tools(&deps.tools, &system.get().desktop, embedded)
 }
 
 fn build_prompt(

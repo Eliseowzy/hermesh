@@ -286,13 +286,50 @@ impl BrowserSettings {
 /// `[desktop]`: the desktop app tools, through the agent-desktop CLI.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct DesktopFile {
+    /// Only user configuration may opt into an external realtime provider.
+    pub pilot: Option<PilotSettings>,
     pub enabled: Option<bool>,
     /// Experimental: offer cua_run, several desktop steps in one call.
     pub run: Option<bool>,
+    /// Experimental: load cua tools directly into the tool list from turn 1 without tool_search.
+    pub eager: Option<bool>,
+    /// Experimental: warm allowed running apps' accessibility trees in the background at turn start.
+    pub prewarm: Option<bool>,
     /// The agent-desktop program; by default `~/.her/desktop/bin`, then `PATH`.
     pub executable: Option<PathBuf>,
     /// Bundle id (or name) → `deny`, `read` or `act`.
     pub apps: Option<BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PilotSettings {
+    /// Offer only form operations and window reads while handling an attached request.
+    #[serde(default)]
+    pub focused: bool,
+    /// Qwen only. Use local completion, verified numeric chaining and clean session reuse.
+    #[serde(default)]
+    pub resident: bool,
+    /// Explicit app → window attachments for initial desktop context. User configuration only.
+    #[serde(default)]
+    pub observe: BTreeMap<String, PilotWindow>,
+    pub provider: PilotProvider,
+    pub model: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PilotWindow {
+    pub window_id: String,
+    #[serde(default)]
+    pub screenshot: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PilotProvider {
+    Qwen,
+    OpenAI,
 }
 
 /// What `[desktop.apps]` allows for an app without asking.
@@ -306,12 +343,17 @@ pub enum AppLevel {
 /// `[desktop]` with its defaults applied.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DesktopSettings {
+    pub pilot: Option<PilotSettings>,
     /// Computer use. Not set: on while the desktop app is connected, as the built-in browser is
     /// (docs/desktop/computer-use-design.md), or when `HER_DESKTOP=on`; the user's own switch
     /// otherwise.
     pub enabled: Option<bool>,
     /// Experimental: offer cua_run, several desktop steps in one call.
     pub run: bool,
+    /// Experimental: load cua tools directly into the tool list from turn 1 without tool_search.
+    pub eager: bool,
+    /// Experimental: warm allowed running apps' accessibility trees in the background at turn start.
+    pub prewarm: bool,
     pub executable: Option<PathBuf>,
     /// Keyed by lowercased bundle id or name.
     pub apps: std::sync::Arc<BTreeMap<String, AppLevel>>,
@@ -337,7 +379,10 @@ impl DesktopSettings {
         }
         Ok(Self {
             enabled: file.enabled,
+            pilot: file.pilot,
             run: file.run.unwrap_or(false) || std::env::var_os("HER_DESKTOP_RUN").is_some_and(|v| v == "on"),
+            eager: file.eager.unwrap_or(false) || std::env::var_os("HER_DESKTOP_EAGER").is_some_and(|v| v == "on"),
+            prewarm: file.prewarm.unwrap_or(false) || std::env::var_os("HER_DESKTOP_PREWARM").is_some_and(|v| v == "on"),
             executable: file.executable.filter(|p| !p.as_os_str().is_empty()),
             apps: std::sync::Arc::new(apps),
         })
@@ -1344,6 +1389,9 @@ fn tighten_desktop(table: &mut toml::Table) -> Vec<String> {
         return Vec::new();
     };
     let mut dropped = Vec::new();
+    if desktop.remove("pilot").is_some() {
+        dropped.push("desktop.pilot".into());
+    }
     if desktop.remove("executable").is_some() {
         dropped.push("desktop.executable".into());
     }
@@ -1733,6 +1781,16 @@ mod tests {
         std::fs::write(&project, "[desktop]\nrun = true\n").unwrap();
         let loaded = load(&user, Some(&project), true, &[]).unwrap();
         assert!(!loaded.config.desktop.run, "a project cannot enable desktop.run");
+        std::fs::write(&project, "[desktop.pilot]\nprovider='qwen'").unwrap();
+        assert!(load(&user, Some(&project), true, &[]).unwrap().config.desktop.pilot.is_none());
+        std::fs::write(&user, "[desktop.pilot]\nprovider='openai'\nmodel='custom'").unwrap();
+        let pilot = load(&user, Some(&project), true, &[]).unwrap().config.desktop.pilot.unwrap();
+        assert_eq!(pilot.provider, PilotProvider::OpenAI);
+        assert_eq!(pilot.model.as_deref(), Some("custom"));
+        assert!(!pilot.focused);
+        assert!(!pilot.resident);
+        let scoped = load(&user, None, true, &["desktop.pilot.focused=true".into()]).unwrap();
+        assert!(scoped.config.desktop.pilot.unwrap().focused);
         assert!(loaded.warnings.iter().any(|w| w.contains("desktop.run")), "{:?}", loaded.warnings);
         assert!(load(&user, None, true, &["desktop.apps.x=\"all\"".into()]).is_err());
     }

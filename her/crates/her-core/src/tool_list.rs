@@ -57,6 +57,11 @@ pub fn builtin(config: &Config) -> Vec<ToolEntry> {
             list.push(entry(&**tool, group.name.as_ref(), false, true, needs));
         }
     }
+    if settings.desktop.on(false) && settings.desktop.eager {
+        for tool in crate::desktop::configured_tools(&settings.desktop) {
+            list.push(entry(&*tool, "cua", true, true, None));
+        }
+    }
     // Those of the groups that are off: the first to name a tool says what it needs.
     let mut off = |name: &str, tools: Vec<Arc<dyn Tool>>, needs: &str| {
         for tool in tools {
@@ -93,13 +98,14 @@ pub fn builtin(config: &Config) -> Vec<ToolEntry> {
     } else {
         "macOS or Linux"
     };
-    off("cua", crate::desktop::desktop_tools(false), desktop);
+    off("cua", crate::desktop::desktop_tools(false, false), desktop);
     let desktop_run = if cfg!(any(target_os = "macos", target_os = "linux")) {
         "desktop.run = true"
     } else {
         "macOS or Linux"
     };
-    off("cua", crate::desktop::desktop_tools(true), desktop_run);
+    off("cua", crate::desktop::desktop_tools(true, false), desktop_run);
+    off("cua", crate::desktop::desktop_tools(false, true), "desktop.enabled = true and desktop.pilot.provider configured");
     list
 }
 

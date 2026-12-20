@@ -79,6 +79,12 @@ impl<T: TypedTool> Typed<T> {
         Self { inner, spec }
     }
 
+    /// Customize the advertised contract for a configured tool before registration.
+    pub fn with_spec(mut self, configure: impl FnOnce(&mut ToolSpec)) -> Self {
+        configure(&mut self.spec);
+        self
+    }
+
     /// The same tool without one of its parameters in the spec: for a parameter that means
     /// nothing in some sessions. Arguments that still give it parse as before.
     pub fn without_parameter(mut self, name: &str) -> Self {

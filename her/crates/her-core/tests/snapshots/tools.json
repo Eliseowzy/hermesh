@@ -4481,5 +4481,92 @@
       ],
       "type": "object"
     }
+  },
+  {
+    "description": "Experimental. Delegate a bounded form workflow. Her decides permissions, verifies inputs and calculates exact values first. The realtime agent observes control labels, operates and checks results within each approved window. It receives goals, labels and action status only. Never use for secrets. For dependent values, inspect the receipt before delegating the next step. Never resubmit an uncertain action.",
+    "group": "cua",
+    "kind": "mutating",
+    "loaded": false,
+    "name": "cua_pilot",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "type": "string"
+        },
+        "button": {
+          "description": "Exact accessible name of the one button to click after readback.",
+          "type": "string"
+        },
+        "expect": {
+          "description": "New confirmation text expected in this window after the click.",
+          "type": "string"
+        },
+        "goal": {
+          "description": "Describe the target field, without its value or sensitive information.",
+          "type": "string"
+        },
+        "on_success": {
+          "description": "Optional final reply from Her, only if this one call completes the entire request with verified confirmations and no new facts are needed.",
+          "type": "string"
+        },
+        "then": {
+          "description": "Optional ordered follow-up forms with already verified values. Stop at any unknown or dependent value.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "app": {
+                "type": "string"
+              },
+              "button": {
+                "description": "Exact accessible name of the one button to click after readback.",
+                "type": "string"
+              },
+              "expect": {
+                "description": "New confirmation text expected in this window after the click.",
+                "type": "string"
+              },
+              "goal": {
+                "description": "Describe the target field, without its value or sensitive information.",
+                "type": "string"
+              },
+              "value": {
+                "description": "Exact non-secret text already verified by Her.",
+                "type": "string"
+              },
+              "window_id": {
+                "description": "Choose a specific window when the app has several.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "app",
+              "button",
+              "expect",
+              "goal",
+              "value"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "value": {
+          "description": "Exact non-secret text already verified by Her.",
+          "type": "string"
+        },
+        "window_id": {
+          "description": "Choose a specific window when the app has several.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "app",
+        "button",
+        "expect",
+        "goal",
+        "value"
+      ],
+      "type": "object"
+    }
   }
 ]

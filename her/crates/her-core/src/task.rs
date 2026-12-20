@@ -708,6 +708,7 @@ async fn run_task(session: &Arc<Session>, task: &TaskCtx, input: Option<Input>) 
     let mut reminded = false;
     // The next request is a reminder's: what came meanwhile joins after it.
     let mut hold_input = false;
+    let mut pilot_windows = None;
     loop {
         // Turn boundary: reports first, then queued steering input, so the user has the last word.
         if !hold_input {
@@ -726,6 +727,9 @@ async fn run_task(session: &Arc<Session>, task: &TaskCtx, input: Option<Input>) 
         session.apply_pending_model();
         // System connectors' and MCP tools join or change only here, between requests.
         session.prepare_system();
+        if let Some(desktop) = session.tool_state.get::<crate::desktop::DesktopHandle>() {
+            desktop.spawn_prewarm(task.cancel.clone());
+        }
         if let Err(error) = session.prepare_mcp(&task.cancel, turn == 0).await {
             return TaskOutcome::Failed(error);
         }
@@ -783,6 +787,15 @@ async fn run_task(session: &Arc<Session>, task: &TaskCtx, input: Option<Input>) 
                 ctx.system.push_str("\nDeliver the final answer now with exactly one send_to_user call (text only, end_turn true). No other actions.");
             }
         }
+        if !answer_only && !bot && !session.sub_agent && budget.is_none() {
+            if turn == 0 {
+                pilot_windows = crate::desktop::initial_observations(session, task, &ctx, &model).await;
+            }
+            pilot_windows = pilot_windows.filter(|windows| windows.attach(session, &mut ctx, &model));
+        } else {
+            pilot_windows = None;
+        }
+        let _pilot_warmup = pilot_windows.as_ref().and_then(|windows| windows.warm(session));
         let estimated = session.estimate_request(&ctx);
         session.emit(EventMsg::TurnStarted {
             task_id: task.id.clone(),
@@ -840,6 +853,7 @@ async fn run_task(session: &Arc<Session>, task: &TaskCtx, input: Option<Input>) 
         let calls: Vec<ToolCall> = message.tool_calls().into_iter().cloned().collect();
         let delivery = bot && calls.len() == 1 && final_text(&calls[0]);
         let mut failed: Vec<String> = Vec::new();
+        let mut verified_reply = None;
         if !calls.is_empty() {
             let blocked_retry = browser.retry_blocked(&calls);
             let results = if answer_only && !delivery {
@@ -858,6 +872,11 @@ async fn run_task(session: &Arc<Session>, task: &TaskCtx, input: Option<Input>) 
                 }
             };
             failed = results.iter().filter(|result| result.is_error).map(|result| result.call_id.clone()).collect();
+            // Persistent bots always deliver through send_to_user. A standalone
+            // model may supply its own conditional reply with a single verified call.
+            if !bot && !session.sub_agent && !answer_only && budget.is_none() && message.text().trim().is_empty() {
+                verified_reply = crate::desktop::verified_reply(&calls, &results);
+            }
             for result in results {
                 if !answer_only && !blocked_retry && let Some(call) = calls.iter().find(|c| c.id == result.call_id) {
                     browser.observe(call, &result);
@@ -896,6 +915,21 @@ async fn run_task(session: &Arc<Session>, task: &TaskCtx, input: Option<Input>) 
                 continue;
             }
             TurnDecision::Default => {}
+        }
+        if let Some(reply) = verified_reply
+            && !session.has_steer() && !task.turn().is_cancelled()
+        {
+            let response = AssistantMessage {
+                content: vec![her_llm::AssistantContent::Text { text: reply.clone() }],
+                provider: message.provider.clone(), api: message.api.clone(), model: message.model.clone(),
+                response_id: None, usage: Default::default(), stop_reason: StopReason::Stop,
+                error: None, ts: now_ms(), duration_ms: None,
+            };
+            let id = session.allocate_id();
+            session.emit(EventMsg::MessageStarted { message_id: id.clone(), role: Role::Assistant });
+            session.emit(EventMsg::MessageDelta { message_id: id.clone(), delta: Delta::Text { index: 0, text: reply.clone() } });
+            record_assistant(session, id, Arc::new(response));
+            return TaskOutcome::Completed { last_message: Some(reply), reason: CompletionReason::Done };
         }
         // A call said this was its last word (bot-design §3.3); input that came meanwhile is
         // answered first.
@@ -1146,7 +1180,15 @@ async fn stream_turn(
     }
     browser.clean_reply(&mut message);
     let message = Arc::new(message);
-    let record = Message::Assistant(message.clone());
+    record_assistant(session, message_id, message.clone());
+    let reference = model.reference();
+    session.add_usage(&reference, &message.usage);
+    task.usage.lock().add(&reference, &message.usage);
+    message
+}
+
+fn record_assistant(session: &Session, message_id: String, message: Arc<AssistantMessage>) {
+    let record = Message::Assistant(message);
     session.record_with_id(
         message_id.clone(),
         EntryKind::message(record.clone()),
@@ -1157,8 +1199,4 @@ async fn stream_turn(
         mail: None,
         skills: Vec::new(),
     });
-    let reference = model.reference();
-    session.add_usage(&reference, &message.usage);
-    task.usage.lock().add(&reference, &message.usage);
-    message
 }

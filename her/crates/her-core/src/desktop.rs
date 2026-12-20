@@ -53,8 +53,19 @@ use std::time::Duration;
 
 use crate::config::DesktopSettings;
 
+mod pilot;
+pub(crate) use pilot::{initial_observations, verified_reply};
+
+pub(crate) fn configured_tools(settings: &DesktopSettings) -> Vec<Arc<dyn Tool>> {
+    let mut tools = desktop_tools(settings.run, false);
+    if let Some(config) = &settings.pilot {
+        tools.push(Arc::new(pilot::configured_tool(config)));
+    }
+    tools
+}
+
 /// The computer use tools, added to a session's tools while `desktop.enabled` is on (`DesktopSettings::on`).
-pub(crate) fn desktop_tools(run: bool) -> Vec<Arc<dyn Tool>> {
+pub(crate) fn desktop_tools(run: bool, pilot: bool) -> Vec<Arc<dyn Tool>> {
     let mut tools: Vec<Arc<dyn Tool>> = vec![
         Arc::new(Typed::new(DesktopApps)),
         Arc::new(Typed::new(DesktopLaunch)),
@@ -64,6 +75,9 @@ pub(crate) fn desktop_tools(run: bool) -> Vec<Arc<dyn Tool>> {
     ];
     if run {
         tools.push(Arc::new(Typed::new(DesktopRun)));
+    }
+    if pilot {
+        tools.push(Arc::new(Typed::new(pilot::DesktopPilot)));
     }
     tools
 }
@@ -131,8 +145,11 @@ struct Shared {
     /// Apps, by key, whose text fields took nothing written through accessibility: type_text
     /// pastes into them from then on.
     ignores_typing: Mutex<HashSet<String>>,
+    /// Lowercased app keys whose accessibility tree has already been prewarmed in this session.
+    prewarmed: Mutex<HashSet<String>>,
     /// Active desktop `app_fill` sensitive input cards (pending or filled-and-still-on-screen).
     sensitive: Mutex<HashMap<String, DesktopSensitiveEntry>>,
+    pilot: pilot::Resident,
     next_shot: AtomicU64,
 }
 
@@ -227,6 +244,126 @@ impl DesktopHandle {
         self.shared.shots.lock().insert(id.clone(), shot);
         id
     }
+
+    /// Experimental (`desktop.prewarm`): warm allowed running apps' accessibility trees in the
+    /// background at turn start, at most once per app per session, without recording snapshots.
+    pub(crate) fn spawn_prewarm(self: &Arc<Self>, cancel: tokio_util::sync::CancellationToken) {
+        if !self.settings.prewarm || self.settings.apps.is_empty() || cancel.is_cancelled() {
+            return;
+        }
+        let handle = Arc::clone(self);
+        tokio::spawn(async move {
+            let cli = match handle.cli() {
+                Ok(cli) => cli.clone(),
+                Err(err) => {
+                    tracing::debug!(error = %err, "desktop prewarm skipped: cli unavailable");
+                    return;
+                }
+            };
+            // A caller attaching specific windows never opts in to warming other windows.
+            if let Some(pilot) = handle.settings.pilot.as_ref().filter(|p| !p.observe.is_empty()) {
+                if pilot.observe.len() > MAX_RUN_STEPS { return; }
+                let mut windows: Vec<_> = pilot.observe.iter().collect();
+                windows.sort_by_key(|(_, window)| window.screenshot);
+                for (app, window) in windows {
+                    if cancel.is_cancelled() || !pilot::can_attach(&handle, app, window)
+                        || !handle.shared.prewarmed.lock().insert(app.to_lowercase()) {
+                        continue;
+                    }
+                    let args = vec!["--app".into(), app.clone(), "--window-id".into(), window.window_id.clone(), "--compact".into()];
+                    if let Ok(data) = cli.run("snapshot", &args, &cancel).await {
+                        handle.shared.pilot.observe(&her_desktop::render_snapshot(&data));
+                    }
+                }
+                return;
+            }
+            let apps = match cli.run("list-apps", &[], &cancel).await {
+                Ok(apps) => apps,
+                Err(err) => {
+                    tracing::debug!(error = %err, "desktop prewarm list-apps failed");
+                    return;
+                }
+            };
+            let candidates = {
+                let mut prewarmed = handle.shared.prewarmed.lock();
+                let next = prewarm_candidates(&apps, &handle.settings, &prewarmed);
+                for key in &next {
+                    prewarmed.insert(key.to_lowercase());
+                }
+                next
+            };
+            if candidates.is_empty() {
+                return;
+            }
+            let tasks = candidates.into_iter().map(|key| {
+                let cli = cli.clone();
+                let cancel = cancel.clone();
+                async move {
+                    if cancel.is_cancelled() {
+                        return;
+                    }
+                    let args = vec!["--app".into(), key.clone(), "--compact".into()];
+                    if let Err(err) = cli.run("snapshot", &args, &cancel).await {
+                        tracing::debug!(app = %key, error = %err, "desktop prewarm snapshot failed");
+                    }
+                }
+            });
+            futures::future::join_all(tasks).await;
+        });
+    }
+}
+
+/// Registers the `cua` tools directly into `tools` when `desktop.eager` is on.
+pub(crate) fn with_eager_tools(
+    tools: &Arc<her_tools::ToolRegistry>,
+    settings: &DesktopSettings,
+    embedded: bool,
+) -> Arc<her_tools::ToolRegistry> {
+    if !settings.on(embedded) || !settings.eager {
+        return tools.clone();
+    }
+    let mut registry = (**tools).clone();
+    for tool in configured_tools(settings) {
+        let _ = registry.register(tool);
+    }
+    Arc::new(registry)
+}
+
+/// Running apps from `list-apps` that are explicitly allowed (`Act` or `Read`) in `[desktop.apps]`
+/// and have not yet been prewarmed. Apps not listed or marked `Deny` are never selected.
+pub(crate) fn prewarm_candidates(
+    apps: &Value,
+    settings: &DesktopSettings,
+    already: &HashSet<String>,
+) -> Vec<String> {
+    let Some(list) = apps.get("apps").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut seen: HashSet<String> = already.iter().map(|k| k.to_lowercase()).collect();
+    let mut out = Vec::new();
+    for entry in list {
+        let bundle = entry.get("bundle_id").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+        let name = entry.get("name").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+        let levels = [bundle, name].into_iter().flatten().filter_map(|k| settings.app(k));
+        let mut allowed = false;
+        let mut denied = false;
+        for level in levels {
+            match level {
+                crate::config::AppLevel::Deny => denied = true,
+                crate::config::AppLevel::Act | crate::config::AppLevel::Read => allowed = true,
+            }
+        }
+        if denied || !allowed {
+            continue;
+        }
+        let Some(key) = bundle.or(name) else {
+            continue;
+        };
+        if seen.insert(key.to_lowercase()) {
+            out.push(key.to_string());
+        }
+    }
+    out
 }
 
 fn same_app(a: &str, b: &str) -> bool {
@@ -259,7 +396,16 @@ async fn resolve(ctx: &ToolCtx, app: &str) -> Result<String, ToolError> {
             "No running app is called {app}. Start it with cua_launch, or list them with cua_apps."
         ))
     })?;
-    handle.shared.apps.lock().insert(asked, key.clone());
+    let mut cache = handle.shared.apps.lock();
+    if let Some(pilot) = &handle.settings.pilot {
+        // Use the same live app inventory to resolve the remaining attachments.
+        for name in pilot.observe.keys() {
+            if let Some(found) = app_key(&apps, name) {
+                cache.insert(name.to_lowercase(), found);
+            }
+        }
+    }
+    cache.insert(asked, key.clone());
     Ok(key)
 }
 
@@ -720,7 +866,11 @@ impl TypedTool for DesktopSnapshot {
             };
             handle(&ctx)?.remember(id, snap);
         }
-        let mut text = her_desktop::wrap_app_content(&named, &her_desktop::render_snapshot(&data));
+        let rendered = her_desktop::render_snapshot(&data);
+        if handle(&ctx)?.settings.pilot.is_some() {
+            handle(&ctx)?.shared.pilot.observe(&rendered);
+        }
+        let mut text = her_desktop::wrap_app_content(&named, &rendered);
         if !header.is_empty() {
             text = format!("{}\n{text}", header.trim());
         }
@@ -2861,9 +3011,9 @@ esac
 
     #[test]
     fn cua_run_registration_and_validation() {
-        let off: Vec<String> = desktop_tools(false).into_iter().map(|t| t.spec().name.clone()).collect();
+        let off: Vec<String> = desktop_tools(false, false).into_iter().map(|t| t.spec().name.clone()).collect();
         assert!(!off.iter().any(|n| n == "cua_run"), "{off:?}");
-        let on: Vec<String> = desktop_tools(true).into_iter().map(|t| t.spec().name.clone()).collect();
+        let on: Vec<String> = desktop_tools(true, false).into_iter().map(|t| t.spec().name.clone()).collect();
         assert!(on.iter().any(|n| n == "cua_run"), "{on:?}");
 
         let parse = |v: Value| serde_json::from_value::<RunArgs>(v).unwrap();
@@ -2890,5 +3040,61 @@ esac
             {"app": "A", "action": "type", "ref": "@s1:e1", "text": " beta", "expect": {"app_contains": "alpha beta", "timeout_ms": 500}}
         ]}));
         assert!(valid.validate().is_ok());
+    }
+
+    #[test]
+    fn eager_cua_tools_present_only_when_enabled() {
+        let base = Arc::new(her_tools::ToolRegistry::new());
+        let mut off = DesktopSettings {
+            enabled: Some(true),
+            run: true,
+            eager: false,
+            ..Default::default()
+        };
+        let mut sys = crate::system::SystemSettings::of(&crate::config::Config::default());
+        sys.desktop = off.clone();
+        let reg_off = with_eager_tools(&base, &off, false);
+        assert!(reg_off.get("cua_snapshot").is_none());
+        let def_off = crate::deferred::Deferred::of(&sys, false, false, false, crate::deferred::AgentRole::None, false);
+        assert!(def_off.find("cua_snapshot").is_some());
+
+        off.eager = true;
+        sys.desktop = off.clone();
+        let reg_on = with_eager_tools(&base, &off, false);
+        assert!(reg_on.get("cua_snapshot").is_some());
+        assert!(reg_on.get("cua_run").is_some());
+        let def_on = crate::deferred::Deferred::of(&sys, false, false, false, crate::deferred::AgentRole::None, false);
+        assert!(def_on.find("cua_snapshot").is_none());
+        assert!(def_on.group("cua").is_none());
+    }
+
+    #[test]
+    fn prewarm_candidates_only_selects_allowed_running_apps() {
+        let mut apps_cfg = std::collections::BTreeMap::new();
+        apps_cfg.insert("local.hermesh.deskbench".into(), crate::config::AppLevel::Act);
+        apps_cfg.insert("com.apple.notes".into(), crate::config::AppLevel::Read);
+        apps_cfg.insert("com.secret.vault".into(), crate::config::AppLevel::Deny);
+        apps_cfg.insert("vault".into(), crate::config::AppLevel::Act);
+        let settings = DesktopSettings {
+            enabled: Some(true),
+            prewarm: true,
+            apps: Arc::new(apps_cfg),
+            ..Default::default()
+        };
+        let running = json!({
+            "apps": [
+                {"bundle_id": "local.hermesh.DeskBench", "name": "DeskBench"},
+                {"bundle_id": "com.apple.Notes", "name": "Notes"},
+                {"bundle_id": "com.secret.Vault", "name": "Vault"},
+                {"bundle_id": "com.unlisted.Mail", "name": "Mail"}
+            ]
+        });
+        let mut already = HashSet::new();
+        let first = prewarm_candidates(&running, &settings, &already);
+        assert_eq!(first, vec!["local.hermesh.DeskBench", "com.apple.Notes"]);
+
+        already.insert("local.hermesh.deskbench".into());
+        let second = prewarm_candidates(&running, &settings, &already);
+        assert_eq!(second, vec!["com.apple.Notes"]);
     }
 }

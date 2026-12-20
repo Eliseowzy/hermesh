@@ -444,7 +444,10 @@ pub struct PixelRect {
 /// around it is translucent (and wider below than above). None when the image has no alpha or
 /// no opaque pixel, or is not a PNG.
 pub fn content_rect(png_bytes: &[u8]) -> Option<PixelRect> {
-    let image = Rgba::decode(png_bytes)?;
+    opaque_rect(&Rgba::decode(png_bytes)?)
+}
+
+fn opaque_rect(image: &Rgba) -> Option<PixelRect> {
     if !image.alpha {
         return None;
     }
@@ -528,7 +531,7 @@ pub struct Fitted {
 pub fn fit_window(png_bytes: &[u8], scale: f64, window: (f64, f64)) -> Option<Fitted> {
     let image = Rgba::decode(png_bytes)?;
     let scale = if scale > 0.0 { scale } else { 1.0 };
-    let rect = content_rect(png_bytes).unwrap_or_else(|| {
+    let rect = opaque_rect(&image).unwrap_or_else(|| {
         // No alpha: the window centered in the image, as close as can be said.
         let width = ((window.0 * scale).round() as u32).clamp(1, image.width);
         let height = ((window.1 * scale).round() as u32).clamp(1, image.height);

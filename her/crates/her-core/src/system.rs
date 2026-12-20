@@ -127,7 +127,8 @@ impl crate::session::Session {
         }
         deferred.groups.extend(host_groups);
         *self.deferred.lock() = Arc::new(deferred);
-        *self.base_tools.lock() = crate::mcp::base_tools(&self.core_tools, self.mcp.as_ref(), &self.deferred, &self.mcp_shown);
+        let core = crate::desktop::with_eager_tools(&self.core_tools, &settings.desktop, embedded);
+        *self.base_tools.lock() = crate::mcp::base_tools(&core, self.mcp.as_ref(), &self.deferred, &self.mcp_shown);
         if self.refresh_tools(true) {
             self.record_system_prompt();
         }

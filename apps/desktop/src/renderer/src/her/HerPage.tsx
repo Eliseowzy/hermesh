@@ -10,9 +10,8 @@ import { useTranslation } from "react-i18next";
 import type { Methods, Op } from "@hermesh/her-protocol";
 import type { Machine } from "@hermesh/proto/local";
 import type { Session } from "@hermesh/proto/session";
-import { agoText } from "@hermesh/core";
 import { Mark } from "@hermesh/ui";
-import { errorText, useNow, useStore, type ProgressTaskRef } from "../store";
+import { errorText, useStore, type ProgressTaskRef } from "../store";
 import type { SendOp } from "./Approval";
 import { AssistantPanel } from "./AssistantPanel";
 import { useConversation, useEnvironment, useKept, useWaiting } from "./connection";
@@ -275,7 +274,6 @@ const readingRoom = { conversation: 400, panel: 720, least: 480 };
 /** In place of the conversation while the environment has none to show: Her starting there, failing to, or the machine away. */
 function EnvStatus({ machine }: { machine: Machine }) {
   const { t } = useTranslation("her");
-  const now = useNow(30_000);
   const state = envState(machine);
   const name = machine.machineName;
   const body = (() => {
@@ -285,7 +283,7 @@ function EnvStatus({ machine }: { machine: Machine }) {
           <div className="empty" role="status">
             <Mark size={40} variant="wait" />
             <b>{t("env.offline", { name })}</b>
-            <span>{state.seen ? t("env.offlineSeen", { name, ago: agoText(state.seen, now) }) : t("chat.unread", { name })}</span>
+            <span>{t("chat.unread", { name })}</span>
           </div>
         );
       case "failed":

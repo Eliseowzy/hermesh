@@ -55,6 +55,7 @@
 /* The glass is a layer of its own: on the capsule itself, the blur would hold what opens from it too. */
 .her-cap::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--glass);box-shadow:var(--glass-sh);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6)}
 .her .dwrap{border-top:0}
+.her .dwrap>.empty{flex:1;min-width:0;overflow-wrap:anywhere}
 .her .dmain::before{content:"";position:absolute;z-index:1;top:0;left:0;right:0;height:44px;background:linear-gradient(var(--win),transparent);pointer-events:none}
 .her .dbody{padding-top:56px}
 .her .her-note{position:relative;z-index:1;margin-top:36px}

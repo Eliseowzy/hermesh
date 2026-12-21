@@ -231,7 +231,6 @@ button.th-on:hover,button.th-on[aria-expanded="true"]{background:var(--fill);col
 .th-effort{padding:10px 10px 11px;border-bottom:.5px solid var(--sep)}
 .th-effort-h{display:flex;align-items:center;gap:6px;margin:0 3px 8px;font-size:11.5px;font-weight:var(--font-weight-semibold);color:var(--l2)}
 .th-effort-h .ic{width:13px;height:13px}
-.th-effort-keys{margin-left:auto;font-weight:var(--font-weight-normal);color:var(--l3);letter-spacing:.08em}
 .th-seg{position:relative;display:grid;grid-template-columns:repeat(var(--n),1fr);padding:2px;border-radius:8px;background:var(--fill2);touch-action:none;user-select:none}
 /* At rest the plate sits on its level; dragged (--at, Composer.tsx) it follows the pointer, swollen a little, and lets go
    with a small bounce onto the level. */

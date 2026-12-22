@@ -78,8 +78,6 @@
     "openSystemSettings_win": "スタートアップ設定を開く…",
     "openSystemSettings_linux": "スタートアップ設定を開く…",
     "notifications": "通知",
-    "connectionRequests": "接続リクエスト",
-    "always": "常に通知",
     "sessionStarted": "新規タスク",
     "sessions": "セッション",
     "needsYou": "確認が必要な項目",

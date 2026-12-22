@@ -131,9 +131,6 @@ export function NotificationsPage({ st }: { st: Pick<Store, "activity"> }) {
         <div className="fgroup">
           {pref("notifyHerRequest", t("general.herRequest"))}
           {pref("notifyQuestion", t("general.sessionRequests"), t("general.requestsDesc"))}
-          <SRow title={t("general.connectionRequests")}>
-            <span className="fv-side">{t("general.always")}</span>
-          </SRow>
           {pref("menuBadge", t("general.menuBadgeTitle"))}
         </div>
       </section>

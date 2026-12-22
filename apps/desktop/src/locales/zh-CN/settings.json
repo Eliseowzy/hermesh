@@ -78,8 +78,6 @@
     "openSystemSettings_win": "打开启动应用设置…",
     "openSystemSettings_linux": "打开启动应用设置…",
     "notifications": "通知",
-    "connectionRequests": "连接请求",
-    "always": "一直通知",
     "sessionStarted": "新任务",
     "sessions": "会话",
     "needsYou": "需要你处理",

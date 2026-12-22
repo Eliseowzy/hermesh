@@ -78,8 +78,6 @@
     "openSystemSettings_win": "Open Startup Apps…",
     "openSystemSettings_linux": "Open Startup Settings…",
     "notifications": "Notifications",
-    "connectionRequests": "Connection requests",
-    "always": "Always",
     "sessionStarted": "New tasks",
     "sessions": "Tasks",
     "needsYou": "Needs your attention",

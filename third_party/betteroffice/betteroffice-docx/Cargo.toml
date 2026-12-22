@@ -22,15 +22,15 @@ pdf = ["dep:ooxml-pdf", "dep:ooxml-text", "docx-layout/font-registration", "docx
 render-path-counter = ["raster"]
 
 [dependencies]
-betteroffice-fonts = { git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898", default-features = false }
-docx-edit = { package = "betteroffice-docx-edit", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898" }
-docx-layout = { package = "betteroffice-docx-layout", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898" }
-docx-parse = { package = "betteroffice-docx-parse", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898" }
-docx-raster = { package = "betteroffice-docx-raster", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898", optional = true }
-ooxml-metafile = { package = "betteroffice-metafile", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898", optional = true }
-ooxml-opc = { package = "betteroffice-opc", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898" }
-ooxml-pdf = { package = "betteroffice-ooxml-pdf", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898", optional = true }
-ooxml-raster = { package = "betteroffice-ooxml-raster", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898", optional = true }
-ooxml-text = { package = "betteroffice-ooxml-text", git = "https://github.com/Eliseowzy/betteroffice", rev = "8d8b8224dc9a33cb53f52f00728c5f8647caf898", optional = true }
+betteroffice-fonts = { git = "https://github.com/Eliseowzy/betteroffice", rev = "d634401102dfaa6533606e583f949e39351252f4", default-features = false }
+docx-edit = { package = "betteroffice-docx-edit", git = "https://github.com/Eliseowzy/betteroffice", rev = "d634401102dfaa6533606e583f949e39351252f4" }
+docx-layout = { package = "betteroffice-docx-layout", git = "https://github.com/Eliseowzy/betteroffice", rev = "d634401102dfaa6533606e583f949e39351252f4" }
+docx-parse = { package = "betteroffice-docx-parse", git = "https://github.com/Eliseowzy/betteroffice", rev = "d634401102dfaa6533606e583f949e39351252f4" }
+docx-raster = { package = "betteroffice-docx-raster", git = "https://github.com/Eliseowzy/betteroffice", rev = "d634401102dfaa6533606e583f949e39351252f4", optional = true }
+ooxml-metafile = { package = "betteroffice-metafile", git = "https://github.com/Eliseowzy/betteroffice", rev = "d634401102dfaa6533606e583f949e39351252f4", optional = true }
+ooxml-opc = { package = "betteroffice-opc", git = "https://github.com/Eliseowzy/betteroffice", rev = "d634401102dfaa6533606e583f949e39351252f4" }
+ooxml-pdf = { package = "betteroffice-ooxml-pdf", git = "https://github.com/Eliseowzy/betteroffice", rev = "d634401102dfaa6533606e583f949e39351252f4", optional = true }
+ooxml-raster = { package = "betteroffice-ooxml-raster", git = "https://github.com/Eliseowzy/betteroffice", rev = "d634401102dfaa6533606e583f949e39351252f4", optional = true }
+ooxml-text = { package = "betteroffice-ooxml-text", git = "https://github.com/Eliseowzy/betteroffice", rev = "d634401102dfaa6533606e583f949e39351252f4", optional = true }
 serde_json = "1"
 sha2 = "0.10"

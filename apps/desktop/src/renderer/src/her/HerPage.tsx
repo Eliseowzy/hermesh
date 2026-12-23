@@ -1,5 +1,5 @@
 import { PdfContext, usePdfWorkspace } from "../PdfChat";
-import { ReadingPanel } from "./preview/ReadingPanel";
+import { ReadingPanel, readingRoom } from "./preview/ReadingPanel";
 import { ReadingContext, useReadingPlaces } from "./reading";
 import { sideYieldFor, useSidebarYield } from "../layout";
 import { OfficeChatProvider } from "../OfficeChat";
@@ -267,9 +267,6 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
     </HerContext.Provider>
   );
 }
-
-/** The widths of reading beside Her's conversation: what the conversation keeps, the panel's own (a line of prose and its margins), and the least it narrows to before it takes the window. */
-const readingRoom = { conversation: 400, panel: 720, least: 480 };
 
 /** In place of the conversation while the environment has none to show: Her starting there, failing to, or the machine away. */
 function EnvStatus({ machine }: { machine: Machine }) {

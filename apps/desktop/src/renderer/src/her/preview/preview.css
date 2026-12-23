@@ -82,7 +82,8 @@
 
 /* Files read beside the conversation: a line of prose and its margins, the conversation keeping 400 beside it; the
    window to the file alone when enlarged, or too narrow for both. */
-.her .her-panel.pdf-panel{width:min(720px,calc(100% - 400px));min-width:0;flex:none}
+.her .her-panel.pdf-panel{position:relative;width:var(--sfp-w,720px);min-width:0;flex:none}
+.pdf-panel.resizing .sfp-grip,.pdf-panel .sfp-grip:focus-visible{background:var(--sel)}
 .her.reading-whole>.scol{display:none}
 .her.reading-whole .her-panel.pdf-panel{width:auto;flex:1;border-left:0}
 /* With the sidebar away, its button and the window's controls sit at the file's top left, as over a conversation. */

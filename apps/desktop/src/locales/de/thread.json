@@ -187,6 +187,7 @@
     "held": "Warteschlange pausiert",
     "resume": "Warteschlange fortsetzen",
     "steerNow": "Jetzt einlenken",
+    "retrySteer": "Angefordert · Erneut versuchen",
     "moveUp": "Nach oben",
     "edit": "Bearbeiten",
     "save": "Speichern",

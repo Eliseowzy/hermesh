@@ -2039,6 +2039,7 @@ export function SessionPage() {
       </div>
       {queuedRuns.map((qr, idx) => {
         const rowBusy = managingRunId === qr.runId;
+        const steerRequested = running && !waitingInput && qr.intent === DispatchIntent.STEER && !currentSession?.queueHeld;
         // A collaborator changes or removes only their own; the order is the owner's (§3.3).
         const ownRun = Boolean(shared) && qr.author?.id === me;
         const sender = ownRun ? undefined : queuedRunSender(activeProjection, qr);
@@ -2077,7 +2078,7 @@ export function SessionPage() {
                     }
                   }}
                 >
-                  {t("queue.steerNow")}
+                  {t(steerRequested ? "queue.retrySteer" : "queue.steerNow")}
                 </button>}
                 {idx > 0 && !shared && (
                   <button

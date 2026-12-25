@@ -187,6 +187,7 @@
     "held": "Queue paused",
     "resume": "Resume Queue",
     "steerNow": "Steer Now",
+    "retrySteer": "Steer requested · Retry",
     "moveUp": "Move Up",
     "edit": "Edit",
     "save": "Save",

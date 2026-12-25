@@ -2512,3 +2512,71 @@ func TestSlowSubscriberEndsWhenMissedEventsWereCompacted(t *testing.T) {
 		}
 	}
 }
+
+func TestAutoSteerDuringProviderStartup(t *testing.T) {
+	ctx := context.Background()
+	ready := make(chan struct{})
+	driver := scripted.NewDriver()
+	drv := &customTestDriver{
+		kind: "custom",
+		caps: driver.Capabilities(""),
+		onStart: func(ctx context.Context, spec runtime.StartSpec) (runtime.Session, error) {
+			select {
+			case <-ready:
+				return driver.StartSession(ctx, spec)
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		},
+	}
+	eng, err := Open(Config{DataDir: t.TempDir(), MachineID: "m_start", Drivers: map[string]runtime.Driver{"custom": drv}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+	release := sync.OnceFunc(func() { close(ready) })
+	defer release()
+	owner := OwnerPrincipal("dev_owner", "Owner")
+	_, err = eng.UpsertProviderInstance(ctx, owner, &sessionv1.ProviderInstanceConfig{
+		InstanceId: "custom-agent", Driver: "custom", DisplayName: "Custom", Enabled: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start, err := eng.StartSession(ctx, owner, &sessionv1.StartSessionRequest{
+		ModelSelection: &sessionv1.ModelSelection{InstanceId: "custom-agent", Model: "m1"},
+		InitialPrompt:  "sleep 200ms\nsay first",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := start.Session.SessionId
+	waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_RUNNING)
+	send := func(text string, intent sessionv1.DispatchIntent) *sessionv1.Run {
+		t.Helper()
+		res, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{SessionId: sid, Text: text, Intent: intent})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Run
+	}
+	next := send("say later", sessionv1.DispatchIntent_DISPATCH_INTENT_QUEUE)
+	promote := send("say correction", sessionv1.DispatchIntent_DISPATCH_INTENT_QUEUE)
+	_, err = eng.ManageQueue(ctx, owner, &sessionv1.ManageQueueRequest{SessionId: sid, RunId: promote.RunId, Operation: sessionv1.QueueOperation_QUEUE_OPERATION_PROMOTE_TO_STEER})
+	if err != nil {
+		t.Fatal(err)
+	}
+	send("say detail", sessionv1.DispatchIntent_DISPATCH_INTENT_AUTO)
+	send("say more", sessionv1.DispatchIntent_DISPATCH_INTENT_AUTO)
+	release()
+	proj := waitForSessionStatus(t, eng, owner, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	var got []string
+	for _, it := range proj.Items {
+		if it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE && it.RunId == start.Session.ActiveRunId {
+			got = append(got, it.Text)
+		}
+	}
+	if strings.Join(got, "|") != "sleep 200ms\nsay first|say correction|say detail|say more" || proj.Session.Progress.TurnCount != 2 {
+		t.Fatalf("first turn messages %q, turns %d, expected only %s in next turn", got, proj.Session.Progress.TurnCount, next.RunId)
+	}
+}

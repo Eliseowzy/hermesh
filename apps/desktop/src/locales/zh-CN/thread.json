@@ -186,6 +186,7 @@
     "held": "队列已暂停",
     "resume": "恢复队列",
     "steerNow": "立即插入引导",
+    "retrySteer": "已请求插入，重试",
     "moveUp": "上移",
     "edit": "编辑",
     "save": "保存",

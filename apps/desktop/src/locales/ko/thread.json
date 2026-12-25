@@ -186,6 +186,7 @@
     "held": "대기열 일시 정지됨",
     "resume": "대기열 재개",
     "steerNow": "지금 바로 반영",
+    "retrySteer": "반영 요청됨 · 다시 시도",
     "moveUp": "위로 이동",
     "edit": "편집",
     "save": "저장",

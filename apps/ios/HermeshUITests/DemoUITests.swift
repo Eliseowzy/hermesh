@@ -1250,6 +1250,41 @@ final class DemoUITests: XCTestCase {
         app.terminate()
     }
 
+    func testLongProjectListKeepsScrollPosition() {
+        app.terminate()
+        app.launchArguments.append("-DemoLongProjectList")
+        app.launch()
+        enterWorkDemo()
+        tap("menu")
+        tap("new-session-place")
+
+        func scrollToEnd() {
+            tap("thread-project")
+            let row = app.buttons["project-sample-10"]
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            let top = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: row.frame.midX, dy: row.frame.midY))
+            let start = top.withOffset(CGVector(dx: 0, dy: 120))
+            let add = app.buttons["thread-add-project"]
+            XCTAssertFalse(add.isHittable)
+            for _ in 0 ..< 8 where !add.isHittable {
+                start.press(forDuration: 0.02, thenDragTo: top, withVelocity: .fast, thenHoldForDuration: 0)
+            }
+            // A transient glimpse during deceleration isn't enough to tap a row.
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            XCTAssertTrue(add.isHittable)
+        }
+
+        scrollToEnd()
+        let last = app.buttons["project-sample-33"]
+        XCTAssertTrue(last.isHittable)
+        last.tap()
+        XCTAssertTrue(app.buttons["thread-project"].label.contains("sample-33"))
+        scrollToEnd()
+        tap("thread-add-project")
+        XCTAssertTrue(app.buttons["browse-folders"].waitForExistence(timeout: 10))
+    }
+
     func testNewSessionAskFadesWhenCrowded() {
         enterWorkDemo()
         tap("menu")

@@ -1397,6 +1397,10 @@ struct SessionPage: View {
                         onResume: { resumeHeldQueue() },
                         collaborator: collab ? me : nil
                     )
+                    .task(id: online && !model.isBackgroundPaused ? queued.map(\.runID) : []) {
+                        guard online, !model.isBackgroundPaused else { return }
+                        await reconcileOfflineQueue(queued, machineID: s.machineID)
+                    }
                     .disabled(observing && !collab)
                 }
             }
@@ -3975,6 +3979,26 @@ struct SessionPage: View {
             } catch {
                 model.report(error)
             }
+        }
+    }
+
+    private func reconcileOfflineQueue(_ queued: [Hermesh_Session_V1_Run], machineID: String) async {
+        guard queued.contains(where: { $0.runID.hasPrefix("offline_") }), let api = model.api else { return }
+        let sid = sessionID
+        var delay = 1
+        while !Task.isCancelled {
+            if let outbox = try? await api.listOutbox(machineID: machineID) {
+                guard !Task.isCancelled, sid == sessionID else { return }
+                // Only remove IDs present before the lookup. A new send may have arrived meanwhile.
+                let expired = expiredOfflineRunIDs(queued: queued, outbox: outbox)
+                if !expired.isEmpty {
+                    projection?.runs.removeAll { expired.contains($0.runID) }
+                    deferredTailProjection?.runs.removeAll { expired.contains($0.runID) }
+                    return
+                }
+            }
+            try? await Task.sleep(for: .seconds(delay))
+            delay = min(delay * 2, 15)
         }
     }
 

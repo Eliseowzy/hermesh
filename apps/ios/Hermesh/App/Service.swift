@@ -145,6 +145,11 @@ extension AppAPI {
         return stream("\(sessionSvc)/RunCommand", r)
     }
 
+    func listOutbox(machineID: String) async throws -> Hermesh_Session_V1_ListOutboxResponse {
+        let request = Hermesh_Session_V1_ListOutboxRequest.with { $0.machineID = machineID }
+        return try await call("\(sessionSvc)/ListOutbox", request)
+    }
+
     func dispatchMessage(_ r: Hermesh_Session_V1_DispatchMessageRequest) async throws -> Hermesh_Session_V1_DispatchMessageResponse {
         var req = r
         if req.locale.isEmpty { req.locale = AppLocale.current }

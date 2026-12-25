@@ -948,26 +948,12 @@ struct SessionPage: View {
         let projectTitle = targetProjectID == scratchProject ? String(localized: "Temporary Workspace") : targetProjectID
         let projectFirst = ["ja", "ko"].contains(locale.language.languageCode?.identifier ?? AppLocale.current)
         let projectRow = HStack(spacing: 0) {
-            Menu {
-                Section(stale ? String(localized: "Projects on \(targetMachine?.machineName ?? "") · last known") : String(localized: "Projects on \(targetMachine?.machineName ?? "")")) {
-                    ForEach(here, id: \.projectID) { p in
-                        Button { selectProject(p.projectID) } label: {
-                            Label { Text(p.projectID); Text(p.isGroup ? String(localized: "Project group of \(p.members.count) repositories") : p.path) } icon: { if p.projectID == targetProjectID { Image(systemName: "checkmark") } }
-                        }
-                        .accessibilityIdentifier("project-\(p.projectID)")
-                    }
-                    Button { selectProject(scratchProject) } label: {
-                        Label { Text("Temporary Workspace") } icon: { if targetProjectID == scratchProject { Image(systemName: "checkmark") } }
-                    }
-                    .accessibilityIdentifier(isActive ? "project-scratch" : "")
-                }
-                Button("Add Project…", systemImage: "plus") { model.sheet = .addProject(targetMachineID, forSession: true) }
-                    .disabled(!targetOnline)
-                    .accessibilityIdentifier("thread-add-project")
-            } label: {
-                Text(verbatim: projectTitle).lineLimit(1).underline(color: .secondary)
-            }
-            .tint(.primary)
+            SessionProjectPicker(
+                title: projectTitle, selected: targetProjectID, projects: here,
+                heading: stale ? String(localized: "Projects on \(targetMachine?.machineName ?? "") · last known") : String(localized: "Projects on \(targetMachine?.machineName ?? "")"),
+                online: targetOnline, onPick: selectProject,
+                onAdd: { model.sheet = .addProject(targetMachineID, forSession: true) }
+            )
             .accessibilityIdentifier(isActive ? "thread-project" : "")
             Text("What should we build in · end")
         }
@@ -4138,6 +4124,81 @@ struct SessionPlace: Equatable {
                 if !switchLocked, !on.isEmpty, on != b?.current { $0.branch = on }
             }
         }
+    }
+}
+
+private struct SessionProjectPicker: View {
+    let title: String
+    let selected: String
+    let projects: [Project]
+    let heading: String
+    let online: Bool
+    let onPick: (String) -> Void
+    let onAdd: () -> Void
+    @State private var open = false
+
+    var body: some View {
+        Button { open = true } label: {
+            Text(verbatim: title).lineLimit(1).underline(color: .secondary)
+        }
+        .tint(.primary)
+        .popover(isPresented: $open) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(verbatim: heading)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 8)
+                    ForEach(projects, id: \.projectID) { p in
+                        row(p.projectID, title: p.projectID, detail: p.isGroup ? String(localized: "Project group of \(p.members.count) repositories") : p.path)
+                            .accessibilityIdentifier("project-\(p.projectID)")
+                    }
+                    row(scratchProject, title: String(localized: "Temporary Workspace"))
+                        .accessibilityIdentifier("project-scratch")
+                    Divider()
+                    Button {
+                        open = false
+                        onAdd()
+                    } label: {
+                        Label("Add Project…", systemImage: "plus")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .disabled(!online)
+                    .accessibilityIdentifier("thread-add-project")
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(width: 288)
+            .font(.body)
+            .buttonStyle(.plain)
+            .multilineTextAlignment(.leading)
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    private func row(_ id: String, title: String, detail: String = "") -> some View {
+        Button {
+            open = false
+            onPick(id)
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: title)
+                    if !detail.isEmpty {
+                        Text(verbatim: detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    }
+                }
+                Spacer()
+                if selected == id { Image(systemName: "checkmark") }
+            }
+            .padding(.vertical, 6)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(selected == id ? .isSelected : [])
     }
 }
 

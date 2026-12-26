@@ -1286,7 +1286,7 @@ pub(crate) struct ActArgs {
     /// For ask_owner: 1 to 3 sensitive input refs (email/username, password, PIN, or SMS/email/TOTP verification code) on a verified HTTPS page or inside a same-site HTTPS iframe (snapshot the iframe first with browser_snapshot {frame}). Omit refs with a local Chrome tab (e.g. `tab: "y1"`) to prepare an isolated native Chrome takeover card.
     #[serde(default)]
     refs: Option<Vec<String>>,
-    /// Viewport x in CSS pixels, with y: only when the snapshot has no element for the target.
+    /// Viewport x in CSS pixels, with y. Only for click, dblclick, hover or scroll when there is no ref.
     #[serde(default)]
     x: Option<f64>,
     #[serde(default)]
@@ -1305,7 +1305,7 @@ pub(crate) struct ActArgs {
     dx: Option<f64>,
     #[serde(default)]
     dy: Option<f64>,
-    /// For upload: files to set on the file input, relative to the working directory.
+    /// For upload: file paths relative to the working directory. Requires the ref of the file input or its upload control.
     #[serde(default)]
     paths: Option<Vec<String>>,
     /// Tab id; the current tab by default.
@@ -1325,7 +1325,16 @@ impl ActArgs {
             "hover" => Action::Hover,
             "fill" => Action::Fill(need(&self.text, "text")?),
             "type" => Action::Type(need(&self.text, "text")?),
-            "press" => Action::Press(need(&self.keys, "keys")?),
+            "press" => {
+                let keys = need(&self.keys, "keys")?;
+                if keys.trim().is_empty() {
+                    return Err(ToolError::InvalidArgs("no key to press".into()));
+                }
+                for chord in keys.split_whitespace() {
+                    her_browser::input::parse_chord(chord).map_err(ToolError::InvalidArgs)?;
+                }
+                Action::Press(keys)
+            }
             "select" => match &self.values {
                 Some(values) if !values.is_empty() => Action::Select(values.clone()),
                 _ => return Err(ToolError::InvalidArgs("select needs values".into())),
@@ -1337,7 +1346,8 @@ impl ActArgs {
                 dy: self.dy.unwrap_or(if self.dx.is_some() { 0.0 } else { 600.0 }),
             },
             "upload" => match &self.paths {
-                Some(paths) if !paths.is_empty() => Action::Upload(paths.iter().map(|p| env.resolve(p)).collect()),
+                Some(paths) if !paths.is_empty() && paths.iter().all(|p| !p.trim().is_empty()) =>
+                    Action::Upload(paths.iter().map(|p| env.resolve(p)).collect()),
                 _ => return Err(ToolError::InvalidArgs("upload needs paths".into())),
             },
             other => {
@@ -1350,7 +1360,20 @@ impl ActArgs {
 
     fn point(&self) -> Result<Option<(f64, f64)>, ToolError> {
         match (self.x, self.y) {
+            (Some(_), Some(_)) if self.reference.is_some() =>
+                Err(ToolError::InvalidArgs("give either ref or x and y, not both".into())),
+            (Some(_), Some(_)) if matches!(self.action.as_str(), "type" | "press") =>
+                Err(ToolError::InvalidArgs(format!("{} takes a ref or the focused element, not coordinates", self.action))),
+            (Some(_), Some(_)) if !matches!(self.action.as_str(), "click" | "dblclick" | "double_click" | "hover" | "scroll") =>
+                Err(ToolError::InvalidArgs(format!("{} needs a ref, not coordinates", self.action))),
             (Some(x), Some(y)) => Ok(Some((x, y))),
+            (None, None) if self.reference.is_none() => match self.action.as_str() {
+                "click" | "dblclick" | "double_click" | "hover" =>
+                    Err(ToolError::InvalidArgs(format!("{} needs a ref or coordinates", self.action))),
+                "upload" | "fill" | "select" | "check" | "uncheck" =>
+                    Err(ToolError::InvalidArgs(format!("{} needs a ref", self.action))),
+                _ => Ok(None),
+            },
             (None, None) => Ok(None),
             _ => Err(ToolError::InvalidArgs("give both x and y".into())),
         }
@@ -1369,8 +1392,9 @@ impl TypedTool for BrowserAct {
     const NAME: &'static str = "browser_act";
     const DESCRIPTION: &'static str = "Act on the page: click, dblclick, hover, fill, type, press, select, check, \
         uncheck, scroll, upload or ask_owner, on an element by its ref from the latest snapshot. press, type and scroll without \
-        a ref go to the focused element or the page. Coordinates (x, y) are a fallback for what the snapshot cannot \
-        name. ask_owner prepares a secure input card without changing the page: with 1 to 3 verified HTTPS sensitive \
+        a ref go to the focused element or the page. Only click, dblclick, hover and scroll accept coordinates (x, y) \
+        when there is no ref. Upload requires the ref of the file input or its upload control. fill, select, check and \
+        uncheck also require a ref. ask_owner prepares a secure input card without changing the page: with 1 to 3 verified HTTPS sensitive \
         input refs (sign-in credentials, SMS/email/TOTP verification codes, security PINs — including inside a \
         same-site HTTPS iframe after browser_snapshot {frame}) in the built-in browser or a bound local Chrome tab, \
         it prepares a one-time fill card that fills and submits the bound form once when answered; in the user's own \
@@ -1405,6 +1429,7 @@ impl TypedTool for BrowserAct {
             {
                 return Err(ToolError::InvalidArgs("Task actions take only task arguments and an optional tab.".into()));
             }
+            Checkpoint::require_clear(&ctx.output_dir, "task")?;
             let which = pick(ctx, None, args.tab.as_deref())?;
             let page = ensure(ctx, which).await?.page(args.tab.as_deref()).map_err(failed)?;
             return Ok(vec![Authority::Act {
@@ -1412,11 +1437,22 @@ impl TypedTool for BrowserAct {
             }]);
         }
         let action = args.action(ctx.env.as_ref())?;
+        let point = args.point()?;
+        // Later steps of a batch share its checkpoint. A standalone action must
+        // pass this check both before asking and again after approval.
+        if !matches!(action, Action::Scroll { .. } | Action::Hover) && handle(ctx)?.batch.try_lock().is_ok() {
+            Checkpoint::require_clear(&ctx.output_dir, "action")?;
+        }
         let which = pick(ctx, None, args.tab.as_deref().or(args.reference.as_deref()))?;
         let session = ensure(ctx, which).await?;
-        let place = match (&args.reference, args.point()?) {
-            (Some(_), Some(_)) => return Err(ToolError::InvalidArgs("give either ref or x and y, not both".into())),
-            (Some(reference), None) => Place::Element(session.element(reference).await.map_err(failed)?),
+        let place = match (&args.reference, point) {
+            (Some(reference), _) => {
+                let element = session.element(reference).await.map_err(failed)?;
+                if matches!(action, Action::Upload(_)) {
+                    session.check_upload(&element).await.map_err(failed)?;
+                }
+                Place::Element(element)
+            }
             (None, Some((x, y))) => Place::Point { page: session.frame_at(args.tab.as_deref(), x, y).await.map_err(failed)?, x, y },
             (None, None) => Place::Page(session.page(args.tab.as_deref()).map_err(failed)?),
         };
@@ -1501,7 +1537,7 @@ impl TypedTool for BrowserAct {
         let standalone = handle.batch.try_lock().ok();
         let guard = standalone.is_some() && !matches!(action, Action::Scroll { .. } | Action::Hover);
         if guard {
-            Checkpoint::require_clear(&ctx.output_dir)?;
+            Checkpoint::require_clear(&ctx.output_dir, "action")?;
             Checkpoint::begin(&ctx.output_dir, "browser action")?;
         }
         let result = session.act_confirmed(&action, &place, &ctx.cancel, confirmation).await;
@@ -1517,6 +1553,13 @@ async fn action_output(
 ) -> Result<ToolOutput, ToolError> {
     let report = match result {
         Ok(report) => report,
+        Err(BrowserError::NotDispatched(err)) => {
+            if guarded {
+                Checkpoint::clear(&ctx.output_dir)?;
+            }
+            let error = failed_or_probe(session, *err).await;
+            return Ok(ToolOutput::error(error.to_string()).with_details(json!({"action_dispatched":false})));
+        }
         Err(err) => {
             let error = failed_or_probe(session, err).await;
             if !guarded {
@@ -1538,9 +1581,7 @@ async fn browser_task(
     let name = args.task.as_deref().ok_or_else(|| ToolError::InvalidArgs("Missing task name.".into()))?;
     let handle = handle(&ctx)?;
     let _batch = handle.batch.lock().await;
-    if let Some(previous) = Checkpoint::load(&ctx.output_dir)? {
-        return Err(ToolError::Failed(format!("{} Take a browser_snapshot before another task.", previous.note())));
-    }
+    Checkpoint::require_clear(&ctx.output_dir, "task")?;
     if args.action == "remember" {
         if !args.inputs.is_empty() {
             return Err(ToolError::InvalidArgs("Remember only takes parameter names, never input values.".into()));
@@ -2537,6 +2578,7 @@ impl TypedTool for BrowserEval {
         if args.expression.trim().is_empty() {
             return Err(ToolError::InvalidArgs("expression must not be empty".into()));
         }
+        Checkpoint::require_clear(&ctx.output_dir, "action")?;
         let which = pick(ctx, None, args.tab.as_deref())?;
         let page = ensure(ctx, which).await?.page(args.tab.as_deref()).map_err(failed)?;
         Ok(vec![Authority::Script {
@@ -2560,7 +2602,7 @@ impl TypedTool for BrowserEval {
     async fn run(&self, args: EvalArgs, ctx: ToolCtx) -> Result<ToolOutput, ToolError> {
         let (page, which) = approved(&ctx).ok_or_else(|| ToolError::Failed("the call has no approved page".into()))?;
         let session = in_use(&ctx, which).await?;
-        Checkpoint::require_clear(&ctx.output_dir)?;
+        Checkpoint::require_clear(&ctx.output_dir, "action")?;
         Checkpoint::begin(&ctx.output_dir, "browser script")?;
         let result = session.eval(&page, &args.expression).await;
         action_output(&ctx, &session, result, true).await
@@ -2644,6 +2686,7 @@ impl TypedTool for BrowserBatch {
     /// The first step's: later steps may run on another page, so they are judged as they come.
     async fn authorities(&self, args: &BatchArgs, ctx: &ToolCtx) -> Result<Vec<Authority>, ToolError> {
         let steps = args.tools(self.both)?;
+        Checkpoint::require_clear(&ctx.output_dir, "batch")?;
         let (tool, step_args) = &steps[0];
         tool.authorities(step_args, ctx).await
     }
@@ -2665,9 +2708,7 @@ impl TypedTool for BrowserBatch {
         let steps = args.tools(self.both)?;
         let handle = handle(&ctx)?;
         let _batch = handle.batch.lock().await;
-        if let Some(previous) = Checkpoint::load(&ctx.output_dir)? {
-            return Err(ToolError::Failed(format!("{} Take a browser_snapshot before another batch.", previous.note())));
-        }
+        Checkpoint::require_clear(&ctx.output_dir, "batch")?;
         let judge = handle.judge.get().cloned();
         let total = steps.len();
         let mut checkpoint = Checkpoint::batch(total);
@@ -2747,6 +2788,17 @@ impl TypedTool for BrowserBatch {
             }
             texts.push(format!("Step {n} of {total} ({name}):\n{text}"));
             if let Some(mut step) = output.details {
+                if step["action_dispatched"] == false {
+                    // Keep earlier steps for recovery, but never claim this one ran.
+                    checkpoint.in_flight = false;
+                    if checkpoint.completed == 0 {
+                        Checkpoint::clear(&ctx.output_dir)?;
+                    } else {
+                        checkpoint.save(&ctx.output_dir)?;
+                    }
+                    stopped = Some(format!("Step {n} ({name}) was not sent."));
+                    break;
+                }
                 if let Some(items) = step["browser_steps"].as_array_mut() {
                     observations.append(items);
                 }
@@ -2767,7 +2819,7 @@ impl TypedTool for BrowserBatch {
         if stopped.is_none() {
             Checkpoint::clear(&ctx.output_dir)?;
         }
-        let ran = texts.len();
+        let ran = checkpoint.completed + usize::from(checkpoint.in_flight);
         if let Some(why) = &stopped {
             texts.push(format!(
                 "{why} {ran} of {total} steps ran; the rest did not. Take a snapshot to see the page."
@@ -2789,6 +2841,23 @@ impl TypedTool for BrowserBatch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn browser_action_targets_are_checked_before_resolving_the_page() {
+        for action in ["click", "dblclick", "double_click", "hover", "scroll", "type", "press", "upload", "fill", "select", "check", "uncheck"] {
+            let mut args: ActArgs = serde_json::from_value(json!({"action":action})).unwrap();
+            assert_eq!(args.point().is_ok(), matches!(action, "type" | "press" | "scroll"), "{action}");
+            args.x = Some(1.0);
+            assert!(args.point().is_err(), "{action}");
+            args.y = Some(2.0);
+            assert_eq!(args.point().is_ok(), matches!(action, "click" | "dblclick" | "double_click" | "hover" | "scroll"), "{action}");
+            args.reference = Some("e1".into());
+            assert!(args.point().is_err(), "{action}");
+            args.x = None;
+            args.y = None;
+            assert_eq!(args.point().unwrap(), None, "{action}");
+        }
+    }
 
     #[test]
     fn quoted_browser_scalars_keep_text_and_reject_invalid_values() {

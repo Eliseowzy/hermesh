@@ -146,6 +146,13 @@ pub enum Action {
     Upload(Vec<PathBuf>),
 }
 
+/// Set before sending the first input, even if Chrome never acknowledges it.
+#[derive(Default)]
+struct Dispatch<'a> {
+    confirmation: Option<&'a str>,
+    sent: bool,
+}
+
 impl Action {
     pub fn verb(&self) -> &'static str {
         match self {
@@ -1325,7 +1332,7 @@ impl BrowserSession {
             .as_array()
             .into_iter()
             .flatten()
-            .any(|q| quad_center(q).is_some());
+            .any(|q| quad_points(q).is_some());
         if !has_box {
             return Err(BrowserError::failed(format!("{} is not visible on the page", element.label)));
         }
@@ -2289,6 +2296,12 @@ impl BrowserSession {
 
     /// Runs `function` on an element in her's isolated world; the page cannot interfere.
     async fn call_on(&self, frame_id: &str, frame: &Frame, backend: i64, function: &str, args: Vec<Value>) -> Result<Value, BrowserError> {
+        let mut result = self.call_on_raw(frame_id, frame, backend, function, args, true).await?;
+        Ok(result["value"].take())
+    }
+
+    /// A node returned by reference must be released by the caller.
+    async fn call_on_raw(&self, frame_id: &str, frame: &Frame, backend: i64, function: &str, args: Vec<Value>, by_value: bool) -> Result<Value, BrowserError> {
         let world = self.world(frame_id, frame).await?;
         let s = Some(frame.session.as_str());
         let resolved = self
@@ -2307,20 +2320,20 @@ impl BrowserSession {
                     "objectId": object,
                     "functionDeclaration": function,
                     "arguments": arguments,
-                    "returnByValue": true,
+                    "returnByValue": by_value,
                     "awaitPromise": true,
                 }),
             )
             .await;
         self.browser.conn.post(s, "Runtime.releaseObject", json!({ "objectId": object }));
-        let result = result?;
+        let mut result = result?;
         if let Some(details) = result.get("exceptionDetails") {
             return Err(BrowserError::failed(format!(
                 "the page refused: {}",
                 details["exception"]["description"].as_str().unwrap_or("an exception")
             )));
         }
-        Ok(result["result"].get("value").cloned().unwrap_or(Value::Null))
+        Ok(result["result"].take())
     }
 
     // ---- Actions ----
@@ -2393,9 +2406,17 @@ impl BrowserSession {
     pub async fn act_confirmed(
         &self, action: &Action, place: &Place, cancel: &CancellationToken, confirmation: Option<&str>,
     ) -> Result<Report, BrowserError> {
-        let (tab, _) = self.verify(place.page())?;
+        let not_dispatched = |err| BrowserError::NotDispatched(Box::new(err));
+        let (tab, _) = self.verify(place.page()).map_err(not_dispatched)?;
         let _busy = tab.busy.lock().await;
-        self.act_locked(action, place, cancel, SettleMode::Full, false, confirmation).await
+        let mut dispatch = Dispatch { confirmation, sent: false };
+        let since = Instant::now();
+        let result = self.act_locked(action, place, cancel, SettleMode::Full, false, &mut dispatch).await;
+        // Scrolling, focus and hover handlers can themselves trigger a write.
+        if !dispatch.sent && tab.state.lock().last_write.is_none_or(|at| at < since) {
+            return result.map_err(not_dispatched);
+        }
+        result
     }
 
     pub async fn act_with_settle(
@@ -2407,7 +2428,7 @@ impl BrowserSession {
     ) -> Result<Report, BrowserError> {
         let (tab, _) = self.verify(place.page())?;
         let _busy = tab.busy.lock().await;
-        self.act_locked(action, place, cancel, settle, false, None).await
+        self.act_locked(action, place, cancel, settle, false, &mut Dispatch::default()).await
     }
 
     pub fn plan_task(
@@ -2456,23 +2477,28 @@ impl BrowserSession {
         if element.page != *page || cancel.is_cancelled() {
             return Err(BrowserError::failed("Replay interrupted before dispatch."));
         }
-        let report = self.act_locked(&plan.actions()[index], &Place::Element(element), cancel, SettleMode::Full, true, None).await?;
+        let report = self.act_locked(&plan.actions()[index], &Place::Element(element), cancel, SettleMode::Full, true, &mut Dispatch::default()).await?;
         if !plan.observed(&tab.state.lock().controls, index) {
             return Err(BrowserError::failed("Action sent but the expected result was not observed. Inspect before continuing."));
         }
         Ok(report)
     }
 
-    async fn act_locked(
-        &self, action: &Action, place: &Place, cancel: &CancellationToken, settle: SettleMode, replay: bool, confirmation: Option<&str>,
-    ) -> Result<Report, BrowserError> {
-        let (tab, frame) = self.verify(place.page())?;
+    fn verify_action(&self, page: &PageTarget) -> Result<(Arc<Tab>, Frame), BrowserError> {
+        let (tab, frame) = self.verify(page)?;
         self.require_agent_control(&tab)?;
         if self.sensitive_active(&tab).is_some() {
             return Err(BrowserError::failed(
                 "Cannot act on this page during sensitive sign-in. Use browser_wait with user so the owner can continue.",
             ));
         }
+        Ok((tab, frame))
+    }
+
+    async fn act_locked(
+        &self, action: &Action, place: &Place, cancel: &CancellationToken, settle: SettleMode, replay: bool, dispatch: &mut Dispatch<'_>,
+    ) -> Result<Report, BrowserError> {
+        let (tab, frame) = self.verify_action(place.page())?;
         let frame_id = place.page().frame.clone();
         // Skip pre-action snapshot fetch when brief() is active: brief reports omit diffs.
         let before = if is_brief() {
@@ -2508,13 +2534,14 @@ impl BrowserSession {
         } else {
             self.activate(&tab).await;
         }
-        let done = tokio::time::timeout(self.options.action_timeout, self.perform(action, place, &tab, cancel, confirmation)).await;
+        let done = tokio::time::timeout(self.options.action_timeout, self.perform(action, place, &tab, cancel, dispatch)).await;
         if guarded && !matches!(done, Ok(Ok(_))) {
             self.hold_file_chooser(&tab, false).await;
         }
         let mut summary = match done {
             Ok(Ok(summary)) => summary,
             Ok(Err(err)) => return Err(err),
+            Err(_) if !dispatch.sent => return Err(BrowserError::failed("The action timed out before dispatch. Take a snapshot.")),
             Err(_) => {
                 return Err(BrowserError::failed(match action {
                     Action::Type(_) | Action::Fill(_) => {
@@ -3016,20 +3043,21 @@ impl BrowserSession {
         }
     }
 
-    async fn perform(&self, action: &Action, place: &Place, tab: &Arc<Tab>, cancel: &CancellationToken, confirmation: Option<&str>) -> Result<String, BrowserError> {
+    async fn perform(&self, action: &Action, place: &Place, tab: &Arc<Tab>, cancel: &CancellationToken, dispatch: &mut Dispatch<'_>) -> Result<String, BrowserError> {
         match (action, place) {
             (Action::Scroll { dx, dy }, Place::Page(_)) => {
                 let (x, y) = self.viewport_center(tab).await?;
+                dispatch.sent = true;
                 self.wheel(tab, x, y, *dx, *dy).await?;
                 Ok(format!("Scrolled the page by ({dx}, {dy})."))
             }
             (Action::Press(keys), Place::Page(_)) => {
-                self.press(tab, keys, cancel, place.page(), confirmation).await?;
+                self.press(tab, keys, cancel, place.page(), dispatch).await?;
                 Ok(format!("Pressed {keys}."))
             }
             (Action::Type(text), Place::Page(page)) => {
                 self.verify(page)?;
-                self.type_text(tab, text, cancel, page).await?;
+                self.type_text(tab, text, cancel, page, dispatch).await?;
                 Ok(format!("Typed {} characters.", text.chars().count()))
             }
             (_, Place::Page(_)) => Err(BrowserError::failed(format!(
@@ -3038,11 +3066,12 @@ impl BrowserSession {
             ))),
             (Action::Click | Action::DoubleClick | Action::Hover, Place::Point { page, x, y }) => {
                 self.verify(page)?;
-                self.mouse(tab, action, *x, *y, place, confirmation).await?;
+                self.mouse(tab, action, *x, *y, place, dispatch).await?;
                 Ok(format!("{} at ({x}, {y}).", capitalized(action.verb())))
             }
             (Action::Scroll { dx, dy }, Place::Point { page, x, y }) => {
                 self.verify(page)?;
+                dispatch.sent = true;
                 self.wheel(tab, *x, *y, *dx, *dy).await?;
                 Ok(format!("Scrolled at ({x}, {y})."))
             }
@@ -3050,7 +3079,7 @@ impl BrowserSession {
                 "{} needs a ref, not coordinates",
                 action.verb()
             ))),
-            (action, Place::Element(element)) => self.on_element(action, element, tab, cancel, confirmation).await,
+            (action, Place::Element(element)) => self.on_element(action, element, tab, cancel, dispatch).await,
         }
     }
 
@@ -3063,7 +3092,7 @@ impl BrowserSession {
         Ok(())
     }
 
-    async fn on_element(&self, action: &Action, element: &ElementTarget, tab: &Arc<Tab>, cancel: &CancellationToken, confirmation: Option<&str>) -> Result<String, BrowserError> {
+    async fn on_element(&self, action: &Action, element: &ElementTarget, tab: &Arc<Tab>, cancel: &CancellationToken, dispatch: &mut Dispatch<'_>) -> Result<String, BrowserError> {
         let (_, frame) = self.verify(&element.page)?;
         let frame_id = element.page.frame.as_str();
         let label = &element.label;
@@ -3087,7 +3116,7 @@ impl BrowserSession {
                     point?
                 };
                 self.verify(&element.page)?;
-                self.mouse(tab, action, x, y, &Place::Element(element.clone()), confirmation).await?;
+                self.mouse(tab, action, x, y, &Place::Element(element.clone()), dispatch).await?;
                 Ok(format!("{} {label}.", past(action)))
             }
             Action::Check(want) => {
@@ -3102,7 +3131,7 @@ impl BrowserSession {
                 }
                 let (x, y) = self.clickable_point(tab, element).await?;
                 self.verify(&element.page)?;
-                self.mouse(tab, &Action::Click, x, y, &Place::Element(element.clone()), confirmation).await?;
+                self.mouse(tab, &Action::Click, x, y, &Place::Element(element.clone()), dispatch).await?;
                 let uncertain = || BrowserError::failed("Click sent, but the result could not be verified. Inspect the page before retrying.");
                 self.verify(&element.page).map_err(|_| uncertain())?;
                 let checked = self.call_on(frame_id, &frame, element.backend, CHECKED_SCRIPT, vec![])
@@ -3124,6 +3153,7 @@ impl BrowserSession {
                 }
                 self.verify(&element.page)?;
                 self.check_target(&Place::Page(element.page.clone()), "input", None).await?;
+                dispatch.sent = true;
                 if text.is_empty() {
                     self.key(tab, &input::key_for("Delete").expect("a named key"), 0).await?;
                 } else {
@@ -3143,20 +3173,23 @@ impl BrowserSession {
             Action::Type(text) => {
                 self.focus_element(element, &frame, "input").await?;
                 self.verify(&element.page)?;
-                self.type_text(tab, text, cancel, &element.page).await?;
+                self.type_text(tab, text, cancel, &element.page, dispatch).await?;
                 Ok(format!("Typed {} characters into {label}.", text.chars().count()))
             }
             Action::Press(keys) => {
                 self.focus_element(element, &frame, if keys == "Enter" { "keydown" } else { "focus" }).await?;
                 self.verify(&element.page)?;
-                self.press(tab, keys, cancel, &element.page, confirmation).await?;
+                self.press(tab, keys, cancel, &element.page, dispatch).await?;
                 Ok(format!("Pressed {keys} on {label}."))
             }
             Action::Select(values) => {
+                dispatch.sent = true;
                 let result = self
                     .call_on(frame_id, &frame, element.backend, SELECT_SCRIPT, vec![json!(values)])
                     .await?;
                 if let Some(error) = result.get("error").and_then(Value::as_str) {
+                    // SELECT_SCRIPT returns validation errors before changing any option.
+                    dispatch.sent = false;
                     return Err(BrowserError::failed(format!("cannot select in {label}: {error}")));
                 }
                 let chosen: Vec<String> = result["selected"]
@@ -3166,6 +3199,7 @@ impl BrowserSession {
                 Ok(format!("Selected {} in {label}.", chosen.join(", ")))
             }
             Action::Scroll { dx, dy } => {
+                dispatch.sent = true;
                 self.conn()
                     .send(s, "DOM.scrollIntoViewIfNeeded", json!({ "backendNodeId": element.backend }))
                     .await?;
@@ -3177,21 +3211,41 @@ impl BrowserSession {
             }
             Action::Upload(paths) => {
                 let files: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
-                let is_file_input = self
-                    .call_on(frame_id, &frame, element.backend, FILE_INPUT_SCRIPT, vec![])
-                    .await?
-                    .as_bool()
-                    .unwrap_or(false);
-                if is_file_input {
-                    self.conn()
-                        .send(s, "DOM.setFileInputFiles", json!({ "files": files, "backendNodeId": element.backend }))
-                        .await?;
+                let input = self.file_input(element, &frame, false).await?;
+                if let Some(object) = input["objectId"].as_str() {
+                    let result = async {
+                        self.verify(&element.page)?;
+                        dispatch.sent = true;
+                        self.conn().send(s, "DOM.setFileInputFiles", json!({ "files": files, "objectId": object })).await?;
+                        Ok::<_, BrowserError>(())
+                    }.await;
+                    self.browser.conn.post(s, "Runtime.releaseObject", json!({ "objectId": object }));
+                    result?;
                 } else {
-                    self.upload_through_chooser(tab, element, &files).await?;
+                    self.upload_through_chooser(tab, element, &files, dispatch).await?;
                 }
                 Ok(format!("Uploaded {} file(s) to {label}.", files.len()))
             }
         }
+    }
+
+    /// No scrolling, focus or pointer input before approval. A chooser button
+    /// outside the viewport can only be hit-tested after scrolling in perform().
+    pub async fn check_upload(&self, element: &ElementTarget) -> Result<(), BrowserError> {
+        let (tab, frame) = self.verify_action(&element.page)?;
+        let probe = self.file_input(element, &frame, true).await?;
+        if probe["value"]["chooserInView"] == true {
+            self.verified_point(&tab, element, &frame).await?;
+        }
+        Ok(())
+    }
+
+    async fn file_input(&self, element: &ElementTarget, frame: &Frame, probe: bool) -> Result<Value, BrowserError> {
+        let input = self.call_on_raw(&element.page.frame, frame, element.backend, FILE_INPUT_SCRIPT, vec![json!(probe)], probe).await?;
+        if let Some(problem) = input["value"].as_str() {
+            return Err(BrowserError::failed(format!("Cannot upload to {}: {problem}", element.label)));
+        }
+        Ok(input)
     }
 
     /// A real click on these opens a menu or panel of the browser's own, above every window on
@@ -3210,7 +3264,7 @@ impl BrowserSession {
         }
     }
 
-    async fn upload_through_chooser(&self, tab: &Arc<Tab>, element: &ElementTarget, files: &[String]) -> Result<(), BrowserError> {
+    async fn upload_through_chooser(&self, tab: &Arc<Tab>, element: &ElementTarget, files: &[String], dispatch: &mut Dispatch<'_>) -> Result<(), BrowserError> {
         let session = Some(tab.session.as_str());
         tab.state.lock().file_chooser = None;
         self.conn()
@@ -3219,7 +3273,7 @@ impl BrowserSession {
         let result = async {
             let (x, y) = self.clickable_point(tab, element).await?;
             self.verify(&element.page)?;
-            self.mouse(tab, &Action::Click, x, y, &Place::Element(element.clone()), None).await?;
+            self.mouse(tab, &Action::Click, x, y, &Place::Element(element.clone()), dispatch).await?;
             let opened = self
                 .wait_for(tab, Duration::from_secs(3), |state| state.file_chooser.is_some())
                 .await;
@@ -3245,8 +3299,7 @@ impl BrowserSession {
         result
     }
 
-    /// The middle of the element in the tab's viewport, after scrolling it into view, if
-    /// nothing covers it (D-167).
+    /// A verified point in the tab's viewport after scrolling the element into view (D-167).
     async fn clickable_point(&self, tab: &Tab, element: &ElementTarget) -> Result<(f64, f64), BrowserError> {
         let (_, frame) = self.verify(&element.page)?;
         let s = Some(frame.session.as_str());
@@ -3268,31 +3321,33 @@ impl BrowserSession {
             self.conn().send(s, "Page.getLayoutMetrics", json!({})),
         );
         let quads = quads.map_err(|_| BrowserError::failed(format!("{} is not visible on the page", element.label)))?;
-        let (x, y) = quads["quads"]
+        let points = quads["quads"]
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(quad_center)
+            .filter_map(quad_points)
             .next()
             .ok_or_else(|| BrowserError::failed(format!("{} is not visible on the page", element.label)))?;
-        // What is on top at that point, in the element's own frame.
-        let hit = self.hit_with_metrics(&frame.session, x, y, &metrics?).await?;
-        let top = hit.get("backendNodeId").and_then(Value::as_i64)
-            .ok_or_else(|| BrowserError::failed("Could not verify the click target. Take a new snapshot."))?;
-        if top != backend {
-            let inside = self.contains(&element.page.frame, frame, backend, top).await?;
-            if !inside {
-                let what = self.describe(frame, top).await;
-                return Err(BrowserError::failed(format!(
-                    "{} is covered by {what} at ({}, {}); nothing was clicked. Close or scroll past what covers it, then take a snapshot.",
-                    element.label,
-                    x.round(),
-                    y.round()
-                )));
+        let metrics = metrics?;
+        let mut cover = None;
+        // Probe without moving the pointer. Repeating the same hit tests after
+        // hover must still yield the same point before a press is allowed.
+        for (x, y) in points {
+            let hit = self.hit_with_metrics(&frame.session, x, y, &metrics).await?;
+            let top = hit.get("backendNodeId").and_then(Value::as_i64)
+                .ok_or_else(|| BrowserError::failed("Could not verify the click target. Take a new snapshot."))?;
+            if top == backend || self.contains(&element.page.frame, frame, backend, top).await? {
+                let (ox, oy) = self.frame_offset(tab, &element.page.frame).await?;
+                return Ok((x + ox, y + oy));
             }
+            cover.get_or_insert(top);
         }
-        let (ox, oy) = self.frame_offset(tab, &element.page.frame).await?;
-        Ok((x + ox, y + oy))
+        let what = self.describe(frame, cover.expect("the center was tested")).await;
+        let (x, y) = points[0];
+        Err(BrowserError::failed(format!(
+            "{} is covered by {what} at ({}, {}); nothing was clicked. Close or scroll past what covers it, then take a snapshot.",
+            element.label, x.round(), y.round()
+        )))
     }
 
     /// Where an out-of-process frame's viewport sits in the tab's: quads in such a frame are
@@ -3397,11 +3452,12 @@ impl BrowserSession {
         if out.is_empty() { "another element".into() } else { out }
     }
 
-    async fn mouse(&self, tab: &Tab, action: &Action, x: f64, y: f64, place: &Place, confirmation: Option<&str>) -> Result<(), BrowserError> {
+    async fn mouse(&self, tab: &Tab, action: &Action, x: f64, y: f64, place: &Place, dispatch: &mut Dispatch<'_>) -> Result<(), BrowserError> {
         let s = Some(tab.session.as_str());
         let event = |kind: &str, count: i64| {
             json!({ "type": kind, "x": x, "y": y, "button": if kind == "mouseMoved" { "none" } else { "left" }, "clickCount": count })
         };
+        dispatch.sent |= matches!(action, Action::Hover);
         self.conn().send(s, "Input.dispatchMouseEvent", event("mouseMoved", 0)).await?;
         if matches!(action, Action::Hover) {
             return Ok(());
@@ -3422,10 +3478,11 @@ impl BrowserSession {
                 self.verify(&element.page)?;
             }
             // Hover can also change the same button's meaning without moving it.
-            self.check_target(place, "click", confirmation).await?;
-            if clicks > 1 && confirmation.is_some() {
+            self.check_target(place, "click", dispatch.confirmation).await?;
+            if clicks > 1 && dispatch.confirmation.is_some() {
                 return Err(BrowserError::failed("Use a single click for an action that requires confirmation."));
             }
+            dispatch.sent = true;
             let pressed = self.conn().send(s, "Input.dispatchMouseEvent", event("mousePressed", count)).await;
             let released = self.conn().send(s, "Input.dispatchMouseEvent", event("mouseReleased", count)).await;
             pressed?;
@@ -3464,7 +3521,7 @@ impl BrowserSession {
 
     /// Key by key, for fields that listen to key events. Stops at once when cancelled, and
     /// says how much was sent (D-184).
-    async fn type_text(&self, tab: &Tab, text: &str, cancel: &CancellationToken, page: &PageTarget) -> Result<(), BrowserError> {
+    async fn type_text(&self, tab: &Tab, text: &str, cancel: &CancellationToken, page: &PageTarget, dispatch: &mut Dispatch<'_>) -> Result<(), BrowserError> {
         let total = text.chars().count();
         for (sent, c) in text.chars().enumerate() {
             if cancel.is_cancelled() {
@@ -3473,6 +3530,7 @@ impl BrowserSession {
             let mode = match c { '\n' | '\r' => "enter", ' ' => "space", _ => "input" };
             self.check_target(&Place::Page(page.clone()), mode, None).await?;
             let key = input::char_key(c);
+            dispatch.sent = true;
             let result = if key.code.is_empty() {
                 // Characters without a key of their own are inserted as text.
                 self.conn()
@@ -3492,7 +3550,7 @@ impl BrowserSession {
 
     /// Presses keys separated by spaces, each a chord such as `Control+a`. Modifiers held
     /// are released whatever happens.
-    async fn press(&self, tab: &Tab, keys: &str, cancel: &CancellationToken, page: &PageTarget, mut confirmation: Option<&str>) -> Result<(), BrowserError> {
+    async fn press(&self, tab: &Tab, keys: &str, cancel: &CancellationToken, page: &PageTarget, dispatch: &mut Dispatch<'_>) -> Result<(), BrowserError> {
         let chords = keys
             .split_whitespace()
             .map(input::parse_chord)
@@ -3507,7 +3565,8 @@ impl BrowserSession {
                 return Err(BrowserError::failed("Cancelled before every key was pressed."));
             }
             let mode = match chord.key.code.as_str() { "Enter" => "enter", "Space" => "space", _ => "input" };
-            self.check_target(&Place::Page(page.clone()), mode, confirmation.take()).await?;
+            self.check_target(&Place::Page(page.clone()), mode, dispatch.confirmation.take()).await?;
+            dispatch.sent = true;
             let mut held = 0;
             let mut pressed = Vec::new();
             let mut result = Ok(());
@@ -4277,7 +4336,7 @@ pub fn url_origin(url: &str) -> String {
     Url::parse(url).map(|u| origin_of(&u)).unwrap_or_else(|_| "null".into())
 }
 
-fn quad_center(quad: &Value) -> Option<(f64, f64)> {
+fn quad_points(quad: &Value) -> Option<[(f64, f64); 5]> {
     let p: Vec<f64> = quad.as_array()?.iter().filter_map(Value::as_f64).collect();
     if p.len() < 8 {
         return None;
@@ -4286,7 +4345,10 @@ fn quad_center(quad: &Value) -> Option<(f64, f64)> {
     if area < 1.0 {
         return None;
     }
-    Some(((p[0] + p[2] + p[4] + p[6]) / 4.0, (p[1] + p[3] + p[5] + p[7]) / 4.0))
+    let x = (p[0] + p[2] + p[4] + p[6]) / 4.0;
+    let y = (p[1] + p[3] + p[5] + p[7]) / 4.0;
+    let inset = |i: usize| ((x + p[i]) / 2.0, (y + p[i + 1]) / 2.0);
+    Some([(x, y), inset(0), inset(2), inset(4), inset(6)])
 }
 
 fn cut(text: &str, max: usize, hint: &str) -> String {
@@ -4546,7 +4608,28 @@ const SELECT_SCRIPT: &str = r#"function(values){
 
 const NATIVE_POPUP_SCRIPT: &str = "function(){ if (this.tagName === 'SELECT' && !this.multiple && this.size <= 1) return 'select'; if (this.tagName === 'INPUT' && this.type === 'color') return 'color'; return null; }";
 
-const FILE_INPUT_SCRIPT: &str = "function(){ return this.tagName === 'INPUT' && this.type === 'file'; }";
+// Stay within the approved control or its explicit label association. A separate
+// JavaScript button still needs the chooser; never guess among page-wide inputs.
+const FILE_INPUT_SCRIPT: &str = r#"function(probe){
+  const selector = 'input[type=file]';
+  if (!this.isConnected) return 'The upload control is gone. Take a snapshot.';
+  let input = this;
+  if (!this.matches(selector)) {
+    if (this instanceof HTMLLabelElement && this.htmlFor && this.control?.matches(selector)) {
+      input = this.control;
+    } else {
+      const inputs = this.querySelectorAll(selector);
+      if (inputs.length > 1) return 'Multiple file inputs. Use a more specific ref.';
+      input = inputs[0];
+    }
+  }
+  const disabled = ':disabled, [aria-disabled="true" i], [inert]';
+  if (this.closest(disabled) || input?.closest(disabled)) return 'The upload control is disabled.';
+  if (!probe) return input || null;
+  if (input) return null;
+  const r = this.getBoundingClientRect();
+  return {chooserInView: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight};
+}"#;
 
 const CHALLENGE_CHECK_SCRIPT: &str = r#"(() => {
   const isExplicitlyHidden = (el) => {

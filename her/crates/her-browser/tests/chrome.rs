@@ -377,6 +377,15 @@ fn pages() -> HashMap<&'static str, String> {
         <div id="banner" style="position:fixed;inset:0;background:rgba(0,0,0,.5)">Accept cookies</div>"#
             .to_string(),
     );
+    pages.insert("/upload-controls", r#"<title>Editor</title>
+        <button style="position:absolute;left:0;top:0;width:200px;height:80px"
+          onclick="document.getElementById('file').click()">Choose cover</button>
+        <div style="position:absolute;left:80px;top:0;width:40px;height:80px"
+          onclick="document.title='overlay'"></div>
+        <input hidden type="file" id="file" onchange="document.title=this.files[0].name">
+        <div role="button" style="margin-top:100px">Ambiguous<input hidden type="file"><input hidden type="file"></div>
+        <div role="button">Disabled field<input hidden disabled type="file"></div>
+        <button onclick="this.disabled=true;document.title='first click'">Disable on click</button>"#.into());
     pages.insert(
         "/dialogs",
         r#"<title>Dialogs</title>
@@ -991,6 +1000,30 @@ async fn a_covered_button_is_not_clicked() {
     assert!(err.contains("covered by div#banner"), "{err}");
     let page = session.snapshot(&SnapshotRequest::default()).await.unwrap();
     assert_eq!(page.title, "Covered", "nothing was clicked");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn upload_uses_an_uncovered_point_for_a_chooser_and_never_guesses_a_file_input() {
+    let Some(fx) = Fixture::new().await else { return };
+    let session = fx.session().await;
+    let page = session.navigate(None, &fx.url("/upload-controls"), false).await.unwrap();
+    let file = fx.dir.path().join("cover.jpg");
+    std::fs::write(&file, b"cover").unwrap();
+    let upload = Action::Upload(vec![file]);
+    let cancel = CancellationToken::new();
+    for (label, reason) in [("Ambiguous", "Multiple file inputs"), ("Disabled field", "disabled")] {
+        let place = Place::Element(session.element(&ref_of(&page.text, label)).await.unwrap());
+        let err = session.act_confirmed(&upload, &place, &cancel, None).await.unwrap_err();
+        assert!(matches!(err, BrowserError::NotDispatched(_)) && err.to_string().contains(reason), "{err}");
+    }
+    act(&session, upload, &ref_of(&page.text, "Choose cover")).await.unwrap();
+    assert_eq!(session.snapshot(&SnapshotRequest::default()).await.unwrap().title, "cover.jpg");
+
+    // The second pre-press check fails, but the first click was already sent.
+    let button = Place::Element(session.element(&ref_of(&page.text, "Disable on click")).await.unwrap());
+    let err = session.act_confirmed(&Action::DoubleClick, &button, &cancel, None).await.unwrap_err();
+    assert!(!matches!(err, BrowserError::NotDispatched(_)), "{err}");
+    assert_eq!(session.snapshot(&SnapshotRequest::default()).await.unwrap().title, "first click");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

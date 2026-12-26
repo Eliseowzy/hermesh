@@ -3645,7 +3645,7 @@
     }
   },
   {
-    "description": "Act on the page: click, dblclick, hover, fill, type, press, select, check, uncheck, scroll, upload or ask_owner, on an element by its ref from the latest snapshot. press, type and scroll without a ref go to the focused element or the page. Coordinates (x, y) are a fallback for what the snapshot cannot name. ask_owner prepares a secure input card without changing the page: with 1 to 3 verified HTTPS sensitive input refs (sign-in credentials, SMS/email/TOTP verification codes, security PINs — including inside a same-site HTTPS iframe after browser_snapshot {frame}) in the built-in browser or a bound local Chrome tab, it prepares a one-time fill card that fills and submits the bound form once when answered; in the user's own Chrome with tab alone (no refs) it prepares an isolated native takeover card and pauses Chrome access until done or cancelled. Show it with send_to_user (or ask main via send_message when running as a sub-agent). The result says what changed on the page. If the page changed since the call was approved, nothing is sent: take a snapshot and try again. For enabled sites, after verifying a complete workflow, remember it with task, steps and parameters. When a saved task matches the user's intent and authorized effects, prefer replay with fresh inputs to run the whole path. Never infer consent from a path or page. On interruption inspect the page and finish only the remaining work.",
+    "description": "Act on the page: click, dblclick, hover, fill, type, press, select, check, uncheck, scroll, upload or ask_owner, on an element by its ref from the latest snapshot. press, type and scroll without a ref go to the focused element or the page. Only click, dblclick, hover and scroll accept coordinates (x, y) when there is no ref. Upload requires the ref of the file input or its upload control. fill, select, check and uncheck also require a ref. ask_owner prepares a secure input card without changing the page: with 1 to 3 verified HTTPS sensitive input refs (sign-in credentials, SMS/email/TOTP verification codes, security PINs — including inside a same-site HTTPS iframe after browser_snapshot {frame}) in the built-in browser or a bound local Chrome tab, it prepares a one-time fill card that fills and submits the bound form once when answered; in the user's own Chrome with tab alone (no refs) it prepares an isolated native takeover card and pauses Chrome access until done or cancelled. Show it with send_to_user (or ask main via send_message when running as a sub-agent). The result says what changed on the page. If the page changed since the call was approved, nothing is sent: take a snapshot and try again. For enabled sites, after verifying a complete workflow, remember it with task, steps and parameters. When a saved task matches the user's intent and authorized effects, prefer replay with fresh inputs to run the whole path. Never infer consent from a path or page. On interruption inspect the page and finish only the remaining work.",
     "group": "browser",
     "kind": "mutating",
     "loaded": false,
@@ -3692,7 +3692,7 @@
         },
         "paths": {
           "default": null,
-          "description": "For upload: files to set on the file input, relative to the working directory.",
+          "description": "For upload: file paths relative to the working directory. Requires the ref of the file input or its upload control.",
           "items": {
             "type": "string"
           },
@@ -3742,7 +3742,7 @@
         },
         "x": {
           "default": null,
-          "description": "Viewport x in CSS pixels, with y: only when the snapshot has no element for the target.",
+          "description": "Viewport x in CSS pixels, with y. Only for click, dblclick, hover or scroll when there is no ref.",
           "type": "number"
         },
         "y": {

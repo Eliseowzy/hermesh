@@ -44,6 +44,10 @@ pub enum BrowserError {
     /// A ref that no longer points at anything; the text says why.
     #[error("{0}")]
     StaleRef(String),
+    /// The action failed before dispatch. Never infer this from error text:
+    /// the same target check can also fail after the first of two clicks.
+    #[error(transparent)]
+    NotDispatched(Box<BrowserError>),
     #[error("{0}")]
     Failed(String),
 }

@@ -119,7 +119,7 @@ impl TypedTool for BrowserJs {
             Some(ms) => Duration::from_millis(ms.clamp(50, MAX_REPL_TIMEOUT_MS)).min(Duration::from_millis(MAX_REPL_TIMEOUT_MS)),
             None => default_timeout,
         };
-        Checkpoint::require_clear(&ctx.output_dir)?;
+        Checkpoint::require_clear(&ctx.output_dir, "action")?;
         let repl = h.repl_client();
         let host = Arc::new(BrowserReplHost {
             ctx: ctx.clone(),

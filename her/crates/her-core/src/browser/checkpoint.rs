@@ -18,9 +18,9 @@ impl Checkpoint {
         Self { operation: None, completed: 0, total, in_flight: false }
     }
 
-    pub fn require_clear(dir: &Path) -> Result<(), her_tools::ToolError> {
+    pub fn require_clear(dir: &Path, next: &str) -> Result<(), her_tools::ToolError> {
         if let Some(previous) = Self::load(dir)? {
-            return Err(her_tools::ToolError::Failed(format!("{} Take a standalone browser_snapshot before another action.", previous.note())));
+            return Err(her_tools::ToolError::Failed(format!("{} Take a standalone browser_snapshot before another {next}.", previous.note())));
         }
         Ok(())
     }

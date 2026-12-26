@@ -99,6 +99,15 @@ fn pages() -> HashMap<&'static str, &'static str> {
     pages.insert("/beat", "");
     pages.insert("/orders", r#"<title>Checkout</title>
         <button onclick="fetch('/beat?ordered',{method:'POST'})">Place order</button>"#);
+    pages.insert("/covers", r#"<title>Cover editor</title>
+        <button style="position:relative" onclick="fetch('/beat?wrong')">Covered</button>
+        <div style="position:absolute;top:0;left:0;width:160px;height:45px"></div>
+        <button style="position:absolute;left:200px" onmouseover="this.style.pointerEvents='none'"
+          onclick="fetch('/beat?wrong')">Covered after hover</button>
+        <div role="button" style="margin-top:60px" onclick="fetch('/beat?wrong')">Upload cover
+          <span><input hidden type="file" onchange="fetch('/beat?'+this.files[0].name,{method:'POST'})"></span>
+        </div>
+        <input type="checkbox" aria-label="Revert" onclick="fetch('/beat?sent',{method:'POST'});return false">"#);
     pages.insert("/compose", r#"<title>Compose</title><link rel="icon" href="data:,">
         <input aria-label="Subject" oninput="if(this.value==='changed')document.querySelector('button').textContent='Publish'">
         <button onclick="fetch('/beat?'+document.querySelector('input').value,{method:'POST'}).then(()=>this.textContent='Saved')">Save draft</button>"#);
@@ -506,6 +515,98 @@ async fn browser_tools_confirm_the_modal_once_and_report_the_outcome() {
     assert!(!outcome.contains("beat?confirmed"), "{outcome}");
     assert_eq!(beats(&h.origin, "confirmed"), 1);
     assert_eq!(beats(&h.origin, "background"), 0);
+    h.kernel.shutdown().await;
+}
+
+#[tokio::test]
+async fn upload_checks_precede_approval_and_only_dispatched_failures_block_retries() {
+    let Some(mut h) = harness(PermissionMode::Manual, true, &[("ORIGIN", "act")]).await else { return };
+    std::fs::write(h._dir.path().join("work/cover.jpg"), b"cover").unwrap();
+    h.api.push(Script::tool_call("open", "browser_navigate", json!({"url":format!("{}/covers", h.origin)})));
+    h.api.push(Script::text("ready"));
+    run(&mut h.kernel, "open").await;
+    let page = last_results(&h.api).pop().unwrap();
+    let upload = |target: serde_json::Value| {
+        let mut args = target;
+        args["action"] = json!("upload");
+        args["paths"] = json!(["cover.jpg"]);
+        json!({"name":"browser_act","arguments":args})
+    };
+    let cover = upload(json!({"ref":ref_of(&page, "Upload cover")}));
+
+    for (id, target, reason) in [
+        ("coordinates", json!({"x":20,"y":20}), "needs a ref"),
+        ("covered", json!({"ref":ref_of(&page, "\"Covered\"")}), "nothing was clicked"),
+    ] {
+        h.api.push(Script::tool_call(id, "call_tool", upload(target)));
+        h.api.push(Script::text("invalid"));
+        h.kernel.submit(Op::prompt(id)).await.unwrap();
+        let events = until(&mut h.kernel, |m| matches!(m, EventMsg::ApprovalRequested { .. }) || m.is_task_end()).await;
+        assert!(!asked(&events));
+        let result = last_results(&h.api).pop().unwrap();
+        assert!(result.contains(reason), "{result}");
+    }
+
+    for (id, args) in [("blocked", upload(json!({"ref":ref_of(&page, "Covered after hover")}))), ("cover", cover.clone())] {
+        h.api.push(Script::tool_call(id, "call_tool", args));
+        h.api.push(Script::text("done"));
+        h.kernel.submit(Op::prompt(id)).await.unwrap();
+        let events = until(&mut h.kernel, |m| matches!(m, EventMsg::ApprovalRequested { .. }) || m.is_task_end()).await;
+        let (call, summary, _) = approval(&events);
+        assert!(summary.contains("cover.jpg"), "{summary}");
+        approve(&mut h.kernel, call, ApprovalDecision::Approve).await;
+        let events = until(&mut h.kernel, |m| matches!(m, EventMsg::ApprovalRequested { .. }) || m.is_task_end()).await;
+        assert!(!asked(&events));
+        let result = last_results(&h.api).pop().unwrap();
+        if id == "blocked" {
+            assert!(result.contains("nothing was clicked") && !result.contains("verify the result before retrying"), "{result}");
+        } else {
+            assert!(result.contains("Uploaded"), "{result}");
+        }
+    }
+    assert_eq!(beats(&h.origin, "cover.jpg"), 1);
+    assert_eq!(beats(&h.origin, "wrong"), 0);
+
+    h.api.push(Script::tool_call("check", "browser_act", json!({"action":"check","ref":ref_of(&page,"Revert")})));
+    h.api.push(Script::text("check failed"));
+    run(&mut h.kernel, "check").await;
+    assert_eq!(beats(&h.origin, "sent"), 1);
+    assert!(last_results(&h.api).pop().unwrap().contains("verify the result before retrying"));
+    h.api.push(Script::tool_call("retry", "call_tool", cover));
+    h.api.push(Script::text("stopped"));
+    h.kernel.submit(Op::prompt("retry")).await.unwrap();
+    let events = until(&mut h.kernel, |m| matches!(m, EventMsg::ApprovalRequested { .. }) || m.is_task_end()).await;
+    assert!(!asked(&events));
+    assert!(last_results(&h.api).pop().unwrap().contains("standalone browser_snapshot"));
+    assert_eq!(beats(&h.origin, "cover.jpg"), 1);
+    h.kernel.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_blocked_batch_step_preserves_only_the_previous_steps() {
+    let Some(mut h) = harness(PermissionMode::Manual, true, &[("ORIGIN", "act")]).await else { return };
+    h.api.push(Script::tool_call("open", "browser_navigate", json!({"url":format!("{}/covers", h.origin)})));
+    h.api.push(Script::text("ready"));
+    run(&mut h.kernel, "open").await;
+    let page = last_results(&h.api).pop().unwrap();
+    let blocked = json!({"tool":"browser_act","args":{"action":"click","ref":ref_of(&page, "\"Covered\"")}});
+    h.api.push(Script::tool_call("first", "browser_batch", json!({"steps":[blocked]})));
+    h.api.push(Script::text("blocked"));
+    run(&mut h.kernel, "try button").await;
+    let result = last_results(&h.api).pop().unwrap();
+    assert!(result.contains("0 of 1 steps ran") && !result.contains("may have taken effect"), "{result}");
+
+    h.api.push(Script::tool_call("later", "browser_batch", json!({"steps":[{"tool":"browser_snapshot"},blocked]})));
+    h.api.push(Script::text("stopped"));
+    run(&mut h.kernel, "read and try button").await;
+    let result = last_results(&h.api).pop().unwrap();
+    assert!(result.contains("1 of 2 steps ran"), "{result}");
+    h.api.push(Script::tool_call("inspect", "browser_snapshot", json!({})));
+    h.api.push(Script::text("observed"));
+    run(&mut h.kernel, "inspect").await;
+    let result = last_results(&h.api).pop().unwrap();
+    assert!(result.contains("1 of 2 steps returned successfully") && !result.contains("may have taken effect"), "{result}");
+    assert_eq!(beats(&h.origin, "wrong"), 0);
     h.kernel.shutdown().await;
 }
 

@@ -91,7 +91,7 @@ max_output_tokens = 32000
       expect(prompt.input[1].text).toContain(word ? "suggest mode" : '"slide":1');
       if (word) {
         await a.evaluate(() => Object.defineProperty(navigator, "onLine", { value: false }));
-        await a.locator(".paged-editor__page canvas").first().click({ position: { x: 120, y: 160 }, timeout: 10000 });
+        await a.locator(".paged-editor__page").first().click({ position: { x: 120, y: 160 }, timeout: 10000 });
         await a.keyboard.type("HostWord");
         await expect(a.locator(".sfv-bar")).toContainText("files.draftSaved");
         await expect(b.locator(".sfv-bar")).toContainText("v0 · files.hostSaved");
@@ -139,7 +139,7 @@ max_output_tokens = 32000
       }
       if (word) {
         await b.setViewportSize({ width: 1800, height: 1000 });
-        await b.locator(".paged-editor__page canvas").first().click({ position: { x: 150, y: 150 } });
+        await b.locator(".paged-editor__page").first().click({ position: { x: 150, y: 150 } });
         const editor = b.locator(".paged-editor__input");
         await editor.press("ControlOrMeta+Home");
         await editor.press("Shift+End");

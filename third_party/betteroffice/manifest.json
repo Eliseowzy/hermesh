@@ -1,52 +1,52 @@
 {
-  "commit": "d634401102dfaa6533606e583f949e39351252f4",
+  "commit": "f44884194bb9aab97487dbffed4199ca971ccd1a",
   "dirty": false,
   "packages": {
     "fonts-latin": {
-      "version": "0.5.0",
-      "sha256": "9c134b30b27fd0fd03adca7b977758a5cad4ad4179d1febbf7e489f083d6c321"
+      "version": "0.6.0",
+      "sha256": "ca2d004ecd61bda266b91a1cf1cdf30a9d0cfcc660bc1acaa61d7c4e6565cf62"
     },
     "fonts": {
-      "version": "0.5.0",
-      "sha256": "604595f1cd5ee2aeceb7df59bb22cd9e41591baeb3ea3acfee6c34effbb07972"
+      "version": "0.6.0",
+      "sha256": "51279b178f2cb99e7385dfbf9b44733ef83448b145dd1a0a16e0007c20a526de"
     },
     "docx": {
-      "version": "0.6.1",
-      "sha256": "eedd6e406c63e8fc8271650eaf2d83b1c4d4b041a58f8c2a2db1c2084123ccbb"
+      "version": "0.7.1",
+      "sha256": "24b1662cc99f631e8a64b0ccf507efa934e3ae7d8050827fd79d66251f6b3ba3"
     },
     "docx-i18n": {
-      "version": "0.6.1",
-      "sha256": "df38dbd99d895f244198def2ba9519f0d1a43e326c5ea936b4cb27fbc92ff3eb"
+      "version": "0.7.1",
+      "sha256": "5330d1d5126b3283aa984c007fc6a59248dac5a8e4865226cac810eda779d10d"
     },
     "docx-react": {
-      "version": "0.6.1",
-      "sha256": "01c4601ba901b04407edc76ee6ebf491ab95b9dbf17b4717b880e028cb0913ca"
+      "version": "0.7.1",
+      "sha256": "d3301157e9e68d350816d35b4ba5e2069b01221948b92d181ef38bcd2584f0e9"
     },
     "pptx": {
-      "version": "0.6.1",
-      "sha256": "4115454dc2ce6c6f821973badc17ce27f760f6742ae070cf3defe3045c7d8082"
+      "version": "0.7.1",
+      "sha256": "1a6fbfbca7daca05b113fa7cddc65bd515e90b1e54303ab9d6f825db1fd2481b"
     },
     "pptx-i18n": {
-      "version": "0.6.1",
-      "sha256": "09db3d51e70c1826c001412d175d2a0af2cd4874b6d951e6b63372228e9a45dc"
+      "version": "0.7.1",
+      "sha256": "190098aac32fecd068fe8981a09b0f9a67e9477a2aaac83fbbc9c05973b91e55"
     },
     "pptx-react": {
-      "version": "0.6.1",
-      "sha256": "c76e16403b895abaf7d0bb7c938db286e7e054427edc4c419a19e63a5207d2ee"
+      "version": "0.7.1",
+      "sha256": "3aa3b86de7b6d79e01f2ab6e838115508d2672d91451dd97344ffd387f8341ea"
     },
     "xlsx": {
-      "version": "0.6.1",
-      "sha256": "c5bf3f7811dbde8597099d41988d9cf4c0eb8d83dd880b5f50a6840bc5a0f5d8"
+      "version": "0.7.1",
+      "sha256": "c3df74b23d68c7b00992c9a90848cdaa560e6c0722bbf22163698ce5ca84455f"
     },
     "xlsx-i18n": {
-      "version": "0.6.1",
-      "sha256": "6ddb72a2ed8dc8082a6d8d6639d6d1f7a070a90c602d432a0ce49109922238a0"
+      "version": "0.7.1",
+      "sha256": "c08dfdfddd404b79fa2f50424a03fa3bbdf7ec35392f31c76fbd3c82887f2a3e"
     },
     "xlsx-react": {
-      "version": "0.6.1",
-      "sha256": "07d298acb273a815302315e2b19007196bbd281c93210000b144b6941ca87fa7"
+      "version": "0.7.1",
+      "sha256": "847fee4e4a6b721a1ac11ada65e28208fbe883a71cf0521ea36db02b5d8ab646"
     }
   },
-  "xlsxNativeSha256": "bd3838d83b5a69c909992f997ba7159a533c21ab4727c5712128d5a3fda20f08",
-  "docxNativeSha256": "c9f7d6ddaa5f44fe8afe76cbcc0bd701c1c5e6e215c63096a0e314b20372423c"
+  "xlsxNativeSha256": "e6eeb9fb6f6497b158e5863b763f0501693a7965c04f9a9a556c21f7460b7591",
+  "docxNativeSha256": "bbe1499b3dda138c75640784cfd7863993f0b5b65800ed5d512938803bd7213b"
 }

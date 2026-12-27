@@ -22,6 +22,7 @@ mod font;
 mod fonts_used;
 mod graph_query;
 mod move_range;
+mod sha256;
 mod sheet_json;
 mod simulate;
 #[cfg_attr(not(test), allow(dead_code))]
@@ -86,6 +87,8 @@ pub use workbook::reads::{
     DefinedNamesResult, UnevaluatedStatus,
 };
 pub use workbook::selection::{SelectionData, SelectionDirection, SelectionRegion};
+#[doc(hidden)]
+pub use workbook::state::WorkbookState;
 pub use workbook::target::{
     CellPosition, CellRead, CellTarget, CellsRead, FindMatch, FindOutcome, FindRequest,
     ProtectedSheets, RangeAddress, RangeRead, RangeTarget, ReadCalculation, ReadOutcome,
@@ -117,6 +120,8 @@ pub use simulate::{IterationReport, SimulatedCellDelta, SimulationResult};
 pub use sort::{PlannedCellWrite, SortOptions};
 pub use xlsx_calc::{IterationPolicy, RecalcOptions, set_progress_hook};
 pub use xlsx_model::addr::AddrError;
+#[doc(hidden)]
+pub use xlsx_model::numfmt::{DateConventions, FormatConventions, NumberSeparators};
 pub use xlsx_model::numfmt::{FormattedValue, builtin_format_code, format_value};
 pub use xlsx_model::{
     AnchorCell, AnchorEditAs, AnchorExtent, AnchorPos, AutoFilter, Cell, CellRange, CellRef,

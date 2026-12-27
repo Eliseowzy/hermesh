@@ -36,7 +36,7 @@ pub use render::{page_count, render_page, render_page_with_count};
 use read::Paragraph;
 
 /// The engine build. Keep in step with the `docx-edit` rev in the workspace Cargo.toml.
-pub const ENGINE: &str = "betteroffice d63440110";
+pub const ENGINE: &str = "betteroffice f44884194";
 
 /// The Yrs client id of the kernel's own edits; see [`Word::client_id`].
 const CLIENT_ID: u64 = 1;

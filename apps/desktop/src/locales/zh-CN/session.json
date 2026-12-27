@@ -35,8 +35,10 @@
     "hidePanel": "收起侧边面板"
   },
   "chat": {
-    "archived": "已归档：只读，worktree 已释放，改动还在分支上。",
-    "archivedKept": "已归档：只读，含本地文件，工作目录已保留。",
+    "archived": "已归档：只读。",
+    "archivedKept": "本地文件已保留。",
+    "archivedUncommitted_other": "{{count}} 个文件没提交，取消归档即可恢复。",
+    "archivedOnBranch": "代码都在分支上。",
     "unarchive": "取消归档",
     "log": "对话",
     "failed": "出错了",
@@ -48,6 +50,7 @@
     "importedFrom": "从 {{agent}} 导入",
     "earlierOmitted": "更早的对话仍在 {{agent}} 中，这里显示最近 100 轮",
     "forkedCopy": "这个会话正在另一个程序里打开，这条消息在它的副本里继续。从这里起是副本，原来的会话不会收到这些消息。",
+    "contextCompacted": "已压缩上下文：agent 把之前的对话总结成了摘要，之后按摘要工作，更早的细节它可能记不清了。",
     "interruptedBy": "{{name}} 打断了这一轮",
     "quoteOwn": "你的一段",
     "quoteAgent": "回复中的一段",
@@ -224,11 +227,14 @@
   },
   "files": {
     "open": "打开",
+    "openPanel": "在侧边面板中打开",
     "copyPath": "拷贝路径",
     "copyRelPath": "拷贝相对路径",
     "save": "存储到“下载”",
     "saved": "已存储到“下载”",
     "revealFinder": "在访达中显示",
+    "revealFinder_win": "在文件资源管理器中显示",
+    "revealFinder_linux": "在文件管理器中显示",
     "openBrowser": "在浏览器中打开",
     "refresh": "刷新",
     "source": "源码",
@@ -336,6 +342,37 @@
     "title": "侧边面板",
     "newTab": "新建标签页"
   },
+  "side": {
+    "title": "旁聊",
+    "titleAsked_other": "旁聊（{{count}} 个问题）",
+    "unread": "旁聊有新回答",
+    "readOnly": "只看不改",
+    "readOnlyHint": "旁聊能查看项目文件，但不会改动任何东西",
+    "more": "旁聊菜单",
+    "promote": "转成独立会话",
+    "promoted": "已转成独立会话",
+    "clear": "清空旁聊",
+    "clearTitle": "清空这段旁聊？",
+    "clearBody": "里面的问题和回答会被删除，无法恢复。主对话不受影响。",
+    "cleared": "已清空旁聊",
+    "bring": "带回主对话",
+    "blankTitle": "随便问，不打断主对话",
+    "blankBody": "旁聊知道主对话聊到哪了，也能查看项目文件，但不会改动任何东西。",
+    "askProgress": "现在做到哪一步了？",
+    "askChanges": "刚才改了哪些地方？",
+    "askRisks": "有没有遗漏或风险？",
+    "ask": "问点什么…",
+    "askMore": "继续问…",
+    "askQuote": "想问这段什么？",
+    "explain": "解释一下这段。",
+    "quoting": "主对话里的这段",
+    "fromSide": "来自旁聊",
+    "goesThere": "发到旁聊",
+    "mainWaits": "主对话在等你处理",
+    "switched": "已换成 {{agent}}，它看到的是主对话的摘要",
+    "offline": "{{name}} 离线，暂时不能问",
+    "needsUpdate": "{{name}} 上的 Hermesh 需要更新，更新后就能用旁聊"
+  },
   "migration": {
     "waitingTitle": "等待当前回答完成后迁移到「{{name}}」…",
     "movingTitle": "正在迁移到「{{name}}」",
@@ -359,5 +396,10 @@
     "dividerSyncAction": "同步过来",
     "dividerSyncing": "正在同步…",
     "dividerSynced": "已同步本地配置"
+  },
+  "split": {
+    "close": "关闭这一格",
+    "resize": "调整各格大小",
+    "putAway_other": "宽度不够，已暂时收起另外 {{count}} 格，关闭面板后恢复"
   }
 }

@@ -12,6 +12,8 @@ import { DIAGRAM_NODE_CSS } from "../markdown/diagramStyle";
 import { attachmentFailure, attachmentSnapshot, loadAttachmentBlob, retryAttachment, subscribeAttachments } from "../attachments";
 import { baseName, sizeText, type FilesHome, type SessionFile } from "./files";
 import { decodeDimensions, useSessionImage, type ImageState, type ReplyImageItem } from "./images";
+import { fullPath } from "./paths";
+import { openPlace, placeItems } from "./place";
 import {
   clampView,
   doubleClickScale,
@@ -160,8 +162,6 @@ export function openFileInLightbox(home: FilesHome, file: SessionFile, gallery?:
   openSessionLightbox(home, file.run, [{ path: file.path, caption: "" }], 0);
 }
 
-const isAbsPath = (p: string) => /^([/\\]|~\/|[A-Za-z]:[/\\])/.test(p);
-
 export async function sessionImageMenu(
   st: Store,
   home: FilesHome,
@@ -171,12 +171,12 @@ export async function sessionImageMenu(
 ) {
   const t = (await import("../../../../shared/i18n")).i18n.getFixedT(null, "session");
   const name = baseName(file.path);
-  const full = folder && !isAbsPath(file.path) ? `${folder.replace(/\/+$/, "")}/${file.path}` : file.path;
+  const full = fullPath(folder, file.path);
   const items: MenuItem[] = [
     ...(opts.onOpen ? [{ id: "open", label: t("files.open") }, { separator: true } as const] : []),
     ...(opts.copy ? [{ id: "copy", label: t("files.copyImage"), enabled: opts.copy.enabled }, { separator: true } as const] : []),
     { id: "save", label: t("files.save") },
-    ...(home.local ? [{ id: "reveal", label: t("files.revealFinder") }] : []),
+    ...placeItems(home),
     { separator: true },
     { id: "copyPath", label: t("files.copyPath") },
   ];
@@ -188,11 +188,9 @@ export async function sessionImageMenu(
       () => st.show(t("files.saved")),
       (e: unknown) => st.show(t("files.failed", { message: e instanceof Error ? e.message : String(e) })),
     );
-  } else if (id === "reveal") {
-    void window.hermesh?.revealSessionFile(file).then((ok) => ok || st.show(t("files.notFound")));
   } else if (id === "copyPath") {
     void navigator.clipboard.writeText(full).then(() => st.show(t("content.copied")));
-  }
+  } else openPlace(st, id, file);
 }
 
 /**

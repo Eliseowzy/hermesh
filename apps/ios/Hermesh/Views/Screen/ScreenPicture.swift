@@ -1,4 +1,5 @@
 import CoreMedia
+import HermeshKit
 import UIKit
 import VideoToolbox
 
@@ -18,10 +19,14 @@ final class ScreenPictureView: UIView {
     // Stop flag and callback guarded apart from decode/flush so close() never blocks the main thread.
     private nonisolated let stopLock = NSLock()
     private nonisolated(unsafe) let picture = CALayer()
+    /// The letters typed that the picture does not have yet, over it.
+    private let typed = CALayer()
+    private var typedPlace = CGRect.zero // in fractions of the picture
     private nonisolated(unsafe) var sps: Data?
     private nonisolated(unsafe) var pps: Data?
     private nonisolated(unsafe) var format: CMVideoFormatDescription?
     private nonisolated(unsafe) var decoder: VTDecompressionSession?
+    private nonisolated(unsafe) var canvas = ScreenCanvas()
     private nonisolated(unsafe) var waitingForKey = true
     private nonisolated(unsafe) var lastKeyframeRequest: TimeInterval = 0
     private nonisolated(unsafe) var shown = false
@@ -43,6 +48,8 @@ final class ScreenPictureView: UIView {
         isUserInteractionEnabled = false
         picture.contentsGravity = .resize
         layer.addSublayer(picture)
+        typed.isHidden = true
+        layer.addSublayer(typed)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -60,6 +67,7 @@ final class ScreenPictureView: UIView {
             waitingForKey = true
             lastKeyframeRequest = 0
             shown = false
+            canvas = ScreenCanvas()
         }
     }
 
@@ -78,6 +86,7 @@ final class ScreenPictureView: UIView {
                 VTDecompressionSessionInvalidate(decoder)
                 self.decoder = nil
             }
+            self.canvas.forget()
             self.format = nil
             self.sps = nil
             self.pps = nil
@@ -90,7 +99,38 @@ final class ScreenPictureView: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         picture.frame = bounds
+        placeTyped()
         CATransaction.commit()
+    }
+
+    private func placeTyped() {
+        typed.frame = CGRect(x: typedPlace.minX * bounds.width, y: typedPlace.minY * bounds.height, width: typedPlace.width * bounds.width, height: typedPlace.height * bounds.height)
+    }
+
+    /// Shows the letters a ScreenTyping has, on a picture of size, until told otherwise.
+    func show(typing: ScreenTyping, on size: CGSize) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        guard let c = typing.caret, let first = typing.letters.first, let last = typing.letters.last, let font = typing.font(c), size.width > 0, size.height > 0 else {
+            typed.isHidden = true
+            return
+        }
+        let area = CGRect(x: first.x, y: c.y, width: last.x + last.width - first.x, height: c.height)
+        func colour(_ v: [UInt8]) -> UIColor { UIColor(cgColor: CGColor(srgbRed: CGFloat(v[0]) / 255, green: CGFloat(v[1]) / 255, blue: CGFloat(v[2]) / 255, alpha: 1)) } // as on the machine's screen
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = true
+        format.scale = max(1, bounds.width / size.width * traitCollection.displayScale)
+        let image = UIGraphicsImageRenderer(size: area.size, format: format).image { r in
+            colour(c.behind).setFill()
+            r.fill(CGRect(origin: .zero, size: area.size))
+            let f = font as UIFont, top = (area.height - f.ascender + f.descender) / 2
+            for l in typing.letters { NSAttributedString(string: l.text, attributes: [.font: f, .foregroundColor: colour(c.ink)]).draw(at: CGPoint(x: l.x - area.minX, y: top)) }
+        }
+        typed.contents = image.cgImage
+        typedPlace = CGRect(x: area.minX / size.width, y: area.minY / size.height, width: area.width / size.width, height: area.height / size.height)
+        placeTyped()
+        typed.isHidden = false
     }
 
     /// Shows a locally generated synthetic frame (used only by -HermeshTestScreen UI tests).
@@ -188,17 +228,40 @@ final class ScreenPictureView: UIView {
             waitingForKey = true
             return requestKeyframeIfNeeded(force: true)
         }
+        waitingForKey = false
+        present(surface)
+        return nil
+    }
+
+    private nonisolated func present(_ surface: IOSurface) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         picture.contents = surface
         CATransaction.commit()
-        waitingForKey = false
         if !shown {
             shown = true
             DispatchQueue.main.async { [weak self] in self?.onFirstFrame?() }
         }
         CATransaction.flush()
-        return nil
+    }
+
+    /// Shows what a message makes of the picture (ScreenCanvas), and returns when each part of it
+    /// was so, if it changed. Any thread, one at a time.
+    nonisolated func show(message: Data) -> [UInt64]? {
+        guard !stopLock.withLock({ stopped }) else { return nil }
+        var times: [UInt64]?
+        let ask: (@Sendable () -> Void)? = lock.withLock {
+            switch canvas.take(message) {
+            case .changed:
+                if let surface = canvas.shown.flatMap({ CVPixelBufferGetIOSurface($0)?.takeUnretainedValue() }) { present(surface) }
+                times = canvas.times
+                return nil
+            case .same: return nil
+            case .broken: return stopLock.withLock { needsKeyframe }
+            }
+        }
+        ask?()
+        return times
     }
 
     /// The units of an Annex B stream: what stands between its start codes.

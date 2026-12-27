@@ -167,7 +167,7 @@ func TestGroupSessionWorkspace(t *testing.T) {
 	}
 	// Archiving the source keeps the workspace while the fork works in it.
 	src, _ := eng.st.Session(sid)
-	if kept := eng.execArchiveSideEffects(ctx, src, src, nil, ""); !kept {
+	if kept := eng.execArchiveSideEffects(ctx, src, src, nil, ""); !kept.Kept {
 		t.Error("archiving the source did not keep the fork's workspace")
 	}
 	if _, err := os.Stat(filepath.Join(root, "api")); err != nil {
@@ -292,6 +292,24 @@ func TestGroupSessionCheckpoints(t *testing.T) {
 	d, err = eng.GetDiff(ctx, owner, &sessionv1.GetDiffRequest{SessionId: sid, Path: "api/a.txt", Turn: 1})
 	if err != nil || len(d.Files) != 1 || d.Files[0].ProjectId != "api" {
 		t.Fatalf("turn 1 of api/a.txt: %v %v", d, err)
+	}
+
+	// With its worktrees gone, the changes come from the checkpoints and nothing is made again.
+	whole, err := eng.GetDiff(ctx, owner, &sessionv1.GetDiffRequest{SessionId: sid})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := eng.RemoveGroupWorkspace(ctx, p.Session); err != nil {
+		t.Fatal(err)
+	}
+	for turn, want := range []string{whole.Diff, whole.Diff} {
+		d, err = eng.GetDiff(ctx, owner, &sessionv1.GetDiffRequest{SessionId: sid, Turn: uint32(turn)})
+		if err != nil || d.Diff != want {
+			t.Fatalf("turn %d without the worktrees: %v\n%s\nwant:\n%s", turn, err, d.GetDiff(), want)
+		}
+	}
+	if _, err := os.Stat(root); !os.IsNotExist(err) {
+		t.Fatalf("the diff made the group's workspace again: %v", err)
 	}
 
 	if _, err := eng.DispatchMessage(ctx, owner, &sessionv1.DispatchMessageRequest{

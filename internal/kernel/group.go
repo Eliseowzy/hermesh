@@ -605,6 +605,11 @@ func (e *Engine) groupDiff(ctx context.Context, sess *sessionv1.Session, req *se
 			}
 			filter = rest
 		}
+		// A worktree that is gone is not made again (GetDiff): the member's repository has its checkpoints.
+		dir, gone := m.Dir, false
+		if !inPlaceGroup(sess) && !vcs.IsGitRepo(ctx, dir) {
+			dir, gone = m.Repo, true
+		}
 		var patch string
 		var fs []*sessionv1.CheckpointFile
 		var dErr error
@@ -614,16 +619,26 @@ func (e *Engine) groupDiff(ctx context.Context, sess *sessionv1.Session, req *se
 				continue
 			}
 			pm := MemberCheckpointOf(prevCp, m.ProjectID)
-			base := e.vcs.TurnCompareBaseTree(ctx, m.Dir, pm.GetGitTreeOid(), pm.GetHeadOid(), tm.HeadOid)
+			base := e.vcs.TurnCompareBaseTree(ctx, dir, pm.GetGitTreeOid(), pm.GetHeadOid(), tm.HeadOid)
 			if base == "" {
 				continue
 			}
-			patch, fs, dErr = e.vcs.DiffTreesAt(ctx, m.Dir, base, tm.GitTreeOid, filter, req.StatOnly)
-		} else {
-			if !vcs.IsGitRepo(ctx, m.Dir) {
+			patch, fs, dErr = e.vcs.DiffTreesAt(ctx, dir, base, tm.GitTreeOid, filter, req.StatOnly)
+		} else if gone {
+			if len(ckpts) == 0 {
 				continue
 			}
-			patch, fs, dErr = e.vcs.DiffWorkingTreeAt(ctx, m.Dir, MemberCheckpointOf(baseCp, m.ProjectID).GetGitTreeOid(), filter, req.StatOnly)
+			latest := MemberCheckpointOf(ckpts[len(ckpts)-1], m.ProjectID)
+			base := MemberCheckpointOf(baseCp, m.ProjectID).GetGitTreeOid()
+			if base == "" {
+				base = e.vcs.TurnCompareBaseTree(ctx, dir, "", "", latest.GetHeadOid())
+			}
+			patch, fs, dErr = e.vcs.DiffTreesAt(ctx, dir, base, latest.GetGitTreeOid(), filter, req.StatOnly)
+		} else {
+			if !vcs.IsGitRepo(ctx, dir) {
+				continue
+			}
+			patch, fs, dErr = e.vcs.DiffWorkingTreeAt(ctx, dir, MemberCheckpointOf(baseCp, m.ProjectID).GetGitTreeOid(), filter, req.StatOnly)
 		}
 		if dErr != nil {
 			return "", nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%s: %w", m.ProjectID, dErr))

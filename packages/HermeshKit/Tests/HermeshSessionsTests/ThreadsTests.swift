@@ -129,6 +129,25 @@ import Testing
     #expect(queuedRuns(of: state).map(\.runID) == ["q_a", "q_b"])
 }
 
+@Test func offlineDispatchReplayedUnderNewRunID() {
+    var state = Hermesh_Session_V1_SessionProjection()
+    let prompt = "same question"
+    state.runs = ["offline_sent", "offline_waiting", "queued"].map { id in
+        .with { $0.runID = id; $0.status = .queued; $0.prompt = prompt }
+    }
+    state = applySessionEvent(.with {
+        $0.run = .with { $0.runID = "started"; $0.status = .running; $0.prompt = prompt }
+        $0.item = .with { $0.runID = "started"; $0.kind = .userMessage; $0.text = prompt }
+    }, to: state)
+    let outbox = Hermesh_Session_V1_ListOutboxResponse.with {
+        $0.entries = [.with { $0.commandID = "waiting" }]
+    }
+    let expired = expiredOfflineRunIDs(queued: queuedRuns(of: state), outbox: outbox)
+    #expect(expired == ["offline_sent"])
+    state.runs.removeAll { expired.contains($0.runID) }
+    #expect(Set(queuedRuns(of: state).map(\.runID)) == ["offline_waiting", "queued"])
+}
+
 @Test func polymorphicComposerActions() {
     #expect(composerPrimaryAction(hasSession: false, status: .idle, draftNotEmpty: false, machineOnline: true, supportsLiveSteer: true) == .start)
     #expect(composerPrimaryAction(hasSession: true, status: .running, draftNotEmpty: false, machineOnline: true, supportsLiveSteer: true) == .stop)

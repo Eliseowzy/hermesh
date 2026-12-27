@@ -1,22 +1,23 @@
 import { useTranslation } from "react-i18next";
 import { EnvironmentBadge, Icon } from "../icons";
 import { useHer } from "./context";
-import { unreadElsewhere } from "./environments";
+import { reachable, showEnvPlace, unreadElsewhere } from "./environments";
 import { MenuButton } from "./menus";
 import { Item } from "./TopBar";
 
 // Where Her runs, and going to another of her environments (docs/her-team.md §17).
 
 /**
- * Over Her's box while she runs on more than one machine: the machine shown with its unified
- * Lit/Unlit hardware badge and corner status dot, opening the single-line environments menu;
- * and beside it another one with something unread, which goes there.
+ * Over Her's box (and in the uncached offline status view): the machine shown with its unified Lit/Unlit hardware
+ * badge and corner status dot, opening the single-line environments menu (which also brings Her to another computer);
+ * and beside it another environment with something unread, which goes there. Shown when Her runs on two or more
+ * machines, or when the current environment is unreachable so a single offline machine still has a way out.
  */
-export function EnvPlace() {
+export function EnvPlace({ below }: { below?: boolean } = {}) {
   const { t } = useTranslation("her");
   const her = useHer();
-  if (her.conversation || her.envs.length < 2) return null;
   const m = her.machine;
+  if (!showEnvPlace(her.envs, m, her.conversation)) return null;
   const there = unreadElsewhere(her.envs, m.machineId);
   const first = there[0];
   return (
@@ -24,6 +25,7 @@ export function EnvPlace() {
       <MenuButton
         className="mb her-env-btn"
         title={t("env.switch", { name: m.machineName })}
+        below={below}
         testid="her-env"
         label={
           <>
@@ -66,6 +68,7 @@ function EnvMenu({ close }: { close: () => void }) {
           <span className="ck">{e.machineId === m.machineId && <Icon name="check" className="sm" />}</span>
           <EnvironmentBadge machine={e} tiled />
           <span>{e.machineName}</span>
+          {!reachable(e) && <span className="mi-off">{t("env.offlineShort")}</span>}
           {(e.her?.unread ?? 0) > 0 && <span className="bbadge">{e.her!.unread}</span>}
         </button>
       ))}

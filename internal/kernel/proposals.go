@@ -406,7 +406,7 @@ func (e *Engine) UpdateProposal(ctx context.Context, p *Principal, req *sessionv
 		if err := e.checkAttachments(ctx, p, req.SessionId, c.Edit.GetAttachments()); err != nil {
 			return nil, err
 		}
-		quotes, err := e.checkQuotes(req.SessionId, c.Edit.GetQuotes())
+		quotes, err := e.checkQuotes(sess, c.Edit.GetQuotes())
 		if err != nil {
 			return nil, err
 		}
@@ -737,7 +737,7 @@ type personUploadRec struct {
 }
 
 func (e *Engine) seedPersonUploads() {
-	sessions, err := e.st.ListSessions("", true, 0)
+	sessions, err := e.st.QuerySessions(store.SessionFilter{IncludeArchived: true, IncludeSide: true})
 	if err != nil {
 		return
 	}

@@ -2,4 +2,7 @@
 @import "@hermesh/ui/brand.css";
 @import "./styles/app.css";
 @import "./session/session.css";
+@import "./split/split.css";
+@import "./split/drag.css";
+@import "./split/picture.css";
 @import "./session/markdown/markdown.css";

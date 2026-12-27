@@ -275,7 +275,7 @@ Ein Mac oder Windows-PC kann gleichzeitig als vertrauenswürdiges Gerät und als
 
 ## Unterstützte Agenten
 
-**Modelle für Her:** DeepSeek, OpenAI, Anthropic, Google Gemini, OpenRouter, Qwen, Kimi, Zhipu GLM, die Token Plans der Anbieter, ein ChatGPT-Abonnement, ein lokales Ollama oder jeder kompatible Dienst. Siehe [Models](her/docs/cli/models.md).
+**Modelle für Her:** DeepSeek, OpenAI, Anthropic, Google Gemini, OpenRouter, TrustedRouter, Qwen, Kimi, Zhipu GLM, die Token Plans der Anbieter, ein ChatGPT-Abonnement, ein lokales Ollama oder jeder kompatible Dienst. Siehe [Models](her/docs/cli/models.md).
 
 **Orchestrierende Agenten (Auftraggeber):** Her sowie jeder MCP-kompatible Assistent (ChatGPT, Claude.ai, Grok Bot, Muse, Cursor) und jeder Agent, der die `hermesh`-CLI aufrufen kann.
 

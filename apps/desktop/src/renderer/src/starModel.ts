@@ -170,7 +170,6 @@ export interface StarGuardInput {
   pairingsCount: number;
   hasSheet: boolean;
   searching: boolean;
-  hasScreenPanel: boolean;
   herWaits: number;
 }
 
@@ -184,11 +183,10 @@ export function canShowStarPromptNow({
   pairingsCount,
   hasSheet,
   searching,
-  hasScreenPanel,
   herWaits,
 }: StarGuardInput): boolean {
   if (!status?.initialized || status.signedOut || status.machineOnly) return false;
-  if (hasSheet || searching || hasScreenPanel || pairingsCount > 0 || herWaits > 0) return false;
+  if (hasSheet || searching || pairingsCount > 0 || herWaits > 0) return false;
 
   const visible = sessions.filter((s) => s.status !== STATUS_ARCHIVED);
   if (visible.some((s) => s.status === STATUS_WAITING_INPUT || (s.status === STATUS_QUEUED && Boolean(s.queueHeld)))) return false;

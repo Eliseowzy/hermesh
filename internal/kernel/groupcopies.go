@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/hermeshai/hermesh/internal/kernel/store"
@@ -229,6 +230,23 @@ func (e *Engine) GroupStray(sessionID, ws string, mounts []string) (rel string, 
 		return "", false, nil
 	}
 	return walk("")
+}
+
+// GroupStrays are all the things GroupStray finds the first of, a folder with "/" at the end.
+func (e *Engine) GroupStrays(sessionID, ws string, mounts []string) ([]string, error) {
+	var found []string
+	skip := slices.Clone(mounts)
+	for {
+		rel, _, err := e.GroupStray(sessionID, ws, skip)
+		if err != nil || rel == "" {
+			return found, err
+		}
+		skip = append(skip, rel)
+		if st, err := os.Lstat(filepath.Join(ws, filepath.FromSlash(rel))); err == nil && st.IsDir() {
+			rel += "/"
+		}
+		found = append(found, rel)
+	}
 }
 
 // holdsCopy: the folder rel has copies in it.

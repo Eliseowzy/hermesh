@@ -8,6 +8,7 @@ package relayv1
 
 import (
 	v1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
+	v11 "github.com/hermeshai/hermesh/gen/go/hermesh/publish/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -488,9 +489,12 @@ type GetInfoResponse struct {
 	Sharing bool `protobuf:"varint,10,opt,name=sharing,proto3" json:"sharing,omitempty"`
 	// Invites to share can also go by email (InviteShareByEmail): the hosted
 	// center sends them.
-	ShareByEmail  bool `protobuf:"varint,11,opt,name=share_by_email,json=shareByEmail,proto3" json:"share_by_email,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ShareByEmail bool `protobuf:"varint,11,opt,name=share_by_email,json=shareByEmail,proto3" json:"share_by_email,omitempty"`
+	// The owner's sessions can be published on a web page (PublishService,
+	// docs/session-web-share.md): only a hosted center has the page.
+	PublishSessions bool `protobuf:"varint,12,opt,name=publish_sessions,json=publishSessions,proto3" json:"publish_sessions,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *GetInfoResponse) Reset() {
@@ -596,6 +600,13 @@ func (x *GetInfoResponse) GetSharing() bool {
 func (x *GetInfoResponse) GetShareByEmail() bool {
 	if x != nil {
 		return x.ShareByEmail
+	}
+	return false
+}
+
+func (x *GetInfoResponse) GetPublishSessions() bool {
+	if x != nil {
+		return x.PublishSessions
 	}
 	return false
 }
@@ -4070,9 +4081,11 @@ type OwnerUpdate struct {
 	Shares       *ListSharesResponse       `protobuf:"bytes,5,opt,name=shares,proto3" json:"shares,omitempty"`
 	SharedWithMe *ListSharedWithMeResponse `protobuf:"bytes,6,opt,name=shared_with_me,json=sharedWithMe,proto3" json:"shared_with_me,omitempty"`
 	// Unset where the relay sends no notifications.
-	Activity      *Activity `protobuf:"bytes,7,opt,name=activity,proto3" json:"activity,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Activity *Activity `protobuf:"bytes,7,opt,name=activity,proto3" json:"activity,omitempty"`
+	// Unset where the relay publishes no sessions.
+	PublishedSessions *v11.ListPublishedSessionsResponse `protobuf:"bytes,8,opt,name=published_sessions,json=publishedSessions,proto3" json:"published_sessions,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *OwnerUpdate) Reset() {
@@ -4150,6 +4163,13 @@ func (x *OwnerUpdate) GetSharedWithMe() *ListSharedWithMeResponse {
 func (x *OwnerUpdate) GetActivity() *Activity {
 	if x != nil {
 		return x.Activity
+	}
+	return nil
+}
+
+func (x *OwnerUpdate) GetPublishedSessions() *v11.ListPublishedSessionsResponse {
+	if x != nil {
+		return x.PublishedSessions
 	}
 	return nil
 }
@@ -7801,7 +7821,7 @@ var File_hermesh_relay_v1_relay_proto protoreflect.FileDescriptor
 
 const file_hermesh_relay_v1_relay_proto_rawDesc = "" +
 	"\n" +
-	"\x1chermesh/relay/v1/relay.proto\x12\x10hermesh.relay.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\"hermesh/identity/v1/identity.proto\"y\n" +
+	"\x1chermesh/relay/v1/relay.proto\x12\x10hermesh.relay.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\"hermesh/identity/v1/identity.proto\x1a hermesh/publish/v1/publish.proto\"y\n" +
 	"\tChallenge\x12\x14\n" +
 	"\x05nonce\x18\x01 \x01(\fR\x05nonce\x12\x19\n" +
 	"\brelay_id\x18\x02 \x01(\tR\arelayId\x12;\n" +
@@ -7826,7 +7846,7 @@ const file_hermesh_relay_v1_relay_proto_rawDesc = "" +
 	"\btrace_id\x18\x06 \x01(\tR\atraceId\x12&\n" +
 	"\x0fsharer_owner_id\x18\a \x01(\tR\rsharerOwnerId\"+\n" +
 	"\x0eGetInfoRequest\x12\x19\n" +
-	"\bowner_id\x18\x01 \x01(\tR\aownerId\"\xa1\x03\n" +
+	"\bowner_id\x18\x01 \x01(\tR\aownerId\"\xcc\x03\n" +
 	"\x0fGetInfoResponse\x12\x19\n" +
 	"\brelay_id\x18\x01 \x01(\tR\arelayId\x12\x19\n" +
 	"\bowner_id\x18\x02 \x01(\tR\aownerId\x12\x18\n" +
@@ -7843,7 +7863,8 @@ const file_hermesh_relay_v1_relay_proto_rawDesc = "" +
 	"erase_acks\x18\t \x03(\tR\teraseAcks\x12\x18\n" +
 	"\asharing\x18\n" +
 	" \x01(\bR\asharing\x12$\n" +
-	"\x0eshare_by_email\x18\v \x01(\bR\fshareByEmail\"@\n" +
+	"\x0eshare_by_email\x18\v \x01(\bR\fshareByEmail\x12)\n" +
+	"\x10publish_sessions\x18\f \x01(\bR\x0fpublishSessions\"@\n" +
 	"\x0fAckEraseRequest\x12-\n" +
 	"\x03ack\x18\x01 \x01(\v2\x1b.hermesh.identity.v1.SignedR\x03ack\"\x12\n" +
 	"\x10AckEraseResponse\"\xe9\x01\n" +
@@ -8057,7 +8078,7 @@ const file_hermesh_relay_v1_relay_proto_rawDesc = "" +
 	"credential\x18\x02 \x01(\v2\x1b.hermesh.identity.v1.SignedR\n" +
 	"credential\"\x19\n" +
 	"\x17CompletePairingResponse\"\x13\n" +
-	"\x11WatchOwnerRequest\"\xca\x03\n" +
+	"\x11WatchOwnerRequest\"\xac\x04\n" +
 	"\vOwnerUpdate\x12B\n" +
 	"\bmachines\x18\x01 \x01(\v2&.hermesh.relay.v1.ListMachinesResponseR\bmachines\x12?\n" +
 	"\aclients\x18\x02 \x01(\v2%.hermesh.relay.v1.ListClientsResponseR\aclients\x12I\n" +
@@ -8065,7 +8086,8 @@ const file_hermesh_relay_v1_relay_proto_rawDesc = "" +
 	"\rdelta_streams\x18\x04 \x03(\tR\fdeltaStreams\x12<\n" +
 	"\x06shares\x18\x05 \x01(\v2$.hermesh.relay.v1.ListSharesResponseR\x06shares\x12P\n" +
 	"\x0eshared_with_me\x18\x06 \x01(\v2*.hermesh.relay.v1.ListSharedWithMeResponseR\fsharedWithMe\x126\n" +
-	"\bactivity\x18\a \x01(\v2\x1a.hermesh.relay.v1.ActivityR\bactivity\"\x95\x01\n" +
+	"\bactivity\x18\a \x01(\v2\x1a.hermesh.relay.v1.ActivityR\bactivity\x12`\n" +
+	"\x12published_sessions\x18\b \x01(\v21.hermesh.publish.v1.ListPublishedSessionsResponseR\x11publishedSessions\"\x95\x01\n" +
 	"\x06Person\x12\x19\n" +
 	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
@@ -8376,158 +8398,159 @@ func file_hermesh_relay_v1_relay_proto_rawDescGZIP() []byte {
 var file_hermesh_relay_v1_relay_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_hermesh_relay_v1_relay_proto_msgTypes = make([]protoimpl.MessageInfo, 144)
 var file_hermesh_relay_v1_relay_proto_goTypes = []any{
-	(Role)(0),                           // 0: hermesh.relay.v1.Role
-	(StreamKind)(0),                     // 1: hermesh.relay.v1.StreamKind
-	(*Challenge)(nil),                   // 2: hermesh.relay.v1.Challenge
-	(*Hello)(nil),                       // 3: hermesh.relay.v1.Hello
-	(*HelloResult)(nil),                 // 4: hermesh.relay.v1.HelloResult
-	(*StreamHeader)(nil),                // 5: hermesh.relay.v1.StreamHeader
-	(*GetInfoRequest)(nil),              // 6: hermesh.relay.v1.GetInfoRequest
-	(*GetInfoResponse)(nil),             // 7: hermesh.relay.v1.GetInfoResponse
-	(*AckEraseRequest)(nil),             // 8: hermesh.relay.v1.AckEraseRequest
-	(*AckEraseResponse)(nil),            // 9: hermesh.relay.v1.AckEraseResponse
-	(*ClaimRequest)(nil),                // 10: hermesh.relay.v1.ClaimRequest
-	(*ClaimResponse)(nil),               // 11: hermesh.relay.v1.ClaimResponse
-	(*SubmitPairingRequest)(nil),        // 12: hermesh.relay.v1.SubmitPairingRequest
-	(*SubmitPairingResponse)(nil),       // 13: hermesh.relay.v1.SubmitPairingResponse
-	(*WaitPairingRequest)(nil),          // 14: hermesh.relay.v1.WaitPairingRequest
-	(*WaitPairingResponse)(nil),         // 15: hermesh.relay.v1.WaitPairingResponse
-	(*MachineEntry)(nil),                // 16: hermesh.relay.v1.MachineEntry
-	(*ClientEntry)(nil),                 // 17: hermesh.relay.v1.ClientEntry
-	(*GetScreenServersRequest)(nil),     // 18: hermesh.relay.v1.GetScreenServersRequest
-	(*GetScreenServersResponse)(nil),    // 19: hermesh.relay.v1.GetScreenServersResponse
-	(*IceServer)(nil),                   // 20: hermesh.relay.v1.IceServer
-	(*LeaveRequest)(nil),                // 21: hermesh.relay.v1.LeaveRequest
-	(*NotifyRequest)(nil),               // 22: hermesh.relay.v1.NotifyRequest
-	(*SettledThread)(nil),               // 23: hermesh.relay.v1.SettledThread
-	(*NotifyResponse)(nil),              // 24: hermesh.relay.v1.NotifyResponse
-	(*SealedNotice)(nil),                // 25: hermesh.relay.v1.SealedNotice
-	(*PushTargets)(nil),                 // 26: hermesh.relay.v1.PushTargets
-	(*PushTarget)(nil),                  // 27: hermesh.relay.v1.PushTarget
-	(*LeaveResponse)(nil),               // 28: hermesh.relay.v1.LeaveResponse
-	(*ReportStatusRequest)(nil),         // 29: hermesh.relay.v1.ReportStatusRequest
-	(*ReportStatusResponse)(nil),        // 30: hermesh.relay.v1.ReportStatusResponse
-	(*WatchUpdatesRequest)(nil),         // 31: hermesh.relay.v1.WatchUpdatesRequest
-	(*MachineUpdate)(nil),               // 32: hermesh.relay.v1.MachineUpdate
-	(*MachineShares)(nil),               // 33: hermesh.relay.v1.MachineShares
-	(*MachineGrants)(nil),               // 34: hermesh.relay.v1.MachineGrants
-	(*WhoAmIRequest)(nil),               // 35: hermesh.relay.v1.WhoAmIRequest
-	(*WhoAmIResponse)(nil),              // 36: hermesh.relay.v1.WhoAmIResponse
-	(*ListMachinesRequest)(nil),         // 37: hermesh.relay.v1.ListMachinesRequest
-	(*ListMachinesResponse)(nil),        // 38: hermesh.relay.v1.ListMachinesResponse
-	(*GetLatestGrantRequest)(nil),       // 39: hermesh.relay.v1.GetLatestGrantRequest
-	(*GetLatestGrantResponse)(nil),      // 40: hermesh.relay.v1.GetLatestGrantResponse
-	(*Wake)(nil),                        // 41: hermesh.relay.v1.Wake
-	(*WakeRing)(nil),                    // 42: hermesh.relay.v1.WakeRing
-	(*WakeCheck)(nil),                   // 43: hermesh.relay.v1.WakeCheck
-	(*ListWakesRequest)(nil),            // 44: hermesh.relay.v1.ListWakesRequest
-	(*ListWakesResponse)(nil),           // 45: hermesh.relay.v1.ListWakesResponse
-	(*SetWakeRequest)(nil),              // 46: hermesh.relay.v1.SetWakeRequest
-	(*SetWakeResponse)(nil),             // 47: hermesh.relay.v1.SetWakeResponse
-	(*CheckWakeRequest)(nil),            // 48: hermesh.relay.v1.CheckWakeRequest
-	(*CheckWakeResponse)(nil),           // 49: hermesh.relay.v1.CheckWakeResponse
-	(*ClearWakeRequest)(nil),            // 50: hermesh.relay.v1.ClearWakeRequest
-	(*ClearWakeResponse)(nil),           // 51: hermesh.relay.v1.ClearWakeResponse
-	(*OpenWakeLinkRequest)(nil),         // 52: hermesh.relay.v1.OpenWakeLinkRequest
-	(*OpenWakeLinkResponse)(nil),        // 53: hermesh.relay.v1.OpenWakeLinkResponse
-	(*PublishCardsRequest)(nil),         // 54: hermesh.relay.v1.PublishCardsRequest
-	(*PublishCardsResponse)(nil),        // 55: hermesh.relay.v1.PublishCardsResponse
-	(*RegisterPushRequest)(nil),         // 56: hermesh.relay.v1.RegisterPushRequest
-	(*RegisterPushResponse)(nil),        // 57: hermesh.relay.v1.RegisterPushResponse
-	(*ReportActivityRequest)(nil),       // 58: hermesh.relay.v1.ReportActivityRequest
-	(*ReportActivityResponse)(nil),      // 59: hermesh.relay.v1.ReportActivityResponse
-	(*Activity)(nil),                    // 60: hermesh.relay.v1.Activity
-	(*GetPairingRequestRequest)(nil),    // 61: hermesh.relay.v1.GetPairingRequestRequest
-	(*GetPairingRequestResponse)(nil),   // 62: hermesh.relay.v1.GetPairingRequestResponse
-	(*ClaimPairingRequestRequest)(nil),  // 63: hermesh.relay.v1.ClaimPairingRequestRequest
-	(*ClaimPairingRequestResponse)(nil), // 64: hermesh.relay.v1.ClaimPairingRequestResponse
-	(*ListPairingRequestsRequest)(nil),  // 65: hermesh.relay.v1.ListPairingRequestsRequest
-	(*ListPairingRequestsResponse)(nil), // 66: hermesh.relay.v1.ListPairingRequestsResponse
-	(*PendingPairing)(nil),              // 67: hermesh.relay.v1.PendingPairing
-	(*CompletePairingRequest)(nil),      // 68: hermesh.relay.v1.CompletePairingRequest
-	(*CompletePairingResponse)(nil),     // 69: hermesh.relay.v1.CompletePairingResponse
-	(*WatchOwnerRequest)(nil),           // 70: hermesh.relay.v1.WatchOwnerRequest
-	(*OwnerUpdate)(nil),                 // 71: hermesh.relay.v1.OwnerUpdate
-	(*Person)(nil),                      // 72: hermesh.relay.v1.Person
-	(*OfferShareRequest)(nil),           // 73: hermesh.relay.v1.OfferShareRequest
-	(*OfferShareResponse)(nil),          // 74: hermesh.relay.v1.OfferShareResponse
-	(*LookupShareOfferRequest)(nil),     // 75: hermesh.relay.v1.LookupShareOfferRequest
-	(*LookupShareOfferResponse)(nil),    // 76: hermesh.relay.v1.LookupShareOfferResponse
-	(*InviteShareByEmailRequest)(nil),   // 77: hermesh.relay.v1.InviteShareByEmailRequest
-	(*InviteShareByEmailResponse)(nil),  // 78: hermesh.relay.v1.InviteShareByEmailResponse
-	(*RequestShareRequest)(nil),         // 79: hermesh.relay.v1.RequestShareRequest
-	(*RequestShareResponse)(nil),        // 80: hermesh.relay.v1.RequestShareResponse
-	(*PublishShareRequest)(nil),         // 81: hermesh.relay.v1.PublishShareRequest
-	(*PublishShareResponse)(nil),        // 82: hermesh.relay.v1.PublishShareResponse
-	(*DeclineShareRequestRequest)(nil),  // 83: hermesh.relay.v1.DeclineShareRequestRequest
-	(*DeclineShareRequestResponse)(nil), // 84: hermesh.relay.v1.DeclineShareRequestResponse
-	(*ListSharesRequest)(nil),           // 85: hermesh.relay.v1.ListSharesRequest
-	(*ListSharesResponse)(nil),          // 86: hermesh.relay.v1.ListSharesResponse
-	(*EmailShareInvite)(nil),            // 87: hermesh.relay.v1.EmailShareInvite
-	(*ShareEntry)(nil),                  // 88: hermesh.relay.v1.ShareEntry
-	(*PendingShareRequest)(nil),         // 89: hermesh.relay.v1.PendingShareRequest
-	(*ListSharedWithMeRequest)(nil),     // 90: hermesh.relay.v1.ListSharedWithMeRequest
-	(*ListSharedWithMeResponse)(nil),    // 91: hermesh.relay.v1.ListSharedWithMeResponse
-	(*EmailInviteForMe)(nil),            // 92: hermesh.relay.v1.EmailInviteForMe
-	(*SharedWithMe)(nil),                // 93: hermesh.relay.v1.SharedWithMe
-	(*DropShareRequest)(nil),            // 94: hermesh.relay.v1.DropShareRequest
-	(*DropShareResponse)(nil),           // 95: hermesh.relay.v1.DropShareResponse
-	(*SetAccountNameRequest)(nil),       // 96: hermesh.relay.v1.SetAccountNameRequest
-	(*SetAccountNameResponse)(nil),      // 97: hermesh.relay.v1.SetAccountNameResponse
-	(*ListClientsRequest)(nil),          // 98: hermesh.relay.v1.ListClientsRequest
-	(*ListClientsResponse)(nil),         // 99: hermesh.relay.v1.ListClientsResponse
-	(*PublishGrantRequest)(nil),         // 100: hermesh.relay.v1.PublishGrantRequest
-	(*PublishGrantResponse)(nil),        // 101: hermesh.relay.v1.PublishGrantResponse
-	(*PublishMachineCertRequest)(nil),   // 102: hermesh.relay.v1.PublishMachineCertRequest
-	(*PublishMachineCertResponse)(nil),  // 103: hermesh.relay.v1.PublishMachineCertResponse
-	(*RevokeRequest)(nil),               // 104: hermesh.relay.v1.RevokeRequest
-	(*RevokeResponse)(nil),              // 105: hermesh.relay.v1.RevokeResponse
-	(*PublishRootChainRequest)(nil),     // 106: hermesh.relay.v1.PublishRootChainRequest
-	(*PublishRootChainResponse)(nil),    // 107: hermesh.relay.v1.PublishRootChainResponse
-	(*EraseOwnerRequest)(nil),           // 108: hermesh.relay.v1.EraseOwnerRequest
-	(*EraseOwnerResponse)(nil),          // 109: hermesh.relay.v1.EraseOwnerResponse
-	(*GetAccountRequest)(nil),           // 110: hermesh.relay.v1.GetAccountRequest
-	(*GetAccountResponse)(nil),          // 111: hermesh.relay.v1.GetAccountResponse
-	(*GetMCPRequest)(nil),               // 112: hermesh.relay.v1.GetMCPRequest
-	(*GetMCPResponse)(nil),              // 113: hermesh.relay.v1.GetMCPResponse
-	(*WakeLinkRequest)(nil),             // 114: hermesh.relay.v1.WakeLinkRequest
-	(*WakeLinkResponse)(nil),            // 115: hermesh.relay.v1.WakeLinkResponse
-	(*SealedMessage)(nil),               // 116: hermesh.relay.v1.SealedMessage
-	(*RegisterInboxRequest)(nil),        // 117: hermesh.relay.v1.RegisterInboxRequest
-	(*RegisterInboxResponse)(nil),       // 118: hermesh.relay.v1.RegisterInboxResponse
-	(*ContactsRequest)(nil),             // 119: hermesh.relay.v1.ContactsRequest
-	(*ContactsResponse)(nil),            // 120: hermesh.relay.v1.ContactsResponse
-	(*Woken)(nil),                       // 121: hermesh.relay.v1.Woken
-	(*SendSealedRequest)(nil),           // 122: hermesh.relay.v1.SendSealedRequest
-	(*SendSealedResponse)(nil),          // 123: hermesh.relay.v1.SendSealedResponse
-	(*FetchMessagesRequest)(nil),        // 124: hermesh.relay.v1.FetchMessagesRequest
-	(*TakeMessagesRequest)(nil),         // 125: hermesh.relay.v1.TakeMessagesRequest
-	(*TakeMessagesResponse)(nil),        // 126: hermesh.relay.v1.TakeMessagesResponse
-	(*FetchMessagesResponse)(nil),       // 127: hermesh.relay.v1.FetchMessagesResponse
-	(*MessageAck)(nil),                  // 128: hermesh.relay.v1.MessageAck
-	(*AckMessagesRequest)(nil),          // 129: hermesh.relay.v1.AckMessagesRequest
-	(*AckMessagesResponse)(nil),         // 130: hermesh.relay.v1.AckMessagesResponse
-	(*WatchInboxRequest)(nil),           // 131: hermesh.relay.v1.WatchInboxRequest
-	(*WatchInboxResponse)(nil),          // 132: hermesh.relay.v1.WatchInboxResponse
-	(*MessageStatusRequest)(nil),        // 133: hermesh.relay.v1.MessageStatusRequest
-	(*MessageState)(nil),                // 134: hermesh.relay.v1.MessageState
-	(*MessageStatusResponse)(nil),       // 135: hermesh.relay.v1.MessageStatusResponse
-	(*SyncTarget)(nil),                  // 136: hermesh.relay.v1.SyncTarget
-	(*SyncTargets)(nil),                 // 137: hermesh.relay.v1.SyncTargets
-	(*RegisterSyncRequest)(nil),         // 138: hermesh.relay.v1.RegisterSyncRequest
-	(*RegisterSyncResponse)(nil),        // 139: hermesh.relay.v1.RegisterSyncResponse
-	(*AppendDeltaRequest)(nil),          // 140: hermesh.relay.v1.AppendDeltaRequest
-	(*AppendDeltaResponse)(nil),         // 141: hermesh.relay.v1.AppendDeltaResponse
-	(*StreamCursor)(nil),                // 142: hermesh.relay.v1.StreamCursor
-	(*PullDeltasRequest)(nil),           // 143: hermesh.relay.v1.PullDeltasRequest
-	(*DeltaRecord)(nil),                 // 144: hermesh.relay.v1.DeltaRecord
-	(*PullDeltasResponse)(nil),          // 145: hermesh.relay.v1.PullDeltasResponse
-	(*timestamppb.Timestamp)(nil),       // 146: google.protobuf.Timestamp
-	(*v1.Credentials)(nil),              // 147: hermesh.identity.v1.Credentials
-	(*v1.RootChain)(nil),                // 148: hermesh.identity.v1.RootChain
-	(*v1.Signed)(nil),                   // 149: hermesh.identity.v1.Signed
-	(*v1.RevocationList)(nil),           // 150: hermesh.identity.v1.RevocationList
-	(*v1.Contact)(nil),                  // 151: hermesh.identity.v1.Contact
+	(Role)(0),                                 // 0: hermesh.relay.v1.Role
+	(StreamKind)(0),                           // 1: hermesh.relay.v1.StreamKind
+	(*Challenge)(nil),                         // 2: hermesh.relay.v1.Challenge
+	(*Hello)(nil),                             // 3: hermesh.relay.v1.Hello
+	(*HelloResult)(nil),                       // 4: hermesh.relay.v1.HelloResult
+	(*StreamHeader)(nil),                      // 5: hermesh.relay.v1.StreamHeader
+	(*GetInfoRequest)(nil),                    // 6: hermesh.relay.v1.GetInfoRequest
+	(*GetInfoResponse)(nil),                   // 7: hermesh.relay.v1.GetInfoResponse
+	(*AckEraseRequest)(nil),                   // 8: hermesh.relay.v1.AckEraseRequest
+	(*AckEraseResponse)(nil),                  // 9: hermesh.relay.v1.AckEraseResponse
+	(*ClaimRequest)(nil),                      // 10: hermesh.relay.v1.ClaimRequest
+	(*ClaimResponse)(nil),                     // 11: hermesh.relay.v1.ClaimResponse
+	(*SubmitPairingRequest)(nil),              // 12: hermesh.relay.v1.SubmitPairingRequest
+	(*SubmitPairingResponse)(nil),             // 13: hermesh.relay.v1.SubmitPairingResponse
+	(*WaitPairingRequest)(nil),                // 14: hermesh.relay.v1.WaitPairingRequest
+	(*WaitPairingResponse)(nil),               // 15: hermesh.relay.v1.WaitPairingResponse
+	(*MachineEntry)(nil),                      // 16: hermesh.relay.v1.MachineEntry
+	(*ClientEntry)(nil),                       // 17: hermesh.relay.v1.ClientEntry
+	(*GetScreenServersRequest)(nil),           // 18: hermesh.relay.v1.GetScreenServersRequest
+	(*GetScreenServersResponse)(nil),          // 19: hermesh.relay.v1.GetScreenServersResponse
+	(*IceServer)(nil),                         // 20: hermesh.relay.v1.IceServer
+	(*LeaveRequest)(nil),                      // 21: hermesh.relay.v1.LeaveRequest
+	(*NotifyRequest)(nil),                     // 22: hermesh.relay.v1.NotifyRequest
+	(*SettledThread)(nil),                     // 23: hermesh.relay.v1.SettledThread
+	(*NotifyResponse)(nil),                    // 24: hermesh.relay.v1.NotifyResponse
+	(*SealedNotice)(nil),                      // 25: hermesh.relay.v1.SealedNotice
+	(*PushTargets)(nil),                       // 26: hermesh.relay.v1.PushTargets
+	(*PushTarget)(nil),                        // 27: hermesh.relay.v1.PushTarget
+	(*LeaveResponse)(nil),                     // 28: hermesh.relay.v1.LeaveResponse
+	(*ReportStatusRequest)(nil),               // 29: hermesh.relay.v1.ReportStatusRequest
+	(*ReportStatusResponse)(nil),              // 30: hermesh.relay.v1.ReportStatusResponse
+	(*WatchUpdatesRequest)(nil),               // 31: hermesh.relay.v1.WatchUpdatesRequest
+	(*MachineUpdate)(nil),                     // 32: hermesh.relay.v1.MachineUpdate
+	(*MachineShares)(nil),                     // 33: hermesh.relay.v1.MachineShares
+	(*MachineGrants)(nil),                     // 34: hermesh.relay.v1.MachineGrants
+	(*WhoAmIRequest)(nil),                     // 35: hermesh.relay.v1.WhoAmIRequest
+	(*WhoAmIResponse)(nil),                    // 36: hermesh.relay.v1.WhoAmIResponse
+	(*ListMachinesRequest)(nil),               // 37: hermesh.relay.v1.ListMachinesRequest
+	(*ListMachinesResponse)(nil),              // 38: hermesh.relay.v1.ListMachinesResponse
+	(*GetLatestGrantRequest)(nil),             // 39: hermesh.relay.v1.GetLatestGrantRequest
+	(*GetLatestGrantResponse)(nil),            // 40: hermesh.relay.v1.GetLatestGrantResponse
+	(*Wake)(nil),                              // 41: hermesh.relay.v1.Wake
+	(*WakeRing)(nil),                          // 42: hermesh.relay.v1.WakeRing
+	(*WakeCheck)(nil),                         // 43: hermesh.relay.v1.WakeCheck
+	(*ListWakesRequest)(nil),                  // 44: hermesh.relay.v1.ListWakesRequest
+	(*ListWakesResponse)(nil),                 // 45: hermesh.relay.v1.ListWakesResponse
+	(*SetWakeRequest)(nil),                    // 46: hermesh.relay.v1.SetWakeRequest
+	(*SetWakeResponse)(nil),                   // 47: hermesh.relay.v1.SetWakeResponse
+	(*CheckWakeRequest)(nil),                  // 48: hermesh.relay.v1.CheckWakeRequest
+	(*CheckWakeResponse)(nil),                 // 49: hermesh.relay.v1.CheckWakeResponse
+	(*ClearWakeRequest)(nil),                  // 50: hermesh.relay.v1.ClearWakeRequest
+	(*ClearWakeResponse)(nil),                 // 51: hermesh.relay.v1.ClearWakeResponse
+	(*OpenWakeLinkRequest)(nil),               // 52: hermesh.relay.v1.OpenWakeLinkRequest
+	(*OpenWakeLinkResponse)(nil),              // 53: hermesh.relay.v1.OpenWakeLinkResponse
+	(*PublishCardsRequest)(nil),               // 54: hermesh.relay.v1.PublishCardsRequest
+	(*PublishCardsResponse)(nil),              // 55: hermesh.relay.v1.PublishCardsResponse
+	(*RegisterPushRequest)(nil),               // 56: hermesh.relay.v1.RegisterPushRequest
+	(*RegisterPushResponse)(nil),              // 57: hermesh.relay.v1.RegisterPushResponse
+	(*ReportActivityRequest)(nil),             // 58: hermesh.relay.v1.ReportActivityRequest
+	(*ReportActivityResponse)(nil),            // 59: hermesh.relay.v1.ReportActivityResponse
+	(*Activity)(nil),                          // 60: hermesh.relay.v1.Activity
+	(*GetPairingRequestRequest)(nil),          // 61: hermesh.relay.v1.GetPairingRequestRequest
+	(*GetPairingRequestResponse)(nil),         // 62: hermesh.relay.v1.GetPairingRequestResponse
+	(*ClaimPairingRequestRequest)(nil),        // 63: hermesh.relay.v1.ClaimPairingRequestRequest
+	(*ClaimPairingRequestResponse)(nil),       // 64: hermesh.relay.v1.ClaimPairingRequestResponse
+	(*ListPairingRequestsRequest)(nil),        // 65: hermesh.relay.v1.ListPairingRequestsRequest
+	(*ListPairingRequestsResponse)(nil),       // 66: hermesh.relay.v1.ListPairingRequestsResponse
+	(*PendingPairing)(nil),                    // 67: hermesh.relay.v1.PendingPairing
+	(*CompletePairingRequest)(nil),            // 68: hermesh.relay.v1.CompletePairingRequest
+	(*CompletePairingResponse)(nil),           // 69: hermesh.relay.v1.CompletePairingResponse
+	(*WatchOwnerRequest)(nil),                 // 70: hermesh.relay.v1.WatchOwnerRequest
+	(*OwnerUpdate)(nil),                       // 71: hermesh.relay.v1.OwnerUpdate
+	(*Person)(nil),                            // 72: hermesh.relay.v1.Person
+	(*OfferShareRequest)(nil),                 // 73: hermesh.relay.v1.OfferShareRequest
+	(*OfferShareResponse)(nil),                // 74: hermesh.relay.v1.OfferShareResponse
+	(*LookupShareOfferRequest)(nil),           // 75: hermesh.relay.v1.LookupShareOfferRequest
+	(*LookupShareOfferResponse)(nil),          // 76: hermesh.relay.v1.LookupShareOfferResponse
+	(*InviteShareByEmailRequest)(nil),         // 77: hermesh.relay.v1.InviteShareByEmailRequest
+	(*InviteShareByEmailResponse)(nil),        // 78: hermesh.relay.v1.InviteShareByEmailResponse
+	(*RequestShareRequest)(nil),               // 79: hermesh.relay.v1.RequestShareRequest
+	(*RequestShareResponse)(nil),              // 80: hermesh.relay.v1.RequestShareResponse
+	(*PublishShareRequest)(nil),               // 81: hermesh.relay.v1.PublishShareRequest
+	(*PublishShareResponse)(nil),              // 82: hermesh.relay.v1.PublishShareResponse
+	(*DeclineShareRequestRequest)(nil),        // 83: hermesh.relay.v1.DeclineShareRequestRequest
+	(*DeclineShareRequestResponse)(nil),       // 84: hermesh.relay.v1.DeclineShareRequestResponse
+	(*ListSharesRequest)(nil),                 // 85: hermesh.relay.v1.ListSharesRequest
+	(*ListSharesResponse)(nil),                // 86: hermesh.relay.v1.ListSharesResponse
+	(*EmailShareInvite)(nil),                  // 87: hermesh.relay.v1.EmailShareInvite
+	(*ShareEntry)(nil),                        // 88: hermesh.relay.v1.ShareEntry
+	(*PendingShareRequest)(nil),               // 89: hermesh.relay.v1.PendingShareRequest
+	(*ListSharedWithMeRequest)(nil),           // 90: hermesh.relay.v1.ListSharedWithMeRequest
+	(*ListSharedWithMeResponse)(nil),          // 91: hermesh.relay.v1.ListSharedWithMeResponse
+	(*EmailInviteForMe)(nil),                  // 92: hermesh.relay.v1.EmailInviteForMe
+	(*SharedWithMe)(nil),                      // 93: hermesh.relay.v1.SharedWithMe
+	(*DropShareRequest)(nil),                  // 94: hermesh.relay.v1.DropShareRequest
+	(*DropShareResponse)(nil),                 // 95: hermesh.relay.v1.DropShareResponse
+	(*SetAccountNameRequest)(nil),             // 96: hermesh.relay.v1.SetAccountNameRequest
+	(*SetAccountNameResponse)(nil),            // 97: hermesh.relay.v1.SetAccountNameResponse
+	(*ListClientsRequest)(nil),                // 98: hermesh.relay.v1.ListClientsRequest
+	(*ListClientsResponse)(nil),               // 99: hermesh.relay.v1.ListClientsResponse
+	(*PublishGrantRequest)(nil),               // 100: hermesh.relay.v1.PublishGrantRequest
+	(*PublishGrantResponse)(nil),              // 101: hermesh.relay.v1.PublishGrantResponse
+	(*PublishMachineCertRequest)(nil),         // 102: hermesh.relay.v1.PublishMachineCertRequest
+	(*PublishMachineCertResponse)(nil),        // 103: hermesh.relay.v1.PublishMachineCertResponse
+	(*RevokeRequest)(nil),                     // 104: hermesh.relay.v1.RevokeRequest
+	(*RevokeResponse)(nil),                    // 105: hermesh.relay.v1.RevokeResponse
+	(*PublishRootChainRequest)(nil),           // 106: hermesh.relay.v1.PublishRootChainRequest
+	(*PublishRootChainResponse)(nil),          // 107: hermesh.relay.v1.PublishRootChainResponse
+	(*EraseOwnerRequest)(nil),                 // 108: hermesh.relay.v1.EraseOwnerRequest
+	(*EraseOwnerResponse)(nil),                // 109: hermesh.relay.v1.EraseOwnerResponse
+	(*GetAccountRequest)(nil),                 // 110: hermesh.relay.v1.GetAccountRequest
+	(*GetAccountResponse)(nil),                // 111: hermesh.relay.v1.GetAccountResponse
+	(*GetMCPRequest)(nil),                     // 112: hermesh.relay.v1.GetMCPRequest
+	(*GetMCPResponse)(nil),                    // 113: hermesh.relay.v1.GetMCPResponse
+	(*WakeLinkRequest)(nil),                   // 114: hermesh.relay.v1.WakeLinkRequest
+	(*WakeLinkResponse)(nil),                  // 115: hermesh.relay.v1.WakeLinkResponse
+	(*SealedMessage)(nil),                     // 116: hermesh.relay.v1.SealedMessage
+	(*RegisterInboxRequest)(nil),              // 117: hermesh.relay.v1.RegisterInboxRequest
+	(*RegisterInboxResponse)(nil),             // 118: hermesh.relay.v1.RegisterInboxResponse
+	(*ContactsRequest)(nil),                   // 119: hermesh.relay.v1.ContactsRequest
+	(*ContactsResponse)(nil),                  // 120: hermesh.relay.v1.ContactsResponse
+	(*Woken)(nil),                             // 121: hermesh.relay.v1.Woken
+	(*SendSealedRequest)(nil),                 // 122: hermesh.relay.v1.SendSealedRequest
+	(*SendSealedResponse)(nil),                // 123: hermesh.relay.v1.SendSealedResponse
+	(*FetchMessagesRequest)(nil),              // 124: hermesh.relay.v1.FetchMessagesRequest
+	(*TakeMessagesRequest)(nil),               // 125: hermesh.relay.v1.TakeMessagesRequest
+	(*TakeMessagesResponse)(nil),              // 126: hermesh.relay.v1.TakeMessagesResponse
+	(*FetchMessagesResponse)(nil),             // 127: hermesh.relay.v1.FetchMessagesResponse
+	(*MessageAck)(nil),                        // 128: hermesh.relay.v1.MessageAck
+	(*AckMessagesRequest)(nil),                // 129: hermesh.relay.v1.AckMessagesRequest
+	(*AckMessagesResponse)(nil),               // 130: hermesh.relay.v1.AckMessagesResponse
+	(*WatchInboxRequest)(nil),                 // 131: hermesh.relay.v1.WatchInboxRequest
+	(*WatchInboxResponse)(nil),                // 132: hermesh.relay.v1.WatchInboxResponse
+	(*MessageStatusRequest)(nil),              // 133: hermesh.relay.v1.MessageStatusRequest
+	(*MessageState)(nil),                      // 134: hermesh.relay.v1.MessageState
+	(*MessageStatusResponse)(nil),             // 135: hermesh.relay.v1.MessageStatusResponse
+	(*SyncTarget)(nil),                        // 136: hermesh.relay.v1.SyncTarget
+	(*SyncTargets)(nil),                       // 137: hermesh.relay.v1.SyncTargets
+	(*RegisterSyncRequest)(nil),               // 138: hermesh.relay.v1.RegisterSyncRequest
+	(*RegisterSyncResponse)(nil),              // 139: hermesh.relay.v1.RegisterSyncResponse
+	(*AppendDeltaRequest)(nil),                // 140: hermesh.relay.v1.AppendDeltaRequest
+	(*AppendDeltaResponse)(nil),               // 141: hermesh.relay.v1.AppendDeltaResponse
+	(*StreamCursor)(nil),                      // 142: hermesh.relay.v1.StreamCursor
+	(*PullDeltasRequest)(nil),                 // 143: hermesh.relay.v1.PullDeltasRequest
+	(*DeltaRecord)(nil),                       // 144: hermesh.relay.v1.DeltaRecord
+	(*PullDeltasResponse)(nil),                // 145: hermesh.relay.v1.PullDeltasResponse
+	(*timestamppb.Timestamp)(nil),             // 146: google.protobuf.Timestamp
+	(*v1.Credentials)(nil),                    // 147: hermesh.identity.v1.Credentials
+	(*v1.RootChain)(nil),                      // 148: hermesh.identity.v1.RootChain
+	(*v1.Signed)(nil),                         // 149: hermesh.identity.v1.Signed
+	(*v1.RevocationList)(nil),                 // 150: hermesh.identity.v1.RevocationList
+	(*v11.ListPublishedSessionsResponse)(nil), // 151: hermesh.publish.v1.ListPublishedSessionsResponse
+	(*v1.Contact)(nil),                        // 152: hermesh.identity.v1.Contact
 }
 var file_hermesh_relay_v1_relay_proto_depIdxs = []int32{
 	146, // 0: hermesh.relay.v1.Challenge.server_time:type_name -> google.protobuf.Timestamp
@@ -8598,178 +8621,179 @@ var file_hermesh_relay_v1_relay_proto_depIdxs = []int32{
 	86,  // 65: hermesh.relay.v1.OwnerUpdate.shares:type_name -> hermesh.relay.v1.ListSharesResponse
 	91,  // 66: hermesh.relay.v1.OwnerUpdate.shared_with_me:type_name -> hermesh.relay.v1.ListSharedWithMeResponse
 	60,  // 67: hermesh.relay.v1.OwnerUpdate.activity:type_name -> hermesh.relay.v1.Activity
-	146, // 68: hermesh.relay.v1.OfferShareResponse.expires_at:type_name -> google.protobuf.Timestamp
-	72,  // 69: hermesh.relay.v1.LookupShareOfferResponse.sharer:type_name -> hermesh.relay.v1.Person
-	146, // 70: hermesh.relay.v1.LookupShareOfferResponse.expires_at:type_name -> google.protobuf.Timestamp
-	146, // 71: hermesh.relay.v1.InviteShareByEmailResponse.expires_at:type_name -> google.protobuf.Timestamp
-	149, // 72: hermesh.relay.v1.RequestShareRequest.request:type_name -> hermesh.identity.v1.Signed
-	149, // 73: hermesh.relay.v1.PublishShareRequest.share:type_name -> hermesh.identity.v1.Signed
-	88,  // 74: hermesh.relay.v1.ListSharesResponse.shares:type_name -> hermesh.relay.v1.ShareEntry
-	89,  // 75: hermesh.relay.v1.ListSharesResponse.requests:type_name -> hermesh.relay.v1.PendingShareRequest
-	87,  // 76: hermesh.relay.v1.ListSharesResponse.email_invites:type_name -> hermesh.relay.v1.EmailShareInvite
-	146, // 77: hermesh.relay.v1.EmailShareInvite.expires_at:type_name -> google.protobuf.Timestamp
-	149, // 78: hermesh.relay.v1.ShareEntry.share:type_name -> hermesh.identity.v1.Signed
-	72,  // 79: hermesh.relay.v1.ShareEntry.person:type_name -> hermesh.relay.v1.Person
-	149, // 80: hermesh.relay.v1.PendingShareRequest.request:type_name -> hermesh.identity.v1.Signed
-	72,  // 81: hermesh.relay.v1.PendingShareRequest.requester:type_name -> hermesh.relay.v1.Person
-	146, // 82: hermesh.relay.v1.PendingShareRequest.expires_at:type_name -> google.protobuf.Timestamp
-	93,  // 83: hermesh.relay.v1.ListSharedWithMeResponse.shares:type_name -> hermesh.relay.v1.SharedWithMe
-	92,  // 84: hermesh.relay.v1.ListSharedWithMeResponse.email_invites:type_name -> hermesh.relay.v1.EmailInviteForMe
-	72,  // 85: hermesh.relay.v1.EmailInviteForMe.sharer:type_name -> hermesh.relay.v1.Person
-	146, // 86: hermesh.relay.v1.EmailInviteForMe.expires_at:type_name -> google.protobuf.Timestamp
-	149, // 87: hermesh.relay.v1.SharedWithMe.share:type_name -> hermesh.identity.v1.Signed
-	148, // 88: hermesh.relay.v1.SharedWithMe.sharer_chain:type_name -> hermesh.identity.v1.RootChain
-	72,  // 89: hermesh.relay.v1.SharedWithMe.sharer:type_name -> hermesh.relay.v1.Person
-	149, // 90: hermesh.relay.v1.SharedWithMe.machine_cert:type_name -> hermesh.identity.v1.Signed
-	72,  // 91: hermesh.relay.v1.SharedWithMe.others:type_name -> hermesh.relay.v1.Person
-	149, // 92: hermesh.relay.v1.SharedWithMe.request:type_name -> hermesh.identity.v1.Signed
-	17,  // 93: hermesh.relay.v1.ListClientsResponse.clients:type_name -> hermesh.relay.v1.ClientEntry
-	149, // 94: hermesh.relay.v1.PublishGrantRequest.grant:type_name -> hermesh.identity.v1.Signed
-	149, // 95: hermesh.relay.v1.PublishMachineCertRequest.machine_cert:type_name -> hermesh.identity.v1.Signed
-	150, // 96: hermesh.relay.v1.RevokeRequest.revocations:type_name -> hermesh.identity.v1.RevocationList
-	148, // 97: hermesh.relay.v1.PublishRootChainRequest.root_chain:type_name -> hermesh.identity.v1.RootChain
-	149, // 98: hermesh.relay.v1.EraseOwnerRequest.order:type_name -> hermesh.identity.v1.Signed
-	146, // 99: hermesh.relay.v1.WakeLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
-	146, // 100: hermesh.relay.v1.SealedMessage.received_at:type_name -> google.protobuf.Timestamp
-	149, // 101: hermesh.relay.v1.RegisterInboxRequest.registration:type_name -> hermesh.identity.v1.Signed
-	151, // 102: hermesh.relay.v1.ContactsResponse.contacts:type_name -> hermesh.identity.v1.Contact
-	148, // 103: hermesh.relay.v1.ContactsResponse.root_chain:type_name -> hermesh.identity.v1.RootChain
-	121, // 104: hermesh.relay.v1.ContactsResponse.woken:type_name -> hermesh.relay.v1.Woken
-	116, // 105: hermesh.relay.v1.SendSealedRequest.message:type_name -> hermesh.relay.v1.SealedMessage
-	116, // 106: hermesh.relay.v1.FetchMessagesResponse.messages:type_name -> hermesh.relay.v1.SealedMessage
-	128, // 107: hermesh.relay.v1.AckMessagesRequest.acks:type_name -> hermesh.relay.v1.MessageAck
-	146, // 108: hermesh.relay.v1.MessageState.at:type_name -> google.protobuf.Timestamp
-	134, // 109: hermesh.relay.v1.MessageStatusResponse.states:type_name -> hermesh.relay.v1.MessageState
-	149, // 110: hermesh.relay.v1.SyncTarget.registration:type_name -> hermesh.identity.v1.Signed
-	149, // 111: hermesh.relay.v1.SyncTarget.device_cert:type_name -> hermesh.identity.v1.Signed
-	136, // 112: hermesh.relay.v1.SyncTargets.targets:type_name -> hermesh.relay.v1.SyncTarget
-	149, // 113: hermesh.relay.v1.RegisterSyncRequest.registration:type_name -> hermesh.identity.v1.Signed
-	149, // 114: hermesh.relay.v1.AppendDeltaRequest.envelope:type_name -> hermesh.identity.v1.Signed
-	142, // 115: hermesh.relay.v1.PullDeltasRequest.cursors:type_name -> hermesh.relay.v1.StreamCursor
-	149, // 116: hermesh.relay.v1.DeltaRecord.envelope:type_name -> hermesh.identity.v1.Signed
-	146, // 117: hermesh.relay.v1.DeltaRecord.stored_at:type_name -> google.protobuf.Timestamp
-	144, // 118: hermesh.relay.v1.PullDeltasResponse.deltas:type_name -> hermesh.relay.v1.DeltaRecord
-	6,   // 119: hermesh.relay.v1.RelayPublicService.GetInfo:input_type -> hermesh.relay.v1.GetInfoRequest
-	10,  // 120: hermesh.relay.v1.RelayPublicService.Claim:input_type -> hermesh.relay.v1.ClaimRequest
-	12,  // 121: hermesh.relay.v1.RelayPublicService.SubmitPairing:input_type -> hermesh.relay.v1.SubmitPairingRequest
-	14,  // 122: hermesh.relay.v1.RelayPublicService.WaitPairing:input_type -> hermesh.relay.v1.WaitPairingRequest
-	8,   // 123: hermesh.relay.v1.RelayPublicService.AckErase:input_type -> hermesh.relay.v1.AckEraseRequest
-	29,  // 124: hermesh.relay.v1.MachineControlService.ReportStatus:input_type -> hermesh.relay.v1.ReportStatusRequest
-	31,  // 125: hermesh.relay.v1.MachineControlService.WatchUpdates:input_type -> hermesh.relay.v1.WatchUpdatesRequest
-	21,  // 126: hermesh.relay.v1.MachineControlService.Leave:input_type -> hermesh.relay.v1.LeaveRequest
-	22,  // 127: hermesh.relay.v1.MachineControlService.Notify:input_type -> hermesh.relay.v1.NotifyRequest
-	18,  // 128: hermesh.relay.v1.MachineControlService.GetScreenServers:input_type -> hermesh.relay.v1.GetScreenServersRequest
-	140, // 129: hermesh.relay.v1.MachineControlService.AppendDelta:input_type -> hermesh.relay.v1.AppendDeltaRequest
-	35,  // 130: hermesh.relay.v1.ClientControlService.WhoAmI:input_type -> hermesh.relay.v1.WhoAmIRequest
-	37,  // 131: hermesh.relay.v1.ClientControlService.ListMachines:input_type -> hermesh.relay.v1.ListMachinesRequest
-	39,  // 132: hermesh.relay.v1.ClientControlService.GetLatestGrant:input_type -> hermesh.relay.v1.GetLatestGrantRequest
-	61,  // 133: hermesh.relay.v1.OwnerControlService.GetPairingRequest:input_type -> hermesh.relay.v1.GetPairingRequestRequest
-	65,  // 134: hermesh.relay.v1.OwnerControlService.ListPairingRequests:input_type -> hermesh.relay.v1.ListPairingRequestsRequest
-	63,  // 135: hermesh.relay.v1.OwnerControlService.ClaimPairingRequest:input_type -> hermesh.relay.v1.ClaimPairingRequestRequest
-	68,  // 136: hermesh.relay.v1.OwnerControlService.CompletePairing:input_type -> hermesh.relay.v1.CompletePairingRequest
-	37,  // 137: hermesh.relay.v1.OwnerControlService.ListMachines:input_type -> hermesh.relay.v1.ListMachinesRequest
-	98,  // 138: hermesh.relay.v1.OwnerControlService.ListClients:input_type -> hermesh.relay.v1.ListClientsRequest
-	70,  // 139: hermesh.relay.v1.OwnerControlService.WatchOwner:input_type -> hermesh.relay.v1.WatchOwnerRequest
-	100, // 140: hermesh.relay.v1.OwnerControlService.PublishGrant:input_type -> hermesh.relay.v1.PublishGrantRequest
-	102, // 141: hermesh.relay.v1.OwnerControlService.PublishMachineCert:input_type -> hermesh.relay.v1.PublishMachineCertRequest
-	104, // 142: hermesh.relay.v1.OwnerControlService.Revoke:input_type -> hermesh.relay.v1.RevokeRequest
-	106, // 143: hermesh.relay.v1.OwnerControlService.PublishRootChain:input_type -> hermesh.relay.v1.PublishRootChainRequest
-	108, // 144: hermesh.relay.v1.OwnerControlService.EraseOwner:input_type -> hermesh.relay.v1.EraseOwnerRequest
-	110, // 145: hermesh.relay.v1.OwnerControlService.GetAccount:input_type -> hermesh.relay.v1.GetAccountRequest
-	112, // 146: hermesh.relay.v1.OwnerControlService.GetMCP:input_type -> hermesh.relay.v1.GetMCPRequest
-	56,  // 147: hermesh.relay.v1.OwnerControlService.RegisterPush:input_type -> hermesh.relay.v1.RegisterPushRequest
-	58,  // 148: hermesh.relay.v1.OwnerControlService.ReportActivity:input_type -> hermesh.relay.v1.ReportActivityRequest
-	54,  // 149: hermesh.relay.v1.OwnerControlService.PublishCards:input_type -> hermesh.relay.v1.PublishCardsRequest
-	44,  // 150: hermesh.relay.v1.OwnerControlService.ListWakes:input_type -> hermesh.relay.v1.ListWakesRequest
-	46,  // 151: hermesh.relay.v1.OwnerControlService.SetWake:input_type -> hermesh.relay.v1.SetWakeRequest
-	48,  // 152: hermesh.relay.v1.OwnerControlService.CheckWake:input_type -> hermesh.relay.v1.CheckWakeRequest
-	50,  // 153: hermesh.relay.v1.OwnerControlService.ClearWake:input_type -> hermesh.relay.v1.ClearWakeRequest
-	52,  // 154: hermesh.relay.v1.OwnerControlService.OpenWakeLink:input_type -> hermesh.relay.v1.OpenWakeLinkRequest
-	18,  // 155: hermesh.relay.v1.OwnerControlService.GetScreenServers:input_type -> hermesh.relay.v1.GetScreenServersRequest
-	138, // 156: hermesh.relay.v1.OwnerControlService.RegisterSync:input_type -> hermesh.relay.v1.RegisterSyncRequest
-	143, // 157: hermesh.relay.v1.OwnerControlService.PullDeltas:input_type -> hermesh.relay.v1.PullDeltasRequest
-	73,  // 158: hermesh.relay.v1.OwnerControlService.OfferShare:input_type -> hermesh.relay.v1.OfferShareRequest
-	75,  // 159: hermesh.relay.v1.OwnerControlService.LookupShareOffer:input_type -> hermesh.relay.v1.LookupShareOfferRequest
-	79,  // 160: hermesh.relay.v1.OwnerControlService.RequestShare:input_type -> hermesh.relay.v1.RequestShareRequest
-	81,  // 161: hermesh.relay.v1.OwnerControlService.PublishShare:input_type -> hermesh.relay.v1.PublishShareRequest
-	83,  // 162: hermesh.relay.v1.OwnerControlService.DeclineShareRequest:input_type -> hermesh.relay.v1.DeclineShareRequestRequest
-	85,  // 163: hermesh.relay.v1.OwnerControlService.ListShares:input_type -> hermesh.relay.v1.ListSharesRequest
-	90,  // 164: hermesh.relay.v1.OwnerControlService.ListSharedWithMe:input_type -> hermesh.relay.v1.ListSharedWithMeRequest
-	94,  // 165: hermesh.relay.v1.OwnerControlService.DropShare:input_type -> hermesh.relay.v1.DropShareRequest
-	77,  // 166: hermesh.relay.v1.OwnerControlService.InviteShareByEmail:input_type -> hermesh.relay.v1.InviteShareByEmailRequest
-	96,  // 167: hermesh.relay.v1.OwnerControlService.SetAccountName:input_type -> hermesh.relay.v1.SetAccountNameRequest
-	117, // 168: hermesh.relay.v1.MessageService.Register:input_type -> hermesh.relay.v1.RegisterInboxRequest
-	119, // 169: hermesh.relay.v1.MessageService.Contacts:input_type -> hermesh.relay.v1.ContactsRequest
-	122, // 170: hermesh.relay.v1.MessageService.Send:input_type -> hermesh.relay.v1.SendSealedRequest
-	124, // 171: hermesh.relay.v1.MessageService.Fetch:input_type -> hermesh.relay.v1.FetchMessagesRequest
-	125, // 172: hermesh.relay.v1.MessageService.Take:input_type -> hermesh.relay.v1.TakeMessagesRequest
-	129, // 173: hermesh.relay.v1.MessageService.Ack:input_type -> hermesh.relay.v1.AckMessagesRequest
-	131, // 174: hermesh.relay.v1.MessageService.Watch:input_type -> hermesh.relay.v1.WatchInboxRequest
-	133, // 175: hermesh.relay.v1.MessageService.Status:input_type -> hermesh.relay.v1.MessageStatusRequest
-	114, // 176: hermesh.relay.v1.MessageService.WakeLink:input_type -> hermesh.relay.v1.WakeLinkRequest
-	7,   // 177: hermesh.relay.v1.RelayPublicService.GetInfo:output_type -> hermesh.relay.v1.GetInfoResponse
-	11,  // 178: hermesh.relay.v1.RelayPublicService.Claim:output_type -> hermesh.relay.v1.ClaimResponse
-	13,  // 179: hermesh.relay.v1.RelayPublicService.SubmitPairing:output_type -> hermesh.relay.v1.SubmitPairingResponse
-	15,  // 180: hermesh.relay.v1.RelayPublicService.WaitPairing:output_type -> hermesh.relay.v1.WaitPairingResponse
-	9,   // 181: hermesh.relay.v1.RelayPublicService.AckErase:output_type -> hermesh.relay.v1.AckEraseResponse
-	30,  // 182: hermesh.relay.v1.MachineControlService.ReportStatus:output_type -> hermesh.relay.v1.ReportStatusResponse
-	32,  // 183: hermesh.relay.v1.MachineControlService.WatchUpdates:output_type -> hermesh.relay.v1.MachineUpdate
-	28,  // 184: hermesh.relay.v1.MachineControlService.Leave:output_type -> hermesh.relay.v1.LeaveResponse
-	24,  // 185: hermesh.relay.v1.MachineControlService.Notify:output_type -> hermesh.relay.v1.NotifyResponse
-	19,  // 186: hermesh.relay.v1.MachineControlService.GetScreenServers:output_type -> hermesh.relay.v1.GetScreenServersResponse
-	141, // 187: hermesh.relay.v1.MachineControlService.AppendDelta:output_type -> hermesh.relay.v1.AppendDeltaResponse
-	36,  // 188: hermesh.relay.v1.ClientControlService.WhoAmI:output_type -> hermesh.relay.v1.WhoAmIResponse
-	38,  // 189: hermesh.relay.v1.ClientControlService.ListMachines:output_type -> hermesh.relay.v1.ListMachinesResponse
-	40,  // 190: hermesh.relay.v1.ClientControlService.GetLatestGrant:output_type -> hermesh.relay.v1.GetLatestGrantResponse
-	62,  // 191: hermesh.relay.v1.OwnerControlService.GetPairingRequest:output_type -> hermesh.relay.v1.GetPairingRequestResponse
-	66,  // 192: hermesh.relay.v1.OwnerControlService.ListPairingRequests:output_type -> hermesh.relay.v1.ListPairingRequestsResponse
-	64,  // 193: hermesh.relay.v1.OwnerControlService.ClaimPairingRequest:output_type -> hermesh.relay.v1.ClaimPairingRequestResponse
-	69,  // 194: hermesh.relay.v1.OwnerControlService.CompletePairing:output_type -> hermesh.relay.v1.CompletePairingResponse
-	38,  // 195: hermesh.relay.v1.OwnerControlService.ListMachines:output_type -> hermesh.relay.v1.ListMachinesResponse
-	99,  // 196: hermesh.relay.v1.OwnerControlService.ListClients:output_type -> hermesh.relay.v1.ListClientsResponse
-	71,  // 197: hermesh.relay.v1.OwnerControlService.WatchOwner:output_type -> hermesh.relay.v1.OwnerUpdate
-	101, // 198: hermesh.relay.v1.OwnerControlService.PublishGrant:output_type -> hermesh.relay.v1.PublishGrantResponse
-	103, // 199: hermesh.relay.v1.OwnerControlService.PublishMachineCert:output_type -> hermesh.relay.v1.PublishMachineCertResponse
-	105, // 200: hermesh.relay.v1.OwnerControlService.Revoke:output_type -> hermesh.relay.v1.RevokeResponse
-	107, // 201: hermesh.relay.v1.OwnerControlService.PublishRootChain:output_type -> hermesh.relay.v1.PublishRootChainResponse
-	109, // 202: hermesh.relay.v1.OwnerControlService.EraseOwner:output_type -> hermesh.relay.v1.EraseOwnerResponse
-	111, // 203: hermesh.relay.v1.OwnerControlService.GetAccount:output_type -> hermesh.relay.v1.GetAccountResponse
-	113, // 204: hermesh.relay.v1.OwnerControlService.GetMCP:output_type -> hermesh.relay.v1.GetMCPResponse
-	57,  // 205: hermesh.relay.v1.OwnerControlService.RegisterPush:output_type -> hermesh.relay.v1.RegisterPushResponse
-	59,  // 206: hermesh.relay.v1.OwnerControlService.ReportActivity:output_type -> hermesh.relay.v1.ReportActivityResponse
-	55,  // 207: hermesh.relay.v1.OwnerControlService.PublishCards:output_type -> hermesh.relay.v1.PublishCardsResponse
-	45,  // 208: hermesh.relay.v1.OwnerControlService.ListWakes:output_type -> hermesh.relay.v1.ListWakesResponse
-	47,  // 209: hermesh.relay.v1.OwnerControlService.SetWake:output_type -> hermesh.relay.v1.SetWakeResponse
-	49,  // 210: hermesh.relay.v1.OwnerControlService.CheckWake:output_type -> hermesh.relay.v1.CheckWakeResponse
-	51,  // 211: hermesh.relay.v1.OwnerControlService.ClearWake:output_type -> hermesh.relay.v1.ClearWakeResponse
-	53,  // 212: hermesh.relay.v1.OwnerControlService.OpenWakeLink:output_type -> hermesh.relay.v1.OpenWakeLinkResponse
-	19,  // 213: hermesh.relay.v1.OwnerControlService.GetScreenServers:output_type -> hermesh.relay.v1.GetScreenServersResponse
-	139, // 214: hermesh.relay.v1.OwnerControlService.RegisterSync:output_type -> hermesh.relay.v1.RegisterSyncResponse
-	145, // 215: hermesh.relay.v1.OwnerControlService.PullDeltas:output_type -> hermesh.relay.v1.PullDeltasResponse
-	74,  // 216: hermesh.relay.v1.OwnerControlService.OfferShare:output_type -> hermesh.relay.v1.OfferShareResponse
-	76,  // 217: hermesh.relay.v1.OwnerControlService.LookupShareOffer:output_type -> hermesh.relay.v1.LookupShareOfferResponse
-	80,  // 218: hermesh.relay.v1.OwnerControlService.RequestShare:output_type -> hermesh.relay.v1.RequestShareResponse
-	82,  // 219: hermesh.relay.v1.OwnerControlService.PublishShare:output_type -> hermesh.relay.v1.PublishShareResponse
-	84,  // 220: hermesh.relay.v1.OwnerControlService.DeclineShareRequest:output_type -> hermesh.relay.v1.DeclineShareRequestResponse
-	86,  // 221: hermesh.relay.v1.OwnerControlService.ListShares:output_type -> hermesh.relay.v1.ListSharesResponse
-	91,  // 222: hermesh.relay.v1.OwnerControlService.ListSharedWithMe:output_type -> hermesh.relay.v1.ListSharedWithMeResponse
-	95,  // 223: hermesh.relay.v1.OwnerControlService.DropShare:output_type -> hermesh.relay.v1.DropShareResponse
-	78,  // 224: hermesh.relay.v1.OwnerControlService.InviteShareByEmail:output_type -> hermesh.relay.v1.InviteShareByEmailResponse
-	97,  // 225: hermesh.relay.v1.OwnerControlService.SetAccountName:output_type -> hermesh.relay.v1.SetAccountNameResponse
-	118, // 226: hermesh.relay.v1.MessageService.Register:output_type -> hermesh.relay.v1.RegisterInboxResponse
-	120, // 227: hermesh.relay.v1.MessageService.Contacts:output_type -> hermesh.relay.v1.ContactsResponse
-	123, // 228: hermesh.relay.v1.MessageService.Send:output_type -> hermesh.relay.v1.SendSealedResponse
-	127, // 229: hermesh.relay.v1.MessageService.Fetch:output_type -> hermesh.relay.v1.FetchMessagesResponse
-	126, // 230: hermesh.relay.v1.MessageService.Take:output_type -> hermesh.relay.v1.TakeMessagesResponse
-	130, // 231: hermesh.relay.v1.MessageService.Ack:output_type -> hermesh.relay.v1.AckMessagesResponse
-	132, // 232: hermesh.relay.v1.MessageService.Watch:output_type -> hermesh.relay.v1.WatchInboxResponse
-	135, // 233: hermesh.relay.v1.MessageService.Status:output_type -> hermesh.relay.v1.MessageStatusResponse
-	115, // 234: hermesh.relay.v1.MessageService.WakeLink:output_type -> hermesh.relay.v1.WakeLinkResponse
-	177, // [177:235] is the sub-list for method output_type
-	119, // [119:177] is the sub-list for method input_type
-	119, // [119:119] is the sub-list for extension type_name
-	119, // [119:119] is the sub-list for extension extendee
-	0,   // [0:119] is the sub-list for field type_name
+	151, // 68: hermesh.relay.v1.OwnerUpdate.published_sessions:type_name -> hermesh.publish.v1.ListPublishedSessionsResponse
+	146, // 69: hermesh.relay.v1.OfferShareResponse.expires_at:type_name -> google.protobuf.Timestamp
+	72,  // 70: hermesh.relay.v1.LookupShareOfferResponse.sharer:type_name -> hermesh.relay.v1.Person
+	146, // 71: hermesh.relay.v1.LookupShareOfferResponse.expires_at:type_name -> google.protobuf.Timestamp
+	146, // 72: hermesh.relay.v1.InviteShareByEmailResponse.expires_at:type_name -> google.protobuf.Timestamp
+	149, // 73: hermesh.relay.v1.RequestShareRequest.request:type_name -> hermesh.identity.v1.Signed
+	149, // 74: hermesh.relay.v1.PublishShareRequest.share:type_name -> hermesh.identity.v1.Signed
+	88,  // 75: hermesh.relay.v1.ListSharesResponse.shares:type_name -> hermesh.relay.v1.ShareEntry
+	89,  // 76: hermesh.relay.v1.ListSharesResponse.requests:type_name -> hermesh.relay.v1.PendingShareRequest
+	87,  // 77: hermesh.relay.v1.ListSharesResponse.email_invites:type_name -> hermesh.relay.v1.EmailShareInvite
+	146, // 78: hermesh.relay.v1.EmailShareInvite.expires_at:type_name -> google.protobuf.Timestamp
+	149, // 79: hermesh.relay.v1.ShareEntry.share:type_name -> hermesh.identity.v1.Signed
+	72,  // 80: hermesh.relay.v1.ShareEntry.person:type_name -> hermesh.relay.v1.Person
+	149, // 81: hermesh.relay.v1.PendingShareRequest.request:type_name -> hermesh.identity.v1.Signed
+	72,  // 82: hermesh.relay.v1.PendingShareRequest.requester:type_name -> hermesh.relay.v1.Person
+	146, // 83: hermesh.relay.v1.PendingShareRequest.expires_at:type_name -> google.protobuf.Timestamp
+	93,  // 84: hermesh.relay.v1.ListSharedWithMeResponse.shares:type_name -> hermesh.relay.v1.SharedWithMe
+	92,  // 85: hermesh.relay.v1.ListSharedWithMeResponse.email_invites:type_name -> hermesh.relay.v1.EmailInviteForMe
+	72,  // 86: hermesh.relay.v1.EmailInviteForMe.sharer:type_name -> hermesh.relay.v1.Person
+	146, // 87: hermesh.relay.v1.EmailInviteForMe.expires_at:type_name -> google.protobuf.Timestamp
+	149, // 88: hermesh.relay.v1.SharedWithMe.share:type_name -> hermesh.identity.v1.Signed
+	148, // 89: hermesh.relay.v1.SharedWithMe.sharer_chain:type_name -> hermesh.identity.v1.RootChain
+	72,  // 90: hermesh.relay.v1.SharedWithMe.sharer:type_name -> hermesh.relay.v1.Person
+	149, // 91: hermesh.relay.v1.SharedWithMe.machine_cert:type_name -> hermesh.identity.v1.Signed
+	72,  // 92: hermesh.relay.v1.SharedWithMe.others:type_name -> hermesh.relay.v1.Person
+	149, // 93: hermesh.relay.v1.SharedWithMe.request:type_name -> hermesh.identity.v1.Signed
+	17,  // 94: hermesh.relay.v1.ListClientsResponse.clients:type_name -> hermesh.relay.v1.ClientEntry
+	149, // 95: hermesh.relay.v1.PublishGrantRequest.grant:type_name -> hermesh.identity.v1.Signed
+	149, // 96: hermesh.relay.v1.PublishMachineCertRequest.machine_cert:type_name -> hermesh.identity.v1.Signed
+	150, // 97: hermesh.relay.v1.RevokeRequest.revocations:type_name -> hermesh.identity.v1.RevocationList
+	148, // 98: hermesh.relay.v1.PublishRootChainRequest.root_chain:type_name -> hermesh.identity.v1.RootChain
+	149, // 99: hermesh.relay.v1.EraseOwnerRequest.order:type_name -> hermesh.identity.v1.Signed
+	146, // 100: hermesh.relay.v1.WakeLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
+	146, // 101: hermesh.relay.v1.SealedMessage.received_at:type_name -> google.protobuf.Timestamp
+	149, // 102: hermesh.relay.v1.RegisterInboxRequest.registration:type_name -> hermesh.identity.v1.Signed
+	152, // 103: hermesh.relay.v1.ContactsResponse.contacts:type_name -> hermesh.identity.v1.Contact
+	148, // 104: hermesh.relay.v1.ContactsResponse.root_chain:type_name -> hermesh.identity.v1.RootChain
+	121, // 105: hermesh.relay.v1.ContactsResponse.woken:type_name -> hermesh.relay.v1.Woken
+	116, // 106: hermesh.relay.v1.SendSealedRequest.message:type_name -> hermesh.relay.v1.SealedMessage
+	116, // 107: hermesh.relay.v1.FetchMessagesResponse.messages:type_name -> hermesh.relay.v1.SealedMessage
+	128, // 108: hermesh.relay.v1.AckMessagesRequest.acks:type_name -> hermesh.relay.v1.MessageAck
+	146, // 109: hermesh.relay.v1.MessageState.at:type_name -> google.protobuf.Timestamp
+	134, // 110: hermesh.relay.v1.MessageStatusResponse.states:type_name -> hermesh.relay.v1.MessageState
+	149, // 111: hermesh.relay.v1.SyncTarget.registration:type_name -> hermesh.identity.v1.Signed
+	149, // 112: hermesh.relay.v1.SyncTarget.device_cert:type_name -> hermesh.identity.v1.Signed
+	136, // 113: hermesh.relay.v1.SyncTargets.targets:type_name -> hermesh.relay.v1.SyncTarget
+	149, // 114: hermesh.relay.v1.RegisterSyncRequest.registration:type_name -> hermesh.identity.v1.Signed
+	149, // 115: hermesh.relay.v1.AppendDeltaRequest.envelope:type_name -> hermesh.identity.v1.Signed
+	142, // 116: hermesh.relay.v1.PullDeltasRequest.cursors:type_name -> hermesh.relay.v1.StreamCursor
+	149, // 117: hermesh.relay.v1.DeltaRecord.envelope:type_name -> hermesh.identity.v1.Signed
+	146, // 118: hermesh.relay.v1.DeltaRecord.stored_at:type_name -> google.protobuf.Timestamp
+	144, // 119: hermesh.relay.v1.PullDeltasResponse.deltas:type_name -> hermesh.relay.v1.DeltaRecord
+	6,   // 120: hermesh.relay.v1.RelayPublicService.GetInfo:input_type -> hermesh.relay.v1.GetInfoRequest
+	10,  // 121: hermesh.relay.v1.RelayPublicService.Claim:input_type -> hermesh.relay.v1.ClaimRequest
+	12,  // 122: hermesh.relay.v1.RelayPublicService.SubmitPairing:input_type -> hermesh.relay.v1.SubmitPairingRequest
+	14,  // 123: hermesh.relay.v1.RelayPublicService.WaitPairing:input_type -> hermesh.relay.v1.WaitPairingRequest
+	8,   // 124: hermesh.relay.v1.RelayPublicService.AckErase:input_type -> hermesh.relay.v1.AckEraseRequest
+	29,  // 125: hermesh.relay.v1.MachineControlService.ReportStatus:input_type -> hermesh.relay.v1.ReportStatusRequest
+	31,  // 126: hermesh.relay.v1.MachineControlService.WatchUpdates:input_type -> hermesh.relay.v1.WatchUpdatesRequest
+	21,  // 127: hermesh.relay.v1.MachineControlService.Leave:input_type -> hermesh.relay.v1.LeaveRequest
+	22,  // 128: hermesh.relay.v1.MachineControlService.Notify:input_type -> hermesh.relay.v1.NotifyRequest
+	18,  // 129: hermesh.relay.v1.MachineControlService.GetScreenServers:input_type -> hermesh.relay.v1.GetScreenServersRequest
+	140, // 130: hermesh.relay.v1.MachineControlService.AppendDelta:input_type -> hermesh.relay.v1.AppendDeltaRequest
+	35,  // 131: hermesh.relay.v1.ClientControlService.WhoAmI:input_type -> hermesh.relay.v1.WhoAmIRequest
+	37,  // 132: hermesh.relay.v1.ClientControlService.ListMachines:input_type -> hermesh.relay.v1.ListMachinesRequest
+	39,  // 133: hermesh.relay.v1.ClientControlService.GetLatestGrant:input_type -> hermesh.relay.v1.GetLatestGrantRequest
+	61,  // 134: hermesh.relay.v1.OwnerControlService.GetPairingRequest:input_type -> hermesh.relay.v1.GetPairingRequestRequest
+	65,  // 135: hermesh.relay.v1.OwnerControlService.ListPairingRequests:input_type -> hermesh.relay.v1.ListPairingRequestsRequest
+	63,  // 136: hermesh.relay.v1.OwnerControlService.ClaimPairingRequest:input_type -> hermesh.relay.v1.ClaimPairingRequestRequest
+	68,  // 137: hermesh.relay.v1.OwnerControlService.CompletePairing:input_type -> hermesh.relay.v1.CompletePairingRequest
+	37,  // 138: hermesh.relay.v1.OwnerControlService.ListMachines:input_type -> hermesh.relay.v1.ListMachinesRequest
+	98,  // 139: hermesh.relay.v1.OwnerControlService.ListClients:input_type -> hermesh.relay.v1.ListClientsRequest
+	70,  // 140: hermesh.relay.v1.OwnerControlService.WatchOwner:input_type -> hermesh.relay.v1.WatchOwnerRequest
+	100, // 141: hermesh.relay.v1.OwnerControlService.PublishGrant:input_type -> hermesh.relay.v1.PublishGrantRequest
+	102, // 142: hermesh.relay.v1.OwnerControlService.PublishMachineCert:input_type -> hermesh.relay.v1.PublishMachineCertRequest
+	104, // 143: hermesh.relay.v1.OwnerControlService.Revoke:input_type -> hermesh.relay.v1.RevokeRequest
+	106, // 144: hermesh.relay.v1.OwnerControlService.PublishRootChain:input_type -> hermesh.relay.v1.PublishRootChainRequest
+	108, // 145: hermesh.relay.v1.OwnerControlService.EraseOwner:input_type -> hermesh.relay.v1.EraseOwnerRequest
+	110, // 146: hermesh.relay.v1.OwnerControlService.GetAccount:input_type -> hermesh.relay.v1.GetAccountRequest
+	112, // 147: hermesh.relay.v1.OwnerControlService.GetMCP:input_type -> hermesh.relay.v1.GetMCPRequest
+	56,  // 148: hermesh.relay.v1.OwnerControlService.RegisterPush:input_type -> hermesh.relay.v1.RegisterPushRequest
+	58,  // 149: hermesh.relay.v1.OwnerControlService.ReportActivity:input_type -> hermesh.relay.v1.ReportActivityRequest
+	54,  // 150: hermesh.relay.v1.OwnerControlService.PublishCards:input_type -> hermesh.relay.v1.PublishCardsRequest
+	44,  // 151: hermesh.relay.v1.OwnerControlService.ListWakes:input_type -> hermesh.relay.v1.ListWakesRequest
+	46,  // 152: hermesh.relay.v1.OwnerControlService.SetWake:input_type -> hermesh.relay.v1.SetWakeRequest
+	48,  // 153: hermesh.relay.v1.OwnerControlService.CheckWake:input_type -> hermesh.relay.v1.CheckWakeRequest
+	50,  // 154: hermesh.relay.v1.OwnerControlService.ClearWake:input_type -> hermesh.relay.v1.ClearWakeRequest
+	52,  // 155: hermesh.relay.v1.OwnerControlService.OpenWakeLink:input_type -> hermesh.relay.v1.OpenWakeLinkRequest
+	18,  // 156: hermesh.relay.v1.OwnerControlService.GetScreenServers:input_type -> hermesh.relay.v1.GetScreenServersRequest
+	138, // 157: hermesh.relay.v1.OwnerControlService.RegisterSync:input_type -> hermesh.relay.v1.RegisterSyncRequest
+	143, // 158: hermesh.relay.v1.OwnerControlService.PullDeltas:input_type -> hermesh.relay.v1.PullDeltasRequest
+	73,  // 159: hermesh.relay.v1.OwnerControlService.OfferShare:input_type -> hermesh.relay.v1.OfferShareRequest
+	75,  // 160: hermesh.relay.v1.OwnerControlService.LookupShareOffer:input_type -> hermesh.relay.v1.LookupShareOfferRequest
+	79,  // 161: hermesh.relay.v1.OwnerControlService.RequestShare:input_type -> hermesh.relay.v1.RequestShareRequest
+	81,  // 162: hermesh.relay.v1.OwnerControlService.PublishShare:input_type -> hermesh.relay.v1.PublishShareRequest
+	83,  // 163: hermesh.relay.v1.OwnerControlService.DeclineShareRequest:input_type -> hermesh.relay.v1.DeclineShareRequestRequest
+	85,  // 164: hermesh.relay.v1.OwnerControlService.ListShares:input_type -> hermesh.relay.v1.ListSharesRequest
+	90,  // 165: hermesh.relay.v1.OwnerControlService.ListSharedWithMe:input_type -> hermesh.relay.v1.ListSharedWithMeRequest
+	94,  // 166: hermesh.relay.v1.OwnerControlService.DropShare:input_type -> hermesh.relay.v1.DropShareRequest
+	77,  // 167: hermesh.relay.v1.OwnerControlService.InviteShareByEmail:input_type -> hermesh.relay.v1.InviteShareByEmailRequest
+	96,  // 168: hermesh.relay.v1.OwnerControlService.SetAccountName:input_type -> hermesh.relay.v1.SetAccountNameRequest
+	117, // 169: hermesh.relay.v1.MessageService.Register:input_type -> hermesh.relay.v1.RegisterInboxRequest
+	119, // 170: hermesh.relay.v1.MessageService.Contacts:input_type -> hermesh.relay.v1.ContactsRequest
+	122, // 171: hermesh.relay.v1.MessageService.Send:input_type -> hermesh.relay.v1.SendSealedRequest
+	124, // 172: hermesh.relay.v1.MessageService.Fetch:input_type -> hermesh.relay.v1.FetchMessagesRequest
+	125, // 173: hermesh.relay.v1.MessageService.Take:input_type -> hermesh.relay.v1.TakeMessagesRequest
+	129, // 174: hermesh.relay.v1.MessageService.Ack:input_type -> hermesh.relay.v1.AckMessagesRequest
+	131, // 175: hermesh.relay.v1.MessageService.Watch:input_type -> hermesh.relay.v1.WatchInboxRequest
+	133, // 176: hermesh.relay.v1.MessageService.Status:input_type -> hermesh.relay.v1.MessageStatusRequest
+	114, // 177: hermesh.relay.v1.MessageService.WakeLink:input_type -> hermesh.relay.v1.WakeLinkRequest
+	7,   // 178: hermesh.relay.v1.RelayPublicService.GetInfo:output_type -> hermesh.relay.v1.GetInfoResponse
+	11,  // 179: hermesh.relay.v1.RelayPublicService.Claim:output_type -> hermesh.relay.v1.ClaimResponse
+	13,  // 180: hermesh.relay.v1.RelayPublicService.SubmitPairing:output_type -> hermesh.relay.v1.SubmitPairingResponse
+	15,  // 181: hermesh.relay.v1.RelayPublicService.WaitPairing:output_type -> hermesh.relay.v1.WaitPairingResponse
+	9,   // 182: hermesh.relay.v1.RelayPublicService.AckErase:output_type -> hermesh.relay.v1.AckEraseResponse
+	30,  // 183: hermesh.relay.v1.MachineControlService.ReportStatus:output_type -> hermesh.relay.v1.ReportStatusResponse
+	32,  // 184: hermesh.relay.v1.MachineControlService.WatchUpdates:output_type -> hermesh.relay.v1.MachineUpdate
+	28,  // 185: hermesh.relay.v1.MachineControlService.Leave:output_type -> hermesh.relay.v1.LeaveResponse
+	24,  // 186: hermesh.relay.v1.MachineControlService.Notify:output_type -> hermesh.relay.v1.NotifyResponse
+	19,  // 187: hermesh.relay.v1.MachineControlService.GetScreenServers:output_type -> hermesh.relay.v1.GetScreenServersResponse
+	141, // 188: hermesh.relay.v1.MachineControlService.AppendDelta:output_type -> hermesh.relay.v1.AppendDeltaResponse
+	36,  // 189: hermesh.relay.v1.ClientControlService.WhoAmI:output_type -> hermesh.relay.v1.WhoAmIResponse
+	38,  // 190: hermesh.relay.v1.ClientControlService.ListMachines:output_type -> hermesh.relay.v1.ListMachinesResponse
+	40,  // 191: hermesh.relay.v1.ClientControlService.GetLatestGrant:output_type -> hermesh.relay.v1.GetLatestGrantResponse
+	62,  // 192: hermesh.relay.v1.OwnerControlService.GetPairingRequest:output_type -> hermesh.relay.v1.GetPairingRequestResponse
+	66,  // 193: hermesh.relay.v1.OwnerControlService.ListPairingRequests:output_type -> hermesh.relay.v1.ListPairingRequestsResponse
+	64,  // 194: hermesh.relay.v1.OwnerControlService.ClaimPairingRequest:output_type -> hermesh.relay.v1.ClaimPairingRequestResponse
+	69,  // 195: hermesh.relay.v1.OwnerControlService.CompletePairing:output_type -> hermesh.relay.v1.CompletePairingResponse
+	38,  // 196: hermesh.relay.v1.OwnerControlService.ListMachines:output_type -> hermesh.relay.v1.ListMachinesResponse
+	99,  // 197: hermesh.relay.v1.OwnerControlService.ListClients:output_type -> hermesh.relay.v1.ListClientsResponse
+	71,  // 198: hermesh.relay.v1.OwnerControlService.WatchOwner:output_type -> hermesh.relay.v1.OwnerUpdate
+	101, // 199: hermesh.relay.v1.OwnerControlService.PublishGrant:output_type -> hermesh.relay.v1.PublishGrantResponse
+	103, // 200: hermesh.relay.v1.OwnerControlService.PublishMachineCert:output_type -> hermesh.relay.v1.PublishMachineCertResponse
+	105, // 201: hermesh.relay.v1.OwnerControlService.Revoke:output_type -> hermesh.relay.v1.RevokeResponse
+	107, // 202: hermesh.relay.v1.OwnerControlService.PublishRootChain:output_type -> hermesh.relay.v1.PublishRootChainResponse
+	109, // 203: hermesh.relay.v1.OwnerControlService.EraseOwner:output_type -> hermesh.relay.v1.EraseOwnerResponse
+	111, // 204: hermesh.relay.v1.OwnerControlService.GetAccount:output_type -> hermesh.relay.v1.GetAccountResponse
+	113, // 205: hermesh.relay.v1.OwnerControlService.GetMCP:output_type -> hermesh.relay.v1.GetMCPResponse
+	57,  // 206: hermesh.relay.v1.OwnerControlService.RegisterPush:output_type -> hermesh.relay.v1.RegisterPushResponse
+	59,  // 207: hermesh.relay.v1.OwnerControlService.ReportActivity:output_type -> hermesh.relay.v1.ReportActivityResponse
+	55,  // 208: hermesh.relay.v1.OwnerControlService.PublishCards:output_type -> hermesh.relay.v1.PublishCardsResponse
+	45,  // 209: hermesh.relay.v1.OwnerControlService.ListWakes:output_type -> hermesh.relay.v1.ListWakesResponse
+	47,  // 210: hermesh.relay.v1.OwnerControlService.SetWake:output_type -> hermesh.relay.v1.SetWakeResponse
+	49,  // 211: hermesh.relay.v1.OwnerControlService.CheckWake:output_type -> hermesh.relay.v1.CheckWakeResponse
+	51,  // 212: hermesh.relay.v1.OwnerControlService.ClearWake:output_type -> hermesh.relay.v1.ClearWakeResponse
+	53,  // 213: hermesh.relay.v1.OwnerControlService.OpenWakeLink:output_type -> hermesh.relay.v1.OpenWakeLinkResponse
+	19,  // 214: hermesh.relay.v1.OwnerControlService.GetScreenServers:output_type -> hermesh.relay.v1.GetScreenServersResponse
+	139, // 215: hermesh.relay.v1.OwnerControlService.RegisterSync:output_type -> hermesh.relay.v1.RegisterSyncResponse
+	145, // 216: hermesh.relay.v1.OwnerControlService.PullDeltas:output_type -> hermesh.relay.v1.PullDeltasResponse
+	74,  // 217: hermesh.relay.v1.OwnerControlService.OfferShare:output_type -> hermesh.relay.v1.OfferShareResponse
+	76,  // 218: hermesh.relay.v1.OwnerControlService.LookupShareOffer:output_type -> hermesh.relay.v1.LookupShareOfferResponse
+	80,  // 219: hermesh.relay.v1.OwnerControlService.RequestShare:output_type -> hermesh.relay.v1.RequestShareResponse
+	82,  // 220: hermesh.relay.v1.OwnerControlService.PublishShare:output_type -> hermesh.relay.v1.PublishShareResponse
+	84,  // 221: hermesh.relay.v1.OwnerControlService.DeclineShareRequest:output_type -> hermesh.relay.v1.DeclineShareRequestResponse
+	86,  // 222: hermesh.relay.v1.OwnerControlService.ListShares:output_type -> hermesh.relay.v1.ListSharesResponse
+	91,  // 223: hermesh.relay.v1.OwnerControlService.ListSharedWithMe:output_type -> hermesh.relay.v1.ListSharedWithMeResponse
+	95,  // 224: hermesh.relay.v1.OwnerControlService.DropShare:output_type -> hermesh.relay.v1.DropShareResponse
+	78,  // 225: hermesh.relay.v1.OwnerControlService.InviteShareByEmail:output_type -> hermesh.relay.v1.InviteShareByEmailResponse
+	97,  // 226: hermesh.relay.v1.OwnerControlService.SetAccountName:output_type -> hermesh.relay.v1.SetAccountNameResponse
+	118, // 227: hermesh.relay.v1.MessageService.Register:output_type -> hermesh.relay.v1.RegisterInboxResponse
+	120, // 228: hermesh.relay.v1.MessageService.Contacts:output_type -> hermesh.relay.v1.ContactsResponse
+	123, // 229: hermesh.relay.v1.MessageService.Send:output_type -> hermesh.relay.v1.SendSealedResponse
+	127, // 230: hermesh.relay.v1.MessageService.Fetch:output_type -> hermesh.relay.v1.FetchMessagesResponse
+	126, // 231: hermesh.relay.v1.MessageService.Take:output_type -> hermesh.relay.v1.TakeMessagesResponse
+	130, // 232: hermesh.relay.v1.MessageService.Ack:output_type -> hermesh.relay.v1.AckMessagesResponse
+	132, // 233: hermesh.relay.v1.MessageService.Watch:output_type -> hermesh.relay.v1.WatchInboxResponse
+	135, // 234: hermesh.relay.v1.MessageService.Status:output_type -> hermesh.relay.v1.MessageStatusResponse
+	115, // 235: hermesh.relay.v1.MessageService.WakeLink:output_type -> hermesh.relay.v1.WakeLinkResponse
+	178, // [178:236] is the sub-list for method output_type
+	120, // [120:178] is the sub-list for method input_type
+	120, // [120:120] is the sub-list for extension type_name
+	120, // [120:120] is the sub-list for extension extendee
+	0,   // [0:120] is the sub-list for field type_name
 }
 
 func init() { file_hermesh_relay_v1_relay_proto_init() }

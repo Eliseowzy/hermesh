@@ -264,6 +264,15 @@ export async function answerMenu(app: ElectronApplication, id: string) {
 
 export { navTo, sessionList } from "./sessions";
 
+/** Usage and Limits, from the account menu: it opens on its limits. */
+export async function openUsageLimits(page: Page): Promise<Locator> {
+  await page.locator(".side-foot").click();
+  await page.locator(".acct-menu").getByRole("menuitem").nth(1).click();
+  const sheet = page.locator(".sheet.usageLimits");
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
 /** Measure after navigation's column transition and the map's resize delivery. */
 export async function mapHeight(map: Locator): Promise<number> {
   await map.locator(".lmap-box").evaluate((box) => Promise.all(box.closest(".mainwrap")!.getAnimations().map((a) => a.finished)));

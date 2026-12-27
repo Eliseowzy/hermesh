@@ -20,6 +20,7 @@
       "addMachine": "環境を追加…",
       "addProject": "プロジェクトを追加…",
       "enterCode": "ペアリングコードを入力…",
+      "closePane": "ペインを閉じる",
       "close": "ウィンドウを閉じる"
     },
     "edit": {
@@ -100,6 +101,10 @@
     "notYours": "Hermesh 署名ツールはこの Hermesh を監視できません：ソケットの所有者が一致しません。"
   },
   "herConsole": "Her コンソール — {{name}}",
+  "dragSession": {
+    "open": "離すと新しいウィンドウで開きます",
+    "move": "離すと、開いているウィンドウをここに移動します"
+  },
   "screenWindow": "リモートデスクトップ — {{name}}",
   "herConsoleBad": "このコンソールアドレスは Hermesh で開ける対象ではありません。",
   "daemon": {

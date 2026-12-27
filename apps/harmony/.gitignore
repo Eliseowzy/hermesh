@@ -1,0 +1,14 @@
+# Hvigor, ArkTS, CMake, ohpm, and cross-compiled core/office/asset outputs.
+build/
+.native-cache/
+.hvigor/
+oh_modules/
+entry/build/
+entry/oh_modules/
+entry/.cxx/
+entry/libs/
+entry/src/main/ets/gen/
+entry/src/main/resources/rawfile/
+AppScope/resources/base/media/app_icon.png
+entry/src/main/resources/base/media/app_icon.png
+local.properties

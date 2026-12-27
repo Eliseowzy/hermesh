@@ -142,7 +142,7 @@ func turnPair(t *testing.T, delay time.Duration, relay net.IP, settle time.Durat
 	if err != nil {
 		t.Fatal(err)
 	}
-	api, err := newAPI(nil, loopbackNet{n}, nil)
+	api, err := newAPI(nil, loopbackNet{n}, nil, videoOnly)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,7 @@ package hermesh.session.v1;
 import "google/protobuf/timestamp.proto";
 import "hermesh/identity/v1/identity.proto";
 import "hermesh/options/v1/options.proto";
+import "hermesh/publish/v1/publish.proto";
 
 // SessionService is the unified session and provider control plane served both
 // on each execution machine (over E2E tunnels) and on each owner device (over
@@ -102,6 +103,10 @@ service SessionService {
   rpc ForkSession(ForkSessionRequest) returns (ForkSessionResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
   }
+  // The session's side chat: the one it has, else a new empty one (docs/side-chat.md).
+  rpc OpenSideChat(OpenSideChatRequest) returns (OpenSideChatResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
   rpc DeleteSession(DeleteSessionRequest) returns (DeleteSessionResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
   }
@@ -173,6 +178,11 @@ service SessionService {
   rpc RefreshGitStatus(RefreshGitStatusRequest) returns (RefreshGitStatusResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
   }
+  // What archiving each session would take with its worktree, to ask the owner
+  // first. Nothing is changed.
+  rpc CheckArchive(CheckArchiveRequest) returns (CheckArchiveResponse) {
+    option (hermesh.options.v1.access) = ACCESS_READ;
+  }
   rpc ResolvePullRequests(ResolvePullRequestsRequest) returns (ResolvePullRequestsResponse) {
     option (hermesh.options.v1.access) = ACCESS_READ;
   }
@@ -191,6 +201,12 @@ service SessionService {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
   }
   rpc ExportSessionRecords(ExportSessionRecordsRequest) returns (stream SessionRecordChunk) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
+  // ExportPublishedSession makes the copy of a conversation its owner
+  // publishes (docs/session-web-share.md): its pictures, segments and head,
+  // then the manifest.
+  rpc ExportPublishedSession(ExportPublishedSessionRequest) returns (stream ExportPublishedSessionResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
   }
   rpc CommitSessionMigration(stream SessionRecordChunk) returns (CommitSessionMigrationResponse) {
@@ -331,6 +347,9 @@ message ProviderCapabilities {
   bool supports_files = 11;
   bool reports_context_window = 12;
   repeated hermesh.identity.v1.RuntimeMode supported_runtime_modes = 13;
+  // Can start from a copy of a session and be held to reading only, as a side chat is
+  // (docs/side-chat.md §6, §7).
+  bool side_chat = 14;
 }
 
 message ModelCatalogEntry {
@@ -412,6 +431,12 @@ message WorkspaceStrategy {
   // per member, side by side in worktree_path, all on branch. Written before
   // they are checked out, so a crash halfway can be cleaned up.
   repeated MemberWorktree members = 8;
+  // Archived with cleanup still pending: the files the owner agreed to delete
+  // with the worktree (UpdateSessionRequest.archive_delete_files).
+  repeated string archive_delete_files = 9;
+  // Archived: how many files were not committed then. A checkpoint has them,
+  // and unarchiving puts them back.
+  uint32 archived_uncommitted_files = 10;
 }
 
 message MemberWorktree {
@@ -469,8 +494,9 @@ message Notice {
   // "question", "session_request", "failure", "turn_done", "session_started",
   // "pairing", "her", "machine_updated", "machine_update_failed",
   // "share_request" (someone accepted the owner's invite and waits for them
-  // to confirm), "share_invite" (someone invited the owner by email) or
-  // "share_ready" (the sharer confirmed: the owner can watch).
+  // to confirm), "share_invite" (someone invited the owner by email),
+  // "share_ready" (the sharer confirmed: the owner can watch) or
+  // "publish_request" (someone asks to see a session shared as a web page).
   string kind = 1;
   google.protobuf.Timestamp at = 2;
   string session_id = 3;
@@ -684,6 +710,21 @@ message Session {
   // (MarkSessionsSeen, docs/notifications.md §4). Sent to the owner's
   // devices only; 0 when they saw none since this is kept.
   uint32 seen_turns = 49;
+  // The session's side chat (docs/side-chat.md), when it has one. Sent to the owner's
+  // devices only.
+  SideChatSummary side_chat = 50;
+  // In a side chat (lineage.relationship "side"): when its agent was last told how the
+  // session it belongs to is getting on.
+  google.protobuf.Timestamp side_told_at = 51;
+}
+
+// SideChatSummary is what a session says of its side chat, which no list of sessions has.
+message SideChatSummary {
+  string session_id = 1;
+  SessionStatus status = 2;
+  uint32 turn_count = 3;
+  // Below the turns it has finished: an answer the owner has not seen.
+  uint32 seen_turns = 4;
 }
 
 // Where a conversation of Her's is when it is a place on a chat channel (docs/her-channels.md):
@@ -783,6 +824,8 @@ message MessageQuote {
   // Added with 标记 (true) or with Reply. A message of marks alone may be sent
   // with no words of the owner's own; a lone reply may not.
   bool mark = 6;
+  // From the session's side chat, whose messages its agent has not read. Set by the machine.
+  bool side = 7;
 }
 
 message AttachmentRef {
@@ -1495,6 +1538,9 @@ message UpdateSessionRequest {
   // a worktree of each on the session's branch (docs/project-groups.md
   // §4.3.7). Machines with "project_group_subset".
   repeated string add_member_project_ids = 16;
+  // Archiving: the local files (ArchiveCheck.local_files) the owner agreed to
+  // delete with the worktree. Any other such file found then keeps it.
+  repeated string archive_delete_files = 17;
 }
 
 message UpdateSessionResponse {
@@ -1633,6 +1679,12 @@ message ForkSessionRequest {
 }
 
 message ForkSessionResponse {
+  Session session = 1;
+}
+message OpenSideChatRequest {
+  string parent_session_id = 1;
+}
+message OpenSideChatResponse {
   Session session = 1;
 }
 
@@ -2019,6 +2071,27 @@ message RefreshGitStatusResponse {
   repeated Session sessions = 1;
 }
 
+message CheckArchiveRequest {
+  string machine_id = 1;
+  repeated string session_ids = 2;
+}
+
+message CheckArchiveResponse {
+  // One for each session that could be checked. One that could not be is left
+  // out: archived, its worktree is kept unless it proves safe to remove.
+  repeated ArchiveCheck checks = 1;
+}
+
+message ArchiveCheck {
+  string session_id = 1;
+  // Files with changes not committed. Archiving saves them in a checkpoint.
+  uint32 uncommitted_files = 2;
+  // Files and folders ("/" at the end) Git ignores that may not be temporary,
+  // the most important first, relative to the worktree. Archiving keeps the
+  // worktree for them, unless told to delete them.
+  repeated string local_files = 3;
+}
+
 message PullRequestRef {
   string host = 1;
   string owner = 2;
@@ -2157,6 +2230,20 @@ message GitWireChunk {
 
 message GitReceivePackResponse {
   uint64 bytes_received = 1;
+}
+
+message ExportPublishedSessionRequest {
+  string session_id = 1;
+  // Objects the center has: they are not sent.
+  repeated string have_sha256s = 2;
+  hermesh.publish.v1.PublishLimits limits = 3;
+}
+message ExportPublishedSessionResponse {
+  oneof payload {
+    hermesh.publish.v1.PublishedObject object = 1;
+    // The last message.
+    hermesh.publish.v1.PublishedManifest manifest = 2;
+  }
 }
 
 message ExportSessionRecordsRequest {

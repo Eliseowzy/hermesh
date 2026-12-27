@@ -118,6 +118,19 @@ struct NeedCard: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("need-share-request")
             }
+        case .pageAsk(let id):
+            if let a = model.pageAsks.first(where: { $0.id == id }) {
+                let person = viewerPerson(a.viewer)
+                let title = model.session(a.page.sessionID)?.displayTitle ?? ""
+                card(label: Text("Share"), title: Text("\(personName(person)) asks to view “\(title)”"),
+                     detail: Text("Once you allow it, they can open the page."), lines: 2) {
+                    PersonAvatar(person: person, size: 30)
+                } actions: {
+                    act(Text("Review"), prominent: true, id: "page-ask-review") { model.sheet = .publish(a.page.sessionID) }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("need-page-ask")
+            }
         case .proposals(let id):
             if let s = (team.waiting + team.running + team.failed + team.finished).first(where: { $0.sessionID == id }) {
                 let authors = s.pendingProposalAuthors.joined(separator: ", ")

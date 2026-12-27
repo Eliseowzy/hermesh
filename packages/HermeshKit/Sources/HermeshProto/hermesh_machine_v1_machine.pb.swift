@@ -651,6 +651,11 @@ public nonisolated struct Hermesh_Machine_V1_GetInfoRequest: Sendable {
   /// Antigravity's `agy -p /usage`), subject to cooldown.
   public var limits: Bool = false
 
+  /// An owner's device shows the Agent Providers page: the machine looks up the
+  /// providers' latest releases, and waits for it. Without recheck, the coding
+  /// agents are checked only if the last check is old.
+  public var updates: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1107,13 +1112,22 @@ public nonisolated struct Hermesh_Machine_V1_ProviderMaintenance: Sendable {
 
   public var package: String = String()
 
+  /// The provider's latest release; empty until an owner's device opens the
+  /// Agent Providers page (GetInfoRequest.updates).
   public var targetVersion: String = String()
 
+  /// The installed version, when Hermesh can update it; empty otherwise.
   public var managedVersion: String = String()
 
+  /// No longer sent: updates happen only when the owner asks.
+  ///
+  /// NOTE: This field was marked as deprecated in the .proto file.
   public var autoUpdate: Bool = false
 
   public var account: String = String()
+
+  /// Installed by the provider's own installer: its own update command updates it.
+  public var native: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -3019,7 +3033,7 @@ nonisolated extension Hermesh_Machine_V1_WorkMeasure: SwiftProtobuf.Message, Swi
 
 nonisolated extension Hermesh_Machine_V1_GetInfoRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetInfoRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}recheck\0\u{1}limits\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}recheck\0\u{1}limits\0\u{1}updates\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3029,6 +3043,7 @@ nonisolated extension Hermesh_Machine_V1_GetInfoRequest: SwiftProtobuf.Message, 
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularBoolField(value: &self.recheck) }()
       case 2: try { try decoder.decodeSingularBoolField(value: &self.limits) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.updates) }()
       default: break
       }
     }
@@ -3041,12 +3056,16 @@ nonisolated extension Hermesh_Machine_V1_GetInfoRequest: SwiftProtobuf.Message, 
     if self.limits != false {
       try visitor.visitSingularBoolField(value: self.limits, fieldNumber: 2)
     }
+    if self.updates != false {
+      try visitor.visitSingularBoolField(value: self.updates, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hermesh_Machine_V1_GetInfoRequest, rhs: Hermesh_Machine_V1_GetInfoRequest) -> Bool {
     if lhs.recheck != rhs.recheck {return false}
     if lhs.limits != rhs.limits {return false}
+    if lhs.updates != rhs.updates {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -3712,7 +3731,7 @@ nonisolated extension Hermesh_Machine_V1_MachineProblem: SwiftProtobuf.Message, 
 
 nonisolated extension Hermesh_Machine_V1_ProviderMaintenance: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ProviderMaintenance"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}provider\0\u{1}package\0\u{3}target_version\0\u{3}managed_version\0\u{3}auto_update\0\u{1}account\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}provider\0\u{1}package\0\u{3}target_version\0\u{3}managed_version\0\u{3}auto_update\0\u{1}account\0\u{1}native\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3726,6 +3745,7 @@ nonisolated extension Hermesh_Machine_V1_ProviderMaintenance: SwiftProtobuf.Mess
       case 4: try { try decoder.decodeSingularStringField(value: &self.managedVersion) }()
       case 5: try { try decoder.decodeSingularBoolField(value: &self.autoUpdate) }()
       case 6: try { try decoder.decodeSingularStringField(value: &self.account) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.native) }()
       default: break
       }
     }
@@ -3750,6 +3770,9 @@ nonisolated extension Hermesh_Machine_V1_ProviderMaintenance: SwiftProtobuf.Mess
     if !self.account.isEmpty {
       try visitor.visitSingularStringField(value: self.account, fieldNumber: 6)
     }
+    if self.native != false {
+      try visitor.visitSingularBoolField(value: self.native, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -3760,6 +3783,7 @@ nonisolated extension Hermesh_Machine_V1_ProviderMaintenance: SwiftProtobuf.Mess
     if lhs.managedVersion != rhs.managedVersion {return false}
     if lhs.autoUpdate != rhs.autoUpdate {return false}
     if lhs.account != rhs.account {return false}
+    if lhs.native != rhs.native {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

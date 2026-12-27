@@ -372,7 +372,10 @@ enum class SessionGrouping(val raw: String) {
     companion object { fun of(raw: String) = entries.firstOrNull { it.raw == raw } }
 }
 
-/** How the session list sorts each section. */
+/**
+ * How the session list sorts each section: Default is by last activity, but by status its active sessions go by creation;
+ * Updated orders the projects too.
+ */
 @Serializable
 enum class SessionSort(val raw: String) {
     @SerialName("default")
@@ -601,9 +604,10 @@ fun naturalSectionKey(view: SessionListLayout, s: Session, now: Instant, childre
 }
 
 /**
- * The list as the view lays it out. Pinned sessions sit in their own section at the top; active sessions sort by
- * creation time (plus any manual drag order) so concurrent tool heartbeats never jump rows, while sessions needing
- * attention or done sort by when they settled. alwaysActive keeps the running section, empty, while nothing runs.
+ * The list as the view lays it out. Pinned sessions sit in their own section at the top; by status, active sessions sort
+ * by creation time (plus any manual drag order), elsewhere by when their turn started, so concurrent tool heartbeats
+ * never jump rows, while sessions needing attention or done sort by when they settled. alwaysActive keeps the running
+ * section, empty, while nothing runs.
  */
 fun sessionSections(sessions: List<Session>, view: SessionListLayout, archived: Boolean, now: Instant, machines: List<String> = emptyList(),
     includeEmptyMachines: Boolean = false, alwaysActive: Boolean = false, pinnedOrder: List<String> = emptyList(),
@@ -637,21 +641,30 @@ fun sessionSections(sessions: List<Session>, view: SessionListLayout, archived: 
     }
     val keys = by.keys.toMutableList()
     if (view.group == SessionGrouping.Machine && includeEmptyMachines) for (m in machines) if (by[m] == null) keys += m
-    val days = listOf(SessionBucket.Today, SessionBucket.Yesterday, SessionBucket.Week, SessionBucket.Earlier)
-    val order: List<String> = when (view.group) {
-        SessionGrouping.Status -> listOf(SessionBucket.Attention, SessionBucket.Active, SessionBucket.Done).map { it.raw }
-        SessionGrouping.Date -> (if (view.newestFirst) days else days.reversed()).map { it.raw }
-        SessionGrouping.Project -> keys.sortedWith { a, b -> if ((a == HER_SECTION) != (b == HER_SECTION)) (if (a == HER_SECTION) -1 else 1) else localizedStandardCompare(a, b) }
-        SessionGrouping.Agent -> keys.sortedWith { a, b -> if ((a == HER_AGENT) != (b == HER_AGENT)) (if (a == HER_AGENT) -1 else 1) else localizedStandardCompare(agentTitle(a), agentTitle(b)) }
-        SessionGrouping.Machine -> keys.sortedWith(compareBy<String> { machines.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenBy { it })
-    }
     fun timeFor(s: Session): Instant {
         if (view.sort == SessionSort.Created) return s.createdDate
         val kids = kidsOf(s)
         // A conversation with work under it moves with its latest activity, whatever is running.
         if (kids.isNotEmpty()) return treeUpdated(s, kids)
-        if (view.sort == SessionSort.Updated) return activityDate(s)
+        if (view.sort == SessionSort.Updated || view.group != SessionGrouping.Status) return activityDate(s)
         return if (s.isActive && !s.needsAttention) s.createdDate else s.updatedDate
+    }
+    // Sorted by last activity, the projects follow their latest session; else they stay by name.
+    fun compareProjects(a: String, b: String): Int {
+        if ((a == HER_SECTION) != (b == HER_SECTION)) return if (a == HER_SECTION) -1 else 1
+        if (view.sort == SessionSort.Updated) {
+            val c = by.getValue(a).maxOf(::timeFor).compareTo(by.getValue(b).maxOf(::timeFor))
+            if (c != 0) return if (view.newestFirst) -c else c
+        }
+        return localizedStandardCompare(a, b)
+    }
+    val days = listOf(SessionBucket.Today, SessionBucket.Yesterday, SessionBucket.Week, SessionBucket.Earlier)
+    val order: List<String> = when (view.group) {
+        SessionGrouping.Status -> listOf(SessionBucket.Attention, SessionBucket.Active, SessionBucket.Done).map { it.raw }
+        SessionGrouping.Date -> (if (view.newestFirst) days else days.reversed()).map { it.raw }
+        SessionGrouping.Project -> keys.sortedWith(::compareProjects)
+        SessionGrouping.Agent -> keys.sortedWith { a, b -> if ((a == HER_AGENT) != (b == HER_AGENT)) (if (a == HER_AGENT) -1 else 1) else localizedStandardCompare(agentTitle(a), agentTitle(b)) }
+        SessionGrouping.Machine -> keys.sortedWith(compareBy<String> { machines.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenBy { it })
     }
     fun sorted(list: List<Session>, secId: String? = null, isActiveBucket: Boolean = false): List<Session> {
         val secManual = secId?.let { sectionOrder[it] }

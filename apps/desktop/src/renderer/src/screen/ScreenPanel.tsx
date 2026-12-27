@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type CompositionEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
+import type { Machine } from "@hermesh/proto/local";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { EnvironmentBadge, Icon } from "../icons";
 import { screenState } from "../screenModel";
-import { panelOf, setOpen as setPanelOpen } from "../session/files/panel";
-import { usePanelWidth } from "../session/files/panelWidth";
 import { errorText, useStore, type Store } from "../store";
 import { H264CanvasDecoder } from "./h264";
 import { KIND_INPUT, KIND_KEYFRAME, KIND_MOVE, mapKeyEvent, normalizedPoint } from "./input";
@@ -30,10 +29,8 @@ type ScreenLink = {
   error?: string;
 };
 
-const conversationRoom = () => 280;
-
 /**
- * Opens Remote Desktop for `machineId` inside the main window's right-side split panel.
+ * Opens Remote Desktop for `machineId` in a window of its own, or brings its window to the front.
  * If Remote Desktop policy is currently turned off on that environment, asks to enable
  * it and connect in one step.
  */
@@ -52,18 +49,16 @@ export function openRemoteDesktop(st: Store, machineId: string) {
         button: i18n.t("computer:viewer.turnOnAndConnect"),
         run: async () => {
           await local.setScreenPolicy({ machineId, enabled: true });
-          if (st.selection.kind === "session") setPanelOpen(panelOf(st.selection.id), false);
-          st.set({ screenMachineId: machineId });
+          openWindow(m);
         },
       },
     });
     return;
   }
-  if (st.selection.kind === "session") {
-    setPanelOpen(panelOf(st.selection.id), false);
-  }
-  st.set({ screenMachineId: machineId });
+  if (m) openWindow(m);
 }
+
+const openWindow = (m: Machine) => window.hermesh?.openScreenWindow(m.machineId, i18n.t("main:screenWindow", { name: m.machineName }));
 
 export function ScreenWindow({ machineId }: { machineId: string }) {
   const st = useStore();
@@ -71,26 +66,15 @@ export function ScreenWindow({ machineId }: { machineId: string }) {
   useEffect(() => {
     document.title = i18n.t("main:screenWindow", { name: machineName });
   }, [machineName]);
-  return <ScreenPanel machineId={machineId} standalone onClose={() => setTimeout(() => window.close(), 0)} />;
+  return <ScreenPanel machineId={machineId} onClose={() => setTimeout(() => window.close(), 0)} />;
 }
 
-export function ScreenPanel({
-  machineId,
-  standalone = false,
-  onClose,
-}: {
-  machineId: string;
-  standalone?: boolean;
-  onClose: () => void;
-}) {
+function ScreenPanel({ machineId, onClose }: { machineId: string; onClose: () => void }) {
   const { t } = useTranslation("computer");
   const st = useStore();
   const machine = st.machines.find((m) => m.machineId === machineId);
   const machineName = machine?.machineName ?? machineId;
   const linux = Boolean(machine?.status?.platform && !machine.status.platform.startsWith("darwin"));
-
-  const [max, setMax] = useState(false);
-  const { panel, width, resizing, style, grip } = usePanelWidth("hermesh.screenPanelWidth", conversationRoom);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -197,13 +181,8 @@ export function ScreenPanel({
         stageRef.current?.focus();
       } catch (e) {
         if (cancelled) return;
-        const msg = errorText(e);
-        if (!standalone && String(e).includes("the owner declined to sign")) {
-          st.show(msg, undefined, true);
-          onClose();
-          return;
-        }
-        setEnded(msg);
+        if (String(e).includes("the owner declined to sign")) return onClose();
+        setEnded(errorText(e));
       }
     })();
 
@@ -307,11 +286,6 @@ export function ScreenPanel({
     sendRaw(KIND_INPUT, encodeClipboard(text, Paste.APP));
   };
 
-  const popOut = () => {
-    window.hermesh?.openScreenWindow(machineId, i18n.t("main:screenWindow", { name: machineName }));
-    onClose();
-  };
-
   const qualityText = (() => {
     if (link.phase === "connected") {
       const ms = Math.max(1, link.rtt_ms ?? 1);
@@ -356,18 +330,8 @@ export function ScreenPanel({
     return null;
   })();
 
-  const panelClass = standalone
-    ? "scr-panel standalone"
-    : `scr-panel ${max ? "max" : width !== null ? "sized" : ""} ${resizing ? "resizing" : ""}`;
-
   return (
-    <aside
-      ref={standalone ? undefined : panel}
-      className={panelClass}
-      style={standalone ? undefined : style(max)}
-      aria-label={machineName}
-      data-testid="screen-panel"
-    >
+    <aside className="scr-panel" aria-label={machineName} data-testid="screen-panel">
       <div className="scr-strip drag" data-testid="screen-header">
         <div className="scr-title">
           <EnvironmentBadge machine={machine} size="sm" />
@@ -380,30 +344,6 @@ export function ScreenPanel({
           </span>
         )}
         <span className="scr-fill" />
-        {!standalone && (
-          <>
-            <button
-              type="button"
-              className="tb"
-              title={t("viewer.popOut")}
-              aria-label={t("viewer.popOut")}
-              data-testid="screen-popout-btn"
-              onClick={popOut}
-            >
-              <Icon name="ext" />
-            </button>
-            <button
-              type="button"
-              className="tb"
-              title={max ? t("viewer.restore") : t("viewer.maximize")}
-              aria-label={max ? t("viewer.restore") : t("viewer.maximize")}
-              data-testid="screen-max-btn"
-              onClick={() => setMax((v) => !v)}
-            >
-              <Icon name={max ? "shrink" : "expand"} />
-            </button>
-          </>
-        )}
         <button
           type="button"
           className="tb"
@@ -478,8 +418,6 @@ export function ScreenPanel({
           </div>
         ) : null}
       </div>
-
-      {!standalone && !max && <div className="sfp-grip" role="separator" aria-orientation="vertical" aria-label={t("viewer.resize")} tabIndex={0} {...grip} />}
     </aside>
   );
 }

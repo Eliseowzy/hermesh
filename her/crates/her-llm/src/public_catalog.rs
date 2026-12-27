@@ -34,6 +34,7 @@ const EMBEDDED: &[(&str, &str)] = &[
     ("openrouter", include_str!("../catalog/public/openrouter.json")),
     ("tencent-token-plan", include_str!("../catalog/public/tencent-token-plan.json")),
     ("tencent-tokenhub", include_str!("../catalog/public/tencent-tokenhub.json")),
+    ("trustedrouter", include_str!("../catalog/public/trustedrouter.json")),
     ("volcengine-coding-plan", include_str!("../catalog/public/volcengine-coding-plan.json")),
     ("xai", include_str!("../catalog/public/xai.json")),
     ("xiaomi", include_str!("../catalog/public/xiaomi.json")),

@@ -1,7 +1,7 @@
 name: cancel-closed-pr-ci
 on:
-  # pull_request_target gives actions:write for fork PRs too; this job never checks out PR code.
-  pull_request_target:
+  # Not pull_request_target: GitHub blocks it on public repositories by default.
+  pull_request:
     types: [closed]
 
 permissions:
@@ -9,6 +9,8 @@ permissions:
 
 jobs:
   cancel:
+    # Only same-repo PRs receive an actions:write token; fork PRs skip cleanly.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Cancel unfinished CI runs for closed PR

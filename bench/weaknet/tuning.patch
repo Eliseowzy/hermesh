@@ -1,0 +1,217 @@
+--- a/apps/screen/macos/Sources/HermeshScreen/Parts.swift
++++ b/apps/screen/macos/Sources/HermeshScreen/Parts.swift
+@@ -58,6 +58,7 @@
+     private var bigAt: UInt64 = 0, big = false
+     private var moving = false
+     private var words: Data?
++    private var perPart = 0.0
+     private var opening = true // nothing but the first screen was sent
+ 
+     init(width: Int, height: Int) {
+@@ -95,8 +96,8 @@
+             let before = cur, changed = before.map { b in parts.indices.filter { !same($0, b, screen) }.count } ?? 0
+             // It moves (much of it changed twice within half a second, or in two messages running where they are slow):
+             // all of it at once, or the viewer sees it torn.
+-            moving = changed >= 4 && bigAt > 0 && (now - bigAt < 500_000 || big)
+-            if changed >= parts.count / 2, !moving, !saved, let before { // another page: keep this one, as far as it came
++            moving = changed >= 4 && bigAt > 0 && (now - bigAt < 500_000 || big && bps >= kBig)
++            if changed >= Int(kKeep), !moving, !saved, let before { // another page: keep this one, as far as it came
+                 let id = kept.first { $0.screen === before }?.id ?? ids % 8
+                 if id == ids % 8 { ids &+= 1 }
+                 kept.removeAll { $0.id == id }; kept.append(Page(screen: before, held: held, level: level, id: id))
+@@ -123,12 +124,17 @@
+         // What is looked at comes first, to its sharpest; then the rest.
+         let first = near.allSatisfy { level[$0] <= ladder.last! } ? all : near
+         let low = first.map { level[$0] }.max()!
+-        guard let qp = ladder.first(where: { $0 < low }) else { return nil }
+-        let target = moving ? stale : Array(first.filter { level[$0] == low }.prefix(low == Parts.none ? coarse : finer))
++        guard var qp = ladder.first(where: { $0 < low }) else { return nil }
++        if moving, bps < kMove, kMqp > 0 { qp = Int(kMqp) }
++        var all_ = stale
++        if moving, bps < kMove { let n = stale.filter { near.contains($0) }; if !n.isEmpty { all_ = n } }
++        if moving, kBudget > 0, perPart > 0 { all_ = Array(all_.prefix(max(2, Int(kBudget * bps / 8 / perPart)))) }
++        let target = moving ? all_ : Array(first.filter { level[$0] == low }.prefix(low == Parts.none ? coarse : finer))
+         let source = Planes(copy: decoded)
+         for i in target { source.take(parts[i], from: screen); level[i] = qp; held[i] = screen; stream[i] = screen }
+         if codec == nil { codec = PartsCodec(width: width, height: height) }
+-        guard let (h264, now) = codec?.encode(source, qp: qp) else { reset(); return nil }
++        guard let (h264, now) = codec?.encode(source, qp: qp) else { FileHandle.standardError.write(Data("ENCODER FAILED\n".utf8)); reset(); return nil }
++        if target.count >= 2 { perPart = Double(h264.count) / Double(target.count) }
+         decoded = now
+         return message("p", stream, screen) + h264
+     }
+@@ -236,3 +242,16 @@
+         return nil
+     }
+ }
++
++func knob(_ n: String, _ d: Double) -> Double { ProcessInfo.processInfo.environment["K_" + n].flatMap(Double.init) ?? d }
++let kMove = knob("MOVE", 0) // below this rate, only what is looked at goes at once while it moves
++let kBig = knob("BIG", 0)   // below this rate, two big messages running are not a movement
++let kBudget = knob("BUDGET", 0) // seconds a message may take while it moves; what is over waits
++let kMqp = knob("MQP", 0)   // and its quality, below kMove
++let kKeep = knob("KEEP", 12) // parts that change for the page before to be kept
++
++let kWarm = knob("WARM", 0)
++extension Parts {
++    /// The first encoder and decoder of a process take half a second to come up: done while the connection is made.
++    static func warm() { _ = PartsCodec(width: 640, height: 480)?.encode(Planes(640, 480), qp: 38) }
++}
+--- a/apps/screen/macos/Sources/HermeshScreen/Pull.swift
++++ b/apps/screen/macos/Sources/HermeshScreen/Pull.swift
+@@ -27,7 +27,7 @@
+     private var worded: UInt64 = 0 // the screen whose words were last asked for
+     private var view = CGRect(x: 0, y: 0, width: 1, height: 1)
+ 
+-    init(out: Output) { self.out = out }
++    init(out: Output) { self.out = out; if kWarm > 0 { queue.async { Parts.warm() } } }
+ 
+     func encode(_ image: CVImageBuffer, time _: CMTime, stamps: Stamps) {
+         let at = stamps.displayed > 0 ? stamps.displayed : stamps.captured > 0 ? stamps.captured : Stamps.now()
+--- a/bench/weaknet/candidates_test.go
++++ b/bench/weaknet/candidates_test.go
+@@ -3,6 +3,7 @@
+ package weaknet
+ 
+ import (
++	"github.com/hermeshai/hermesh/internal/screen/flow"
+ 	"bufio"
+ 	"encoding/binary"
+ 	"fmt"
+@@ -125,6 +126,7 @@
+ 		f.Send(b)
+ 	}
+ 	wg.Wait()
++	if os.Getenv("K_COUNT") != "" { println("COUNT", n.name, script, flow.Counts()) }
+ 	r.save(t, out, name(script, scheme, n, seed), links...)
+ 	time.Sleep(time.Minute) // what is still on its way
+ 	for _, l := range links {
+--- a/internal/screen/flow/flow.go
++++ b/internal/screen/flow/flow.go
+@@ -16,6 +16,9 @@
+ package flow
+ 
+ import (
++	"os"
++	"strconv"
++	"fmt"
+ 	"encoding/binary"
+ 	"math"
+ 	"slices"
+@@ -99,6 +102,7 @@
+ 	probes      int
+ 	silent      bool // nothing is heard on it, though there should be, and there is another: only tried now and then
+ 	try         bool
++	lossAt      time.Time
+ }
+ 
+ const never = time.Hour
+@@ -160,7 +164,7 @@
+ 		best = math.Max(best, s.bps)
+ 	}
+ 	if best == 0 {
+-		return 150e3 // a guess, until something is measured
++		return kGuess // a guess, until something is measured
+ 	}
+ 	return math.Max(best, 50e3)
+ }
+@@ -175,7 +179,7 @@
+ 		if p.rests() {
+ 			continue
+ 		}
+-		room = room || float64(p.flight) < p.window()
++		room = room || float64(p.flight) < p.room()
+ 		bps += p.rate()
+ 	}
+ 	return room && len(s.queue) == 0, bps
+@@ -256,11 +260,11 @@
+ 	if p.minRTT == never {
+ 		return 12 * Fragment
+ 	}
+-	gain := 1.5
++	gain := kWin
+ 	if p.startup {
+ 		gain = 2 // or it could not find out that there is more
+ 	}
+-	return math.Max(p.rate()/8*(gain*p.minRTT.Seconds()+2*p.varies.Seconds()), 6*Fragment)
++	return math.Max(p.rate()/8*(gain*p.minRTT.Seconds()+kVar*p.varies.Seconds()), kMin*Fragment)
+ }
+ 
+ // Send takes a message, which it keeps.
+@@ -348,7 +352,8 @@
+ 			p.thin = p.delivered + float64(p.flight) + 1
+ 		}
+ 		for _, u := range p.unacked {
+-			if !u.got && u.sends > 0 && u.sends < 3 && (now.Sub(u.sent) > p.rtt/2+10*time.Millisecond || u.by != p) {
++			if kLossy > 0 && u.by == p && now.Sub(p.lossAt).Seconds() > kLossy { continue }
++			if !u.got && u.sends > 0 && u.sends < int(kAgain) && (now.Sub(u.sent) > p.rtt/2+10*time.Millisecond || u.by != p) {
+ 				g = u
+ 				break
+ 			}
+@@ -362,6 +367,7 @@
+ 	}
+ 	p.pn++
+ 	size := len(g.b) + overhead
++	if ping { Count[3] += size } else if g.sends == 0 { Count[0] += size } else if limited { Count[1] += size } else { Count[2] += size }
+ 	g.sent, g.by = now, p
+ 	g.sends++
+ 	if p.flight == 0 {
+@@ -376,9 +382,9 @@
+ 	default: // two round trips in eight faster, the next slower
+ 		switch int(now.Sub(p.round)/max(p.minRTT, 20*time.Millisecond)) % 8 {
+ 		case 0, 1:
+-			gain = 1.5
++			gain = kUp
+ 		case 2:
+-			gain = .5
++			gain = kDown
+ 		}
+ 	}
+ 	// A timer comes late by a millisecond or so: what it cost is made up for.
+@@ -459,6 +465,7 @@
+ }
+ 
+ func (p *path) drop(pn uint32, k *packet) {
++	p.lossAt = time.Now()
+ 	delete(p.out, pn)
+ 	p.flight -= k.size
+ 	if !k.f.got && !k.f.sent.After(k.at) && !slices.Contains(p.queue, k.f) {
+@@ -525,6 +532,7 @@
+ 			}
+ 		}
+ 	}
++	if p.startup && kHy > 0 && len(p.bw) > 0 && p.rtt.Seconds() > p.minRTT.Seconds()*kHy+2*p.varies.Seconds() { p.startup = false }
+ 	if p.startup && now.Sub(p.round) > p.rtt+4*p.varies && !newest.limited {
+ 		p.round = now
+ 		if r := p.rate(); r > p.full*1.2 {
+@@ -542,3 +550,30 @@
+ 	clear(p.unacked[len(live):])
+ 	p.Sender.unacked = live
+ }
++
++// Knobs of the lab.
++func knob(n string, d float64) float64 { if v, err := strconv.ParseFloat(os.Getenv("K_"+n), 64); err == nil { return v }; return d }
++var (
++	kWin = knob("WIN", 1.5)   // the window's gain
++	kVar = knob("VAR", 2)     // and how many times what round trips vary
++	kRoom = knob("ROOM", 0)   // room for a new message: this many times what the path holds; 0: the window
++	kRVar = knob("RVAR", 1)
++	kUp = knob("UP", 1.5)
++	kDown = knob("DOWN", .5)
++	kMin = knob("MIN", 6)
++	kRMin = knob("RMIN", 6)
++	kAgain = knob("AGAIN", 3) // sends of a fragment at most, when there is nothing new
++	kTwice = knob("TWICE", 0) // a message of so few fragments goes twice, a little apart
++)
++var Count [4]int // bytes: first, again while idle, again after a loss, pings
++func Counts() string { return fmt.Sprint(Count) }
++func (p *path) room() float64 {
++	if kRoom == 0 || p.minRTT == never || p.startup { return p.window() }
++	return math.Max(p.rate()/8*(kRoom*p.minRTT.Seconds()+kRVar*p.varies.Seconds()), kRMin*Fragment)
++}
++
++var kLossy = knob("LOSSY", 0) // so long after a loss, what may not have arrived is sent again; 0: always
++
++var kHy = knob("HY", 0) // the beginning is over when round trips are this many times the least
++
++var kGuess = knob("GUESS", 150e3)

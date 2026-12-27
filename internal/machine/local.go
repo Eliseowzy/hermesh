@@ -55,6 +55,16 @@ func (l *Local) CheckAgents() <-chan struct{} { return l.n.CheckAgents(true, 0) 
 // in the background.
 func (l *Local) CheckLimits() <-chan struct{} { return l.n.CheckLimits() }
 
+// LookUpReleases looks up the providers' latest releases, in the background.
+func (l *Local) LookUpReleases() <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		l.n.LookUpReleases(context.Background())
+	}()
+	return done
+}
+
 // TestAgent runs Test on this device's own machine.
 func (l *Local) TestAgent(ctx context.Context, agent string) (*machinev1.TestAgentResponse, error) {
 	return l.n.TestAgent(ctx, agent)

@@ -107,3 +107,18 @@ test("layoutOf / setSidebar: a panel's give-way, and the person's choice over it
   s = { ...s, sideYield: null, sidebar: false };
   assert.equal(layoutOf(s).sidebar, "hidden");
 });
+
+test("layoutOf: in a split pane the info card only shows over it, whatever the width", () => {
+  const pane = { width: 2400, sidebar: true, inspector: true, sidebarWidth: 288, areaMin: 800, cardFloats: true };
+  assert.deepEqual(layoutOf({ ...pane, peek: null }), { sidebar: "docked", card: "hidden" });
+  assert.deepEqual(layoutOf({ ...pane, peek: "card" }), { sidebar: "docked", card: "over" });
+  const patches: Record<string, unknown>[] = [];
+  setCard({ ...pane, peek: null, set: (p: Record<string, unknown>) => patches.push(p) } as unknown as Store, true);
+  assert.deepEqual(patches, [{ peek: "card" }]);
+});
+
+test("layoutOf: the sidebar docks where the panes keep their room beside it", () => {
+  const two = { sidebar: true, inspector: true, peek: null, sidebarWidth: 288, areaMin: 800 };
+  assert.equal(layoutOf({ ...two, width: 1088 }).sidebar, "docked");
+  assert.equal(layoutOf({ ...two, width: 1087 }).sidebar, "hidden");
+});

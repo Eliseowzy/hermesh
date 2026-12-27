@@ -222,6 +222,26 @@ button.th-on:hover,button.th-on[aria-expanded="true"]{background:var(--fill);col
 .th-mfind{display:flex;align-items:center;gap:7px;height:38px;padding:0 13px;border-bottom:.5px solid var(--sep);color:var(--l3)}
 .th-mfind input{flex:1;min-width:0;height:100%;border:0;padding:0;background:none;outline:none;color:var(--l1);font-size:13px}
 .th-mfind input::placeholder{color:var(--l3)}
+.th-magents{padding:7px 8px 3px}
+.th-magent-btn{display:flex;align-items:center;gap:7px;width:100%;height:32px;padding:0 9px;border:0;border-radius:var(--r-md);background:var(--fill);color:var(--l1);font:inherit;font-size:12.5px;text-align:left;cursor:pointer;transition:background .13s ease,box-shadow .13s ease}
+.th-magent-btn:hover{background:var(--fill2)}
+.th-magent-btn.open{background:var(--fill2);box-shadow:inset 0 0 0 .5px var(--sep)}
+.th-magent-btn:focus-visible{outline:1.5px solid var(--accent);outline-offset:-1.5px}
+.th-magent-cur{font-weight:var(--font-weight-semibold);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.th-magent-btn .th-why{font-size:11px;flex:none}
+.th-magent-trail{margin-left:auto;display:inline-flex;align-items:center;gap:6px;flex:none}
+.th-magent-stack{display:inline-flex;align-items:center}
+.th-magent-mini{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--menu-solid);box-shadow:0 0 0 .5px var(--sep);opacity:.82}
+.th-magent-mini+.th-magent-mini{margin-left:-5px}
+.th-magent-chev{display:inline-flex;color:var(--l3)}
+.th-magent-chev .ic{width:13px;height:13px}
+.th-magent-list{padding:3px 5px 7px;max-height:min(340px,46vh);overflow-y:auto}
+.th-magent-list .mgh{position:static;padding:4px 9px}
+.th-magent-opt{min-height:31px}
+.th-magent-opt.on{font-weight:var(--font-weight-semibold)}
+.th-magent-opt.dim{opacity:.68}
+.th-magent-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.th-magent-cur-tag{flex:none;font-size:10px;line-height:15px;padding:0 5px;border-radius:4px;background:var(--accent-bg);color:var(--accent-t);font-weight:var(--font-weight-medium)}
 .th-mlist{max-height:min(340px,46vh);overflow-y:auto;padding:5px}
 .th-mlist .mgh.th-mgh{position:static;gap:6px}
 .th-why{color:var(--l3)}
@@ -231,7 +251,6 @@ button.th-on:hover,button.th-on[aria-expanded="true"]{background:var(--fill);col
 .th-effort{padding:10px 10px 11px;border-bottom:.5px solid var(--sep)}
 .th-effort-h{display:flex;align-items:center;gap:6px;margin:0 3px 8px;font-size:11.5px;font-weight:var(--font-weight-semibold);color:var(--l2)}
 .th-effort-h .ic{width:13px;height:13px}
-.th-effort-keys{margin-left:auto;font-weight:var(--font-weight-normal);color:var(--l3);letter-spacing:.08em}
 .th-seg{position:relative;display:grid;grid-template-columns:repeat(var(--n),1fr);padding:2px;border-radius:8px;background:var(--fill2);touch-action:none;user-select:none}
 /* At rest the plate sits on its level; dragged (--at, Composer.tsx) it follows the pointer, swollen a little, and lets go
    with a small bounce onto the level. */

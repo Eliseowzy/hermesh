@@ -22,8 +22,8 @@ final class HerReviewUITests: XCTestCase {
         XCTAssertFalse(app.buttons["her-ai-sharing-revoke"].exists)
         XCTAssertFalse(app.buttons["Revoke Third-Party AI Sharing"].exists)
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        tap("menu"); tap("overview-place")
-        app.segmentedControls["overview-views"].buttons["Usage"].tap()
+        tap("menu"); tap("account")
+        app.openUsageLimits().buttons["Usage"].tap()
         let range = app.buttons["filter-range"]
         XCTAssertTrue(range.waitForExistence(timeout: 10))
         XCTAssertEqual(range.label, "7 Days", "demo does not inherit the real workspace's seeded time range")

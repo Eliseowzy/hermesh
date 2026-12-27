@@ -28,8 +28,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * A segmented picker (Picker with .segmented): the choices side by side in a capsule, the one chosen on a thumb that
- * slides to the next. overlay: drawn over each choice (a dot beside its title). Not enabled, as .disabled: the titles
- * grey and nothing is chosen.
+ * slides to the next. Not enabled, as .disabled: the titles grey and nothing is chosen.
  */
 @Composable
 fun <V> Segmented(
@@ -38,7 +37,6 @@ fun <V> Segmented(
     modifier: Modifier = Modifier,
     id: String? = null,
     enabled: Boolean = true,
-    overlay: (@Composable (V) -> Unit)? = null,
     set: (V) -> Unit,
 ) {
     val p = colors
@@ -64,7 +62,6 @@ fun <V> Segmented(
                         title, style = Type.subheadline.weight(if (i == index) FontWeight.SemiBold else FontWeight.Medium),
                         color = if (enabled) Color.Unspecified else p.tertiaryLabel, maxLines = 1, align = TextAlign.Center,
                     )
-                    overlay?.invoke(v)
                 }
             }
         }

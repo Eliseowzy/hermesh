@@ -313,7 +313,7 @@ button{font:inherit;color:inherit}
 .tb .ic{stroke-width:1.45}
 /* Her and the overview, rows 32 high, 34 apart; then the sessions, with no line between. */
 .side-nav{padding:12px 8px 8px;display:flex;flex-direction:column;gap:6px;flex:none}
-.nav-i{display:flex;align-items:center;gap:6px;height:32px;padding:0 9px;border-radius:8px;font-size:14px;color:var(--side-fg);border:0;background:none;width:100%;text-align:left}
+.nav-i{display:flex;align-items:center;gap:5px;height:32px;padding:0 9px;border-radius:8px;font-size:14px;color:var(--side-fg);border:0;background:none;width:100%;text-align:left}
 .nav-i .ic{width:18px;height:18px;color:currentColor}
 /* The shortcut shows on hover only: the menus say it too. */
 .nav-i .kbd{margin-left:auto;opacity:0;transition:opacity .12s}
@@ -355,7 +355,7 @@ button{font:inherit;color:inherit}
 .grp-h{position:sticky;top:0;z-index:2;font:inherit;font-size:11.5px;font-weight:500;line-height:15px;letter-spacing:.02em;color:var(--grp-fg);padding:4px 6px 4px 10px;margin-bottom:1px;display:flex;align-items:center;gap:6px;background:var(--side-head);border:0;border-radius:7px;width:100%;text-align:left}
 .grp-h:hover{color:var(--l2);background:var(--fill)}
 .grp-h .ic{width:16px;height:16px;color:var(--l2);transition:transform .15s var(--ease-out)}
-.grp-h .grp-dev{width:18px;height:16px;color:var(--l2);transition:none}
+.grp-h .grp-dev{width:16px;height:16px;color:var(--l2);transition:none}
 .grp-h .grp-dev.off{opacity:.48}
 .grp-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .grp-tail{margin-left:auto;display:grid;place-items:center;width:16px;height:16px;flex:none}
@@ -368,15 +368,20 @@ button{font:inherit;color:inherit}
 .grp-hrow{position:sticky;top:0;z-index:2;display:flex;align-items:flex-end;background:var(--side-head);padding-top:16px}
 .side-sessions>[role=group]:first-child .grp-hrow,.side-sessions>[role=group]:has(.grp-h.shut)+[role=group]:has(.grp-h.shut) .grp-hrow{padding-top:1px}
 .grp-hrow .grp-h{position:static;flex:1;min-width:0}
-.grp-add{flex:none;width:23px;height:23px;min-width:23px;padding:0;margin:0 2px 1px 0;color:var(--l3)}
+.grp-add{flex:none;width:23px;height:24px;min-width:23px;padding:0;margin:0 1px 1px 0;color:var(--l3)}
 .grp-hrow:hover .grp-add{color:var(--l2)}
 .grp-add:hover,.grp-add:focus-visible{background:var(--fill2);color:var(--l1)}
 .grp-add .ic{width:15px;height:15px}
 html.vibrant .grp-hrow{position:static;background:transparent}
+/* Grouped by project, agent or environment, each group has an icon: its name is sized and inked to stand beside it.
+   The sessions below start flush with the icon. */
+.iconed .grp-h{font-size:13px;line-height:16px;letter-spacing:0;color:var(--l2)}
+.iconed .grp-h:hover{color:var(--l1)}
 /* A session: Her's avatar when talking to Her (coding sessions text-only), the title, one trailing mark; 30 high. */
 .srow{display:flex;gap:6px;padding:5px 9px 5px 10px;border-radius:8px;align-items:flex-start;border:0;background:none;width:100%;text-align:left;font-size:14px;letter-spacing:-.008em;color:var(--side-fg)}
 .slogo{display:flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none;margin-top:2px}
 .slogo>*{border-radius:4.1px}
+.grp-logo{margin-top:0}
 .slogo.slogo-meta{width:13px;height:13px;margin-top:0;margin-right:-3px}
 .slogo.slogo-meta>*{border-radius:3.2px}
 .srow:hover{background:var(--fill)}
@@ -392,6 +397,8 @@ html.vibrant .grp-hrow{position:static;background:transparent}
 .twist .ic{width:12px;height:12px;transition:transform .14s var(--ease-out)}
 .twist.shut .ic{transform:rotate(-90deg)}
 .kids{margin-left:15px;border-left:1px solid var(--sep);padding-left:2px}
+/* Under a logo, the line comes down from its middle and the titles start where the conversation's does. */
+.srow:has(>.slogo)+.kids{margin-left:18px;padding-left:3px}
 .kids .srow{padding-top:4px;padding-bottom:4px}
 .kids .stitle{font-size:13.5px}
 .rowacts{display:none;align-items:center;gap:2px;flex:none;margin:-2px -5px -2px 6px}
@@ -427,17 +434,20 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 /* Running: a recessed base title crossed left-to-right by a synchronized specular highlight band (~2.5s cycle,
    0.6s rest), matching the iPhone shimmer. The highlight rides inside a sliding feathered window whose inner text
    counter-translates by the exact inverse transform — animating only `transform` on the compositor while keeping
-   native text-overflow: ellipsis via `100cqi` and transparent-background safety on macOS vibrancy. */
+   native text-overflow: ellipsis via `100cqi` and transparent-background safety on macOS vibrancy. A row's own
+   inset, --shine-x, is in `left`, not in the keyframes: when it changes (the view options do that), the compositor
+   can keep a running animation's old keyframes, and the title shows double. */
 .stitle.run{position:relative;color:var(--shine-base)}
 .srow.sel .stitle.run{color:var(--shine-base-sel)}
 .stitle .shine{position:absolute;inset:0;pointer-events:none;overflow:hidden;container-type:inline-size;contain:paint}
-.stitle .shine-win{position:absolute;top:0;bottom:0;left:0;width:var(--shine-beam,96px);overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 22%,#000 48%,#000 54%,rgba(0,0,0,.35) 78%,transparent 100%);mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 22%,#000 48%,#000 54%,rgba(0,0,0,.35) 78%,transparent 100%);will-change:transform;animation:stitle-glint-go var(--shimmer-dur) var(--shimmer-ease) infinite}
-.stitle .shine-txt{position:absolute;top:0;left:0;width:100cqi;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--shine-peak);will-change:transform;animation:stitle-glint-back var(--shimmer-dur) var(--shimmer-ease) infinite}
+.stitle .shine-win{position:absolute;top:0;bottom:0;left:calc(-1*var(--shine-x,0px));width:var(--shine-beam,96px);overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 22%,#000 48%,#000 54%,rgba(0,0,0,.35) 78%,transparent 100%);mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 22%,#000 48%,#000 54%,rgba(0,0,0,.35) 78%,transparent 100%);will-change:transform;animation:stitle-glint-go var(--shimmer-dur) var(--shimmer-ease) infinite}
+.stitle .shine-txt{position:absolute;top:0;left:var(--shine-x,0px);width:100cqi;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--shine-peak);will-change:transform;animation:stitle-glint-back var(--shimmer-dur) var(--shimmer-ease) infinite}
 .stitle .shine-txt::before{content:attr(data-t)}
 .srow:has(>.slogo) .stitle{--shine-x:22px}
 .kids .stitle{--shine-x:18px}
-@keyframes stitle-glint-go{0%{transform:translate3d(calc(-106px - var(--shine-x,0px)),0,0)}76%,100%{transform:translate3d(calc(var(--shine-track,240px) - var(--shine-x,0px)),0,0)}}
-@keyframes stitle-glint-back{0%{transform:translate3d(calc(106px + var(--shine-x,0px)),0,0)}76%,100%{transform:translate3d(calc(var(--shine-x,0px) - var(--shine-track,240px)),0,0)}}
+.srow:has(>.slogo)+.kids .stitle{--shine-x:22px}
+@keyframes stitle-glint-go{0%{transform:translate3d(-106px,0,0)}76%,100%{transform:translate3d(var(--shine-track,240px),0,0)}}
+@keyframes stitle-glint-back{0%{transform:translate3d(106px,0,0)}76%,100%{transform:translate3d(calc(-1*var(--shine-track,240px)),0,0)}}
 @media (prefers-reduced-motion:reduce){.stitle.run,.srow.sel .stitle.run{color:inherit}.stitle .shine{display:none}}
 .smeta{display:inline-flex;align-items:center;gap:5px;font-size:12px;line-height:16px;color:var(--l2);flex:none;font-variant-numeric:tabular-nums}
 .smeta:not(:empty){margin-left:7px}
@@ -550,8 +560,8 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .sl2{display:flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:color-mix(in srgb,var(--l2) 78%,transparent);margin-top:2px}
 .sl2t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stime{flex:none;font-size:12px;font-variant-numeric:tabular-nums}
-/* The machine is not this one: a cloud just before the time. */
-.sremote{display:inline-flex;align-self:center;flex:none;margin-right:-2px;color:var(--l3)}
+/* The machine is not this one: a cloud after the time, at the row's end under the mark. */
+.sremote{display:inline-flex;align-self:center;flex:none;margin-left:-2px;color:var(--l3)}
 .sremote .ic{width:13px;height:13px;stroke-width:1.3}
 .srow.flash{animation:flash 1.2s ease-out}
 @keyframes flash{0%{background:var(--accent-bg)}100%{background:transparent}}
@@ -588,6 +598,8 @@ body.is-dragging .srow.has-act:hover .smeta{display:inline-flex}
 .acct-menu{outline:none}
 .acct-menu .mi:focus{background:var(--fill2)}
 .acct-menu .mi .kbd{margin-left:auto}
+.acct-menu .mi .acct-usage{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acct-menu .mi .acct-low{margin-left:auto;flex:none;font-size:12px;color:var(--orange)}
 .acct-menu .msep{height:.5px;background:var(--sep);margin:5px 9px}
 .acct-menu .acct-head{height:auto;padding:8px 9px;gap:11px}
 .acct-head .av{width:32px;height:32px;font-size:14px;outline:1.5px solid var(--ring,transparent);outline-offset:2px;margin:3.5px}
@@ -629,7 +641,7 @@ html.blurred .ctitle-logo{opacity:.65}
 /* overview */
 .ov{padding:0 var(--sp-4) var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-4);max-width:980px;margin:0 auto}
 /* The title row is as high as ＋ and sits on the sidebar's first button's line (the toolbar above is 44 high, and the sidebar's first button centres at 72). */
-.ov-h{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);height:32px;margin-top:12px;margin-bottom:calc(var(--sp-2) - var(--sp-4))}
+.ov-h{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);height:32px;margin-top:12px;margin-bottom:calc(var(--sp-3) - var(--sp-4))}
 .ov-t{display:flex;align-items:baseline;gap:var(--sp-2);min-width:0}
 .ov-h h1{margin:0;font-size:26px;font-weight:700;letter-spacing:-.01em}
 .ov-h span{color:var(--l2);font-size:var(--fs-text)}
@@ -1442,7 +1454,7 @@ button.pj-opt-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2p
 @keyframes env-pulse-halo{0%,100%{transform:scale(1);opacity:.36}50%{transform:scale(1.85);opacity:0}}
 /* Not .mi:has(.env-badge.is-unlit)>span: with a bare tag as its subject, :has() made every node added anywhere on the
    page restyle every <span> there is, which a long reply with highlighted code has thousands of. */
-.mi>.env-badge.is-unlit~span:not(.ck):not(.bbadge):not(.val){color:var(--l2)}
+.mi>.env-badge.is-unlit~span:not(.ck):not(.bbadge):not(.val):not(.mi-off){color:var(--l2)}
 .row-off{display:inline-flex;align-items:center;color:var(--l3)}
 .row-off .ic{width:13px;height:13px}
 /* A project group's settings (sheets/ProjectGroup.tsx). */

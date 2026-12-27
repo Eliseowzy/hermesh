@@ -74,8 +74,6 @@
   "Install %s on %s": "%[2]s에 %[1]s 설치",
   "Update %s on %s": "%[2]s의 %[1]s 업데이트",
   "Verify %s on %s": "%[2]s의 %[1]s 검증",
-  "Enable automatic updates for %s on %s": "%[2]s에서 %[1]s 자동 업데이트 켜기",
-  "Disable automatic updates for %s on %s": "%[2]s에서 %[1]s 자동 업데이트 끄기",
   "Cancel maintenance of %s on %s": "%[2]s의 %[1]s 유지관리 작업 취소",
   "Version: %s": "버전: %s",
   "unknown provider operation": "알 수 없는 프로바이더 작업",

@@ -195,6 +195,8 @@
 
 /* Share notices (docs/collaboration.md §3.1) */
 "Someone" = "Jemand";
+"%@ asks to view what you shared" = "%@ möchte ansehen, was du geteilt hast";
+"Once you allow it, they can open the page." = "Wenn du es erlaubst, kann die Person die Seite öffnen.";
 "%@ accepted your invite" = "%@ hat deine Einladung angenommen";
 "They see the session only after you confirm." = "Erst nach deiner Bestätigung sieht die Person die Sitzung.";
 "%@ invited you to collaborate on a session" = "%@ hat dich zur Zusammenarbeit an einer Sitzung eingeladen";

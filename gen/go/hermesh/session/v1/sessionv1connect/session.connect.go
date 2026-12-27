@@ -101,6 +101,9 @@ const (
 	// SessionServiceForkSessionProcedure is the fully-qualified name of the SessionService's
 	// ForkSession RPC.
 	SessionServiceForkSessionProcedure = "/hermesh.session.v1.SessionService/ForkSession"
+	// SessionServiceOpenSideChatProcedure is the fully-qualified name of the SessionService's
+	// OpenSideChat RPC.
+	SessionServiceOpenSideChatProcedure = "/hermesh.session.v1.SessionService/OpenSideChat"
 	// SessionServiceDeleteSessionProcedure is the fully-qualified name of the SessionService's
 	// DeleteSession RPC.
 	SessionServiceDeleteSessionProcedure = "/hermesh.session.v1.SessionService/DeleteSession"
@@ -148,6 +151,9 @@ const (
 	// SessionServiceRefreshGitStatusProcedure is the fully-qualified name of the SessionService's
 	// RefreshGitStatus RPC.
 	SessionServiceRefreshGitStatusProcedure = "/hermesh.session.v1.SessionService/RefreshGitStatus"
+	// SessionServiceCheckArchiveProcedure is the fully-qualified name of the SessionService's
+	// CheckArchive RPC.
+	SessionServiceCheckArchiveProcedure = "/hermesh.session.v1.SessionService/CheckArchive"
 	// SessionServiceResolvePullRequestsProcedure is the fully-qualified name of the SessionService's
 	// ResolvePullRequests RPC.
 	SessionServiceResolvePullRequestsProcedure = "/hermesh.session.v1.SessionService/ResolvePullRequests"
@@ -166,6 +172,9 @@ const (
 	// SessionServiceExportSessionRecordsProcedure is the fully-qualified name of the SessionService's
 	// ExportSessionRecords RPC.
 	SessionServiceExportSessionRecordsProcedure = "/hermesh.session.v1.SessionService/ExportSessionRecords"
+	// SessionServiceExportPublishedSessionProcedure is the fully-qualified name of the SessionService's
+	// ExportPublishedSession RPC.
+	SessionServiceExportPublishedSessionProcedure = "/hermesh.session.v1.SessionService/ExportPublishedSession"
 	// SessionServiceCommitSessionMigrationProcedure is the fully-qualified name of the SessionService's
 	// CommitSessionMigration RPC.
 	SessionServiceCommitSessionMigrationProcedure = "/hermesh.session.v1.SessionService/CommitSessionMigration"
@@ -214,6 +223,8 @@ type SessionServiceClient interface {
 	RollbackCheckpoint(context.Context, *v1.RollbackCheckpointRequest) (*v1.RollbackCheckpointResponse, error)
 	GetDiff(context.Context, *v1.GetDiffRequest) (*v1.GetDiffResponse, error)
 	ForkSession(context.Context, *v1.ForkSessionRequest) (*v1.ForkSessionResponse, error)
+	// The session's side chat: the one it has, else a new empty one (docs/side-chat.md).
+	OpenSideChat(context.Context, *v1.OpenSideChatRequest) (*v1.OpenSideChatResponse, error)
 	DeleteSession(context.Context, *v1.DeleteSessionRequest) (*v1.DeleteSessionResponse, error)
 	// Conversations an agent keeps itself, outside Hermesh, in a project's folder, that the
 	// owner can bring in as sessions to go on with (docs/session-import.md).
@@ -245,6 +256,9 @@ type SessionServiceClient interface {
 	// Cancelling the stream terminates the command's process group immediately.
 	RunCommand(context.Context, *v1.RunCommandRequest) (*connect.ServerStreamForClient[v1.RunCommandEvent], error)
 	RefreshGitStatus(context.Context, *v1.RefreshGitStatusRequest) (*v1.RefreshGitStatusResponse, error)
+	// What archiving each session would take with its worktree, to ask the owner
+	// first. Nothing is changed.
+	CheckArchive(context.Context, *v1.CheckArchiveRequest) (*v1.CheckArchiveResponse, error)
 	ResolvePullRequests(context.Context, *v1.ResolvePullRequestsRequest) (*v1.ResolvePullRequestsResponse, error)
 	// Cross-environment session migration RPCs (owner-only, docs/session-migration.md).
 	PrepareMigrationSnapshot(context.Context, *v1.PrepareMigrationSnapshotRequest) (*v1.PrepareMigrationSnapshotResponse, error)
@@ -252,6 +266,10 @@ type SessionServiceClient interface {
 	GitSendPack(context.Context, *v1.GitSendPackRequest) (*connect.ServerStreamForClient[v1.GitWireChunk], error)
 	GitReceivePack(context.Context) (*connect.ClientStreamForClientSimple[v1.GitWireChunk, v1.GitReceivePackResponse], error)
 	ExportSessionRecords(context.Context, *v1.ExportSessionRecordsRequest) (*connect.ServerStreamForClient[v1.SessionRecordChunk], error)
+	// ExportPublishedSession makes the copy of a conversation its owner
+	// publishes (docs/session-web-share.md): its pictures, segments and head,
+	// then the manifest.
+	ExportPublishedSession(context.Context, *v1.ExportPublishedSessionRequest) (*connect.ServerStreamForClient[v1.ExportPublishedSessionResponse], error)
 	CommitSessionMigration(context.Context) (*connect.ClientStreamForClientSimple[v1.SessionRecordChunk, v1.CommitSessionMigrationResponse], error)
 	FinalizeSessionMigration(context.Context, *v1.FinalizeSessionMigrationRequest) (*v1.FinalizeSessionMigrationResponse, error)
 	AbortSessionMigration(context.Context, *v1.AbortSessionMigrationRequest) (*v1.AbortSessionMigrationResponse, error)
@@ -407,6 +425,12 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("ForkSession")),
 			connect.WithClientOptions(opts...),
 		),
+		openSideChat: connect.NewClient[v1.OpenSideChatRequest, v1.OpenSideChatResponse](
+			httpClient,
+			baseURL+SessionServiceOpenSideChatProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("OpenSideChat")),
+			connect.WithClientOptions(opts...),
+		),
 		deleteSession: connect.NewClient[v1.DeleteSessionRequest, v1.DeleteSessionResponse](
 			httpClient,
 			baseURL+SessionServiceDeleteSessionProcedure,
@@ -503,6 +527,12 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("RefreshGitStatus")),
 			connect.WithClientOptions(opts...),
 		),
+		checkArchive: connect.NewClient[v1.CheckArchiveRequest, v1.CheckArchiveResponse](
+			httpClient,
+			baseURL+SessionServiceCheckArchiveProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("CheckArchive")),
+			connect.WithClientOptions(opts...),
+		),
 		resolvePullRequests: connect.NewClient[v1.ResolvePullRequestsRequest, v1.ResolvePullRequestsResponse](
 			httpClient,
 			baseURL+SessionServiceResolvePullRequestsProcedure,
@@ -537,6 +567,12 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+SessionServiceExportSessionRecordsProcedure,
 			connect.WithSchema(sessionServiceMethods.ByName("ExportSessionRecords")),
+			connect.WithClientOptions(opts...),
+		),
+		exportPublishedSession: connect.NewClient[v1.ExportPublishedSessionRequest, v1.ExportPublishedSessionResponse](
+			httpClient,
+			baseURL+SessionServiceExportPublishedSessionProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("ExportPublishedSession")),
 			connect.WithClientOptions(opts...),
 		),
 		commitSessionMigration: connect.NewClient[v1.SessionRecordChunk, v1.CommitSessionMigrationResponse](
@@ -591,6 +627,7 @@ type sessionServiceClient struct {
 	rollbackCheckpoint        *connect.Client[v1.RollbackCheckpointRequest, v1.RollbackCheckpointResponse]
 	getDiff                   *connect.Client[v1.GetDiffRequest, v1.GetDiffResponse]
 	forkSession               *connect.Client[v1.ForkSessionRequest, v1.ForkSessionResponse]
+	openSideChat              *connect.Client[v1.OpenSideChatRequest, v1.OpenSideChatResponse]
 	deleteSession             *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
 	listImportableSessions    *connect.Client[v1.ListImportableSessionsRequest, v1.ListImportableSessionsResponse]
 	importSession             *connect.Client[v1.ImportSessionRequest, v1.ImportSessionResponse]
@@ -607,12 +644,14 @@ type sessionServiceClient struct {
 	readFileBytes             *connect.Client[v1.ReadFileBytesRequest, v1.ReadFileBytesResponse]
 	runCommand                *connect.Client[v1.RunCommandRequest, v1.RunCommandEvent]
 	refreshGitStatus          *connect.Client[v1.RefreshGitStatusRequest, v1.RefreshGitStatusResponse]
+	checkArchive              *connect.Client[v1.CheckArchiveRequest, v1.CheckArchiveResponse]
 	resolvePullRequests       *connect.Client[v1.ResolvePullRequestsRequest, v1.ResolvePullRequestsResponse]
 	prepareMigrationSnapshot  *connect.Client[v1.PrepareMigrationSnapshotRequest, v1.PrepareMigrationSnapshotResponse]
 	prepareMigrationTarget    *connect.Client[v1.PrepareMigrationTargetRequest, v1.PrepareMigrationTargetResponse]
 	gitSendPack               *connect.Client[v1.GitSendPackRequest, v1.GitWireChunk]
 	gitReceivePack            *connect.Client[v1.GitWireChunk, v1.GitReceivePackResponse]
 	exportSessionRecords      *connect.Client[v1.ExportSessionRecordsRequest, v1.SessionRecordChunk]
+	exportPublishedSession    *connect.Client[v1.ExportPublishedSessionRequest, v1.ExportPublishedSessionResponse]
 	commitSessionMigration    *connect.Client[v1.SessionRecordChunk, v1.CommitSessionMigrationResponse]
 	finalizeSessionMigration  *connect.Client[v1.FinalizeSessionMigrationRequest, v1.FinalizeSessionMigrationResponse]
 	abortSessionMigration     *connect.Client[v1.AbortSessionMigrationRequest, v1.AbortSessionMigrationResponse]
@@ -818,6 +857,15 @@ func (c *sessionServiceClient) ForkSession(ctx context.Context, req *v1.ForkSess
 	return nil, err
 }
 
+// OpenSideChat calls hermesh.session.v1.SessionService.OpenSideChat.
+func (c *sessionServiceClient) OpenSideChat(ctx context.Context, req *v1.OpenSideChatRequest) (*v1.OpenSideChatResponse, error) {
+	response, err := c.openSideChat.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // DeleteSession calls hermesh.session.v1.SessionService.DeleteSession.
 func (c *sessionServiceClient) DeleteSession(ctx context.Context, req *v1.DeleteSessionRequest) (*v1.DeleteSessionResponse, error) {
 	response, err := c.deleteSession.CallUnary(ctx, connect.NewRequest(req))
@@ -958,6 +1006,15 @@ func (c *sessionServiceClient) RefreshGitStatus(ctx context.Context, req *v1.Ref
 	return nil, err
 }
 
+// CheckArchive calls hermesh.session.v1.SessionService.CheckArchive.
+func (c *sessionServiceClient) CheckArchive(ctx context.Context, req *v1.CheckArchiveRequest) (*v1.CheckArchiveResponse, error) {
+	response, err := c.checkArchive.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ResolvePullRequests calls hermesh.session.v1.SessionService.ResolvePullRequests.
 func (c *sessionServiceClient) ResolvePullRequests(ctx context.Context, req *v1.ResolvePullRequestsRequest) (*v1.ResolvePullRequestsResponse, error) {
 	response, err := c.resolvePullRequests.CallUnary(ctx, connect.NewRequest(req))
@@ -998,6 +1055,11 @@ func (c *sessionServiceClient) GitReceivePack(ctx context.Context) (*connect.Cli
 // ExportSessionRecords calls hermesh.session.v1.SessionService.ExportSessionRecords.
 func (c *sessionServiceClient) ExportSessionRecords(ctx context.Context, req *v1.ExportSessionRecordsRequest) (*connect.ServerStreamForClient[v1.SessionRecordChunk], error) {
 	return c.exportSessionRecords.CallServerStream(ctx, connect.NewRequest(req))
+}
+
+// ExportPublishedSession calls hermesh.session.v1.SessionService.ExportPublishedSession.
+func (c *sessionServiceClient) ExportPublishedSession(ctx context.Context, req *v1.ExportPublishedSessionRequest) (*connect.ServerStreamForClient[v1.ExportPublishedSessionResponse], error) {
+	return c.exportPublishedSession.CallServerStream(ctx, connect.NewRequest(req))
 }
 
 // CommitSessionMigration calls hermesh.session.v1.SessionService.CommitSessionMigration.
@@ -1066,6 +1128,8 @@ type SessionServiceHandler interface {
 	RollbackCheckpoint(context.Context, *v1.RollbackCheckpointRequest) (*v1.RollbackCheckpointResponse, error)
 	GetDiff(context.Context, *v1.GetDiffRequest) (*v1.GetDiffResponse, error)
 	ForkSession(context.Context, *v1.ForkSessionRequest) (*v1.ForkSessionResponse, error)
+	// The session's side chat: the one it has, else a new empty one (docs/side-chat.md).
+	OpenSideChat(context.Context, *v1.OpenSideChatRequest) (*v1.OpenSideChatResponse, error)
 	DeleteSession(context.Context, *v1.DeleteSessionRequest) (*v1.DeleteSessionResponse, error)
 	// Conversations an agent keeps itself, outside Hermesh, in a project's folder, that the
 	// owner can bring in as sessions to go on with (docs/session-import.md).
@@ -1097,6 +1161,9 @@ type SessionServiceHandler interface {
 	// Cancelling the stream terminates the command's process group immediately.
 	RunCommand(context.Context, *v1.RunCommandRequest, *connect.ServerStream[v1.RunCommandEvent]) error
 	RefreshGitStatus(context.Context, *v1.RefreshGitStatusRequest) (*v1.RefreshGitStatusResponse, error)
+	// What archiving each session would take with its worktree, to ask the owner
+	// first. Nothing is changed.
+	CheckArchive(context.Context, *v1.CheckArchiveRequest) (*v1.CheckArchiveResponse, error)
 	ResolvePullRequests(context.Context, *v1.ResolvePullRequestsRequest) (*v1.ResolvePullRequestsResponse, error)
 	// Cross-environment session migration RPCs (owner-only, docs/session-migration.md).
 	PrepareMigrationSnapshot(context.Context, *v1.PrepareMigrationSnapshotRequest) (*v1.PrepareMigrationSnapshotResponse, error)
@@ -1104,6 +1171,10 @@ type SessionServiceHandler interface {
 	GitSendPack(context.Context, *v1.GitSendPackRequest, *connect.ServerStream[v1.GitWireChunk]) error
 	GitReceivePack(context.Context, *connect.ClientStream[v1.GitWireChunk]) (*v1.GitReceivePackResponse, error)
 	ExportSessionRecords(context.Context, *v1.ExportSessionRecordsRequest, *connect.ServerStream[v1.SessionRecordChunk]) error
+	// ExportPublishedSession makes the copy of a conversation its owner
+	// publishes (docs/session-web-share.md): its pictures, segments and head,
+	// then the manifest.
+	ExportPublishedSession(context.Context, *v1.ExportPublishedSessionRequest, *connect.ServerStream[v1.ExportPublishedSessionResponse]) error
 	CommitSessionMigration(context.Context, *connect.ClientStream[v1.SessionRecordChunk]) (*v1.CommitSessionMigrationResponse, error)
 	FinalizeSessionMigration(context.Context, *v1.FinalizeSessionMigrationRequest) (*v1.FinalizeSessionMigrationResponse, error)
 	AbortSessionMigration(context.Context, *v1.AbortSessionMigrationRequest) (*v1.AbortSessionMigrationResponse, error)
@@ -1255,6 +1326,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("ForkSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceOpenSideChatHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceOpenSideChatProcedure,
+		svc.OpenSideChat,
+		connect.WithSchema(sessionServiceMethods.ByName("OpenSideChat")),
+		connect.WithHandlerOptions(opts...),
+	)
 	sessionServiceDeleteSessionHandler := connect.NewUnaryHandlerSimple(
 		SessionServiceDeleteSessionProcedure,
 		svc.DeleteSession,
@@ -1351,6 +1428,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("RefreshGitStatus")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceCheckArchiveHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceCheckArchiveProcedure,
+		svc.CheckArchive,
+		connect.WithSchema(sessionServiceMethods.ByName("CheckArchive")),
+		connect.WithHandlerOptions(opts...),
+	)
 	sessionServiceResolvePullRequestsHandler := connect.NewUnaryHandlerSimple(
 		SessionServiceResolvePullRequestsProcedure,
 		svc.ResolvePullRequests,
@@ -1385,6 +1468,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		SessionServiceExportSessionRecordsProcedure,
 		svc.ExportSessionRecords,
 		connect.WithSchema(sessionServiceMethods.ByName("ExportSessionRecords")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceExportPublishedSessionHandler := connect.NewServerStreamHandlerSimple(
+		SessionServiceExportPublishedSessionProcedure,
+		svc.ExportPublishedSession,
+		connect.WithSchema(sessionServiceMethods.ByName("ExportPublishedSession")),
 		connect.WithHandlerOptions(opts...),
 	)
 	sessionServiceCommitSessionMigrationHandler := connect.NewClientStreamHandlerSimple(
@@ -1459,6 +1548,8 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceGetDiffHandler.ServeHTTP(w, r)
 		case SessionServiceForkSessionProcedure:
 			sessionServiceForkSessionHandler.ServeHTTP(w, r)
+		case SessionServiceOpenSideChatProcedure:
+			sessionServiceOpenSideChatHandler.ServeHTTP(w, r)
 		case SessionServiceDeleteSessionProcedure:
 			sessionServiceDeleteSessionHandler.ServeHTTP(w, r)
 		case SessionServiceListImportableSessionsProcedure:
@@ -1491,6 +1582,8 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceRunCommandHandler.ServeHTTP(w, r)
 		case SessionServiceRefreshGitStatusProcedure:
 			sessionServiceRefreshGitStatusHandler.ServeHTTP(w, r)
+		case SessionServiceCheckArchiveProcedure:
+			sessionServiceCheckArchiveHandler.ServeHTTP(w, r)
 		case SessionServiceResolvePullRequestsProcedure:
 			sessionServiceResolvePullRequestsHandler.ServeHTTP(w, r)
 		case SessionServicePrepareMigrationSnapshotProcedure:
@@ -1503,6 +1596,8 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceGitReceivePackHandler.ServeHTTP(w, r)
 		case SessionServiceExportSessionRecordsProcedure:
 			sessionServiceExportSessionRecordsHandler.ServeHTTP(w, r)
+		case SessionServiceExportPublishedSessionProcedure:
+			sessionServiceExportPublishedSessionHandler.ServeHTTP(w, r)
 		case SessionServiceCommitSessionMigrationProcedure:
 			sessionServiceCommitSessionMigrationHandler.ServeHTTP(w, r)
 		case SessionServiceFinalizeSessionMigrationProcedure:
@@ -1612,6 +1707,10 @@ func (UnimplementedSessionServiceHandler) ForkSession(context.Context, *v1.ForkS
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.ForkSession is not implemented"))
 }
 
+func (UnimplementedSessionServiceHandler) OpenSideChat(context.Context, *v1.OpenSideChatRequest) (*v1.OpenSideChatResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.OpenSideChat is not implemented"))
+}
+
 func (UnimplementedSessionServiceHandler) DeleteSession(context.Context, *v1.DeleteSessionRequest) (*v1.DeleteSessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.DeleteSession is not implemented"))
 }
@@ -1676,6 +1775,10 @@ func (UnimplementedSessionServiceHandler) RefreshGitStatus(context.Context, *v1.
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.RefreshGitStatus is not implemented"))
 }
 
+func (UnimplementedSessionServiceHandler) CheckArchive(context.Context, *v1.CheckArchiveRequest) (*v1.CheckArchiveResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.CheckArchive is not implemented"))
+}
+
 func (UnimplementedSessionServiceHandler) ResolvePullRequests(context.Context, *v1.ResolvePullRequestsRequest) (*v1.ResolvePullRequestsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.ResolvePullRequests is not implemented"))
 }
@@ -1698,6 +1801,10 @@ func (UnimplementedSessionServiceHandler) GitReceivePack(context.Context, *conne
 
 func (UnimplementedSessionServiceHandler) ExportSessionRecords(context.Context, *v1.ExportSessionRecordsRequest, *connect.ServerStream[v1.SessionRecordChunk]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.ExportSessionRecords is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) ExportPublishedSession(context.Context, *v1.ExportPublishedSessionRequest, *connect.ServerStream[v1.ExportPublishedSessionResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.ExportPublishedSession is not implemented"))
 }
 
 func (UnimplementedSessionServiceHandler) CommitSessionMigration(context.Context, *connect.ClientStream[v1.SessionRecordChunk]) (*v1.CommitSessionMigrationResponse, error) {

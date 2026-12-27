@@ -55,11 +55,11 @@ var regenerable = map[string]bool{
 	".venv": true, "venv": true, "__pycache__": true, ".pytest_cache": true, ".mypy_cache": true, ".ruff_cache": true, ".tox": true,
 	".gradle": true, ".next": true, ".nuxt": true, ".svelte-kit": true, ".turbo": true, ".parcel-cache": true, ".angular": true, ".expo": true,
 	"DerivedData": true, ".build": true, ".swiftpm": true, "xcuserdata": true, "Pods": true, ".dart_tool": true,
-	".cache": true, "coverage": true,
+	".cache": true, "coverage": true, ".cxx": true, ".kotlin": true,
 }
 
 func regenerableFile(name string) bool {
-	return name == ".DS_Store" || strings.HasSuffix(name, ".pyc")
+	return name == ".DS_Store" || strings.HasSuffix(name, ".pyc") || strings.HasSuffix(name, ".tsbuildinfo")
 }
 
 func regenerablePath(path string) bool {
@@ -1367,6 +1367,12 @@ func sessionBusyForRelease(s *sessionv1.Session) bool {
 	if s.ActiveRunId != "" || s.PendingRequestId != "" || s.ActiveBackgroundCount > 0 || s.ActiveDaemonCount > 0 {
 		return true
 	}
+	if side := s.SideChat; side != nil { // it reads in the same folder
+		switch side.Status {
+		case sessionv1.SessionStatus_SESSION_STATUS_RUNNING, sessionv1.SessionStatus_SESSION_STATUS_PREPARING, sessionv1.SessionStatus_SESSION_STATUS_QUEUED:
+			return true
+		}
+	}
 	switch s.Status {
 	case sessionv1.SessionStatus_SESSION_STATUS_IDLE,
 		sessionv1.SessionStatus_SESSION_STATUS_CRASHED,
@@ -2031,30 +2037,31 @@ func (n *Machine) isRegisteredProjectPath(path string) bool {
 	return false
 }
 
-// releaseOnArchive removes an archived session's worktree when doing so loses
-// no local changes or files; otherwise it leaves the worktree in place (still
-// visible in Storage) and reports kept = true so archiving never fails.
-func (n *Machine) releaseOnArchive(ctx context.Context, sess *sessionv1.Session) bool {
+// releaseOnArchive removes an archived session's worktree, its uncommitted
+// changes in a checkpoint first, unless files are in it that the owner did not
+// agree to delete (WorkspaceStrategy.archive_delete_files) or that cannot be
+// checked; then it stays (still visible in Storage), so archiving never fails.
+func (n *Machine) releaseOnArchive(ctx context.Context, sess *sessionv1.Session) (rel kernel.ArchiveRelease) {
 	path, ok := n.sessionWorktreePath(sess)
 	if !ok {
-		return false
+		return rel
 	}
 	id := sess.SessionId
 	if n.cfg.WorkspaceMode == "none" {
 		if !n.isManagedWorktreePath(path, id) {
-			return true
+			return kernel.ArchiveRelease{Kept: true}
 		}
 		st, err := os.Lstat(path)
 		if os.IsNotExist(err) {
 			n.forgetWorkspace(id)
-			return false
+			return rel
 		}
 		if err != nil || !st.IsDir() {
-			return true
+			return kernel.ArchiveRelease{Kept: true}
 		}
 		_ = os.RemoveAll(path)
 		n.forgetWorkspace(id)
-		return false
+		return rel
 	}
 	n.wsCache.mu.Lock()
 	if n.wsCache.releasing == nil {
@@ -2062,7 +2069,7 @@ func (n *Machine) releaseOnArchive(ctx context.Context, sess *sessionv1.Session)
 	}
 	if n.wsCache.releasing[id] {
 		n.wsCache.mu.Unlock()
-		return true
+		return kernel.ArchiveRelease{Kept: true}
 	}
 	n.wsCache.releasing[id] = true
 	n.wsCache.mu.Unlock()
@@ -2075,47 +2082,49 @@ func (n *Machine) releaseOnArchive(ctx context.Context, sess *sessionv1.Session)
 	st, err := os.Lstat(path)
 	if os.IsNotExist(err) {
 		n.forgetWorkspace(id)
-		return false
+		return rel
 	}
 	if err != nil || !st.IsDir() || !n.isManagedWorktreePath(path, id) {
 		n.log.Info("archive kept workspace", "session", id, "reason", "unverified worktree path")
-		return true
-	}
-	if kernel.IsGroupSession(sess) {
-		cctx := context.WithoutCancel(ctx)
-		if _, err := n.checkGroupCheckout(cctx, sess, path, false, nil); err != nil {
-			n.log.Info("archive kept workspace", "session", id, "err", err)
-			return true
-		}
-		if err := n.removeGroupCheckout(cctx, sess, path); err != nil {
-			n.log.Warn("archive failed to remove worktree; keeping it", "session", id, "err", err)
-			return true
-		}
-		n.forgetWorkspace(id)
-		n.log.Info("workspace released", "session", id)
-		return false
-	}
-	repo := n.repoPathForProject(sess.ProjectId)
-	if repo == "" {
-		n.log.Info("archive kept workspace", "session", id, "reason", "missing project repo")
-		return true
+		return kernel.ArchiveRelease{Kept: true}
 	}
 	cctx := context.WithoutCancel(ctx)
-	actualBranch, err, _ := checkSessionCheckoutWithBranch(cctx, n.sessions, sess, repo, path, nil)
+	c, err := n.readSessionCheckout(cctx, sess, path)
 	if err != nil {
 		n.log.Info("archive kept workspace", "session", id, "err", err)
-		return true
+		return kernel.ArchiveRelease{Kept: true}
 	}
-	if err := n.removeVerifiedWorktreeFast(cctx, repo, path); err != nil {
-		n.log.Warn("archive failed to remove worktree; keeping it", "session", id, "err", err)
-		return true
+	rel.Uncommitted = c.uncommitted
+	keep := func(msg string, args ...any) kernel.ArchiveRelease {
+		n.log.Info(msg, append([]any{"session", id}, args...)...)
+		rel.Kept = true
+		return rel
 	}
-	if n.sessions != nil && actualBranch != "" {
-		n.sessions.SyncReleasedWorktreeLocked(id, actualBranch)
+	if c.block != nil {
+		return keep("archive kept workspace", "err", c.block)
+	}
+	for _, f := range c.local {
+		if !slices.Contains(sess.GetWorkspaceStrategy().GetArchiveDeleteFiles(), f) {
+			return keep("archive kept workspace", "file", f)
+		}
+	}
+	if err := n.sessions.SaveWorktreeLocked(cctx, sess, path); err != nil {
+		return keep("archive kept workspace: its changes could not be saved", "err", err)
+	}
+	if kernel.IsGroupSession(sess) {
+		err = n.removeGroupCheckout(cctx, sess, path)
+	} else {
+		err = n.removeVerifiedWorktreeFast(cctx, n.repoPathForProject(sess.ProjectId), path)
+	}
+	if err != nil {
+		return keep("archive failed to remove worktree; keeping it", "err", err)
+	}
+	if c.branch != "" {
+		n.sessions.SyncReleasedWorktreeLocked(id, c.branch)
 	}
 	n.forgetWorkspace(id)
 	n.log.Info("workspace released", "session", id)
-	return false
+	return rel
 }
 
 // ReleaseWorkspaces releases each session's checkout that holds no unsaved
@@ -2890,6 +2899,30 @@ func checkSessionCheckoutWithBranch(ctx context.Context, eng *kernel.Engine, ses
 	return checkCheckout(ctx, eng, sess, "", repo, path, batch)
 }
 
+// checkIndexFlags blocks a checkout with files Git is told not to check: it
+// reports no change to them.
+func checkIndexFlags(ctx context.Context, path, gitdir, headOID string) error {
+	skipped := func(rel string) error {
+		return kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, rel, "Git skips checking %q", rel)
+	}
+	if flagged, ok := scanIndexSpecialFlags(filepath.Join(gitdir, "index"), len(headOID) == 40); ok {
+		if flagged != "" {
+			return skipped(flagged)
+		}
+		return nil
+	}
+	flags, err := git(ctx, path, "ls-files", "-v", "-z")
+	if err != nil {
+		return err
+	}
+	for entry := range strings.SplitSeq(flags, "\x00") {
+		if len(entry) > 2 && (entry[0] == 'S' || entry[0] >= 'a' && entry[0] <= 'z') {
+			return skipped(entry[2:])
+		}
+	}
+	return nil
+}
+
 // checkCheckout is checkSessionCheckoutWithBranch for the session's own checkout (member
 // "") or for the worktree of one member of a group session's.
 func checkCheckout(ctx context.Context, eng *kernel.Engine, sess *sessionv1.Session, member, repo, path string, batch *repoScanBatch) (string, error, string) {
@@ -2905,20 +2938,8 @@ func checkCheckout(ctx context.Context, eng *kernel.Engine, sess *sessionv1.Sess
 	}
 
 	indexPath := filepath.Join(gitdir, "index")
-	if flagged, ok := scanIndexSpecialFlags(indexPath, len(headOID) == 40); ok {
-		if flagged != "" {
-			return actualBranch, kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, flagged, "Git skips checking %q", flagged), ""
-		}
-	} else {
-		flags, lErr := git(ctx, path, "ls-files", "-v", "-z")
-		if lErr != nil {
-			return actualBranch, lErr, ""
-		}
-		for entry := range strings.SplitSeq(flags, "\x00") {
-			if len(entry) > 2 && (entry[0] == 'S' || entry[0] >= 'a' && entry[0] <= 'z') {
-				return actualBranch, kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_CHANGES, entry[2:], "Git skips checking %q", entry[2:]), ""
-			}
-		}
+	if err := checkIndexFlags(ctx, path, gitdir, headOID); err != nil {
+		return actualBranch, err, ""
 	}
 
 	// Single git status pass reports staged changes, unstaged/untracked changes,
@@ -3007,10 +3028,13 @@ func checkCheckout(ctx context.Context, eng *kernel.Engine, sess *sessionv1.Sess
 		}
 	}
 
-	for _, file := range ignoredList {
-		if !regenerableInWorktree(path, file) {
-			return actualBranch, kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_LOCAL_FILES, file, "save or move local files before releasing it (%s)", file), fp
-		}
+	files := &localFiles{repo: repo, root: path, builds: map[string]bool{}}
+	local, err := files.mayMatter(ctx, ignoredList)
+	if err != nil {
+		return actualBranch, err, fp
+	}
+	if len(local) > 0 {
+		return actualBranch, kept(connect.CodeAborted, machinev1.WorkspaceBlock_WORKSPACE_BLOCK_LOCAL_FILES, local[0], "save or move local files before releasing it (%s)", local[0]), fp
 	}
 	return actualBranch, nil, fp
 }

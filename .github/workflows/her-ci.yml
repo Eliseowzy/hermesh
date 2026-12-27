@@ -45,7 +45,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The PPT and Word engines are a private repository (her/Cargo.toml): cargo fetches it with this token.
       - name: Read access to the BetterOffice fork
         env:
@@ -56,7 +58,7 @@ jobs:
             echo "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> "$GITHUB_ENV"
           fi
       - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: her -> target
           key: her-ci-${{ hashFiles('her/rust-toolchain.toml', 'her/.cargo/config.toml') }}
@@ -104,7 +106,7 @@ jobs:
               if length == 1 then .[0] else error("expected one her-server test binary") end' "$RUNNER_TEMP/cargo-test.log")
           cd crates/her-server
           HER_WORD_SAVE=desktop "$test_bin" docx_host --ignored
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: The public build compiles and the generated reference is current
@@ -127,7 +129,9 @@ jobs:
         shell: bash
         working-directory: her
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Read access to the BetterOffice fork
         env:
           BETTEROFFICE_TOKEN: ${{ secrets.BETTEROFFICE_TOKEN }}
@@ -137,7 +141,7 @@ jobs:
             echo "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> "$GITHUB_ENV"
           fi
       - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: her -> target
           key: her-ci-${{ hashFiles('her/rust-toolchain.toml', 'her/.cargo/config.toml') }}

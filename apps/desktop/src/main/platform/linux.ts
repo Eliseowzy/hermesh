@@ -198,6 +198,7 @@ export const linux: Platform = {
     }
     if (!(await signerWatching(20_000))) throw new Error(i18n.t("main:signer.notRunning"));
   },
+  startSigner() {},
   // The package updates the signer with the app.
   async signerUpdate() {
     return undefined;

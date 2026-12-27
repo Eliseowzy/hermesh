@@ -26,10 +26,12 @@ nonisolated struct ScreenLink: Decodable, Equatable, Sendable {
 nonisolated final class ScreenConnection: @unchecked Sendable {
     private enum Kind: UInt8 {
         case input = 0x69, move = 0x6D, keyframe = 0x6B // to the core
-        case video = 0x76, state = 0x65, status = 0x70 // from the core
+        case video = 0x76, flow = 0x67, state = 0x65, status = 0x70 // from the core
     }
 
     var onFrame: (@Sendable (_ key: Bool, _ annexB: Data) -> Void)?
+    /// A message for ScreenCanvas, in place of frames, from a machine that sends them.
+    var onMessage: (@Sendable (Data) -> Void)?
     var onEvent: (@Sendable (Hermesh_Screen_V1_ScreenEvent) -> Void)?
     var onLink: (@Sendable (ScreenLink) -> Void)?
 
@@ -41,9 +43,9 @@ nonisolated final class ScreenConnection: @unchecked Sendable {
 
     /// Opens the session and reads until it ends; onLink gets "failed" last,
     /// unless close ended it.
-    func start(port: Int, token: String, machineID: String, name: String, pointer: Bool) {
+    func start(port: Int, token: String, machineID: String, name: String, pointer: Bool, flow: Bool) {
         Thread.detachNewThread { [self] in
-            let reason = run(port: port, token: token, machineID: machineID, name: name, pointer: pointer)
+            let reason = run(port: port, token: token, machineID: machineID, name: name, pointer: pointer, flow: flow)
             stateLock.lock()
             let wasClosed = closed
             let linkCB = wasClosed ? nil : onLink
@@ -51,6 +53,7 @@ nonisolated final class ScreenConnection: @unchecked Sendable {
             let s = fd
             fd = -1
             onFrame = nil
+            onMessage = nil
             onEvent = nil
             onLink = nil
             stateLock.unlock()
@@ -65,6 +68,7 @@ nonisolated final class ScreenConnection: @unchecked Sendable {
         closed = true
         let s = fd
         onFrame = nil
+        onMessage = nil
         onEvent = nil
         onLink = nil
         stateLock.unlock()
@@ -102,7 +106,7 @@ nonisolated final class ScreenConnection: @unchecked Sendable {
     }
 
     /// Returns why the session ended, as far as this side knows.
-    private func run(port: Int, token: String, machineID: String, name: String, pointer: Bool) -> String {
+    private func run(port: Int, token: String, machineID: String, name: String, pointer: Bool, flow: Bool) -> String {
         let s = socket(AF_INET, SOCK_STREAM, 0)
         guard s >= 0 else { return "socket" }
         var addr = sockaddr_in()
@@ -125,7 +129,7 @@ nonisolated final class ScreenConnection: @unchecked Sendable {
         stateLock.unlock()
 
         var query = URLComponents()
-        query.queryItems = [URLQueryItem(name: "name", value: name), URLQueryItem(name: "pointer", value: pointer ? "1" : "0")]
+        query.queryItems = [URLQueryItem(name: "name", value: name), URLQueryItem(name: "pointer", value: pointer ? "1" : "0"), URLQueryItem(name: "flow", value: flow ? "1" : "0")]
         let path = "/screen/\(machineID)?\(query.percentEncodedQuery ?? "")"
         let request = "GET \(path) HTTP/1.1\r\nHost: hermesh\r\nAuthorization: Bearer \(token)\r\nConnection: Upgrade\r\nUpgrade: hermesh-screen\r\n\r\n"
         let sent = Array(request.utf8).withUnsafeBytes { Darwin.write(s, $0.baseAddress!, $0.count) }
@@ -163,6 +167,9 @@ nonisolated final class ScreenConnection: @unchecked Sendable {
                         let cb = stateLock.withLock { closed ? nil : onFrame }
                         cb?(payload[payload.startIndex] == 1, payload.subdata(in: payload.startIndex + 9 ..< payload.endIndex))
                     }
+                case .flow:
+                    let cb = stateLock.withLock { closed ? nil : onMessage }
+                    cb?(payload)
                 case .state:
                     if let ev = try? Hermesh_Screen_V1_ScreenEvent(serializedBytes: payload) {
                         let cb = stateLock.withLock { closed ? nil : onEvent }

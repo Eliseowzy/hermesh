@@ -243,9 +243,9 @@ test("long titles are cut, coding rows are text-only with one trailing mark, and
   const edge = async (l: ReturnType<typeof page.locator>) => (await box(l)).x + (await box(l)).width;
   expect(Math.abs((await edge(running.locator(".stime"))) - (await edge(running.locator(".smeta"))))).toBeLessThanOrEqual(1);
   await expect(list.getByRole("listitem").filter({ hasText: "写 hello" }).locator(".stime")).toHaveText(/^(刚刚|\d+ 分钟前|\d+ 小时前)$/);
-  // The project and the machine it runs on; this machine's sessions carry no cloud.
+  // The project and the machine it runs on: this one is called so, and its sessions carry no cloud.
   const hello = list.getByRole("listitem").filter({ hasText: "写 hello" });
-  await expect(hello.locator(".sl2t")).toHaveText(/^demo · \S/);
+  await expect(hello.locator(".sl2t")).toHaveText("demo · 本机");
   await expect(hello.locator(".sremote")).toHaveCount(0);
   await snap(page, "sidebar-metadata");
   await app.close();
@@ -299,7 +299,7 @@ test("the avatar opens the account menu above it, opaque, by mouse and keyboard"
   await avatar.click();
   await expect(avatar).toHaveAttribute("aria-expanded", "true");
   // The account and its link at the head, then Settings.
-  await expect(menu.getByRole("menuitem")).toHaveText(onMac ? [/已连接/, "设置…⌘,"] : [/已连接/, "设置…Ctrl+,"]);
+  await expect(menu.getByRole("menuitem")).toHaveText([/已连接/, /^用量与额度/, onMac ? "设置…⌘," : "设置…Ctrl+,"]);
   await expect(menu.locator(".acct-head")).toHaveAttribute("data-link", "connected");
   await menu.evaluate((el) => Promise.all(el.getAnimations().map((x) => x.finished))); // it rises into place
   const a = (await avatar.boundingBox())!;
@@ -415,7 +415,7 @@ test("the view menu groups, sorts and shows the list from submenus, opaque over 
   await button.click();
   await menu.getByRole("menuitem", { name: /排序/ }).hover();
   const sort = page.getByRole("menu", { name: "排序" });
-  await expect(sort.getByRole("menuitemradio")).toHaveText(["默认（进行中按创建）", "创建时间", "最后活跃时间", "最新在前", "最早在前"]);
+  await expect(sort.getByRole("menuitemradio")).toHaveText(["默认（按最后活跃）", "创建时间", "最后活跃时间", "最新在前", "最早在前"]);
   await sort.getByRole("menuitemradio", { name: "最早在前" }).click();
   await expect(today.last()).toHaveText(newest);
 
@@ -553,9 +553,9 @@ test("a row's ⋯ menu renames in place, archives, and deletes once confirmed, i
   await list.getByRole("button", { name: "隐藏已归档" }).click();
   await expect(idleRow).toBeVisible();
 
-  // ⋯ menu: pin, rename, archive, then delete after a line.
+  // ⋯ menu: its own window (beside too, while a session shows), then pin, rename, archive, then delete after a line.
   let menu = await more("改个名字");
-  await expect(menu.getByRole("menuitem")).toHaveText(["置顶", "重命名", "归档", "删除…"]);
+  await expect(menu.getByRole("menuitem").filter({ hasNotText: "在右侧分屏打开" })).toHaveText([`在独立窗口中打开${onMac ? "⌘" : "Ctrl"} 点按`, "邀请协作…", "分享…", "置顶", "重命名", "归档", "删除…"]);
   await snap(page, "row-menu");
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);

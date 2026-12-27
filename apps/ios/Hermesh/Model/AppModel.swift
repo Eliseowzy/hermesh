@@ -118,6 +118,8 @@ enum SheetKind: Identifiable, Hashable {
     /// A new project group on a machine: of the repositories in root, or of its Git projects when root is empty.
     case addGroup(String, root: String = "", forSession: Bool = false, keeping: String = "")
     case search
+    /// What is left of each coding agent's account, and what was used, from the account menu.
+    case usageLimits
     /// Cross-environment session move confirmation & resolver (session id, target machine id).
     case migrateSession(String, String)
     /// An agent's doorbell: see and change it.
@@ -125,6 +127,8 @@ enum SheetKind: Identifiable, Hashable {
     /// Sharing a session with another person (docs/collaboration.md §3): its share panel, by session id; who can
     /// see a session shared with this owner; an invite link opened here.
     case share(String)
+    /// Sharing a session as a web page (docs/session-web-share.md), by session id.
+    case publish(String)
     case acceptShare(String)
 
     var id: Self { self }
@@ -281,6 +285,8 @@ final class AppModel {
     var devices: [Device] = []
     /// Who this owner shares sessions with, and who shares with it (docs/collaboration.md; Sharing.swift).
     var sharing = Sharing()
+    /// The sessions this owner shares as web pages (Published.swift).
+    var published = Hermesh_Local_V1_PublishedSessions()
     /// Notifying only the device in use (docs/notifications-presence.md); nil with a relay that cannot.
     private(set) var activity: Hermesh_Local_V1_Activity?
     private var activityTask: Task<Void, Never>?
@@ -1105,6 +1111,9 @@ final class AppModel {
             sheet = .pairing(code)
         } else if let offer = info["shareOffer"] as? String {
             await openShareNotice(offer: offer)
+        } else if let id = info["publish"] as? String {
+            drawerOpen = false
+            sheet = .publish(id)
         } else if !session.isEmpty {
             sheet = nil
             drawerOpen = false
@@ -1333,6 +1342,7 @@ final class AppModel {
         }
         let prevSharedWithMe = sharing.sharedWithMe
         if r.hasSharing, r.sharing != sharing { sharing = r.sharing }
+        if r.hasPublishedSessions, r.publishedSessions != published { published = r.publishedSessions }
         let evictedShared: [String] = if r.hasSharing {
             prevSharedWithMe
                 .filter { s in !s.sessionID.isEmpty && !r.sharing.sharedWithMe.contains(where: { $0.sessionID == s.sessionID }) && !activeMachineIDs.contains(s.machineID) }
@@ -1425,8 +1435,8 @@ final class AppModel {
         }
     }
 
-    /// The core's counts moved: the overview's Usage asks again while it
-    /// shows (read locally, in milliseconds); Live shows no counts.
+    /// The core's counts moved: Usage asks again while it shows (read
+    /// locally, in milliseconds).
     private func workChanged() {
         guard workTask == nil else { return }
         workTask = Task {
@@ -1629,7 +1639,7 @@ final class AppModel {
             if s.status == .archived, !s.workspaceStrategy.archiveCleanupPending,
                let title = awaitingCleanupTitles.removeValue(forKey: s.sessionID),
                s.workspaceStrategy.worktreeKept {
-                show(String(localized: "Archived “\(title)” (worktree kept for local files)"))
+                show(String(localized: "Archived “\(title)”; local files kept"))
             }
         }
     }
@@ -1740,11 +1750,24 @@ final class AppModel {
 
     private static let archiveUndoGraceSeconds: UInt32 = 6
 
-    func setArchived(_ s: Session, _ archived: Bool, undoable: Bool = true) async {
-        await setTreeArchived(archived ? [s] + sentFrom(s) : [s], archived, title: s.displayTitle, undoable: undoable)
+    /// The local files the owner was asked about before archiving, and whether they are to be deleted.
+    struct AskedFiles {
+        let files: [String]
+        let remove: Bool
     }
 
-    private func setTreeArchived(_ tree: [Session], _ archived: Bool, title: String, undoable: Bool) async {
+    /// What archiving a session and what it sent would find in their worktrees. Without an answer in time archiving
+    /// goes on: the machine then keeps what may matter.
+    func checkArchive(_ s: Session) async -> [Hermesh_Session_V1_ArchiveCheck] {
+        guard let api else { return [] }
+        return (try? await api.checkArchive(([s] + sentFrom(s)).map(\.sessionID))) ?? []
+    }
+
+    func setArchived(_ s: Session, _ archived: Bool, undoable: Bool = true, asked: AskedFiles? = nil) async {
+        await setTreeArchived(archived ? [s] + sentFrom(s) : [s], archived, title: s.displayTitle, undoable: undoable, asked: asked)
+    }
+
+    private func setTreeArchived(_ tree: [Session], _ archived: Bool, title: String, undoable: Bool, asked: AskedFiles? = nil) async {
         guard let api, !tree.isEmpty else { return }
         let at = Date()
         var ops: [String: UInt64] = [:]
@@ -1760,7 +1783,9 @@ final class AppModel {
         }
         let rootID = tree[0].sessionID
         let childCount = tree.count - 1
-        if archived {
+        // Files the owner chose to keep are said to be kept at once, not again after the cleanup.
+        let keeps = asked.map { !$0.remove } ?? false
+        if archived, !keeps {
             awaitingCleanupTitles[rootID] = title
         } else {
             awaitingCleanupTitles.removeValue(forKey: rootID)
@@ -1777,6 +1802,8 @@ final class AppModel {
                 immediateText = String(localized: "Archived “\(title)” and \(childCount) task")
             } else if childCount > 1 {
                 immediateText = String(localized: "Archived “\(title)” and \(childCount) tasks")
+            } else if keeps {
+                immediateText = String(localized: "Archived “\(title)”; local files kept")
             } else {
                 immediateText = String(localized: "Archived “\(title)”")
             }
@@ -1787,6 +1814,7 @@ final class AppModel {
 
         let prev = archiveChain
         let grace = archived ? Self.archiveUndoGraceSeconds : 0
+        let deleteFiles = asked.map { $0.remove ? $0.files : [] } ?? []
         let task = Task { @MainActor [weak self] in
             _ = await prev?.value
             guard let self else { return }
@@ -1794,7 +1822,7 @@ final class AppModel {
                 let responses = try await withThrowingTaskGroup(of: (Int, Hermesh_Session_V1_UpdateSessionResponse).self) { group in
                     for (i, item) in tree.enumerated() {
                         group.addTask {
-                            (i, try await api.archive(item.sessionID, archived, graceSeconds: grace))
+                            (i, try await api.archive(item.sessionID, archived, graceSeconds: grace, deleteFiles: deleteFiles))
                         }
                     }
                     var collected: [(Int, Hermesh_Session_V1_UpdateSessionResponse)] = []
@@ -1812,11 +1840,11 @@ final class AppModel {
                     self.awaitingCleanupTitles.removeValue(forKey: rootID)
                     let keptText: String
                     if childCount == 1 {
-                        keptText = String(localized: "Archived “\(title)” and \(childCount) task (worktree kept for local files)")
+                        keptText = String(localized: "Archived “\(title)” and \(childCount) task; local files kept")
                     } else if childCount > 1 {
-                        keptText = String(localized: "Archived “\(title)” and \(childCount) tasks (worktree kept for local files)")
+                        keptText = String(localized: "Archived “\(title)” and \(childCount) tasks; local files kept")
                     } else {
-                        keptText = String(localized: "Archived “\(title)” (worktree kept for local files)")
+                        keptText = String(localized: "Archived “\(title)”; local files kept")
                     }
                     self.show(keptText, undo: undo)
                 }
@@ -2522,6 +2550,19 @@ final class AppModel {
             try await api.checkAgents(machine: id)
             machines = (try? await api.machines()) ?? machines
         } catch { report(error) }
+    }
+
+    /// When a page showing updates has that machine look up its providers' latest releases: once it opens, and
+    /// again when the machine knows none (it restarted while the page is open).
+    func releasesStamp(machine id: String) -> String {
+        guard let m = machines.first(where: { $0.machineID == id }), m.online else { return "" }
+        return m.status.providerMaintenance.contains { !$0.targetVersion.isEmpty } ? "known" : "unknown"
+    }
+
+    /// That machine looks up its providers' latest releases, for a page showing updates: never in the background.
+    func lookUpReleases(machine id: String) async {
+        guard let api, (try? await api.checkAgents(machine: id, updates: true)) != nil else { return }
+        machines = (try? await api.machines()) ?? machines
     }
 
     /// Refreshes account rate limits on each online machine when Limits opens;

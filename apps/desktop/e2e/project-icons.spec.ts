@@ -11,11 +11,15 @@ import { cli, fixture, launch, pickFrom, sessionList, snap } from "./app";
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "hmicons-"));
 
-async function byProject(page: Page): Promise<Locator> {
-  const list = await sessionList(page);
+async function groupBy(page: Page, by: string): Promise<void> {
   await page.getByRole("button", { name: "视图选项" }).click();
   await page.getByRole("menu", { name: "视图选项" }).getByRole("menuitem", { name: /分组/ }).hover();
-  await page.getByRole("menu", { name: "分组" }).getByRole("menuitemradio", { name: "按项目" }).click();
+  await page.getByRole("menu", { name: "分组" }).getByRole("menuitemradio", { name: by }).click();
+}
+
+async function byProject(page: Page): Promise<Locator> {
+  const list = await sessionList(page);
+  await groupBy(page, "按项目");
   await expect(list.getByRole("group", { name: "demo" })).toBeVisible();
   return list;
 }
@@ -38,8 +42,21 @@ test("found in the files, changed in the panel", async () => {
     await expect(icon(page, "billing").locator("img")).toBeVisible(); // on work-mac
     await expect(icon(page, "demo")).toHaveText("D"); // no icon in it: a colour block
 
-    // The name folds the group; the icon does not.
+    // Wherever groups have icons, a name stands level with its icon and starts where the navigation's labels do; its
+    // sessions' titles start flush with the icon.
+    const box = async (at: Locator) => (await at.boundingBox())!;
+    for (const [by, first, mark] of [["按 Agent", "Gemini CLI", ".grp-logo"], ["按环境", "这台 Mac", ".grp-dev"], ["按项目", "aurora", ".picon"]] as const) {
+      await groupBy(page, by);
+      const at = list.getByRole("group", { name: first, exact: true });
+      const logo = await box(at.locator(mark));
+      const name = await box(at.locator(".grp-t"));
+      expect(name.y + name.height / 2).toBe(logo.y + logo.height / 2);
+      expect((await box(at.locator(".stitle").first())).x).toBe(logo.x);
+      expect((await box(page.getByTestId("nav-new-thread").locator(".ic + *"))).x).toBe(name.x);
+    }
     const group = list.getByRole("group", { name: "aurora" });
+
+    // The name folds the group; the icon does not.
     await group.getByRole("button", { name: "aurora", exact: true }).click();
     await expect(group).not.toContainText("极光的会话");
     await group.getByRole("button", { name: "aurora", exact: true }).click();
@@ -106,6 +123,17 @@ test("found in the files, changed in the panel", async () => {
     await expect(icon(page, "billing").locator("img")).toBeVisible();
     await page.keyboard.press("Escape");
 
+    // A project removed since its session: no machine keeps its icon, so this app keeps the colour.
+    await icon(page, "retired").click();
+    const gone = page.getByRole("dialog", { name: "retired 的图标" });
+    await expect(gone.getByRole("button", { name: "重新识别" })).toHaveCount(0);
+    await gone.getByRole("radio", { name: "土黄" }).click();
+    await expect(gone.getByRole("radio", { name: "土黄" })).toBeChecked();
+    await gone.getByRole("switch", { name: "显示首字母" }).click();
+    await expect(icon(page, "retired")).toHaveText("");
+    await expect(icon(page, "retired").locator(".picon")).toHaveCSS("background-color", "rgb(138, 122, 92)");
+    await page.keyboard.press("Escape");
+
     // A new session's page shows the same.
     await page.getByTestId("nav-new-thread").click();
     const project = page.getByRole("button", { name: "项目", exact: true });
@@ -129,6 +157,11 @@ test("a restart finds it kept; a new logo is found when a turn ends", async () =
     const chosen = await src(icon(page, "aurora"));
     const after = await looks();
     expect(after.found).toBe(before.found);
+    await expect(icon(page, "retired").locator(".picon")).toHaveCSS("background-color", "rgb(138, 122, 92)");
+    await icon(page, "retired").click();
+    await page.getByRole("dialog", { name: "retired 的图标" }).getByRole("button", { name: "恢复自动" }).click();
+    await expect(icon(page, "retired")).toHaveText("R");
+    await page.keyboard.press("Escape");
 
     // What was chosen stays as the files change; what is found follows them.
     fs.copyFileSync(`${fixture.iconRepo!}.next.svg`, path.join(fixture.iconRepo!, "favicon.svg"));

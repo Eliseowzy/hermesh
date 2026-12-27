@@ -123,6 +123,25 @@ class SessionsTest {
         assertEquals(listOf("m2", "m1", "m3"), secs(all, SessionListLayout(group = SessionGrouping.Machine), machines = listOf("m2", "m1")).map { it.key })
     }
 
+    @Test fun byProjectASessionAtWorkMovesUpAndByLastActivitySoDoesItsProject() {
+        val day = 86400.0
+        fun atWork(id: String, created: Double, turn: Double) = session(id, RUNNING, -1.0, created = created, project = "web") {
+            progress = progress.toBuilder().setTurnStartedAt(ts(turn)).build()
+        }
+        val going = atWork("going", -3 * day, -300.0)
+        val all = listOf(
+            session("api1", IDLE, -5 * day, project = "api"), session("web1", IDLE, -day, project = "web"),
+            session("web2", IDLE, -10.0, project = "web"), going, // web2 was done after that turn started
+        )
+        val project = SessionListLayout(group = SessionGrouping.Project)
+        assertEquals(listOf("api:api1", "web:web2,going,web1"), secs(all, project).shown())
+        assertEquals(listOf("web:web2,going,web1", "api:api1"), secs(all, project.copy(sort = SessionSort.Updated)).shown())
+        assertEquals(listOf("api:api1", "web:web1,going,web2"), secs(all, project.copy(sort = SessionSort.Updated, newestFirst = false)).shown())
+        assertEquals(listOf("api:api1", "web:web2,web1,going"), secs(all, project.copy(sort = SessionSort.Created)).shown())
+        // By status, those at work stay by creation.
+        assertEquals(listOf("later", "going"), secs(listOf(going, atWork("later", -2 * day, -600.0)))[0].sessions.ids())
+    }
+
     @Test fun sectionPlusTargetResolvesProjectMachineAgentAndHerRegardlessOfSort() {
         val herConv = session("h1", IDLE, -5.0, project = SCRATCH_PROJECT, agent = HER_AGENT, machine = "m1")
         val newerWeb = session("a", IDLE, -10.0, project = "web", agent = "codex", machine = "m2")

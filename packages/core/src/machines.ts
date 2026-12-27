@@ -252,14 +252,15 @@ function compareDecimal(a: string, b: string): number {
 }
 
 /**
- * Whether target is an approved semver upgrade over current on the same major
- * release line (matches newerProviderVersion in internal/machine/provider_maintenance.go).
+ * Whether target is a newer stable release than current (matches newerProviderVersion in internal/machine/provider_maintenance.go).
  */
 export function hasProviderUpdate(current?: string, target?: string): boolean {
   if (!current || !target) return false;
   const a = stableSemver.exec(current);
   const b = stableSemver.exec(target);
-  if (!a || !b || a[1] !== b[1]) return false;
+  if (!a || !b) return false;
+  const major = compareDecimal(b[1], a[1]);
+  if (major !== 0) return major > 0;
   const minor = compareDecimal(b[2] ?? "0", a[2] ?? "0");
   if (minor !== 0) return minor > 0;
   return compareDecimal(b[3] ?? "0", a[3] ?? "0") > 0;

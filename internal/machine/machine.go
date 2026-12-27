@@ -138,6 +138,7 @@ type Machine struct {
 	paused            bool
 	infos             map[string]rt.Info       // what the last check of each coding agent found
 	checked           time.Time                // when the last check of all of them ended
+	checkingAll       int                      // number of full CheckAgents passes currently waiting
 	pending           map[string]chan struct{} // per-agent channel closed when its check under way ends
 	again             map[string]bool          // force-recheck requested while an agent's check was running
 	defaults          map[string]*identityv1.AgentDefaults
@@ -661,7 +662,7 @@ const AgentsOnce = time.Duration(math.MaxInt64)
 func (n *Machine) CheckAgents(force bool, maxAge time.Duration) <-chan struct{} {
 	n.mu.Lock()
 	if !force {
-		if len(n.pending) > 0 {
+		if n.checkingAll > 0 && len(n.pending) > 0 {
 			wait := make([]<-chan struct{}, 0, len(n.pending))
 			for _, ch := range n.pending {
 				wait = append(wait, ch)
@@ -709,6 +710,9 @@ func (n *Machine) CheckAgents(force bool, maxAge time.Duration) <-chan struct{} 
 		start = append(start, job{name: name, p: p, ch: ch})
 		wait = append(wait, ch)
 	}
+	if len(wait) > 0 {
+		n.checkingAll++
+	}
 	n.mu.Unlock()
 
 	if force {
@@ -721,38 +725,7 @@ func (n *Machine) CheckAgents(force bool, maxAge time.Duration) <-chan struct{} 
 	}
 
 	for _, j := range start {
-		go func() {
-			for {
-				info := j.p.Discover(context.Background())
-				n.setAgentInfo(j.name, info)
-				n.mu.Lock()
-				if !n.again[j.name] {
-					delete(n.pending, j.name)
-					allDone := len(n.pending) == 0
-					short := info.Problem == rt.ProblemNoProcesses
-					shellHealth := false
-					if allDone {
-						n.checked = time.Now()
-						for _, i := range n.infos {
-							short = short || i.Problem == rt.ProblemNoProcesses
-						}
-						shellHealth = shellenv.LastProblem() != "" || hasProblem(n.health, machinev1.MachineProblemKind_MACHINE_PROBLEM_KIND_SHELL_PATH)
-					}
-					close(j.ch)
-					n.mu.Unlock()
-					n.notifyStateChanged()
-					if short || shellHealth {
-						n.refreshHealth()
-					}
-					if n.her != nil {
-						n.her.MeshChanged()
-					}
-					return
-				}
-				delete(n.again, j.name)
-				n.mu.Unlock()
-			}
-		}()
+		go n.runAgentCheck(j.name, j.p, j.ch, true)
 	}
 
 	done := make(chan struct{})
@@ -772,6 +745,8 @@ func (n *Machine) CheckAgents(force bool, maxAge time.Duration) <-chan struct{} 
 			<-ch
 		}
 		n.mu.Lock()
+		n.checkingAll--
+		n.checked = time.Now()
 		sess := n.sessions
 		n.mu.Unlock()
 		if sess != nil {
@@ -780,6 +755,97 @@ func (n *Machine) CheckAgents(force bool, maxAge time.Duration) <-chan struct{} 
 		close(done)
 	}()
 	return done
+}
+
+func (n *Machine) runAgentCheck(name string, p AgentDiscoverer, ch chan struct{}, updateChecked bool) {
+	for {
+		info := p.Discover(context.Background())
+		n.setAgentInfo(name, info)
+		n.mu.Lock()
+		if !n.again[name] {
+			delete(n.pending, name)
+			allDone := len(n.pending) == 0
+			short := info.Problem == rt.ProblemNoProcesses
+			shellHealth := false
+			if allDone {
+				if updateChecked {
+					n.checked = time.Now()
+				}
+				for _, i := range n.infos {
+					short = short || i.Problem == rt.ProblemNoProcesses
+				}
+				shellHealth = shellenv.LastProblem() != "" || hasProblem(n.health, machinev1.MachineProblemKind_MACHINE_PROBLEM_KIND_SHELL_PATH)
+			}
+			close(ch)
+			n.mu.Unlock()
+			n.notifyStateChanged()
+			if short || shellHealth {
+				n.refreshHealth()
+			}
+			if n.her != nil {
+				n.her.MeshChanged()
+			}
+			return
+		}
+		delete(n.again, name)
+		n.mu.Unlock()
+		if rc, ok := p.(interface{ ResetCache() }); ok {
+			rc.ResetCache()
+		}
+	}
+}
+
+// checkAgent starts or joins a forced discovery pass for one agent through the
+// same pending/again coordination and cache-reset path as CheckAgents. Returns
+// nil when the agent has no discoverer or is disabled.
+func (n *Machine) checkAgent(name string) <-chan struct{} {
+	n.mu.Lock()
+	p := n.cfg.Discoverers[name]
+	disabled := n.disabled[name]
+	if p == nil || disabled {
+		n.mu.Unlock()
+		return nil
+	}
+	if n.pending == nil {
+		n.pending = map[string]chan struct{}{}
+	}
+	if n.again == nil {
+		n.again = map[string]bool{}
+	}
+	if ch := n.pending[name]; ch != nil {
+		n.again[name] = true
+		n.mu.Unlock()
+		if rc, ok := p.(interface{ ResetCache() }); ok {
+			rc.ResetCache()
+		}
+		return ch
+	}
+	ch := make(chan struct{})
+	n.pending[name] = ch
+	n.mu.Unlock()
+
+	if rc, ok := p.(interface{ ResetCache() }); ok {
+		rc.ResetCache()
+	}
+	go n.runAgentCheck(name, p, ch, false)
+	return ch
+}
+
+// refreshAgent forces one agent check through the unified checkAgent pipeline
+// and waits until it finishes or ctx is cancelled. A cancelled ctx never starts
+// a probe or overwrites n.infos with an unavailable result.
+func (n *Machine) refreshAgent(ctx context.Context, name string) {
+	if ctx.Err() != nil {
+		return
+	}
+	ch := n.checkAgent(name)
+	if ch == nil {
+		return
+	}
+	select {
+	case <-ch:
+	case <-ctx.Done():
+	}
 }
 
 // CheckLimits refreshes coding agents and also asks any LimitsReader for its
@@ -908,7 +974,7 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 	st.Methods = adminMethods()
 	// What a hermeshd from before Her (TestBeforeHer) can't do, it doesn't say: quotes came after.
 	if !n.cfg.TestBeforeHer {
-		st.Abilities = []string{"session_quotes", "network_proxy", "machine_update", "session_migration", "project_groups", "project_group_root", "project_group_subset", "project_group_in_place", identity.UnicodeProjectNames}
+		st.Abilities = []string{"session_quotes", "side_chat", "network_proxy", "machine_update", "session_migration", "project_groups", "project_group_root", "project_group_subset", "project_group_in_place", "outside_files_checked", identity.UnicodeProjectNames}
 		if vcs.HasGit() {
 			st.Abilities = append(st.Abilities, "git")
 		}

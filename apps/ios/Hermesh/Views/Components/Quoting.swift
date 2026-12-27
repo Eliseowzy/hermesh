@@ -19,12 +19,14 @@ struct QuoteDraft: Identifiable, Equatable {
     var partial: Bool
     var note = ""
     var mark = false
+    /// An answer taken back from the session's side chat (docs/side-chat.md §10).
+    var side = false
 }
 
 extension QuoteDraft {
     init(_ r: HerReply) { self.init(ref: r.ref, own: r.own, text: r.text, partial: r.partial, note: r.note, mark: r.mark) }
 
-    init(_ q: Hermesh_Session_V1_MessageQuote) { self.init(ref: q.itemID, own: q.own, text: q.text, partial: q.partial, note: q.note, mark: q.mark) }
+    init(_ q: Hermesh_Session_V1_MessageQuote) { self.init(ref: q.itemID, own: q.own, text: q.text, partial: q.partial, note: q.note, mark: q.mark, side: q.side) }
 
     var herReply: HerReply { HerReply(ref: ref, own: own, text: text, partial: partial, note: note, mark: mark) }
 
@@ -36,6 +38,7 @@ extension QuoteDraft {
             $0.partial = partial
             $0.note = note
             $0.mark = mark
+            $0.side = side
         }
     }
 }
@@ -82,6 +85,8 @@ struct MessageSelecting {
     var fullText: String?
     var reply: ((_ words: String, _ partial: Bool) -> Void)?
     var mark: ((_ words: String, _ partial: Bool) -> Void)?
+    /// 旁问: asks about the words in the session's side chat.
+    var aside: ((_ words: String, _ partial: Bool) -> Void)?
     /// What is done to the whole message (回复整条消息, 拷贝整条消息, 从此处重新开始…): the edit menu's 整条消息 ›.
     var message: [MessageAction] = []
 }
@@ -335,6 +340,13 @@ struct SelectableRun: UIViewRepresentable {
                     (v as? SelectingTextView)?.holdingSelectAll = false
                     _ = v?.resignFirstResponder()
                     mark(replyWords, partial)
+                })
+            }
+            if let aside = parent.selecting.aside {
+                first.append(UIAction(title: String(localized: "Ask Aside"), image: UIImage(systemName: "bubble.left.and.text.bubble.right")) { [weak v] _ in
+                    (v as? SelectingTextView)?.holdingSelectAll = false
+                    _ = v?.resignFirstResponder()
+                    aside(replyWords, partial)
                 })
             }
             // 整条消息 ›, after the system's Copy and Select All, before Look Up, Translate and Share.
@@ -1254,6 +1266,8 @@ struct QuotesAbove: View {
     /// Who the quoted messages are, when they are not the owner's: Her, Claude Code, …
     let name: String
     var wholeAsReply = true
+    /// Said over a lone quote in place of whose words they are.
+    var head: String?
     /// The reply bar's and its ×'s identifiers (Her's tests know them as her-reply-bar and her-reply-cancel).
     var barID = "quote-bar"
     var cancelID = "quote-remove"
@@ -1277,14 +1291,14 @@ struct QuotesAbove: View {
 
     private func replyBar(_ q: QuoteDraft) -> some View {
         let whole = !q.partial && wholeAsReply
-        let head: String = switch (whole, q.own, q.partial) {
+        let head: String = if let head { head } else if q.side { String(localized: "From the side chat") } else { switch (whole, q.own, q.partial) {
         case (true, false, _): String(localized: "Replying to \(name)")
         case (true, true, _): String(localized: "Replying to Your Message")
         case (false, false, true): String(localized: "Quoting Part of \(name)’s Message")
         case (false, true, true): String(localized: "Quoting Part of Your Message")
         case (false, false, false): String(localized: "Quoting \(name)’s Message")
         case (false, true, false): String(localized: "Quoting your own message")
-        }
+        } }
         return HStack(spacing: 9) {
             if !whole { RoundedRectangle(cornerRadius: 1.5).fill(Color.accentColor).frame(width: 3) }
             VStack(alignment: .leading, spacing: 1) {
@@ -1470,6 +1484,8 @@ struct QuotedInBubble: View {
     let quotes: [QuoteDraft]
     let name: String
     var wholeAsReply = true
+    /// Said over a quote in place of whose words they are.
+    var head: String?
     /// White on the owner's blue bubble; the page's text on another sender's.
     var onBlue = true
     let show: (QuoteDraft) -> Void
@@ -1513,12 +1529,12 @@ struct QuotedInBubble: View {
     private var panel: Color { onBlue ? .white.opacity(0.16) : Palette.fill2 }
 
     private func card(_ q: QuoteDraft, lines: Int) -> some View {
-        let who = switch (q.own, q.partial) {
+        let who = if let head { head } else if q.side { String(localized: "Side Chat") } else { switch (q.own, q.partial) {
         case (false, true): String(localized: "\(name)’s Words")
         case (true, true): String(localized: "Your Words")
         case (false, false): name
         case (true, false): String(localized: "You")
-        }
+        } }
         return Button { show(q) } label: {
             HStack(alignment: .top, spacing: 8) {
                 RoundedRectangle(cornerRadius: 1.5).fill(onBlue ? Color.white.opacity(0.85) : Color.accentColor).frame(width: 3)

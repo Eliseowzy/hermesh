@@ -30,23 +30,27 @@ func bindUDPInterface(conn *net.UDPConn, addr *net.UDPAddr) error {
 			if !ok || !ip.IP.Equal(addr.IP) {
 				continue
 			}
-			raw, err := conn.SyscallConn()
-			if err != nil {
-				return err
-			}
-			var sockerr error
-			err = raw.Control(func(fd uintptr) {
-				if addr.IP.To4() != nil {
-					sockerr = unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_BOUND_IF, iface.Index)
-				} else {
-					sockerr = unix.SetsockoptInt(int(fd), unix.IPPROTO_IPV6, unix.IPV6_BOUND_IF, iface.Index)
-				}
-			})
-			if err != nil {
-				return err
-			}
-			return sockerr
+			return bindToInterface(conn, iface.Index, addr.IP.To4() != nil)
 		}
 	}
 	return syscall.ENODEV // the address disappeared while gathering
+}
+
+func bindToInterface(conn *net.UDPConn, index int, v4 bool) error {
+	raw, err := conn.SyscallConn()
+	if err != nil {
+		return err
+	}
+	var sockerr error
+	err = raw.Control(func(fd uintptr) {
+		if v4 {
+			sockerr = unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_BOUND_IF, index)
+		} else {
+			sockerr = unix.SetsockoptInt(int(fd), unix.IPPROTO_IPV6, unix.IPV6_BOUND_IF, index)
+		}
+	})
+	if err != nil {
+		return err
+	}
+	return sockerr
 }

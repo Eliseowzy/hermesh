@@ -188,6 +188,10 @@ message GetInfoRequest {
   // With recheck, also refresh out-of-band account rate limits (e.g.
   // Antigravity's `agy -p /usage`), subject to cooldown.
   bool limits = 2;
+  // An owner's device shows the Agent Providers page: the machine looks up the
+  // providers' latest releases, and waits for it. Without recheck, the coding
+  // agents are checked only if the last check is old.
+  bool updates = 3;
 }
 
 message GetInfoResponse {
@@ -396,10 +400,16 @@ enum MachineProblemKind {
 message ProviderMaintenance {
   string provider = 1;
   string package = 2;
+  // The provider's latest release; empty until an owner's device opens the
+  // Agent Providers page (GetInfoRequest.updates).
   string target_version = 3;
+  // The installed version, when Hermesh can update it; empty otherwise.
   string managed_version = 4;
-  bool auto_update = 5;
+  // No longer sent: updates happen only when the owner asks.
+  bool auto_update = 5 [deprecated = true];
   string account = 6;
+  // Installed by the provider's own installer: its own update command updates it.
+  bool native = 7;
 }
 
 message ProviderOperation {

@@ -66,10 +66,10 @@ func TestForkSharesTheWorktree(t *testing.T) {
 	}
 
 	// Archiving the source keeps the worktree while the fork works in it; archiving the fork keeps it too.
-	if !eng.execArchiveSideEffects(ctx, src, src, nil, "") {
+	if !eng.execArchiveSideEffects(ctx, src, src, nil, "").Kept {
 		t.Error("archiving the source did not keep its fork's worktree")
 	}
-	if fork, _ := eng.st.Session(fid); eng.execArchiveSideEffects(ctx, fork, fork, nil, "") {
+	if fork, _ := eng.st.Session(fid); eng.execArchiveSideEffects(ctx, fork, fork, nil, "").Kept {
 		t.Error("archiving the fork reported its source's worktree as its own")
 	}
 	if _, err := os.Stat(wt); err != nil {

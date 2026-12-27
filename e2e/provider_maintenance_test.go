@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,9 +19,43 @@ import (
 	"github.com/hermeshai/hermesh/internal/machine"
 )
 
-// Run in a disposable environment. The previous daemon is built with the
-// preceding release's package pins. All writes run on a separately paired
-// machine. Other providers are supplied by the fixture's official installers.
+// npmReleases answers a daemon's lookups of the providers' latest releases with the
+// versions a test sets, by package. Real packages still come from npm.
+type npmReleases struct {
+	url    string
+	mu     sync.Mutex
+	latest map[string]string
+}
+
+func newNpmReleases(t *testing.T, latest map[string]string) *npmReleases {
+	t.Helper()
+	r := &npmReleases{latest: latest}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		r.mu.Lock()
+		v := r.latest[strings.TrimSuffix(strings.TrimPrefix(req.URL.Path, "/"), "/dist-tags")]
+		r.mu.Unlock()
+		if v == "" {
+			http.NotFound(w, req)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"latest": v})
+	}))
+	t.Cleanup(srv.Close)
+	r.url = srv.URL + "/"
+	return r
+}
+
+func (r *npmReleases) env() string { return "HERMESH_NPM_DIST_TAGS=" + r.url }
+
+func (r *npmReleases) publish(latest map[string]string) {
+	r.mu.Lock()
+	r.latest = latest
+	r.mu.Unlock()
+}
+
+// Run in a disposable environment. The latest releases are the test's: first
+// older ones to install, then newer ones to update to. All writes run on a
+// separately paired machine. Other providers are supplied by the fixture's official installers.
 func TestProviderMaintenanceReal(t *testing.T) {
 	if os.Getenv("HERMESH_PROVIDER_ACCEPTANCE") != "1" {
 		t.Skip("requires an isolated provider acceptance environment")
@@ -40,8 +76,11 @@ func TestProviderMaintenanceReal(t *testing.T) {
 	defer os.RemoveAll(sockDir)
 	sock := filepath.Join(sockDir, "remote.sock")
 	args := []string{"run", "--owner", "--data-dir", filepath.Join(w.tmp, "provider-target"), "--socket", sock}
-	var env []string
-	remote := start(t, "previous target", env, os.Getenv("HERMESH_PROVIDER_PREVIOUS"), args...)
+	releases := newNpmReleases(t, map[string]string{
+		"@anthropic-ai/claude-code": "2.1.331", "@openai/codex": "0.171.0", "@github/copilot": "1.0.116", "@opencode/cli": "2.4.1",
+	})
+	env := []string{releases.env()}
+	remote := start(t, "target", env, filepath.Join(w.bin, "hermeshd"), args...)
 	target := w.joinTyped(localClient(t, sock), home, "provider-target").LocalMachineId
 	status := func() *mv.MachineStatus {
 		res, err := w.app.client.ListMachines(ctx, &lv.ListMachinesRequest{})
@@ -105,14 +144,26 @@ func TestProviderMaintenanceReal(t *testing.T) {
 		}
 		t.Fatal("no terminal receipt; last phase", last)
 	}
+	lookUp := func() {
+		// Just restarted, the machine may not be reachable yet: the caller asks again.
+		_, _ = w.app.client.CheckAgents(ctx, &lv.CheckAgentsRequest{MachineId: target, Updates: true})
+	}
+	// The daemon keeps what it looked up: restarted, it looks up again.
+	release := func() {
+		remote.stop()
+		releases.publish(map[string]string{
+			"@anthropic-ai/claude-code": "2.1.332", "@openai/codex": "0.172.0", "@github/copilot": "1.0.117", "@opencode/cli": "2.4.2",
+		})
+		start(t, "restarted target", env, filepath.Join(w.bin, "hermeshd"), args...)
+	}
 	olds := map[string]string{}
 	managed := []string{"claude", "codex", "copilot", "opencode"}
-	eventually(t, 30*time.Second, "paired target capabilities", func() bool { return capability("codex").GetTargetVersion() != "" })
+	eventually(t, 30*time.Second, "paired target capabilities", func() bool { lookUp(); return capability("codex").GetTargetVersion() != "" })
 	for _, id := range managed {
 		olds[id] = capability(id).TargetVersion
 	}
 	// Optional interactive release check: Electron owns every action on a
-	// freshly paired target. The test harness performs only the daemon upgrade.
+	// freshly paired target. The test harness only publishes the newer releases.
 	if fixture := os.Getenv("HERMESH_PROVIDER_UI_LIFECYCLE"); fixture != "" {
 		step := func(stage string) {
 			file := fixture + "." + stage
@@ -129,9 +180,12 @@ func TestProviderMaintenanceReal(t *testing.T) {
 			}
 		}
 		step("install")
-		remote.stop()
-		start(t, "new target", env, filepath.Join(w.bin, "hermeshd"), args...)
-		eventually(t, time.Minute, "catalog updated", func() bool { v := capability("codex").GetTargetVersion(); return v != "" && v != olds["codex"] })
+		release()
+		eventually(t, time.Minute, "newer releases found", func() bool {
+			lookUp()
+			v := capability("codex").GetTargetVersion()
+			return v != "" && v != olds["codex"]
+		})
 		step("update")
 		return
 	}
@@ -141,30 +195,16 @@ func TestProviderMaintenanceReal(t *testing.T) {
 	if t.Failed() {
 		return
 	}
-	t.Run("enable-auto", func(t *testing.T) { run(t, "codex", "enable_auto", olds["codex"], olds["codex"]) })
-	remote.stop()
-	start(t, "new target", env, filepath.Join(w.bin, "hermeshd"), args...)
-	eventually(t, time.Minute, "next release on same machine", func() bool { v := capability("codex").GetTargetVersion(); return v != "" && v != olds["codex"] })
+	release()
+	eventually(t, time.Minute, "newer releases found", func() bool {
+		lookUp()
+		v := capability("codex").GetTargetVersion()
+		return v != "" && v != olds["codex"]
+	})
 	for _, id := range managed {
 		to := capability(id).TargetVersion
 		t.Run("update-"+id, func(t *testing.T) {
-			if id != "codex" {
-				run(t, id, "update", olds[id], to)
-			} else {
-				eventually(t, 8*time.Minute, "automatic codex upgrade", func() bool {
-					for _, j := range status().GetProviderOperations() {
-						if j.Request.Action == "update" && j.Request.Provider == id {
-							if j.Phase == "failed" {
-								t.Fatal(j.Detail)
-							}
-							if j.Phase == "succeeded" {
-								return true
-							}
-						}
-					}
-					return false
-				})
-			}
+			run(t, id, "update", olds[id], to)
 			if v := capability(id).GetManagedVersion(); v != to {
 				t.Fatalf("managed version %s want %s", v, to)
 			}
@@ -238,18 +278,15 @@ func TestProviderAccountTurns(t *testing.T) {
 }
 
 // The iPhone operates a separately paired machine with a disposable account.
-// Only the release change is driven outside the app.
+// Only publishing the newer release is driven outside the app.
 func iphoneProviderRelease(t *testing.T, w *ownerMac, mux *http.ServeMux) {
 	t.Helper()
-	old := t.TempDir()
-	if r := run(t, nil, 4*time.Minute, "python3", "scripts/build-provider-fixture.py", old, "--os", "darwin"); r.code != 0 {
-		t.Fatalf("previous release: %s", r.stderr)
-	}
+	releases := newNpmReleases(t, map[string]string{"@opencode/cli": "2.4.1"})
 	sock := filepath.Join(filepath.Dir(w.sock), "provider.sock")
 	args := []string{"run", "--owner", "--data-dir", t.TempDir(), "--socket", sock}
 	homeDir := t.TempDir()
-	env := []string{"HOME=" + homeDir, "NPM_CONFIG_PREFIX=" + filepath.Join(homeDir, ".local"), "SHELL=/bin/sh", "PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"}
-	previous := start(t, "provider target", env, filepath.Join(old, "previous"), args...)
+	env := []string{releases.env(), "HOME=" + homeDir, "NPM_CONFIG_PREFIX=" + filepath.Join(homeDir, ".local"), "SHELL=/bin/sh", "PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"}
+	previous := start(t, "provider target", env, filepath.Join(w.bin, "hermeshd"), args...)
 	home, err := w.app.client.GetStatus(context.Background(), &lv.GetStatusRequest{})
 	if err != nil {
 		t.Fatal(err)
@@ -257,6 +294,7 @@ func iphoneProviderRelease(t *testing.T, w *ownerMac, mux *http.ServeMux) {
 	w.joinTyped(localClient(t, sock), home, "provider-mac")
 	mux.HandleFunc("POST /provider-release", func(rw http.ResponseWriter, r *http.Request) {
 		previous.stop()
+		releases.publish(map[string]string{"@opencode/cli": "2.4.2"})
 		start(t, "updated provider target", env, filepath.Join(w.bin, "hermeshd"), args...)
 		rw.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(rw, "{}")

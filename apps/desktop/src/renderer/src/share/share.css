@@ -135,3 +135,26 @@
 
 /* In the sidebar: how many messages wait for this owner (docs/collaboration-collaborator.md §3.5). */
 .cnt{min-width:16px;height:16px;padding:0 5px;border-radius:8px;background:color-mix(in srgb,var(--orange) 14%,transparent);color:var(--orange);font-size:10.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex:none;margin-left:4px}
+
+/* Sharing a session as a web page (docs/session-web-share.md §5.4), as docs/session-web-share-demo.html draws it: the share panel's people and boxes. */
+.pub-chip{height:26px;padding:0 9px;border:0;border-radius:999px;background:none;font-size:12px;color:var(--l2);display:inline-flex;align-items:center;gap:5px;flex:none;margin-right:4px;white-space:nowrap}
+.pub-chip:hover{background:var(--fill2);color:var(--l1)}
+.pub-lab{font-size:12px;color:var(--l2);margin:16px 0 7px}
+.pub-seg{display:grid;grid-template-columns:1fr 1fr;background:var(--fill2);border-radius:9px;padding:2px;gap:2px}
+.pub-seg button{height:28px;border:0;border-radius:7px;background:none;font-size:13px;color:var(--l2);display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.pub-seg button[aria-checked=true]{background:var(--seg-on);box-shadow:0 1px 2px rgba(0,0,0,.14);color:var(--l1);font-weight:500}
+.pub-hint{font-size:12px;line-height:17px;color:var(--l2);margin-top:7px}
+.pub-say{margin-top:12px;border-radius:12px;background:var(--fill);padding:11px 13px;font-size:12px;line-height:1.6;color:var(--l2)}
+.pub-say b{display:block;font-size:13px;color:var(--l1);font-weight:600}
+.share-panel .pub-link,.share-panel .pub-add{display:flex;align-items:center;gap:8px;height:40px;padding:0 7px 0 13px;margin-bottom:0}
+.share-panel .pub-add{margin-top:12px}
+.pub-link .sp-quiet{display:inline-flex;align-items:center;gap:6px;color:var(--accent-t)}
+.pub-url{flex:1;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:all;-webkit-user-select:all}
+.pub-add input{all:unset;flex:1;min-width:0;font-size:13px;color:var(--l1)}
+.pub-add input::placeholder{color:var(--l3)}
+.pub-add~.sp-list{margin-top:8px}
+.pub-snap{display:flex;align-items:center;gap:4px;margin-top:10px;padding-top:12px;border-top:.5px solid var(--sep);font-size:13px}
+.pub-snap>div{flex:1;min-width:0;line-height:17px}
+.pub-snap small{display:block;font-size:12px;color:var(--orange)}
+.pub-snap .pub-go{color:var(--accent-t);display:inline-flex;align-items:center;gap:6px}
+.pub-snap .pub-red{color:var(--red)}

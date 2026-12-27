@@ -7,14 +7,15 @@ import Testing
     #expect(hasProviderUpdate(current: "1.1", target: "1.1.1"))
     #expect(hasProviderUpdate(current: "1.1.99+build.1", target: "1.1.100+build.2"))
 
-    // Same version or installed version newer than recipe target: never downgrade.
+    // Same version or installed version newer than the latest release: never downgrade.
     #expect(!hasProviderUpdate(current: "1.1.100", target: "1.1.100"))
     #expect(!hasProviderUpdate(current: "1.1.101", target: "1.1.100"))
     #expect(!hasProviderUpdate(current: "1.2.0", target: "1.1.100"))
     #expect(!hasProviderUpdate(current: "1.1.100+build.1", target: "1.1.100+build.2"))
 
-    // Cross-major, prerelease, or invalid strings are rejected.
-    #expect(!hasProviderUpdate(current: "1.9.9", target: "2.0.0"))
+    #expect(hasProviderUpdate(current: "1.9.9", target: "2.0.0"))
+
+    // Older major, prerelease, or invalid strings are rejected.
     #expect(!hasProviderUpdate(current: "2.0.0", target: "1.1.100"))
     #expect(!hasProviderUpdate(current: "1.1.99-beta.1", target: "1.1.100"))
     #expect(!hasProviderUpdate(current: "1.1.99", target: "1.1.100-rc.1"))

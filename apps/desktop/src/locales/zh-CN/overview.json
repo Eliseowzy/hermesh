@@ -2,7 +2,6 @@
   "title": "概览",
   "views": {
     "label": "视图",
-    "live": "实时",
     "usage": "用量",
     "limits": "额度"
   },
@@ -73,7 +72,7 @@
     "crashed": "已崩溃",
     "failed": "出错",
     "nothingRuns": "当前没有运行中的任务",
-    "nothingRunsHint": "Agent 开始工作后，任务会显示在这里，链路图也会同步点亮。"
+    "nothingRunsHint": "Agent 开始工作后，任务会显示在这里。"
   },
   "usage": {
     "title": "用量",

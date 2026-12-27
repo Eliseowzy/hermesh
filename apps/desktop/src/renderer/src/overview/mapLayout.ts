@@ -4,8 +4,7 @@ import type { Session } from "@hermesh/proto/session";
 export const OWNER_ID = "owner";
 
 export const W = 820;
-const GAP = 64;
-const TOP = 13;
+const GAP = 56;
 const MAX = 6;
 // The projects' column shows four (more while more have a session at work), the rest in a line under them.
 const PROJECTS = 4;
@@ -115,9 +114,9 @@ export function layout(st: MapInput, live: Session[], opts: LayoutOptions = {}) 
   const p = column(projectList, "p", "moreProjects", Math.min(MAX - 1, Math.max(PROJECTS, busy)));
 
   const rows = Math.max(g.shown.length + g.tail.length, m.shown.length + m.tail.length, p.shown.length, 1);
-  const H = Math.max(190, rows * GAP + TOP + 44);
+  const H = Math.max(190, rows * GAP + 26);
   // The hub with its label (about 127 tall, the icon on top) is what sits in the middle.
-  const cy = TOP + (H - TOP) / 2 - 19;
+  const cy = H / 2 - 4;
   const y = (i: number, n: number) => cy + (i - (n - 1) / 2) * GAP;
   const col = (kind: Kind) => (only && kind !== "m" ? ONE[kind] : { x: COL[kind], w: WIDTH[kind] });
   const spot = (kind: Kind, i: number, n: number) => ({ kind, x: col(kind).x, y: y(i, n), w: col(kind).w, h: HEIGHT[kind] });

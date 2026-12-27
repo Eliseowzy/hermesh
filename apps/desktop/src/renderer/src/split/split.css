@@ -1,0 +1,53 @@
+/* The session area split into panes (SplitView.tsx), and at its right the panel of one of them. */
+.splitwrap{flex:1;min-height:0;display:flex;position:relative}
+.split{flex:1;min-width:0;position:relative}
+.split.many,.split.many>.pane{overflow:clip}
+.pane{position:absolute;display:flex;flex-direction:column;min-width:0;min-height:0;transition:opacity .18s,visibility .18s}
+.split.gliding>.pane{transition:left .3s cubic-bezier(.2,0,0,1),top .3s cubic-bezier(.2,0,0,1),width .3s cubic-bezier(.2,0,0,1),height .3s cubic-bezier(.2,0,0,1),opacity .18s,visibility .18s}
+.split.gliding>.split-grip{transition:left .3s cubic-bezier(.2,0,0,1),top .3s cubic-bezier(.2,0,0,1),width .3s cubic-bezier(.2,0,0,1)}
+.pane.away{opacity:0;visibility:hidden;pointer-events:none}
+/* A panel enlarged beside it: out of the way, at the size it had. */
+.split.covered{position:absolute;top:0;left:0;flex:none;visibility:hidden}
+@media (prefers-reduced-motion:reduce){.split .pane.pane,.split.gliding>.split-grip{transition:none}}
+
+/* The current pane is the bright one, with a neutral line under its bar. */
+.split.many .ctitle h2{font-weight:450}
+.split.many>.pane.focus .ctitle h2{font-weight:550}
+.split.many>.pane:not(.focus) .ctitle h2{color:var(--l2)}
+.split.many>.pane:not(.focus) .ctitle-logo{opacity:.6}
+.split.many>.pane.focus .ctool{box-shadow:inset 0 -1.5px 0 var(--l4)}
+.split.many>.pane.narrow .ctool{gap:4px}
+/* Its session is dragged by the title; the rest of the bars along the top still move the window. */
+.split.many :is(.ctitle h2,.ctitle-logo){-webkit-app-region:no-drag}
+.split.many :is(.ctitle-logo,.ctitle-logo~h2){cursor:grab}
+.split.many>.pane:not(.top) .drag,.pane.away *,.split.covered *{-webkit-app-region:none}
+/* Only the pane in the window's corner makes room for its controls: at the left the traffic lights or the app menu with
+   the hidden sidebar's button, at the right the caption buttons. */
+.mainwrap:not(.noside) .split.many .ctool,.split.many>.pane:not(.corner) .ctool{padding-left:16px}
+.split.many>.pane:not(.corner) .her.reading-whole .pdf-panel .fpv-head{padding-left:14px}
+html[data-platform] .split>.pane:not(.top.right){--caption:0px}
+
+/* Her's bar has its avatar in the middle, and here the conversation's title at the left. */
+.split.many .her-head>.ctitle{flex:none;max-width:calc(50% - 76px)}
+/* A panel of her page covers a pane with no room for both. */
+.split.many>.pane.tight .her.bgopen>.scol{display:none}
+.split.many>.pane.tight .her>.her-panel{flex:1;width:auto;min-width:0;border-left:0}
+
+.split-grip{position:absolute;z-index:2;width:7px;cursor:col-resize;outline:none;touch-action:none;-webkit-app-region:no-drag}
+.split-grip.row{height:7px;cursor:row-resize}
+.split-grip::before,.split-grip::after{content:"";position:absolute;top:0;bottom:0;left:3px;width:1px;background:var(--sep);pointer-events:none}
+.split-grip::after{left:2px;width:2px;background:var(--accent);opacity:0;transition:opacity .12s .08s}
+.split-grip.row::before,.split-grip.row::after{left:0;right:0;width:auto;bottom:auto;top:3px;height:1px}
+.split-grip.row::after{top:2px;height:2px}
+.split-grip:hover::after,.split-grip:focus-visible::after,.split-grip.dragging::after{opacity:1}
+.split-grip:focus-visible::after,.split-grip.dragging::after{transition-delay:0s}
+@media (prefers-reduced-motion:reduce){.split-grip::after{transition:none}}
+/* What opens from the current pane's bar goes over its neighbours, and over the lines while it is open. */
+.split.many>.pane.focus{z-index:1}
+.split.many>.pane:has(.vmenu,.who){z-index:3}
+
+/* The panel beside the panes: narrower at first than beside one conversation. Its heading says whose it is. */
+.splitwrap>.sfp:not(.sized,.max){width:420px}
+.splitwrap>.bgc:not(.sized){width:300px}
+.sfp-owner{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto;max-width:46%;padding-right:9px;margin-right:4px;border-right:.5px solid var(--sep);font-size:12.5px;color:var(--l2)}
+.sfp-owner>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

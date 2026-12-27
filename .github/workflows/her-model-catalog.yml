@@ -25,7 +25,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The PPT and Word engines are a private repository (her/Cargo.toml): cargo fetches it with this token.
       - name: Read access to the BetterOffice fork
         env:
@@ -53,6 +55,6 @@ jobs:
           git checkout -b "$branch"
           git add crates/her-llm/catalog/public
           git commit -m "$title"
-          git push origin "$branch"
+          git -c credential.helper= -c credential.helper='!gh auth git-credential' push origin "$branch"
           { echo '```'; cat report.txt; echo '```'; } > body.md
           gh pr create --title "$title" --body-file body.md

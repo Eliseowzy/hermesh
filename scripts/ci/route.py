@@ -8,11 +8,11 @@ import subprocess
 
 FLAGS = ("go", "go_macos", "go_e2e", "linux_docker", "screen_linux", "windows", "windows_arm",
          "windows_e2e", "app", "desktop_e2e", "desktop_macos", "desktop_her", "her_integration", "windows_app",
-         "mac_screen", "mac_signer", "ios", "hermeshkit", "android", "packaging")
+         "mac_screen", "mac_signer", "ios", "hermeshkit", "android", "harmony", "packaging")
 # Unknown files exercise all component smoke tests. Known files in the same diff
 # can still request a deeper suite, such as a changed desktop or Go E2E test.
 COMPONENTS = {"go", "go_macos", "screen_linux", "windows", "windows_arm", "app",
-              "windows_app", "mac_screen", "mac_signer", "ios", "hermeshkit", "android", "packaging"}
+              "windows_app", "mac_screen", "mac_signer", "ios", "hermeshkit", "android", "harmony", "packaging"}
 DOC_FILES = {"AGENTS.md", "LICENSE", "README.md", "README.zh-CN.md", "README.ja.md", "README.ko.md", "README.de.md"}
 # Desktop specs covered on Ubuntu (e2e/desktop_test.go linuxSpecs minus health,
 # which stays on macOS because Linux counts threads against RLIMIT_NPROC).
@@ -35,23 +35,25 @@ RULES = (
       "apps/desktop/scripts/", "apps/desktop/build/", "scripts/release"), ("packaging",)),
     (("proto/hermesh/her/", "gen/go/hermesh/her/", "packages/proto/src/gen/hermesh/her/",
       "packages/her-protocol/", "her/crates/her-protocol/", "packages/her-client/testdata/"),
-     ("go", "app", "desktop_her", "her_integration", "ios", "hermeshkit", "android")),
+     ("go", "app", "desktop_her", "her_integration", "ios", "hermeshkit", "android", "harmony")),
     (("proto/", "gen/", "packages/proto/", "internal/preview/testdata/", "internal/owner/testdata/"),
-     ("go", "app", "ios", "hermeshkit", "mac_signer", "windows", "android")),
+     ("go", "app", "ios", "hermeshkit", "mac_signer", "windows", "android", "harmony")),
     (("apps/desktop/src/renderer/src/session/markdown/theme.ts", "apps/desktop/package.json",
-      "pnpm-lock.yaml", "pnpm-workspace.yaml"), ("app", "ios", "windows_app", "android")),
+      "pnpm-lock.yaml", "pnpm-workspace.yaml"), ("app", "ios", "windows_app", "android", "harmony")),
     (("apps/ios/scripts/test-demo.sh",), ("ios", "hermeshkit")),
-    # The Android app reads iOS's strings and bundles its code highlighter and diagram page.
+    # The Android and HarmonyOS apps read iOS's strings and bundle its code highlighter and diagram page.
     (("apps/ios/Hermesh/Localizable.xcstrings", "apps/ios/HermeshNotifications/Localizable.xcstrings",
       "apps/ios/scripts/highlighter/", "apps/ios/scripts/build-highlighter.sh",
-      "apps/ios/scripts/diagram/", "apps/ios/scripts/build-diagram.sh"), ("ios", "android")),
+      "apps/ios/scripts/diagram/", "apps/ios/scripts/build-diagram.sh"), ("ios", "android", "harmony")),
     (("apps/ios/",), ("ios",)),
-    # release.yml calls the android-beta workflow, which the packaging job checks with it.
+    # release.yml calls the android-beta and harmony-beta workflows, which the packaging job checks with it.
     ((".github/workflows/android-beta.yml",), ("android", "packaging")),
     (("apps/android/",), ("android",)),
+    ((".github/workflows/harmony-beta.yml",), ("harmony", "packaging")),
+    (("apps/harmony/",), ("app", "harmony")),
     (("packages/HermeshKit/Tests/", "packages/HermeshKit/test.sh"), ("hermeshkit",)),
-    # The Android app's kit, sessions and her modules follow these, and use their strings.
-    (("packages/HermeshKit/Sources/",), ("ios", "hermeshkit", "mac_signer", "android")),
+    # The Android and HarmonyOS apps follow these, and use their strings.
+    (("packages/HermeshKit/Sources/",), ("ios", "hermeshkit", "mac_signer", "android", "harmony")),
     (("packages/HermeshKit/",), ("ios", "hermeshkit", "mac_signer")),
     (("apps/signer/macos/",), ("mac_signer",)),
     (("apps/screen/macos/",), ("mac_screen",)),
@@ -74,7 +76,7 @@ RULES = (
     (("internal/herhost/", "internal/herlink/"), ("app", "her_integration", "go")),
     (("her/crates/", "her/apps/chrome-extension/", "her/tools/", "her/examples/",
       "her/Cargo.", "her/.cargo/", "her/rust-toolchain"), ()),  # her-ci.yml
-    (("cmd/hermesh-mobile/", "internal/mobile/"), ("go", "ios", "android")),
+    (("cmd/hermesh-mobile/", "internal/mobile/"), ("go", "ios", "android", "harmony")),
     (("cmd/hermesh-signer/",), ("windows", "windows_arm")),
     (("scripts/install.ps1", "e2e/install_windows", "e2e/windows_signer"), ("windows",)),
     (("e2e/linux_screen",), ("screen_linux",)),

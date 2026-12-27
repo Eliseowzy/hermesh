@@ -9,11 +9,15 @@ import { MainWindow } from "./MainWindow";
 import { ScreenWindow } from "./screen/ScreenPanel";
 import { SettingsWindow } from "./Settings";
 import { HermeshProvider, useStore } from "./store";
+import { DragPicture } from "./split/DragPicture";
 import { TrayPanel } from "./TrayPanel";
+import { windowKind } from "./windowKind";
 
 export function App() {
   // The menu bar panel gets what it shows from the main process, not from hermeshd.
   if (location.hash === "#tray") return <TrayPanel />;
+  // As does the picture of a session dragged outside its window.
+  if (location.hash === "#drag-session") return <DragPicture />;
   if (location.hash === "#updates") return <UpdatesWindow />;
   if (location.hash === "#about") return <AboutWindow />;
   if (location.hash === "#whats-new") return <WhatsNewWindow />;
@@ -29,7 +33,10 @@ export function App() {
   return <HermeshProvider>{settings ? <SettingsWindow /> : <Root />}</HermeshProvider>;
 }
 
-/** The first run until it is done (an account is not needed), then the main window. */
+/**
+ * The first run until it is done (an account is not needed), then the main window. A session's own window shows the
+ * same page, but never the first run: it closes once this device is no longer a member.
+ */
 function Root() {
   const st = useStore();
   const firstRun = useFirstRunPending();
@@ -43,18 +50,22 @@ function Root() {
   // an account, this computer's own machine is enough (docs/cold-start-tech.md §3.1).
   const member = st.status?.initialized === true || st.status?.machineOnly === true || st.status?.localMachineEnabled === true;
   const upgrading = st.upgrading && st.status?.machineOnly === true;
-  const ready = member && !st.status?.removed && !firstRun && !upgrading;
+  const own = windowKind === "session";
+  const belongs = member && !st.status?.removed;
+  const ready = belongs && (own || !firstRun) && !upgrading;
   // The window takes its size once hermeshd answers, and keeps it if it stops answering later.
   useEffect(() => {
-    if (st.status) window.hermesh?.setWindowMode(ready ? "main" : "onboarding");
-  }, [ready, st.status]);
+    if (!st.status) return;
+    if (!own) window.hermesh?.setWindowMode(ready ? "main" : "onboarding");
+    else if (!belongs) setTimeout(() => window.close(), 0);
+  }, [own, belongs, ready, st.status]);
   if (daemon && (daemon.state === "stopped" || daemon.state === "stopping" || daemon.state === "starting")) {
     return <DaemonUnavailable daemon={daemon} />;
   }
   if (!st.status) return <DaemonUnavailable daemon={daemon} opening={st.status === undefined} />;
   if (upgrading)
     return <Join owner={st.status.ownerId} center={st.status.relayUrl} relay={st.status.relayUrl} machine={false} cancel={() => st.set({ upgrading: false })} />;
-  return ready ? <MainWindow /> : <FirstRun />;
+  return ready ? <MainWindow /> : own ? null : <FirstRun />;
 }
 
 /** Until hermeshd answers. opening: it was only just asked, so the mark alone shows for the moment that usually takes. */

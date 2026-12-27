@@ -1,0 +1,47 @@
+远程桌面在弱网下的表现，取决于三件事：每次要传多少数据、线路多久才能送到、以及丢了之后怎么补。
+
+The picture on the phone is only useful when the words in it can be read. A smooth picture that is blurred is worth less than a sharp one that comes a little later.
+
+带宽低的时候，先把正在看的部分送到，其余部分随后补上；切回看过的页面时，直接用手机上已有的画面。
+
+Latency adds to every action, whatever the size of the data: a letter typed on the other side of an ocean cannot be seen sooner than one round trip.
+
+抖动会让数据包乱序到达。如果把乱序当成丢包，发送端就会不断降速，结果是线路空着，画面却越来越慢。
+
+A list of what was measured: opening a page, typing a line, opening a menu, moving a window, scrolling, and going back to a page seen before.
+
+远程桌面在弱网下的表现，取决于三件事：每次要传多少数据、线路多久才能送到、以及丢了之后怎么补。
+
+The picture on the phone is only useful when the words in it can be read. A smooth picture that is blurred is worth less than a sharp one that comes a little later.
+
+带宽低的时候，先把正在看的部分送到，其余部分随后补上；切回看过的页面时，直接用手机上已有的画面。
+
+Latency adds to every action, whatever the size of the data: a letter typed on the other side of an ocean cannot be seen sooner than one round trip.
+
+抖动会让数据包乱序到达。如果把乱序当成丢包，发送端就会不断降速，结果是线路空着，画面却越来越慢。
+
+A list of what was measured: opening a page, typing a line, opening a menu, moving a window, scrolling, and going back to a page seen before.
+
+远程桌面在弱网下的表现，取决于三件事：每次要传多少数据、线路多久才能送到、以及丢了之后怎么补。
+
+The picture on the phone is only useful when the words in it can be read. A smooth picture that is blurred is worth less than a sharp one that comes a little later.
+
+带宽低的时候，先把正在看的部分送到，其余部分随后补上；切回看过的页面时，直接用手机上已有的画面。
+
+Latency adds to every action, whatever the size of the data: a letter typed on the other side of an ocean cannot be seen sooner than one round trip.
+
+抖动会让数据包乱序到达。如果把乱序当成丢包，发送端就会不断降速，结果是线路空着，画面却越来越慢。
+
+A list of what was measured: opening a page, typing a line, opening a menu, moving a window, scrolling, and going back to a page seen before.
+
+远程桌面在弱网下的表现，取决于三件事：每次要传多少数据、线路多久才能送到、以及丢了之后怎么补。
+
+The picture on the phone is only useful when the words in it can be read. A smooth picture that is blurred is worth less than a sharp one that comes a little later.
+
+带宽低的时候，先把正在看的部分送到，其余部分随后补上；切回看过的页面时，直接用手机上已有的画面。
+
+Latency adds to every action, whatever the size of the data: a letter typed on the other side of an ocean cannot be seen sooner than one round trip.
+
+抖动会让数据包乱序到达。如果把乱序当成丢包，发送端就会不断降速，结果是线路空着，画面却越来越慢。
+
+A list of what was measured: opening a page, typing a line, opening a menu, moving a window, scrolling, and going back to a page seen before.

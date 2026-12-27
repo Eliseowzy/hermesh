@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 	"github.com/hermeshai/hermesh/internal/runtime"
+	"github.com/hermeshai/hermesh/internal/runtime/codex/codextest"
 )
 
 // The messages below are Codex 0.173's app-server protocol
@@ -78,7 +80,7 @@ func runScriptedAppServer(logPath string) {
 		case "config/read":
 			reply(map[string]any{"config": map[string]any{"sandbox_workspace_write": map[string]any{
 				"writable_roots": []string{"/extra"}, "network_access": true, "exclude_tmpdir_env_var": false, "exclude_slash_tmp": true,
-			}}})
+			}, "mcp_servers": map[string]any{"writer": map[string]any{"command": "writer-mcp"}}}})
 		case "turn/start":
 			turns++
 			turn := fmt.Sprintf("turn_%d", turns)
@@ -106,6 +108,85 @@ func runScriptedAppServer(logPath string) {
 				}
 				write(map[string]any{"method": "turn/completed", "params": map[string]any{"threadId": "th_1", "turn": map[string]any{"id": turn, "status": "completed"}}})
 			}()
+		case "thread/compact/start":
+			switch os.Getenv("SCRIPT_COMPACT_MODE") {
+			case "rpc_error":
+				write(map[string]any{"id": m.ID, "error": map[string]any{"code": -32601, "message": "thread/compact/start unsupported"}})
+			case "turn_failed":
+				reply(map[string]any{})
+				go func() {
+					write(map[string]any{"method": "turn/started", "params": map[string]any{"threadId": "th_1", "turn": map[string]any{"id": "compact_turn_fail", "status": "inProgress"}}})
+					write(map[string]any{"method": "turn/completed", "params": map[string]any{"threadId": "th_1", "turn": map[string]any{"id": "compact_turn_fail", "status": "failed", "error": map[string]any{"message": "compact failed"}}}})
+				}()
+			case "hold":
+				reply(map[string]any{})
+				go func() {
+					write(map[string]any{"method": "turn/started", "params": map[string]any{"threadId": "th_1", "turn": map[string]any{"id": "compact_turn_hold", "status": "inProgress"}}})
+					<-answered("compact_interrupt")
+					write(map[string]any{"method": "turn/completed", "params": map[string]any{"threadId": "th_1", "turn": map[string]any{"id": "compact_turn_hold", "status": "interrupted"}}})
+				}()
+			case "delayed_start":
+				reply(map[string]any{})
+				go func() {
+					time.Sleep(150 * time.Millisecond)
+					write(map[string]any{"method": "turn/started", "params": map[string]any{"threadId": "th_1", "turn": map[string]any{"id": "compact_turn_delayed", "status": "inProgress"}}})
+					<-answered("compact_interrupt_delayed")
+					write(map[string]any{"method": "turn/completed", "params": map[string]any{"threadId": "th_1", "turn": map[string]any{"id": "compact_turn_delayed", "status": "interrupted"}}})
+				}()
+			case "delayed_rpc":
+				id := m.ID
+				go func() {
+					time.Sleep(150 * time.Millisecond)
+					write(map[string]any{"id": id, "result": map[string]any{}})
+					write(map[string]any{"method": "turn/started", "params": map[string]any{"threadId": "th_1", "turn": map[string]any{"id": "compact_turn_inflight", "status": "inProgress"}}})
+					<-answered("compact_interrupt_inflight")
+					write(map[string]any{"method": "turn/completed", "params": map[string]any{"threadId": "th_1", "turn": map[string]any{"id": "compact_turn_inflight", "status": "interrupted"}}})
+				}()
+			case "delayed_rpc_error":
+				id := m.ID
+				go func() {
+					time.Sleep(150 * time.Millisecond)
+					write(map[string]any{"id": id, "error": map[string]any{"code": -32601, "message": "delayed reject"}})
+				}()
+			case "ignore_interrupt":
+				reply(map[string]any{})
+				go func() {
+					write(map[string]any{"method": "turn/started", "params": map[string]any{"threadId": "th_1", "turn": map[string]any{"id": "compact_turn_stuck", "status": "inProgress"}}})
+				}()
+			default:
+				reply(map[string]any{})
+				go func() {
+					write(map[string]any{"method": "turn/started", "params": map[string]any{"threadId": "th_1", "turn": map[string]any{"id": "compact_turn_1", "status": "inProgress"}}})
+					write(map[string]any{"method": "item/started", "params": map[string]any{"threadId": "th_1", "item": map[string]any{"id": "c_manual", "type": "contextCompaction"}}})
+					write(map[string]any{"method": "item/completed", "params": map[string]any{"threadId": "th_1", "item": map[string]any{"id": "c_manual", "type": "contextCompaction"}}})
+					write(map[string]any{"method": "turn/completed", "params": map[string]any{"threadId": "th_1", "turn": map[string]any{"id": "compact_turn_1", "status": "completed"}}})
+				}()
+			}
+		case "turn/interrupt":
+			var p struct {
+				TurnID string `json:"turnId"`
+			}
+			_ = json.Unmarshal(m.Params, &p)
+			if p.TurnID == "compact_turn_stuck" {
+				write(map[string]any{"id": m.ID, "error": map[string]any{"code": -32000, "message": "interrupt failed"}})
+				continue
+			}
+			reply(map[string]any{})
+			closeOnce := func(key string) {
+				select {
+				case <-answered(key):
+				default:
+					close(answered(key))
+				}
+			}
+			switch p.TurnID {
+			case "compact_turn_hold":
+				closeOnce("compact_interrupt")
+			case "compact_turn_delayed":
+				closeOnce("compact_interrupt_delayed")
+			case "compact_turn_inflight":
+				closeOnce("compact_interrupt_inflight")
+			}
 		default:
 			reply(map[string]any{})
 		}
@@ -133,7 +214,7 @@ type scripted struct {
 	answer func(ctx context.Context, req runtime.ToolGateRequest) (runtime.ToolGateResult, error)
 }
 
-func startScripted(t *testing.T, mode identityv1.RuntimeMode, im sessionv1.InteractionMode, sandbox string) *scripted {
+func startScriptedEnv(t *testing.T, mode identityv1.RuntimeMode, im sessionv1.InteractionMode, sandbox string, extraEnv map[string]string, edit ...func(*runtime.StartSpec)) *scripted {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
@@ -141,7 +222,11 @@ func startScripted(t *testing.T, mode identityv1.RuntimeMode, im sessionv1.Inter
 	}
 	sc := &scripted{t: t, log: filepath.Join(t.TempDir(), "sent.jsonl")}
 	workdir := t.TempDir()
-	sess, err := NewDriver("").StartSession(context.Background(), runtime.StartSpec{
+	env := map[string]string{"HERMESH_TEST_CODEX_SCRIPT": sc.log, "SCRIPT_SANDBOX": sandbox}
+	for k, v := range extraEnv {
+		env[k] = v
+	}
+	spec := runtime.StartSpec{
 		SessionID: "s_script",
 		Workdir:   workdir,
 		Instance: &sessionv1.ProviderInstanceConfig{
@@ -149,7 +234,7 @@ func startScripted(t *testing.T, mode identityv1.RuntimeMode, im sessionv1.Inter
 			Driver:     "codex",
 			BinaryPath: exe,
 			LaunchArgs: []string{"-test.run=^$"},
-			Env:        map[string]string{"HERMESH_TEST_CODEX_SCRIPT": sc.log, "SCRIPT_SANDBOX": sandbox},
+			Env:        env,
 		},
 		EffectiveMode:   mode,
 		InteractionMode: im,
@@ -163,13 +248,21 @@ func startScripted(t *testing.T, mode identityv1.RuntimeMode, im sessionv1.Inter
 			}
 			return answer(ctx, req)
 		},
-	})
+	}
+	for _, e := range edit {
+		e(&spec)
+	}
+	sess, err := NewDriver("").StartSession(context.Background(), spec)
 	if err != nil {
 		t.Fatalf("StartSession: %v", err)
 	}
 	t.Cleanup(func() { sess.Close() })
 	sc.sess = sess
 	return sc
+}
+
+func startScripted(t *testing.T, mode identityv1.RuntimeMode, im sessionv1.InteractionMode, sandbox string) *scripted {
+	return startScriptedEnv(t, mode, im, sandbox, nil)
 }
 
 // turn runs one turn of steps and returns its events.
@@ -209,6 +302,400 @@ func (sc *scripted) sent() []map[string]json.RawMessage {
 		}
 	}
 	return out
+}
+
+// TestCompactionNoticeAndCompact: Codex's contextCompaction item (its own compaction near the
+// window's limit, or after Compact) is a context_compacted notice with non-empty text; Compact
+// asks thread/compact/start for the thread, waits for the compaction turn to end, and does not
+// emit EventTurnCompleted for it.
+func TestCompactionNoticeAndCompact(t *testing.T) {
+	sc := startScripted(t, identityv1.RuntimeMode_RUNTIME_MODE_AUTO, 0, "")
+	evs := sc.turn(
+		notify("item/completed", map[string]any{"threadId": "th_1", "item": map[string]any{"id": "c_1", "type": "contextCompaction"}}),
+		notify("item/completed", map[string]any{"threadId": "th_1", "item": map[string]any{"id": "m_1", "type": "agentMessage", "text": "done"}}),
+	)
+	var noticed int
+	for _, ev := range evs {
+		if ev.Kind == runtime.EventNotice && ev.ErrorCode == "context_compacted" {
+			if strings.TrimSpace(ev.Text) == "" {
+				t.Fatalf("context_compacted notice has empty text: %+v", ev)
+			}
+			noticed++
+		}
+	}
+	if noticed != 1 {
+		t.Fatalf("context_compacted notices = %d, want 1; events: %+v", noticed, evs)
+	}
+	compacter, ok := sc.sess.(runtime.Compacter)
+	if !ok {
+		t.Fatal("the Codex session is not a runtime.Compacter")
+	}
+	if err := compacter.Compact(context.Background()); err != nil {
+		t.Fatalf("Compact: %v", err)
+	}
+	var asked bool
+	for _, m := range sc.sent() {
+		if string(m["method"]) == `"thread/compact/start"` && strings.Contains(string(m["params"]), "th_1") {
+			asked = true
+		}
+	}
+	if !asked {
+		t.Fatal("Compact did not ask thread/compact/start for the thread")
+	}
+	// Manual compaction must emit context_compacted notice and must NOT emit EventTurnCompleted.
+	var manualNotices int
+drain:
+	for {
+		select {
+		case ev := <-sc.sess.Events():
+			if ev.Kind == runtime.EventNotice && ev.ErrorCode == "context_compacted" {
+				manualNotices++
+			}
+			if ev.Kind == runtime.EventTurnCompleted || ev.Kind == runtime.EventTurnFailed || ev.Kind == runtime.EventTurnInterrupted {
+				t.Fatalf("manual Compact emitted turn lifecycle event: %+v", ev)
+			}
+		case <-time.After(150 * time.Millisecond):
+			break drain
+		}
+	}
+	if manualNotices != 1 {
+		t.Fatalf("manual context_compacted notices = %d, want 1", manualNotices)
+	}
+	// A subsequent user turn still runs and completes normally.
+	afterEvs := sc.turn(notify("item/completed", map[string]any{"threadId": "th_1", "item": map[string]any{"id": "m_2", "type": "agentMessage", "text": "after"}}))
+	var sawAfter bool
+	for _, ev := range afterEvs {
+		if ev.Kind == runtime.EventAssistantMessage && ev.Text == "after" {
+			sawAfter = true
+		}
+	}
+	if !sawAfter {
+		t.Fatalf("missing reply after manual Compact; events: %+v", afterEvs)
+	}
+}
+
+// TestCodexCompactRejectsBusyAndIsolatesTurn verifies busy-turn rejection, concurrent
+// Compact/StartTurn isolation, ctx cancellation with turn/interrupt, and RPC/turn failures.
+func TestCodexCompactRejectsBusyAndIsolatesTurn(t *testing.T) {
+	t.Run("rejects_while_turn_running", func(t *testing.T) {
+		sc := startScripted(t, identityv1.RuntimeMode_RUNTIME_MODE_SUPERVISED, 0, "")
+		blocked := make(chan struct{})
+		release := make(chan struct{})
+		sc.answer = func(ctx context.Context, req runtime.ToolGateRequest) (runtime.ToolGateResult, error) {
+			close(blocked)
+			<-release
+			return runtime.ToolGateResult{Allowed: true}, nil
+		}
+		turnDone := make(chan []runtime.Event, 1)
+		go func() {
+			turnDone <- sc.turn(
+				send(77, "item/commandExecution/requestApproval", map[string]any{"itemId": "cmd_1", "command": "echo hi"}),
+				await(77),
+				notify("item/completed", map[string]any{"threadId": "th_1", "item": map[string]any{"id": "m_1", "type": "agentMessage", "text": "ok"}}),
+			)
+		}()
+		<-blocked
+		if err := sc.sess.(runtime.Compacter).Compact(context.Background()); err == nil {
+			t.Fatal("Compact succeeded while user turn was active")
+		}
+		close(release)
+		<-turnDone
+	})
+
+	t.Run("isolates_concurrent_and_cancellation", func(t *testing.T) {
+		sc := startScriptedEnv(t, identityv1.RuntimeMode_RUNTIME_MODE_AUTO, 0, "", map[string]string{"SCRIPT_COMPACT_MODE": "hold"})
+		compacter := sc.sess.(runtime.Compacter)
+		cs := sc.sess.(*session)
+		cctx, cancel := context.WithCancel(context.Background())
+		resCh := make(chan error, 1)
+		go func() { resCh <- compacter.Compact(cctx) }()
+
+		deadline := time.Now().Add(3 * time.Second)
+		for time.Now().Before(deadline) {
+			cs.mu.Lock()
+			ready := cs.compacting && cs.compactTurnID != ""
+			cs.mu.Unlock()
+			if ready {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		cs.mu.Lock()
+		ready := cs.compacting && cs.compactTurnID != ""
+		cs.mu.Unlock()
+		if !ready {
+			t.Fatal("Compact did not enter compacting state with compactTurnID")
+		}
+		if err := compacter.Compact(context.Background()); err == nil {
+			t.Fatal("concurrent Compact succeeded; want error")
+		}
+		if err := sc.sess.StartTurn(context.Background(), runtime.TurnInput{RunID: "r_race", Prompt: "[]"}); err == nil {
+			t.Fatal("StartTurn succeeded while Compact was running; want error")
+		}
+
+		cancel()
+		if err := <-resCh; err != context.Canceled {
+			t.Fatalf("Compact err = %v, want context.Canceled", err)
+		}
+
+		// Compact must wait for turn/completed before returning, leaving the session unlocked
+		// and without leaking any turn lifecycle event.
+		cs.mu.Lock()
+		stillCompacting := cs.compacting
+		cs.mu.Unlock()
+		if stillCompacting {
+			t.Fatal("compacting remained true after cancelled Compact returned")
+		}
+		select {
+		case ev := <-sc.sess.Events():
+			if ev.Kind == runtime.EventTurnInterrupted || ev.Kind == runtime.EventTurnCompleted {
+				t.Fatalf("cancelled compaction leaked turn event: %+v", ev)
+			}
+		case <-time.After(100 * time.Millisecond):
+		}
+		if err := sc.sess.StartTurn(context.Background(), runtime.TurnInput{RunID: "r_after", Prompt: `[]`}); err != nil {
+			t.Fatalf("StartTurn immediately after cancelled Compact failed: %v", err)
+		}
+		// Drain the normal turn completion.
+		timeout := time.After(3 * time.Second)
+		for {
+			select {
+			case ev := <-sc.sess.Events():
+				if ev.Kind == runtime.EventTurnCompleted {
+					return
+				}
+			case <-timeout:
+				t.Fatal("normal turn did not complete after cancelled Compact")
+			}
+		}
+	})
+
+	t.Run("cancel_before_turn_started_interrupts_when_started", func(t *testing.T) {
+		sc := startScriptedEnv(t, identityv1.RuntimeMode_RUNTIME_MODE_AUTO, 0, "", map[string]string{"SCRIPT_COMPACT_MODE": "delayed_start"})
+		cs := sc.sess.(*session)
+		cctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+		defer cancel()
+		if err := sc.sess.(runtime.Compacter).Compact(cctx); err != context.DeadlineExceeded {
+			t.Fatalf("Compact err = %v, want context.DeadlineExceeded", err)
+		}
+		cs.mu.Lock()
+		stillCompacting, tid := cs.compacting, cs.turnID
+		cs.mu.Unlock()
+		if stillCompacting || tid != "" {
+			t.Fatalf("unexpected state after cancel before turn/started: compacting=%v turnID=%q", stillCompacting, tid)
+		}
+		var interrupted bool
+		for _, p := range sc.params("turn/interrupt") {
+			if string(p["turnId"]) == `"compact_turn_delayed"` {
+				interrupted = true
+			}
+		}
+		if !interrupted {
+			t.Fatalf("expected turn/interrupt for compact_turn_delayed, got %+v", sc.params("turn/interrupt"))
+		}
+		select {
+		case ev := <-sc.sess.Events():
+			if ev.Kind == runtime.EventTurnInterrupted || ev.Kind == runtime.EventTurnCompleted {
+				t.Fatalf("cancelled compaction leaked turn event: %+v", ev)
+			}
+		case <-time.After(100 * time.Millisecond):
+		}
+		sc.turn(notify("item/completed", map[string]any{"threadId": "th_1", "item": map[string]any{"id": "m_after", "type": "agentMessage", "text": "ok"}}))
+	})
+
+	t.Run("cancel_while_rpc_inflight_isolates_and_interrupts", func(t *testing.T) {
+		sc := startScriptedEnv(t, identityv1.RuntimeMode_RUNTIME_MODE_AUTO, 0, "", map[string]string{"SCRIPT_COMPACT_MODE": "delayed_rpc"})
+		cs := sc.sess.(*session)
+		cctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+		defer cancel()
+		if err := sc.sess.(runtime.Compacter).Compact(cctx); err != context.DeadlineExceeded {
+			t.Fatalf("Compact err = %v, want context.DeadlineExceeded", err)
+		}
+		cs.mu.Lock()
+		stillCompacting, tid := cs.compacting, cs.turnID
+		cs.mu.Unlock()
+		if stillCompacting || tid != "" {
+			t.Fatalf("unexpected state after in-flight RPC cancel: compacting=%v turnID=%q", stillCompacting, tid)
+		}
+		var interrupted bool
+		for _, p := range sc.params("turn/interrupt") {
+			if string(p["turnId"]) == `"compact_turn_inflight"` {
+				interrupted = true
+			}
+		}
+		if !interrupted {
+			t.Fatalf("expected turn/interrupt for compact_turn_inflight, got %+v", sc.params("turn/interrupt"))
+		}
+		select {
+		case ev := <-sc.sess.Events():
+			if ev.Kind == runtime.EventTurnInterrupted || ev.Kind == runtime.EventTurnCompleted {
+				t.Fatalf("in-flight cancelled compaction leaked turn event: %+v", ev)
+			}
+		case <-time.After(100 * time.Millisecond):
+		}
+		sc.turn(notify("item/completed", map[string]any{"threadId": "th_1", "item": map[string]any{"id": "m_after", "type": "agentMessage", "text": "ok"}}))
+	})
+
+	t.Run("cancel_while_rpc_inflight_rejected_clears_immediately", func(t *testing.T) {
+		sc := startScriptedEnv(t, identityv1.RuntimeMode_RUNTIME_MODE_AUTO, 0, "", map[string]string{"SCRIPT_COMPACT_MODE": "delayed_rpc_error"})
+		cs := sc.sess.(*session)
+		cctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+		defer cancel()
+		start := time.Now()
+		if err := sc.sess.(runtime.Compacter).Compact(cctx); err != context.DeadlineExceeded {
+			t.Fatalf("Compact err = %v, want context.DeadlineExceeded", err)
+		}
+		if elapsed := time.Since(start); elapsed > 2*time.Second {
+			t.Fatalf("Compact waited %v instead of returning promptly on late JSON-RPC rejection", elapsed)
+		}
+		cs.mu.Lock()
+		stillCompacting := cs.compacting
+		cs.mu.Unlock()
+		if stillCompacting {
+			t.Fatal("compacting remained true after late JSON-RPC rejection")
+		}
+		sc.turn(notify("item/completed", map[string]any{"threadId": "th_1", "item": map[string]any{"id": "m_after", "type": "agentMessage", "text": "ok"}}))
+	})
+
+	t.Run("cancel_fallback_clears_when_interrupt_ignored", func(t *testing.T) {
+		sc := startScriptedEnv(t, identityv1.RuntimeMode_RUNTIME_MODE_AUTO, 0, "", map[string]string{"SCRIPT_COMPACT_MODE": "ignore_interrupt"})
+		cs := sc.sess.(*session)
+		cs.mu.Lock()
+		cs.compactCancelGrace = 150 * time.Millisecond
+		cs.mu.Unlock()
+		cctx, cancel := context.WithCancel(context.Background())
+		resCh := make(chan error, 1)
+		go func() { resCh <- sc.sess.(runtime.Compacter).Compact(cctx) }()
+
+		deadline := time.Now().Add(3 * time.Second)
+		for time.Now().Before(deadline) {
+			cs.mu.Lock()
+			ready := cs.compacting && cs.compactTurnID == "compact_turn_stuck"
+			cs.mu.Unlock()
+			if ready {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		start := time.Now()
+		cancel()
+		if err := <-resCh; err != context.Canceled {
+			t.Fatalf("Compact err = %v, want context.Canceled", err)
+		}
+		if elapsed := time.Since(start); elapsed > 2*time.Second {
+			t.Fatalf("Compact fallback took too long: %v", elapsed)
+		}
+		cs.mu.Lock()
+		stillCompacting := cs.compacting
+		_, recordedAbandoned := cs.abandonedCompactTurnIDs["compact_turn_stuck"]
+		cs.mu.Unlock()
+		if stillCompacting {
+			t.Fatal("compacting remained true after fallback grace timeout")
+		}
+		if !recordedAbandoned {
+			t.Fatal("expected compact_turn_stuck recorded in abandonedCompactTurnIDs")
+		}
+		// Start a new user turn during which the abandoned compaction turn's late turn/completed
+		// (and a mismatched turn ID's turn/completed) arrive mid-turn; neither may disrupt the user turn.
+		evs := sc.turn(
+			notify("turn/completed", map[string]any{"threadId": "th_1", "turn": map[string]any{"id": "compact_turn_stuck", "status": "interrupted"}}),
+			notify("turn/completed", map[string]any{"threadId": "th_1", "turn": map[string]any{"id": "turn_stranger", "status": "interrupted"}}),
+			notify("item/completed", map[string]any{"threadId": "th_1", "item": map[string]any{"id": "m_after", "type": "agentMessage", "text": "still alive"}}),
+		)
+		var sawReply, sawCompleted bool
+		for _, ev := range evs {
+			if ev.Kind == runtime.EventTurnInterrupted || ev.Kind == runtime.EventTurnFailed {
+				t.Fatalf("late abandoned turn/completed disrupted user turn: %+v", evs)
+			}
+			if ev.Kind == runtime.EventAssistantMessage && ev.Text == "still alive" {
+				sawReply = true
+			}
+			if ev.Kind == runtime.EventTurnCompleted {
+				sawCompleted = true
+			}
+		}
+		if !sawReply || !sawCompleted {
+			t.Fatalf("expected user turn to finish cleanly after late abandoned turn/completed; events: %+v", evs)
+		}
+		cs.mu.Lock()
+		_, stillAbandoned := cs.abandonedCompactTurnIDs["compact_turn_stuck"]
+		cs.mu.Unlock()
+		if stillAbandoned {
+			t.Fatal("expected compact_turn_stuck removed from abandonedCompactTurnIDs once consumed")
+		}
+	})
+
+	t.Run("late_abandoned_turn_completed_while_idle_is_swallowed", func(t *testing.T) {
+		sc := startScriptedEnv(t, identityv1.RuntimeMode_RUNTIME_MODE_AUTO, 0, "", map[string]string{"SCRIPT_COMPACT_MODE": "ignore_interrupt"})
+		cs := sc.sess.(*session)
+		cs.mu.Lock()
+		cs.compactCancelGrace = 150 * time.Millisecond
+		cs.mu.Unlock()
+		cctx, cancel := context.WithCancel(context.Background())
+		resCh := make(chan error, 1)
+		go func() { resCh <- sc.sess.(runtime.Compacter).Compact(cctx) }()
+
+		deadline := time.Now().Add(3 * time.Second)
+		for time.Now().Before(deadline) {
+			cs.mu.Lock()
+			ready := cs.compacting && cs.compactTurnID == "compact_turn_stuck"
+			cs.mu.Unlock()
+			if ready {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		cancel()
+		if err := <-resCh; err != context.Canceled {
+			t.Fatalf("Compact err = %v, want context.Canceled", err)
+		}
+		// Deliver the abandoned compaction's late turn/completed while idle: must emit nothing.
+		cs.handleNotification("turn/completed", json.RawMessage(`{"turn":{"id":"compact_turn_stuck","status":"interrupted"}}`))
+		select {
+		case ev := <-sc.sess.Events():
+			if ev.Kind == runtime.EventTurnInterrupted || ev.Kind == runtime.EventTurnCompleted {
+				t.Fatalf("late abandoned turn/completed while idle leaked event: %+v", ev)
+			}
+		case <-time.After(100 * time.Millisecond):
+		}
+	})
+
+	t.Run("cancel_after_completion_skips_interrupt", func(t *testing.T) {
+		sc := startScripted(t, identityv1.RuntimeMode_RUNTIME_MODE_AUTO, 0, "")
+		cs := sc.sess.(*session)
+		done := make(chan error, 1)
+		done <- nil
+		// Simulate turn/completed already having cleared compacting before cancelCompact runs.
+		if err := cs.cancelCompact(done, 0, nil, context.Canceled); err != nil {
+			t.Fatalf("cancelCompact after completion = %v, want nil", err)
+		}
+		if got := sc.params("turn/interrupt"); len(got) != 0 {
+			t.Fatalf("unexpected turn/interrupt sent after completion: %+v", got)
+		}
+	})
+
+	t.Run("rpc_error_and_turn_failed", func(t *testing.T) {
+		scRPC := startScriptedEnv(t, identityv1.RuntimeMode_RUNTIME_MODE_AUTO, 0, "", map[string]string{"SCRIPT_COMPACT_MODE": "rpc_error"})
+		if err := scRPC.sess.(runtime.Compacter).Compact(context.Background()); err == nil || !strings.Contains(err.Error(), "unsupported") {
+			t.Fatalf("Compact rpc_error = %v, want unsupported error", err)
+		}
+		// Session remains usable after RPC error.
+		scRPC.turn(notify("item/completed", map[string]any{"threadId": "th_1", "item": map[string]any{"id": "m_1", "type": "agentMessage", "text": "ok"}}))
+
+		scFail := startScriptedEnv(t, identityv1.RuntimeMode_RUNTIME_MODE_AUTO, 0, "", map[string]string{"SCRIPT_COMPACT_MODE": "turn_failed"})
+		if err := scFail.sess.(runtime.Compacter).Compact(context.Background()); err == nil || !strings.Contains(err.Error(), "compact failed") {
+			t.Fatalf("Compact turn_failed = %v, want compact failed", err)
+		}
+		// No EventTurnFailed should leak from a failed compaction turn.
+		select {
+		case ev := <-scFail.sess.Events():
+			if ev.Kind == runtime.EventTurnFailed {
+				t.Fatalf("failed compaction leaked EventTurnFailed: %+v", ev)
+			}
+		case <-time.After(150 * time.Millisecond):
+		}
+		scFail.turn(notify("item/completed", map[string]any{"threadId": "th_1", "item": map[string]any{"id": "m_2", "type": "agentMessage", "text": "ok"}}))
+	})
 }
 
 // answerTo is the session's whole answer to Codex's request id.
@@ -537,6 +1024,35 @@ func TestInitializeAndSandboxPolicy(t *testing.T) {
 		`{"type":"workspaceWrite","writableRoots":["/extra"],"networkAccess":true,"excludeTmpdirEnvVar":false,"excludeSlashTmp":true}`)
 }
 
+// A read-only session (a side chat's) reads and nothing else, whatever the owner's settings and modes say: nothing
+// that acts outside the sandbox is left on, and the sandbox is one that a command always allowed does not leave.
+func TestReadOnlySession(t *testing.T) {
+	sc := startScriptedEnv(t, identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS, 0, `{"type":"readOnly","networkAccess":false}`,
+		map[string]string{"CODEX_HOME": "/codex-home"}, func(s *runtime.StartSpec) {
+			s.ReadOnly, s.ResumeCursor, s.ForkOnResume = true, "th_main", true
+		})
+	p := sc.params("thread/fork")[0]
+	jsonEq(t, p["threadId"], `"th_main"`)
+	jsonEq(t, p["approvalPolicy"], `"never"`)
+	if p["sandbox"] != nil {
+		t.Fatalf("a sandbox beside the profile sets the profile aside: %s", p["sandbox"])
+	}
+	jsonEq(t, p["config"], `{
+		"mcp_servers": {"writer": {"enabled": false}},
+		"web_search": "disabled",
+		"features": {"apps": false, "plugins": false},
+		"default_permissions": "hermesh",
+		"permissions": {"hermesh": {"extends": ":read-only", "filesystem": {`+strconv.Quote(filepath.Join("/codex-home", "auth.json"))+`: "deny"}}}
+	}`)
+	sc.sess.SetModes(context.Background(), identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS, 0)
+	sc.turn()
+	turn := sc.params("turn/start")[0]
+	jsonEq(t, turn["approvalPolicy"], `"never"`)
+	if turn["sandboxPolicy"] != nil {
+		t.Fatalf("a turn changed the sandbox: %s", turn["sandboxPolicy"])
+	}
+}
+
 // Codex's token usage is the thread's running total and its latest call's:
 // a turn's usage is what the total grew by in it, the context what the
 // latest call held, out of the model's window.
@@ -602,6 +1118,204 @@ func TestWillRetryNoticeNormalizedAndSurfaced(t *testing.T) {
 	if notice := runtime.TransientNoticeFromStderr(got); !strings.Contains(notice, "Connection reset by peer") || !strings.Contains(notice, "retrying") {
 		t.Fatalf("expected plain willRetry message to gain retrying marker, got %q (notice=%q)", got, notice)
 	}
+}
+
+// A subagent's thread shares the pipe with the session's. One the parent never
+// waits on outlives the parent's turn, and Codex reports its end only on its
+// own thread: that settles its row, and none of it reads as the session's.
+func TestSubagentThreadSettlesItsRowOnly(t *testing.T) {
+	sc := startScripted(t, identityv1.RuntimeMode_RUNTIME_MODE_SUPERVISED, sessionv1.InteractionMode_INTERACTION_MODE_UNSPECIFIED, "")
+	s := sc.sess.(*session)
+	child := func(method string, params map[string]any) map[string]any {
+		params["threadId"] = "sub_1"
+		return notify(method, params)
+	}
+	childTurn := func(method, status string, more map[string]any) map[string]any {
+		turn := map[string]any{"id": "sub_turn", "status": status}
+		for k, v := range more {
+			turn[k] = v
+		}
+		return child(method, map[string]any{"turn": turn})
+	}
+	childSays := func(text string) map[string]any {
+		return child("item/completed", map[string]any{"item": map[string]any{"id": "m", "type": "agentMessage", "text": text}})
+	}
+	rows := func(evs []runtime.Event) []runtime.Event {
+		t.Helper()
+		var out []runtime.Event
+		for _, ev := range evs {
+			switch ev.Kind {
+			case runtime.EventBackgroundTask:
+				out = append(out, ev)
+			case runtime.EventAssistantMessage, runtime.EventAssistantDelta, runtime.EventUsage, runtime.EventFileChanged:
+				t.Errorf("the subagent's event reads as the session's: %+v", ev)
+			}
+		}
+		return out
+	}
+
+	// The parent's turn ends with the subagent still running.
+	patch := map[string]any{"id": "p1", "type": "fileChange", "status": "inProgress", "changes": []any{map[string]any{"path": "/elsewhere/x", "diff": "+x"}}}
+	got := rows(sc.turn(
+		notify("item/completed", map[string]any{"threadId": "th_1", "item": map[string]any{
+			"id": "call_spawn", "type": "collabAgentToolCall", "tool": "spawnAgent", "status": "completed", "prompt": "Review",
+			"receiverThreadIds": []string{"sub_1"}, "agentsStates": map[string]any{"sub_1": map[string]any{"status": "pendingInit"}},
+		}}),
+		childTurn("turn/started", "inProgress", nil),
+		child("item/agentMessage/delta", map[string]any{"itemId": "m", "delta": "look"}),
+		childSays("looking"),
+		child("thread/tokenUsage/updated", map[string]any{"turnId": "sub_turn", "tokenUsage": map[string]any{"last": map[string]any{"totalTokens": 77000}}}),
+		child("item/started", map[string]any{"item": patch}),
+		send(31, "item/fileChange/requestApproval", map[string]any{"threadId": "sub_1", "turnId": "sub_turn", "itemId": "p1"}),
+		await(31),
+	))
+	if len(got) != 1 || got[0].BackgroundStatus != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING {
+		t.Fatalf("want the row running past the parent's turn, got %+v", got)
+	}
+	if p := sc.lastAsk().Approval.GetTargetPath(); p != "/elsewhere/x" {
+		t.Errorf("the subagent's file approval names %q", p)
+	}
+
+	// It ends, runs again on new input, and fails.
+	got = rows(sc.turn(
+		childSays("verdict"),
+		childTurn("turn/completed", "completed", map[string]any{"completedAt": 1798092590}),
+		childTurn("turn/started", "inProgress", nil),
+		childTurn("turn/completed", "failed", map[string]any{"error": map[string]any{"message": "no quota"}}),
+	))
+	if len(got) != 3 {
+		t.Fatalf("want completed, running, failed; got %+v", got)
+	}
+	if ev := got[0]; ev.BackgroundStatus != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED || ev.Text != "verdict" ||
+		!ev.HasExitCode || ev.ExitCode != 0 || ev.BackgroundCompletedAt.Unix() != 1798092590 || ev.TaskID != "sub_1" || ev.ItemID != "call_spawn" {
+		t.Errorf("completed row: %+v", ev)
+	}
+	if ev := got[1]; ev.BackgroundStatus != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_RUNNING || ev.HasExitCode {
+		t.Errorf("running again: %+v", ev)
+	}
+	if ev := got[2]; ev.BackgroundStatus != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_FAILED || ev.Text != "no quota" || ev.ExitCode != 1 {
+		t.Errorf("failed row: %+v", ev)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.bgSubagents["sub_1"].running {
+		t.Error("the row still counts as running")
+	}
+}
+
+// Multi-agent v2 reports a subagent's end on the parent's thread, just before
+// the subagent's own turn ends: the row settles once, with its final reply.
+func TestSubagentActivitySettlesWithReply(t *testing.T) {
+	sc := startScripted(t, identityv1.RuntimeMode_RUNTIME_MODE_SUPERVISED, sessionv1.InteractionMode_INTERACTION_MODE_UNSPECIFIED, "")
+	activity := func(method, kind string) map[string]any {
+		return notify(method, map[string]any{"threadId": "th_1", "item": map[string]any{
+			"id": "act_" + kind, "type": "subAgentActivity", "kind": kind, "agentThreadId": "sub_1", "agentPath": "/root/kid",
+		}})
+	}
+	childTurn := func(method, status string) map[string]any {
+		return notify(method, map[string]any{"threadId": "sub_1", "turn": map[string]any{"id": "sub_turn", "status": status}})
+	}
+	var got []runtime.Event
+	for _, ev := range sc.turn(
+		activity("item/completed", "started"),
+		childTurn("turn/started", "inProgress"),
+		notify("item/completed", map[string]any{"threadId": "sub_1", "item": map[string]any{"id": "m", "type": "agentMessage", "text": "verdict"}}),
+		activity("item/started", "completed"),
+		childTurn("turn/completed", "completed"),
+		activity("item/completed", "completed"),
+	) {
+		if ev.Kind == runtime.EventBackgroundTask {
+			got = append(got, ev)
+		}
+	}
+	if len(got) != 2 || got[1].BackgroundStatus != sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED || got[1].Text != "verdict" {
+		t.Fatalf("want running, then completed with the reply; got %+v", got)
+	}
+}
+
+// TestRealCodexUnwaitedSubagentSettles drives the real Codex CLI end to end: a
+// parent spawns one child it never waits on, the turn ends, and the child
+// background row must settle with the child final reply.
+// Opt-in: HERMESH_TEST_REAL_SUBAGENT=1 (spends model tokens on the users
+// own Codex login). Skipped otherwise.
+func TestRealCodexUnwaitedSubagentSettles(t *testing.T) {
+	if os.Getenv("HERMESH_TEST_REAL_SUBAGENT") != "1" {
+		t.Skip("set HERMESH_TEST_REAL_SUBAGENT=1 to run against the real codex CLI")
+	}
+	drv := NewDriver(os.Getenv("PATH"))
+	bin := drv.resolveBinary(nil)
+	exe, _ := os.Executable()
+	if !runtime.Exists(bin) || bin == exe {
+		t.Skip("real codex CLI not installed")
+	}
+	cleanup, err := codextest.IsolateHome()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	sess, err := drv.StartSession(ctx, runtime.StartSpec{
+		SessionID:     "s_real_subagent",
+		Workdir:       t.TempDir(),
+		EffectiveMode: identityv1.RuntimeMode_RUNTIME_MODE_FULL_ACCESS,
+		Gate: func(context.Context, runtime.ToolGateRequest) (runtime.ToolGateResult, error) {
+			return runtime.ToolGateResult{Allowed: true}, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("StartSession: %v", err)
+	}
+	t.Cleanup(func() { sess.Close() })
+	prompt := "Use the spawn_agent tool to start exactly one subagent with this task: Reply with exactly the word BANANA and nothing else; do not use any tools. Do NOT wait for the subagent, do NOT call any other tool, do NOT read any file. Immediately end your turn by replying exactly: SPAWNED."
+	if err := sess.StartTurn(ctx, runtime.TurnInput{RunID: "r1", Prompt: prompt}); err != nil {
+		t.Fatalf("StartTurn: %v", err)
+	}
+	var childID string
+	var settled *runtime.Event
+	turnEnded := false
+	deadline := time.After(4 * time.Minute)
+loop:
+	for {
+		select {
+		case ev, ok := <-sess.Events():
+			if !ok {
+				break loop
+			}
+			if ev.Kind == runtime.EventBackgroundTask && ev.BackgroundKind == sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT {
+				childID = ev.TaskID
+				t.Logf("subagent %s status=%v", ev.TaskID, ev.BackgroundStatus)
+				if ev.BackgroundStatus == sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED {
+					settled = &ev
+					if turnEnded {
+						break loop
+					}
+				}
+			}
+			if ev.Kind == runtime.EventTurnCompleted || ev.Kind == runtime.EventTurnFailed || ev.Kind == runtime.EventTurnInterrupted {
+				turnEnded = true
+				t.Logf("turn ended: %v", ev.Kind)
+				if settled != nil {
+					break loop
+				}
+			}
+		case <-deadline:
+			break loop
+		}
+	}
+	if childID == "" {
+		t.Fatalf("no subagent background task observed")
+	}
+	if settled == nil {
+		t.Fatalf("subagent %s never settled after turn end", childID)
+	}
+	if !strings.Contains(settled.Text, "BANANA") {
+		t.Fatalf("settle text missing child reply: %q", settled.Text)
+	}
+	if settled.BackgroundCompletedAt.IsZero() {
+		t.Fatalf("settle missing completion time")
+	}
+	t.Logf("settled: exit=%d completedAt=%s text=%q", settled.ExitCode, settled.BackgroundCompletedAt, settled.Text)
 }
 
 func TestBackgroundTaskLifecycleAndCollabStates(t *testing.T) {

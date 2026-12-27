@@ -96,7 +96,7 @@ export type TranscriptItem =
   | { kind: "turnEnd"; seq: bigint; end: TurnCompleted; actorKind?: TranscriptActorKind; actorId?: string; actorLabel?: string }
   | { kind: "error"; seq: bigint; error: ErrorEvent }
   | { kind: "message"; seq: bigint; direction: "in" | "out"; name: string; address: string; text: string; delivered: string }
-  /** A note from the machine the conversation shows; so far only that an imported session went on in a copy (code "forked_copy"). */
+  /** A note from the machine the conversation shows (e.g. "forked_copy" or "context_compacted"). */
   | { kind: "notice"; seq: bigint; code: string }
   /** A model or provider switch recorded between turns (`MODEL_SWITCH` or cross-provider `HANDOFF`). */
   | ModelSwitchRow
@@ -531,7 +531,7 @@ export function sessionTranscript(proj: SessionProjection | null | undefined): T
         }
         break;
       case TurnItemKind.SYSTEM_NOTICE:
-        if (it.code === "forked_copy") out.push({ kind: "notice", seq, code: it.code });
+        if (it.code === "forked_copy" || it.code === "context_compacted") out.push({ kind: "notice", seq, code: it.code });
         break;
       case TurnItemKind.ENVIRONMENT_MIGRATION:
         if (it.migration) {

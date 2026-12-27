@@ -40,7 +40,7 @@ func TestViewerRecoversFirstFrameOnHighRTT(t *testing.T) {
 		if err := router.AddNet(n); err != nil {
 			t.Fatal(err)
 		}
-		api, err := newAPI(nil, n, nil)
+		api, err := newAPI(nil, n, nil, videoOnly)
 		if err != nil {
 			t.Fatal(err)
 		}

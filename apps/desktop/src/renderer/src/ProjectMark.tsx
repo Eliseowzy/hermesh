@@ -22,6 +22,13 @@ function knownProjects({ projects, machines }: Store): Project[] {
   return known.all;
 }
 
+/** What to show for a project: when no machine keeps an icon for it (it was removed, or its machine is from before icons), the colour chosen in this app. */
+function shownIcon(name: string, st: Store): ShownIcon {
+  const shown = projectIcon(name, knownProjects(st), st.machines);
+  const here = shown.from ? undefined : st.projectColors[name];
+  return here ? { ...shown, icon: { picture: "", ...here } } : shown;
+}
+
 /** The picture to show, once it is read: undefined until then, null when it cannot be. */
 function usePicture(name: string, { icon, machineId }: ShownIcon): Picture | null | undefined {
   const st = useStore();
@@ -57,7 +64,7 @@ const firstLetter = (name: string) => [...name][0]?.toUpperCase();
 /** A project's icon, as every list shows it. */
 export function ProjectMark({ name, size }: { name: string; size: number }) {
   const st = useStore();
-  const shown = projectIcon(name, knownProjects(st), st.machines);
+  const shown = shownIcon(name, st);
   const picture = usePicture(name, shown);
   if (name === SCRATCH_PROJECT) return <Mark size={size}><Icon name="folder" /></Mark>;
   if (shown.icon.picture && picture !== null) return picture ? <Mark size={size} picture={picture} /> : <Mark size={size} />; // being read: its place, empty
@@ -70,14 +77,14 @@ export function ProjectIconButton({ name }: { name: string }) {
   const { t } = useTranslation("common");
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState<{ keyboard: boolean } | null>(null);
-  const shown = projectIcon(name, knownProjects(st), st.machines);
+  const shown = shownIcon(name, st);
   const mark = <ProjectMark name={name} size={16} />;
-  if (name === SCRATCH_PROJECT || !shown.from) return <span className="grp-ico">{mark}</span>;
+  if (name === SCRATCH_PROJECT) return <span className="grp-ico">{mark}</span>;
   return (
     <>
       <button
         ref={btn}
-        className={`grp-ico ${open ? "open" : ""} ${shown.writeTo ? "" : "off"}`}
+        className={`grp-ico ${open ? "open" : ""} ${shown.from && !shown.writeTo ? "off" : ""}`}
         data-testid={`project-icon-${name}`}
         title={t("projectIcon.change")}
         aria-label={t("projectIcon.changeOf", { project: name })}
@@ -130,7 +137,8 @@ function IconPanel({ name, shown, anchor, keyboard, onClose }: { name: string; s
   }, [name, writeTo]);
 
   const pictures = distinct([...(found ?? []), ...(icon.picture && current && !found?.some((p) => p.name === current.name) ? [current] : [])], icon.picture);
-  const custom = !!icon.chosenAt;
+  const editable = !!writeTo || !from;
+  const custom = from ? !!icon.chosenAt : name in st.projectColors;
   const ready = found !== undefined || waited;
 
   // Where it opens is settled once, with room for the rows that choosing can add: what is being clicked never moves.
@@ -138,11 +146,11 @@ function IconPanel({ name, shown, anchor, keyboard, onClose }: { name: string; s
     const el = panel.current;
     if (!ready || !el || at) return;
     const r = anchor.getBoundingClientRect();
-    const grow = writeTo ? 24 + (custom ? 0 : ROW) + (icon.picture ? ROW : 0) : 0;
+    const grow = (editable && !custom ? ROW : 0) + (writeTo ? 24 : 0) + (writeTo && icon.picture ? ROW : 0);
     const h = el.offsetHeight + grow;
     const below = r.bottom + 4 + h <= innerHeight - 8;
     setAt({ left: Math.min(below ? r.left : r.right + 4, innerWidth - el.offsetWidth - 8), top: below ? r.bottom + 4 : Math.max(8, innerHeight - 8 - h) });
-  }, [ready, at, anchor, writeTo, custom, icon.picture]);
+  }, [ready, at, anchor, editable, writeTo, custom, icon.picture]);
   const placed = !!at;
   useLayoutEffect(() => {
     const el = panel.current; // what is hidden cannot be focused: once it is in place
@@ -161,10 +169,13 @@ function IconPanel({ name, shown, anchor, keyboard, onClose }: { name: string; s
 
   const set = (next: { picture?: string; color?: number; noLetter?: boolean }) => {
     const { color, noLetter } = { ...icon, ...next };
+    if (!from) return st.set({ projectColors: { ...st.projectColors, [name]: { color, noLetter } } });
     void st.run(() => local.setProjectIcon({ machineId: writeTo, projectId: name, icon: { picture: next.picture ?? "", color, noLetter } }));
   };
-  const reset = () =>
+  const reset = () => {
+    if (!from) return st.set({ projectColors: Object.fromEntries(Object.entries(st.projectColors).filter(([k]) => k !== name)) });
     void st.run(() => Promise.all(chosenOn(name, knownProjects(st), st.machines).map((machineId) => local.setProjectIcon({ machineId, projectId: name }))));
+  };
   const rescan = async () => {
     setScan("looking");
     let count: number | undefined;
@@ -191,7 +202,7 @@ function IconPanel({ name, shown, anchor, keyboard, onClose }: { name: string; s
   };
   if (!ready) return null;
   const pick = (on: boolean, label: string, choose: () => void, mark: ReactNode) => (
-    <button key={label} className="ipick" role="radio" aria-checked={on} aria-label={label} title={label} disabled={!writeTo} onClick={() => !on && choose()}>
+    <button key={label} className="ipick" role="radio" aria-checked={on} aria-label={label} title={label} disabled={!editable} onClick={() => !on && choose()}>
       {mark}
     </button>
   );
@@ -213,24 +224,26 @@ function IconPanel({ name, shown, anchor, keyboard, onClose }: { name: string; s
         )}
       </div>
       {!icon.picture && (
-        <button className="mi" role="switch" aria-checked={!icon.noLetter} disabled={!writeTo} onClick={() => set({ noLetter: !icon.noLetter })}>
+        <button className="mi" role="switch" aria-checked={!icon.noLetter} disabled={!editable} onClick={() => set({ noLetter: !icon.noLetter })}>
           <span>{t("projectIcon.letter")}</span>
           <span className={`sw ${icon.noLetter ? "" : "on"}`} />
         </button>
       )}
-      {writeTo ? (
+      {editable ? (
         <>
-          <div className="msep" role="separator" />
+          {(custom || writeTo) && <div className="msep" role="separator" />}
           {custom && (
             <button className="mi" onClick={() => (reset(), panel.current?.focus())}>
               <Icon name="undo" />
               <span>{t("projectIcon.auto")}</span>
             </button>
           )}
-          <button className="mi" disabled={scan === "looking"} onClick={() => void rescan()}>
-            <Icon name="retry" className={scan === "looking" ? "ispin" : ""} />
-            <span>{t("projectIcon.again")}</span>
-          </button>
+          {writeTo && (
+            <button className="mi" disabled={scan === "looking"} onClick={() => void rescan()}>
+              <Icon name="retry" className={scan === "looking" ? "ispin" : ""} />
+              <span>{t("projectIcon.again")}</span>
+            </button>
+          )}
           {typeof scan === "number" && <div className="inote" role="status">{scan ? t("projectIcon.found", { count: scan }) : t("projectIcon.foundNone")}</div>}
         </>
       ) : (

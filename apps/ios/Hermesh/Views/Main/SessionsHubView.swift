@@ -503,12 +503,10 @@ struct SessionsHubView: View {
         .buttonStyle(.plain)
         .overlay { SessionDropTargetOverlay(model: model, target: .machinePill(m)) }
         .contextMenu {
+            MachineMenuItems(machine: m)
             Button("Connection Diagnostics", systemImage: "waveform.path.ecg") {
                 diagnosticsMachine = m
                 diagnosticsPresented = true
-            }
-            Button("Environment", systemImage: "desktopcomputer") {
-                model.path.append(.machine(m.machineID))
             }
         }
         .accessibilityValue(Text(a11yState))

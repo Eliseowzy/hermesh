@@ -1,0 +1,13 @@
+export function coreLoadAndStart(soDir: string, dataDir: string, fileKey: Uint8Array, sslCertFile: string): string;
+export function coreControl(op: string): number;
+export function coreUnary(method: string, req: Uint8Array, timeoutMs: number): ArrayBuffer;
+export function coreUnaryBench(method: string, n: number): string;
+export function coreWatchStreamsBench(n: number, holdMs: number, onFrame: (buf: ArrayBuffer) => void): Promise<string>;
+export function synthStreamsBench(streams: number, fps: number, secs: number, onFrame: (buf: ArrayBuffer) => void): Promise<string>;
+export function sandboxProbe(tempDir: string, dnsHost: string): string;
+export function mdParseOnly(src: Uint8Array, iters?: number): number | string;
+export function mdParseBuffer(src: Uint8Array): ArrayBuffer;
+export function officeBench(docx: Uint8Array, pptx: Uint8Array, xlsx: Uint8Array): string;
+export function freetypeBench(otf: Uint8Array): string;
+export function videoDecodeBench(annexB: Uint8Array, lowLatency: boolean): Promise<string>;
+export function procStats(): string;

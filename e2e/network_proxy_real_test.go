@@ -701,6 +701,7 @@ esac
 		"GIT_SSL_CAINFO="+pki.caFile,
 		"SSL_CERT_FILE="+pki.caFile,
 		"HERMESH_CODEX_BIN="+codexWrapper,
+		newNpmReleases(t, map[string]string{"@xai-official/grok": grokVersion}).env(),
 	)
 	w := newOwnerMac(
 		t,
@@ -854,6 +855,21 @@ esac
 		t.Fatalf("SetNetworkProxy grok SOCKS5: %v", err)
 	}
 
+	if _, err := w.app.client.CheckAgents(ctx, &localv1.CheckAgentsRequest{MachineId: machineID, Updates: true}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, 20*time.Second, "grok latest release looked up", func() bool {
+		res, err := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{})
+		if err != nil || len(res.Machines) == 0 {
+			return false
+		}
+		for _, c := range res.Machines[0].Status.GetProviderMaintenance() {
+			if c.Provider == "grok" && c.TargetVersion == grokVersion {
+				return true
+			}
+		}
+		return false
+	})
 	reqID := fmt.Sprintf("grok-install-%d", time.Now().UnixNano())
 	if _, err := w.app.client.MaintainProvider(ctx, &localv1.MaintainProviderRequest{
 		MachineId: machineID,

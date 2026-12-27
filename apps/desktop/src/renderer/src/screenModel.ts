@@ -42,6 +42,15 @@ export function canShowRemoteDesktopInMenu(m: Machine | undefined, trustedDevice
 }
 
 /**
+ * Remote Desktop in a computer's own menu, by the same rule, but kept while the computer is offline, to say so there.
+ * An offline computer's status is not known, so whether it has a desktop is not either.
+ */
+export function remoteDesktopOf(m: Machine, trustedDevice: boolean): "ready" | "offline" | "none" {
+  if (canShowRemoteDesktopInMenu(m, trustedDevice)) return "ready";
+  return trustedDevice && !m.local && !m.online ? "offline" : "none";
+}
+
+/**
  * macOS permission rows derived directly from hermeshd's ScreenStatus (no Her dependency).
  */
 export function macosScreenPermissions(screen: ScreenStatus | undefined, macos: number): PermissionRow[] {

@@ -26,20 +26,10 @@ test("install or upgrade the four managed providers from the remote settings win
         await settings.getByRole("dialog").getByRole("button", { name: "安装", exact: true }).click();
         await expect(providers.getByRole("list", { name: "Agent 提供方" }).getByRole("listitem", { name, exact: true }))
           .toContainText(versions[id][0], { timeout: 150_000 });
-        if (id === "codex") {
-          await providers.getByRole("list", { name: "Agent 提供方" }).getByRole("listitem", { name, exact: true }).click();
-          const detail = settings.getByRole("region", { name, exact: true });
-          const sw = detail.getByRole("switch", { name: "空闲时自动更新" });
-          await sw.click();
-          await expect(sw).toHaveAttribute("aria-checked", "true", { timeout: 30_000 });
-          await settings.getByRole("button", { name: "返回Agent 提供方" }).click();
-        }
       } else {
         await row.click();
         const detail = settings.getByRole("region", { name, exact: true });
-        if (id !== "codex") {
-          await detail.getByRole("button", { name: "更新", exact: true }).click();
-        }
+        await detail.getByRole("button", { name: "更新", exact: true }).click();
         await expect(detail.locator(".set-hero")).toContainText(versions[id][1], { timeout: 150_000 });
         await expect(detail).toContainText("已是最新");
         await settings.getByRole("button", { name: "返回Agent 提供方" }).click();

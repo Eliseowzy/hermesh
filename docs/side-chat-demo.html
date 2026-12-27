@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>旁聊 · 交互原型（Mac 与 iPhone）</title>
+<style>
+@font-face{font-family:"Google Sans Flex";src:url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-flex.ttf") format("truetype");font-weight:100 900}
+@font-face{font-family:"Google Sans Code";src:url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-code.ttf") format("truetype");font-weight:300 800}
+:root{
+  --font-mac:"Google Sans Flex",-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;
+  --font-ios:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;
+  --mono:"Google Sans Code","SF Mono",ui-monospace,Menlo,Consolas,monospace;
+  --spring:cubic-bezier(.22,1,.36,1);
+}
+[data-theme="light"]{
+  color-scheme:light;
+  --page:#e6e8f0;--page-fg:#181920;--page-fg2:#5c6070;--page-bd:rgba(15,20,35,.085);--bar-bg:rgba(255,255,255,.9);
+  --win:#fff;--side:#f4f4f7;--pill:#fff;--pill-bd:rgba(32,33,39,.12);
+  --ios-bg:#fff;--ios-sheet:#f9f9fc;
+  --l1:rgba(0,0,0,.87);--l2:rgba(0,0,0,.56);--l3:rgba(0,0,0,.40);--l4:rgba(0,0,0,.14);
+  --sep:rgba(15,20,35,.085);--fill:rgba(0,0,0,.045);--fill2:rgba(0,0,0,.078);--fill3:rgba(0,0,0,.12);
+  --accent:#3d5bff;--accent-t:#2b47e0;--accent-bg:rgba(61,91,255,.12);--mark:#a86a00;--warn:#a05a00;--warn-bg:rgba(230,140,0,.13);
+  --add:#14804a;--del:#c42835;--green:#1f9d5c;
+  --glass:rgba(255,255,255,.86);--glass-sh:inset 0 .5px 0 rgba(255,255,255,.9),0 0 0 .5px rgba(15,20,35,.1),0 6px 20px rgba(15,20,40,.09);
+  --menu:rgba(250,250,252,.98);--menu-sh:0 0 0 .5px rgba(0,0,0,.12),0 12px 32px rgba(12,18,38,.18);
+  --lift:0 1px 2px rgba(0,0,0,.04),0 6px 22px rgba(20,25,50,.08);
+  --win-sh:0 0 0 .5px rgba(15,20,35,.16),0 24px 70px rgba(12,18,38,.2);--scrim:rgba(12,15,26,.3);
+}
+[data-theme="dark"]{
+  color-scheme:dark;
+  --page:#090a0f;--page-fg:#ededf2;--page-fg2:#9498a8;--page-bd:rgba(255,255,255,.085);--bar-bg:rgba(19,20,27,.92);
+  --win:#1e1e21;--side:#25252a;--pill:#2a2a2f;--pill-bd:rgba(255,255,255,.12);
+  --ios-bg:#000;--ios-sheet:#1a1b21;
+  --l1:rgba(255,255,255,.9);--l2:rgba(255,255,255,.58);--l3:rgba(255,255,255,.4);--l4:rgba(255,255,255,.15);
+  --sep:rgba(255,255,255,.09);--fill:rgba(255,255,255,.055);--fill2:rgba(255,255,255,.09);--fill3:rgba(255,255,255,.14);
+  --accent:#4a66ff;--accent-t:#96abff;--accent-bg:rgba(74,102,255,.2);--mark:#f0b64a;--warn:#ffc163;--warn-bg:rgba(255,170,50,.14);
+  --add:#43d08c;--del:#f46e77;--green:#45cf8e;
+  --glass:rgba(38,38,45,.86);--glass-sh:inset 0 .5px 0 rgba(255,255,255,.12),0 0 0 .5px rgba(255,255,255,.11),0 8px 26px rgba(0,0,0,.48);
+  --menu:rgba(44,44,50,.98);--menu-sh:0 0 0 .5px rgba(255,255,255,.14),0 14px 36px rgba(0,0,0,.58);
+  --lift:0 1px 2px rgba(0,0,0,.2),0 8px 24px rgba(0,0,0,.28);
+  --win-sh:0 0 0 .5px rgba(255,255,255,.13),0 26px 76px rgba(0,0,0,.65);--scrim:rgba(0,0,0,.55);
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--page);color:var(--page-fg);font:13px/1.5 var(--font-mac);-webkit-font-smoothing:antialiased;padding-bottom:118px}
+button{border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+textarea:focus-visible{outline:none}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.hdr{max-width:1120px;margin:0 auto;padding:18px 20px 12px}
+.hdr h1{margin:0;font-size:17px;font-weight:650}
+.hdr p{margin:3px 0 0;color:var(--page-fg2);min-height:20px}
+#stage{display:flex;justify-content:center}
+
+/* page controls */
+.ctl{position:fixed;inset:auto 0 0;z-index:90;background:var(--bar-bg);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:.5px solid var(--page-bd);padding:9px 14px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:center;font-size:12.3px}
+.ctl .g{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.ctl b{color:var(--page-fg2);font-weight:550;margin-right:3px}
+.ctl button{padding:5px 10px;border-radius:7.5px;background:var(--fill2);color:var(--page-fg)}
+.ctl button:hover{background:var(--fill3)}
+.ctl button.on{background:var(--accent);color:#fff}
+
+/* shared conversation parts */
+.dev{position:relative;color:var(--l1);flex:none}
+.um{align-self:flex-end;max-width:84%;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.um .bub{background:var(--accent);color:#fff;border-radius:15px;padding:8px 13px;font-size:14px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.um .qt{max-width:100%;font-size:12.5px;line-height:18px;color:var(--l2);padding-left:9px;box-shadow:inset 2.5px 0 0 var(--l4);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.am{font-size:14px;line-height:1.68;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
+.am p{margin:0 0 8px}.am p:last-child{margin:0}
+.am code{font:12.6px var(--mono);background:var(--fill2);border-radius:4px;padding:1px 5px}
+.tl{font-size:13px;color:var(--l2);display:flex;align-items:center;gap:5px}
+.tl .ic{width:11px;height:11px;stroke-width:1.7;color:var(--l3)}
+.wk{font-size:13.5px;color:var(--l2);display:flex;align-items:center;gap:8px}
+.wk i{width:7px;height:7px;border-radius:50%;background:var(--accent);animation:pulse 1.5s ease-in-out infinite}
+.wk time{font-size:12.5px;color:var(--l3);font-variant-numeric:tabular-nums}
+@keyframes pulse{50%{opacity:.3}}
+.sw{align-self:center;font-size:12px;color:var(--l3);text-align:center}
+.act{display:flex;gap:2px;margin-top:-5px;transform:translateX(-7px)}
+.act button{height:26px;padding:0 7px;border-radius:6px;display:flex;align-items:center;gap:5px;font-size:12.3px;color:var(--l2)}
+.act button:hover{background:var(--fill);color:var(--l1)}
+.act .ic{width:13.5px;height:13.5px}
+.caret::after{content:"";display:inline-block;width:2px;height:1em;background:var(--accent);margin-left:2px;vertical-align:-2px;animation:pulse 1s steps(2) infinite}
+
+/* composer */
+.cmp{position:relative;background:var(--pill);border-radius:18px;box-shadow:0 0 0 .5px var(--pill-bd),var(--lift);padding:7px 8px 7px 9px;cursor:text}
+.cmp:focus-within{box-shadow:0 0 0 .5px var(--l3),var(--lift)}
+.cmp textarea{display:block;width:100%;height:36px;max-height:120px;resize:none;border:0;outline:0;background:none;color:var(--l1);font:inherit;font-size:14.5px;line-height:21px;padding:7px 7px 6px;caret-color:var(--accent);scrollbar-width:none}
+.cmp textarea::placeholder{color:var(--l3);opacity:1}
+.cbar{display:flex;align-items:center;gap:2px;min-height:32px}
+.cbar .grow{flex:1}
+.pickm{height:28px;padding:0 7px;border-radius:8px;display:flex;align-items:center;gap:5px;font-size:13px;color:var(--l2);white-space:nowrap}
+.pickm:hover{background:var(--fill);color:var(--l1)}
+.pickm .ic{width:11px;height:11px;stroke-width:1.7}
+.round{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:var(--l3);flex:none}
+.round:hover{background:var(--fill)}
+.round.go{background:var(--accent);color:#fff}
+.round.stop{box-shadow:inset 0 0 0 1.5px var(--l4);color:var(--l1)}
+.round.stop .ic{width:13px;height:13px;fill:currentColor}
+.topill{height:24px;padding:0 9px;margin-right:4px;border-radius:6px;background:var(--accent-bg);color:var(--accent-t);font-size:12px;display:inline-flex;align-items:center;gap:5px}
+.topill .ic{width:13px;height:13px}
+.cq{display:flex;gap:9px;align-items:flex-start;margin:1px 1px 3px;padding:7px 6px 7px 9px;border-radius:10px;background:var(--fill)}
+.cq::before{content:"";width:2.5px;align-self:stretch;border-radius:2px;background:var(--accent);flex:none}
+.cq div{flex:1;min-width:0}
+.cq b{display:block;font-size:12px;line-height:17px;font-weight:600;color:var(--accent-t)}
+.cq span{font-size:12.8px;line-height:18px;color:var(--l2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cq .ic{width:12px;height:12px}
+.cq button{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:var(--l2)}
+.slash{display:flex;gap:6px;margin-bottom:8px}
+.slash button{height:28px;padding:0 10px;border-radius:8px;background:var(--pill);box-shadow:0 0 0 .5px var(--pill-bd);font-size:12.5px;color:var(--l2);white-space:nowrap}
+.slash button.on{color:var(--l1);box-shadow:0 0 0 1.5px var(--accent)}
+.slash code{font:12.5px var(--mono);color:var(--l1);margin-right:5px}
+.appr{margin-bottom:9px;padding:11px 12px;border-radius:13px;background:var(--pill);box-shadow:0 0 0 .5px var(--pill-bd),var(--lift);display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13.3px}
+.appr code{font:12.5px var(--mono);flex:1 1 170px}
+.appr button{height:28px;padding:0 13px;border-radius:7px;background:var(--fill2)}
+.appr button.ok{background:var(--accent);color:#fff}
+
+/* menus and the selection bar */
+.menu{position:absolute;z-index:50;min-width:176px;padding:5px;border-radius:10px;background:var(--menu);box-shadow:var(--menu-sh);font-size:13px;animation:in .13s}
+.menu button{width:100%;min-height:29px;padding:4px 9px;border-radius:6px;display:flex;align-items:center;gap:9px;text-align:left;color:var(--l1);white-space:nowrap}
+.menu button:hover,.menu button.hot{background:var(--accent);color:#fff}
+.menu button.red{color:var(--del)}.menu button.red:hover{color:#fff}
+.menu .ic{width:15px;height:15px}
+.menu .r{margin-left:auto;padding-left:18px;opacity:.6;font-size:12px}
+.menu hr{border:0;border-top:.5px solid var(--sep);margin:5px 8px}
+@keyframes in{from{opacity:0;transform:translateY(3px)}}
+.qpill{position:absolute;z-index:45;transform:translateX(-50%);height:30px;border-radius:15px;overflow:hidden;background:var(--menu);box-shadow:var(--menu-sh);display:flex;align-items:center;font-size:12.5px;font-weight:550;white-space:nowrap}
+.qpill button{height:100%;padding:0 11px 0 9px;display:flex;align-items:center;gap:5px}
+.qpill button:hover,.qpill button.hot{background:var(--accent-bg)}
+.qpill .ic{width:14px;height:14px;color:var(--accent-t)}
+.qpill .mk .ic{color:var(--mark)}
+.qpill button+button{box-shadow:inset .5px 0 0 var(--sep)}
+::selection{background:color-mix(in srgb,var(--accent) 38%,transparent)}
+
+/* side chat */
+.sv{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
+.slist{flex:1;overflow-y:auto;padding:16px 18px 20px;display:flex;flex-direction:column;gap:13px;scrollbar-width:none}
+.empty{margin:auto 0;display:flex;flex-direction:column;gap:7px;align-items:flex-start}
+.empty h2{margin:0;font-size:17px;font-weight:600}
+.empty p{margin:0 0 9px;color:var(--l2);font-size:13.5px;line-height:1.6;max-width:34em}
+.empty button{padding:7px 12px;border-radius:9px;background:var(--fill);font-size:13.3px;text-align:left}
+.empty button:hover{background:var(--fill2)}
+.sdock{padding:0 14px 16px}
+.warnl{margin:8px 14px 0;padding:8px 11px;border-radius:9px;background:var(--warn-bg);color:var(--warn);font-size:13px;display:flex;align-items:center;gap:7px;text-align:left}
+.warnl .ic:last-child{margin-left:auto;width:12px}
+.dot{position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--win)}
+
+/* Mac */
+.mac{width:1080px;height:700px;border-radius:12px;background:var(--win);box-shadow:var(--win-sh);display:flex;overflow:hidden;font-family:var(--font-mac)}
+.mside{width:196px;background:var(--side);border-right:.5px solid var(--sep);padding:15px 9px;flex:none}
+.lights{display:flex;gap:8px;padding:0 7px 20px}.lights i{width:12px;height:12px;border-radius:50%}
+.mside small{display:block;padding:0 9px 6px;color:var(--l3);font-size:11.5px}
+.mside button{width:100%;height:31px;padding:0 9px;border-radius:7px;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--l2);text-align:left}
+.mside button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mside button.on{background:var(--fill2);color:var(--l1);font-weight:550}
+.mside i.s{width:6px;height:6px;border-radius:50%;background:var(--l4);flex:none}.mside i.run{background:var(--green)}.mside i.ask{background:var(--mark)}
+.mcol{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.mac.max .mcol{display:none}
+.mbar{height:44px;flex:none;border-bottom:.5px solid var(--sep);display:flex;align-items:center;gap:9px;padding:0 9px 0 18px}
+.mbar b{font-size:13.5px;font-weight:600;white-space:nowrap}.mbar span{color:var(--l2);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb{position:relative;width:28px;height:28px;border-radius:7px;display:grid;place-items:center;color:var(--l2);flex:none}
+.tb:hover,.tb.on{background:var(--fill2);color:var(--l1)}
+.mlist{flex:1;overflow-y:auto;padding:22px 24px 20px;scrollbar-width:none}
+.mlist>div{max-width:620px;margin:0 auto;display:flex;flex-direction:column;gap:13px}
+.mdock{padding:0 20px 16px}.mdock>div{max-width:640px;margin:0 auto}
+.sfp{width:0;flex:none;overflow:hidden;transition:width .3s var(--spring);display:flex}
+.sfp.open{width:440px;border-left:.5px solid var(--sep)}
+.mac.max .sfp.open{width:884px;border-left:0}
+.sfpi{width:440px;flex:none;display:flex;flex-direction:column}
+.mac.max .sfpi{width:884px}
+.mac.max .slist>*{width:100%;max-width:640px;margin-left:auto;margin-right:auto}
+.mac.max .slist>.um{max-width:640px}.mac.max .sdock>*{max-width:660px;margin:0 auto}
+.strip{height:44px;flex:none;border-bottom:.5px solid var(--sep);display:flex;align-items:center;gap:3px;padding:0 8px}
+.strip .grow{flex:1}
+.tab{position:relative;height:28px;padding:0 9px;border-radius:8px;display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--l2)}
+.tab.on{background:var(--fill2);color:var(--l1);font-weight:550;padding-right:5px}
+.tab .ic{width:14px;height:14px}.tab.on>.ic:first-child{color:var(--accent-t)}
+.tab .x{width:18px;height:18px;border-radius:5px;display:grid;place-items:center}.tab .x .ic{width:11px;height:11px;color:var(--l2)}.tab .x:hover{background:var(--fill3)}
+.sbar{height:34px;flex:none;display:flex;align-items:center;gap:6px;padding:0 9px 0 18px;font-size:12.3px;color:var(--l3)}
+.sbar .ic{width:13px;height:13px}.sbar .tb{margin-left:auto}.sbar .tb .ic{width:16px;height:16px}
+.chg{padding:12px 16px;display:flex;flex-direction:column;gap:2px;font-size:13px}
+.chg div{display:flex;align-items:center;height:30px;gap:8px;font:12.8px var(--mono)}.chg .ic{width:14px;color:var(--l3)}
+.chg em{font-style:normal;color:var(--add);margin-left:auto}.chg s{text-decoration:none;color:var(--del)}
+
+/* iPhone */
+.phone{width:390px;height:780px;border-radius:52px;background:var(--ios-bg);box-shadow:0 0 0 10px #1c1c1f,0 0 0 11px rgba(255,255,255,.12),0 26px 68px rgba(0,0,0,.38);overflow:hidden;font-family:var(--font-ios);margin:12px;display:flex;flex-direction:column}
+.isl{position:absolute;top:11px;left:50%;margin-left:-57px;width:114px;height:32px;border-radius:18px;background:#000;z-index:40}
+.clock{position:absolute;top:17px;left:38px;font-size:15.5px;font-weight:600;z-index:41}
+.pnav{position:absolute;inset:0 0 auto;z-index:6;padding:53px 14px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:linear-gradient(var(--ios-bg) 72%,transparent)}
+.pr{position:relative;width:44px;height:44px;border-radius:50%;background:var(--glass);box-shadow:var(--glass-sh);display:grid;place-items:center}
+.pr .ic{width:18px;height:18px}.pr .dot{top:1px;right:1px;width:10px;height:10px;box-shadow:0 0 0 2px var(--ios-bg)}
+.pcap{height:44px;padding:0 17px;border-radius:22px;background:var(--glass);box-shadow:var(--glass-sh);text-align:center;display:flex;flex-direction:column;justify-content:center;line-height:1.25;min-width:0}
+.pcap b{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pcap small{font-size:11px;color:var(--l2)}
+.phone .mlist{padding:116px 17px 118px;margin:0}
+.phone .bub,.phone .am{font-size:15.5px}.phone .bub{border-radius:19px;padding:9px 14px}.phone .am{line-height:1.55}
+.phone .tl,.phone .wk{font-size:14px}
+.pdock{position:absolute;left:12px;right:12px;bottom:24px;z-index:6}
+.phone .cmp{border-radius:23px;background:var(--glass);box-shadow:var(--glass-sh);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+.phone .cmp textarea{font-size:16px}
+.phone .round{width:34px;height:34px}.phone .pickm{height:34px;font-size:14px}
+.home{position:absolute;bottom:8px;left:50%;margin-left:-66px;width:132px;height:4.5px;border-radius:3px;background:var(--l1);opacity:.5;z-index:42;pointer-events:none}
+.scrim{position:absolute;inset:0;z-index:20;background:var(--scrim);opacity:0;pointer-events:none;transition:opacity .25s}
+.scrim.open{opacity:1;pointer-events:auto}
+.sheet{position:absolute;inset:auto 0 0;height:80%;z-index:21;background:var(--ios-sheet);border-radius:30px 30px 0 0;display:flex;flex-direction:column;transform:translateY(102%);visibility:hidden;transition:transform .42s var(--spring),visibility .42s}
+.sheet.open{transform:none;visibility:visible}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--l4);margin:7px auto 0;flex:none}
+.shd{display:flex;align-items:center;justify-content:space-between;padding:5px 14px 6px}
+.shd>div{text-align:center;line-height:1.3}.shd b{font-size:16px;font-weight:600;display:block}.shd small{font-size:12px;color:var(--l2);font-variant-numeric:tabular-nums}
+.shd .pr{width:40px;height:40px;background:var(--fill2);box-shadow:none}
+.phone .sdock{padding:0 12px 25px}.phone .empty button{min-height:44px;padding:9px 14px;font-size:15px;border-radius:13px}.phone .empty p{font-size:15px}.phone .empty h2{font-size:20px}
+.phone .act button{height:34px;font-size:13.5px}.phone .warnl{min-height:44px;font-size:14.5px}
+.phone .menu{border-radius:22px;padding:8px;min-width:226px;font-size:16px}.phone .menu button{min-height:44px;border-radius:14px;padding:4px 12px;gap:13px}
+.phone .menu .ic{width:18px;height:18px}
+.phone .qpill{height:42px;border-radius:21px;font-size:14.5px;font-weight:500}.phone .qpill button{padding:0 14px}.phone .qpill .ic{display:none}
+.phone .appr code{flex-basis:100%}.phone .appr span{flex-basis:100%}.phone .appr button{flex:1;height:44px;border-radius:14px;font-size:15px}
+.phone .slash button{height:36px;border-radius:18px;padding:0 13px;font-size:14px}.phone .slash code{font-size:14px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (max-width:700px){body{padding-bottom:64px}.ctl{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;gap:14px;padding:8px 12px;scrollbar-width:none}.ctl .g{flex:none;flex-wrap:nowrap}.ctl button{white-space:nowrap;min-height:36px}.ctl b{white-space:nowrap}.hdr{padding:12px 14px 6px}}
+</style>
+</head>
+<body>
+<div class="hdr"><h1>旁聊 · 交互原型 <small style="font-weight:400;font-size:12px;color:var(--page-fg2)">第 3 版</small></h1><p id="cap"></p></div>
+<div id="stage"></div>
+<div class="ctl" id="ctl"></div>
+<script>
+const P = {
+  plus:'<path d="M8 3v10M3 8h10"/>', x:'<path d="M4.3 4.3l7.4 7.4M11.7 4.3l-7.4 7.4"/>', up:'<path d="M8 13V3M4.2 6.8L8 3l3.8 3.8"/>',
+  chevD:'<path d="M4.5 6.3L8 9.8l3.5-3.5"/>', chevR:'<path d="M6.3 4.5L9.8 8l-3.5 3.5"/>', chevL:'<path d="M9.7 4.5L6.2 8l3.5 3.5"/>',
+  more:'<g fill="currentColor" stroke="none"><circle cx="3.6" cy="8" r="1.15"/><circle cx="8" cy="8" r="1.15"/><circle cx="12.4" cy="8" r="1.15"/></g>',
+  panel:'<g stroke-width="1"><rect x="1.5" y="2.5" width="13" height="11" rx="1.6"/><path d="M10.5 2.5v11"/></g>',
+  expand:'<path d="M9.8 2.6h3.6v3.6M6.2 13.4H2.6V9.8M13.4 2.6L9.2 6.8M2.6 13.4l4.2-4.2"/>', shrink:'<path d="M13.4 2.6L9.2 6.8M9.2 3.2v3.6h3.6M2.6 13.4l4.2-4.2M6.8 12.8V9.2H3.2"/>',
+  chat:'<path d="M13.8 7.6a5.6 5.6 0 0 1-8 5L2.2 13.8l1.1-3.4a5.6 5.6 0 1 1 10.5-2.8z"/>',
+  layers:'<path d="M8 2.2L1.8 5.2 8 8.2l6.2-3L8 2.2z"/><path d="M1.8 8.4L8 11.4l6.2-3M1.8 11.6L8 14.6l6.2-3"/>',
+  folder:'<path d="M1.8 4.4c0-.7.5-1.2 1.2-1.2h3l1.4 1.5H13c.7 0 1.2.5 1.2 1.2V12c0 .7-.5 1.2-1.2 1.2H3c-.7 0-1.2-.5-1.2-1.2z"/>',
+  copy:'<rect x="5.2" y="5.2" width="8" height="8" rx="1.6"/><path d="M10.8 5.2V3.8c0-.6-.5-1.1-1.1-1.1H3.9c-.6 0-1.1.5-1.1 1.1v5.8c0 .6.5 1.1 1.1 1.1h1.3"/>',
+  reply:'<path d="M6.3 4.1L2.8 7.6l3.5 3.5"/><path d="M2.8 7.6h6.3a4.1 4.1 0 0 1 4.1 4.1v1.1"/>', mark:'<path d="M9.5 3l3.5 3.5-6 6H3.5V9z"/><path d="M2.5 14h11"/>',
+  ext:'<path d="M6.5 3.2H4c-.7 0-1.2.5-1.2 1.2V12c0 .7.5 1.2 1.2 1.2h7.6c.7 0 1.2-.5 1.2-1.2V9.5M9.3 2.8h3.9v3.9M13.2 2.8L7.5 8.5"/>',
+  trash:'<path d="M2.8 4.4h10.4M6.2 4.4V3.1c0-.4.3-.7.7-.7h2.2c.4 0 .7.3.7.7v1.3M4 4.4l.6 8.4c.05.7.6 1.2 1.3 1.2h4.2c.7 0 1.25-.5 1.3-1.2l.6-8.4"/>',
+  stop:'<rect x="4.3" y="4.3" width="7.4" height="7.4" rx="1.6"/>', check:'<path d="M3.4 8.4l3 3 6.2-6.8"/>', eye:'<path d="M1.6 8s2.4-4.4 6.4-4.4S14.4 8 14.4 8 12 12.4 8 12.4 1.6 8 1.6 8z"/><circle cx="8" cy="8" r="1.9"/>',
+  code:'<path d="M5.4 4.6L2 8l3.4 3.4M10.6 4.6L14 8l-3.4 3.4"/>', alert:'<circle cx="8" cy="8" r="6"/><path d="M8 4.9v3.9M8 11v.1"/>',
+  pin:'<path d="M6 2.4h4l-.6 3.4 2 2v1H3.6v-1l2-2z"/><path d="M8 8.8v4.8"/>', edit:'<path d="M10.6 2.7l2.7 2.7-7.6 7.6-3.2.5.5-3.2z"/>',
+  archive:'<rect x="2" y="2.8" width="12" height="3.4" rx="1"/><path d="M3.2 6.2v6c0 .7.5 1.2 1.2 1.2h7.2c.7 0 1.2-.5 1.2-1.2v-6M6.4 9h3.2"/>',
+};
+const ic = n => `<svg class="ic" viewBox="0 0 16 16" aria-hidden="true">${P[n]}</svg>`;
+const esc = s => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const md = s => s.split("\n").map(p => `<p>${esc(p).replace(/`([^`]*)`?/g, "<code>$1</code>")}</p>`).join("");
+const $ = s => document.querySelector(s);
+
+/* ---------- state: what the machine keeps (sessions) and what each device shows (ui) ---------- */
+const PICK = "只重试网络错误和 5xx，4xx 直接返回";
+let S, ui, seq = 0;
+const q = new URLSearchParams(location.hash.slice(1));
+const page = { dev: q.get("dev") || (innerWidth < 700 ? "phone" : "mac"), theme: q.get("theme") || "dark", play: "" };
+const emptySide = agent => ({ msgs: [], agent, quote: null, draft: "", unread: false });
+function reset() {
+  for (const s of Object.values(S?.all || {})) clearTimeout(s.side.timer);
+  S = { cur: "up", t0: Date.now() - 42000, all: {
+    up: { title: "上传失败重试", place: "这台 Mac · uploader", status: "run", agent: "Claude", quote: null, draft: "", main: [
+      { k: "u", t: "上传大文件偶尔断线，给上传加上失败重试。" },
+      { k: "t", t: "读取了 6 个文件" },
+      { k: "a", t: `断线都集中在分片提交这一步。我这样改：\n\`uploadPart\` 失败后最多重试 3 次，间隔 1 秒、2 秒、4 秒。${PICK}，避免把参数错误反复提交。` },
+      { k: "t", t: "编辑了 3 个文件" },
+    ], side: emptySide("Claude") },
+    nav: { title: "设置页导航调整", place: "这台 Mac · console", status: "idle", agent: "Claude", quote: null, draft: "", main: [
+      { k: "u", t: "把“通知”挪到“通用”下面。" }, { k: "t", t: "编辑了 1 个文件" }, { k: "a", t: "已经挪好，其他顺序没有变。" },
+    ], side: emptySide("Claude") },
+  } };
+  ui = { mac: { open: false, tabs: ["chg"], tab: "chg", max: false }, phone: { open: false } };
+}
+const cur = () => S.all[S.cur];
+const side = () => cur().side;
+const asked = () => { const n = side().msgs.filter(m => m.k === "u").length; return n ? `${n} 个问题` : ""; };
+const sideShown = () => page.dev === "mac" ? ui.mac.open && ui.mac.tab === "side" : ui.phone.open;
+const elapsed = () => { const s = Math.floor((Date.now() - S.t0) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+/* ---------- side chat ---------- */
+function answerFor(text, quote, s) {
+  if (/改成|改为|改一下|顺手|帮我改|删掉|提交|加上/.test(text))
+    return { t: "旁聊只能看，不能改文件。要改的话，把这句话带回主对话，由它来改。", bring: text };
+  if (/哪一步|进度|到哪|多久|在做什么/.test(text))
+    return { t: s.status === "ask" ? "代码改完了，测试也过了。现在停在推送分支这一步，等你批准。" : "代码已经改完，共 3 个文件。现在在跑 `internal/upload` 的测试，跑完就会给你结果。" };
+  if (/超时|哪里|在哪/.test(text))
+    return { step: "读取了 config.go", t: "在 `internal/upload/config.go` 第 28 行，`PartTimeout`，默认 30 秒。\n它按单次请求算，重试时会重新计时，所以一个分片最坏要等 2 分多钟。" };
+  if (/次/.test(text))
+    return { t: "主要是等待时间。3 次重试一共等 7 秒，改成 5 次要等 31 秒，用户会以为卡住了。\n另外，断线大多在几秒内恢复，第 4、5 次能多救回来的不多。这一点是推断，代码里没有统计数据。" };
+  if (quote)
+    return { t: "网络断开和 5xx 是临时问题，过一会儿再试可能就成功。\n4xx 表示请求本身有错，比如签名过期、参数不对，再发多少次结果都一样，所以直接把错误交给调用方。" };
+  return { t: "这是原型，只准备了几个问题的回答。可以试试：做到哪一步了、为什么是 3 次、超时在哪里配置。" };
+}
+function ask(text, quote) {
+  const s = cur(), d = s.side, a = { k: "a", id: ++seq, t: "", live: true };
+  if (d.msgs.at(-1)?.live) return;
+  text = text || "解释一下这段。";
+  d.msgs.push({ k: "u", t: text, quote }, a);
+  d.quote = null;
+  const r = answerFor(text, quote, s);
+  let n = 0;
+  const stream = () => {
+    n += 2; a.t = r.t.slice(0, n);
+    if (n < r.t.length) d.timer = setTimeout(stream, 34);
+    else { a.live = false; a.bring = r.bring; if (s !== cur() || !sideShown()) d.unread = true; }
+    paint();
+  };
+  d.timer = setTimeout(() => { if (r.step) { a.step = r.step; paint(); d.timer = setTimeout(stream, 900); } else stream(); }, 900);
+  paint(true);
+}
+function openSide(quote) {
+  const d = side();
+  if (quote) d.quote = { who: "主对话", t: quote };
+  if (page.dev === "mac") {
+    if (!ui.mac.tabs.includes("side")) ui.mac.tabs.push("side");
+    Object.assign(ui.mac, { open: true, tab: "side" });
+  } else ui.phone.open = true;
+  d.unread = false; closeFloat(); paint(true);
+  setTimeout(() => $("#si")?.focus({ preventScroll: true }), 60);
+}
+function closeSide() { if (page.dev === "mac") Object.assign(ui.mac, { open: false, max: false }); else ui.phone.open = false; closeFloat(); paint(); $("#mi").focus({ preventScroll: true }); }
+
+/* ---------- actions ---------- */
+const A = {
+  sess(id) { S.cur = id; ui.mac = { open: false, tabs: S.all[id].side.msgs.length ? ["chg", "side"] : ["chg"], tab: S.all[id].side.msgs.length ? "side" : "chg", max: false }; ui.phone.open = false; mount(); },
+  panel() { if (ui.mac.open) return closeSide(); if (side().unread) return openSide(); ui.mac.open = true; if (ui.mac.tab === "side") side().unread = false; paint(true); },
+  tab(t) { if (t === "side") return openSide(); if (!ui.mac.tabs.includes(t)) ui.mac.tabs.push(t); ui.mac.tab = t; closeFloat(); paint(); },
+  closeTab(t) { ui.mac.tabs = ui.mac.tabs.filter(x => x !== t); if (!ui.mac.tabs.length) { ui.mac.tabs = ["chg"]; ui.mac.open = false; } ui.mac.tab = ui.mac.tabs[0]; ui.mac.max = false; paint(); },
+  max() { ui.mac.max = !ui.mac.max; paint(true); },
+  openSide() { openSide(); }, closeSide,
+  // ＋ adds a tab: what is open already is not offered again.
+  plus(_, el) { menu(el, [["layers", "改动", "tab:chg", "", "", "chg"], ["folder", "项目文件", "tab:files", "", "", "files"], ["chat", "旁聊", "openSide", [asked(), "⌘;"].filter(Boolean).join("　"), "", "side"]].filter(i => !ui.mac.tabs.includes(i[5]))); },
+  pmore(_, el) { menu(el, [["chat", "旁聊", "openSide", side().unread ? "新回答" : asked()], "-", ["pin", "置顶", "noop"], ["edit", "重命名", "noop"], ["archive", "归档", "noop"]]); },
+  smore(_, el) { menu(el, [["ext", "转成独立会话", "promote"], "-", ["trash", "清空旁聊", "clear", "", "red"]]); },
+  agent(_, el) { menu(el, ["Claude", "Codex"].map(n => [side().agent === n ? "check" : "", n, "setAgent:" + n, n === cur().agent ? "同主对话" : ""]), true); },
+  noop() { closeFloat(); },
+  setAgent(n) { const d = side(); closeFloat(); if (d.agent === n) return; d.agent = n; if (d.msgs.length) d.msgs.push({ k: "s", t: n === cur().agent ? `已换回 ${n}` : `已换成 ${n}，它看到的是主对话的摘要` }); paint(true); $("#si").focus({ preventScroll: true }); },
+  clear() { const d = side(); clearTimeout(d.timer); cur().side = emptySide(cur().agent); closeFloat(); $("#si").value = ""; paint(); },
+  promote() {
+    const from = cur(), d = from.side; closeFloat(); if (!d.msgs.length) return;
+    clearTimeout(d.timer);
+    const id = "n" + ++seq, main = d.msgs.filter(m => m.t).flatMap(m => m.step ? [{ k: "t", t: m.step }, m] : [m]).map(m => ({ ...m, live: false, step: null }));
+    S.all[id] = { title: d.msgs.find(m => m.k === "u").t.slice(0, 14), place: from.place, status: "idle", agent: d.agent, quote: null, draft: "", main, side: emptySide(d.agent) };
+    from.side = emptySide(from.agent); A.sess(id);
+    cap("旁聊变成了一个普通会话，可以改文件，权限和其他会话一样。原来的会话不受影响。");
+  },
+  ask(t) { ask(t); },
+  stop() { const d = side(), a = d.msgs.at(-1); clearTimeout(d.timer); a.live = false; a.t = a.t || "已停止。"; paint(); },
+  copy(id, el) { const m = side().msgs.find(m => m.id == id); navigator.clipboard?.writeText(m.t).catch(() => {}); el.lastChild.textContent = "已复制"; setTimeout(() => el.isConnected && (el.lastChild.textContent = "复制"), 1200); },
+  bring(id) {
+    const m = side().msgs.find(m => m.id == id), s = cur();
+    if (m.bring) $("#mi").value = m.bring; else s.quote = { who: "旁聊", t: m.t };
+    if (page.dev === "phone") ui.phone.open = false; else ui.mac.max = false;
+    paint(); $("#mi").focus({ preventScroll: true });
+    cap(m.bring ? "这句话已放进主对话的输入框，由你确认后再发。" : "回答以引用的形式放进主对话的输入框，补一句话再发。");
+  },
+  unquote(w) { (w === "side" ? side() : cur()).quote = null; paint(); },
+  slash(c) { $("#mi").value = c + " "; $("#mi").focus(); paint(); },
+  sendMain, sendSide,
+  toMain() { ui.mac.max = false; if (page.dev === "phone") ui.phone.open = false; paint(); },
+  approve() { cur().status = "idle"; cur().main.push({ k: "a", t: "已推送，重试逻辑和测试都在 `upload-retry` 分支上。" }); paint(); },
+  sel(what) { const t = getSelection().toString().trim(); getSelection().removeAllRanges(); closeFloat(); if (what === "side") openSide(t); else if (what === "reply") { cur().quote = { who: "Claude", t }; paint(); $("#mi").focus(); } },
+  play(n) { play(n); }, dev(d) { stopPlay(); page.dev = d; mount(); }, theme(t) { page.theme = t; document.documentElement.dataset.theme = t; ctl(); },
+  reset() { stopPlay(); reset(); mount(); cap(); },
+};
+const BTW = /^\/(btw|side)(\s+|$)/;
+function sendMain() {
+  const el = $("#mi"), v = el.value.trim(), s = cur(); if (!v && !s.quote) return;
+  el.value = "";
+  if (BTW.test(v)) { const t = v.replace(BTW, ""); openSide(); if (t) ask(t); return; }
+  s.main.push({ k: "u", t: v || "看一下这个。", quote: s.quote }); s.quote = null; paint(true);
+  if (s.status === "idle") return;
+  setTimeout(() => { s.main.push({ k: "a", t: "收到，跑完这轮测试就处理。" }); paint(true); }, 1300);
+}
+function sendSide() { const el = $("#si"), v = el.value.trim(), d = side(); if (d.msgs.at(-1)?.live || (!v && !d.quote)) return; el.value = ""; ask(v, d.quote); }
+
+/* ---------- floating things ---------- */
+function closeFloat() { document.querySelectorAll(".menu,.qpill").forEach(e => e.remove()); }
+let scale = 1;
+function place(el, r, below) {
+  const dev = $(".dev"), b = dev.getBoundingClientRect(); dev.append(el);
+  const w = el.offsetWidth, h = el.offsetHeight, W = dev.offsetWidth;
+  return { x: (r.left - b.left) / scale, y: (r.top - b.top) / scale, r: (r.right - b.left) / scale, b: (r.bottom - b.top) / scale, w, h, W };
+}
+function menu(at, items, up) {
+  const had = $(".menu"); closeFloat(); if (had?.dataset.for === at.dataset.a) return;
+  const m = document.createElement("div"); m.className = "menu"; m.dataset.for = at.dataset.a; m.setAttribute("role", "menu");
+  m.innerHTML = items.map(i => i === "-" ? "<hr>" : `<button role="menuitem" class="${i[4] || ""}" data-a="${i[2]}">${i[0] ? ic(i[0]) : '<span class="ic"></span>'}${i[1]}${i[3] ? `<span class="r">${i[3]}</span>` : ""}</button>`).join("");
+  const p = place(m, at.getBoundingClientRect());
+  m.style.left = Math.max(10, Math.min(p.x + p.w > p.W - 10 ? p.r - p.w : p.x, p.W - p.w - 10)) + "px";
+  m.style.top = (up ? p.y - p.h - 6 : p.b + 6) + "px";
+}
+function selPill() {
+  const g = getSelection(); if (!g.rangeCount || g.isCollapsed || !g.toString().trim()) return;
+  const n = g.getRangeAt(0).commonAncestorContainer, el = n.nodeType === 1 ? n : n.parentElement;
+  if (!el.closest("#ml .am")) return;
+  closeFloat();
+  const m = document.createElement("div"); m.className = "qpill";
+  const phone = page.dev === "phone";
+  m.innerHTML = (phone ? `<button data-a="sel:copy">拷贝</button>` : "") + `<button data-a="sel:reply">${ic("reply")}回复</button><button class="mk" data-a="sel:mark">${ic("mark")}标记</button><button data-a="sel:side">${ic("chat")}旁问</button>`;
+  const rs = [...g.getRangeAt(0).getClientRects()].filter(r => r.width > 2), p = place(m, rs[0]);
+  m.style.left = Math.max(p.w / 2 + 8, Math.min((p.x + p.r) / 2, p.W - p.w / 2 - 8)) + "px"; m.style.top = Math.max(6, p.y - p.h - 8) + "px";
+}
+
+/* ---------- drawing ---------- */
+const bubble = m => `<div class="um">${m.quote ? `<div class="qt">${esc(m.quote.t)}</div>` : ""}<div class="bub">${esc(m.t)}</div></div>`;
+const step = t => `<div class="tl">${esc(t)}${ic("chevR")}</div>`;
+function mainHTML(s) {
+  return s.main.map(m => m.k === "u" ? bubble(m) : m.k === "t" ? step(m.t) : m.k === "s" ? `<div class="sw">${esc(m.t)}</div>` : `<div class="am">${md(m.t)}</div>`).join("") +
+    (s.status === "run" ? `<div class="wk"><i></i><span>正在运行 go test ./internal/upload</span><time class="el">${elapsed()}</time></div>` : "");
+}
+function sideHTML(d) {
+  if (!d.msgs.length) return `<div class="empty"><h2>随便问，不打断主对话</h2><p>旁聊知道主对话聊到哪了，也能查看项目文件，但不会改动任何东西。</p>${(d.quote ? [] : ["现在做到哪一步了？", "为什么是 3 次，不是 5 次？", "超时时间在哪里配置？"]).map(t => `<button data-a="ask:${t}">${t}</button>`).join("")}</div>`;
+  return d.msgs.map(m => m.k === "u" ? bubble(m) : m.k === "s" ? `<div class="sw">${esc(m.t)}</div>` :
+    (m.step ? step(m.step) : "") + (m.live && !m.t ? `<div class="wk"><i></i>正在想…</div>` : `<div class="am ${m.live ? "caret" : ""}">${md(m.t)}</div>`) +
+    (m.live ? "" : `<div class="act"><button data-a="copy:${m.id}">${ic("copy")}复制</button><button data-a="bring:${m.id}">${ic("reply")}带回主对话</button></div>`)).join("");
+}
+const quoteHTML = (qt, w) => qt ? `<div class="cq"><div><b>${qt.who === "主对话" ? "主对话里的这段" : "来自" + qt.who}</b><span>${esc(qt.t)}</span></div><button aria-label="去掉引用" data-a="unquote:${w}">${ic("x")}</button></div>` : "";
+const composer = (w, id) => `<div class="cmp"><div id="${id}q"></div><textarea id="${id}" rows="1" aria-label="${w}"></textarea><div class="cbar" id="${id}b"></div></div>`;
+const sideView = () => `<div class="sv"><div id="swarn"></div><div class="slist" id="sl"></div><div class="sdock">${composer("旁聊", "si")}</div></div>`;
+function mount() {
+  const phone = page.dev === "phone", s = cur();
+  $("#stage").innerHTML = phone ? `<div class="dev phone">
+      <div class="isl"></div><div class="clock">16:20</div>
+      <div class="pnav"><button class="pr" aria-label="返回" data-a="noop">${ic("chevL")}</button><div class="pcap" id="ttl"></div><button class="pr" aria-label="会话菜单" data-a="pmore" id="pm"></button></div>
+      <div class="mlist" id="ms"><div id="ml"></div></div>
+      <div class="pdock"><div id="mtop"></div>${composer("主对话", "mi")}</div>
+      <div class="scrim" id="scrim" data-a="closeSide"></div>
+      <div class="sheet" id="sheet" role="dialog" aria-label="旁聊"><div class="grab"></div><div class="shd"><button class="pr" aria-label="旁聊菜单" data-a="smore">${ic("more")}</button><div><b>旁聊</b><small id="sst"></small></div><button class="pr" aria-label="关闭旁聊" data-a="closeSide">${ic("x")}</button></div>${sideView()}</div>
+      <div class="home"></div></div>`
+    : `<div class="dev mac" id="mac">
+      <div class="mside"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><small>会话</small><div id="ss"></div></div>
+      <div class="mcol"><div class="mbar" id="ttl"></div><div class="mlist" id="ms"><div id="ml"></div></div><div class="mdock"><div><div id="mtop"></div>${composer("主对话", "mi")}</div></div></div>
+      <div class="sfp" id="sfp"><div class="sfpi"><div class="strip" id="strip"></div><div class="chg" id="chg">${[["uploader.go", 46, 9], ["retry.go", 38, 0], ["uploader_test.go", 71, 4]].map(f => `<div>${ic("code")}${f[0]}<em>+${f[1]}</em><s>−${f[2]}</s></div>`).join("")}</div>
+      <div class="chg" id="files">${["cmd", "internal", "web"].map(f => `<div>${ic("folder")}${f}</div>`).join("")}<div>${ic("code")}go.mod</div></div>
+      <div id="sbox" class="sv"><div class="sbar">${ic("eye")}只看不改<button class="tb" aria-label="旁聊菜单" data-a="smore">${ic("more")}</button></div>${sideView()}</div></div></div></div>`;
+  $("#mi").value = s.draft; $("#si").value = s.side.draft;
+  fit(); ctl(); paint(true);
+}
+const cache = new WeakMap();
+function put(sel, html) { const e = $(sel); if (e && cache.get(e) !== html) { cache.set(e, html); e.innerHTML = html; return true; } }
+function paint(jump) {
+  const s = cur(), d = s.side, phone = page.dev === "phone", live = !!d.msgs.at(-1)?.live, mi = $("#mi"), si = $("#si");
+  s.draft = mi.value; d.draft = si.value;
+  put("#ttl", phone ? `<b>${esc(s.title)}</b><small>${esc(s.place.replace(" · ", " / "))}</small>` : `<b>${esc(s.title)}</b><span>${esc(s.place)}</span><div style="flex:1"></div>${ui.mac.open ? "" : `<button class="tb" title="右侧面板" aria-label="右侧面板" data-a="panel" id="pb">${ic("panel")}${d.unread ? '<i class="dot"></i>' : ""}</button>`}`);
+  // Side text that streams must not touch the conversation, where words may be selected.
+  const mk = JSON.stringify([S.cur, s.main, s.status]); if ($("#ml").dataset.k !== mk) { $("#ml").dataset.k = mk; $("#ml").innerHTML = mainHTML(s); $("#ms").scrollTop = 1e6; }
+  const v = mi.value, btw = BTW.test(v), sl = /^\/\w*$/.test(v) ? [["/btw", "旁聊"], ["/compact", "压缩上下文"], ["/review", "检查改动"]].filter(c => c[0].startsWith(v)) : [];
+  put("#mtop", s.status === "ask" ? `<div class="appr"><span>要推送到远端</span><code>git push origin upload-retry</code><button data-a="approve">拒绝</button><button class="ok" data-a="approve">允许</button></div>` : sl.length ? `<div class="slash">${sl.map((c, i) => `<button class="${i ? "" : "on"}" data-a="slash:${c[0]}"><code>${c[0]}</code>${c[1]}</button>`).join("")}</div>` : "");
+  put("#miq", quoteHTML(s.quote, "main")); put("#siq", quoteHTML(d.quote, "side"));
+  mi.placeholder = s.status === "run" ? "继续说…" : "发消息…"; si.placeholder = d.quote ? "想问这段什么？" : d.msgs.length ? "继续问…" : "问点什么…";
+  put("#mib", `<button class="round" aria-label="添加" data-a="noop">${ic("plus")}</button><span class="pickm">${s.agent}${ic("chevD")}</span><span class="grow"></span>${btw ? `<span class="topill">${ic("chat")}发到旁聊</span>` : ""}${s.status === "run" && !v ? `<button class="round stop" aria-label="停止" data-a="noop">${ic("stop")}</button>` : ""}<button class="round ${v.trim() || s.quote ? "go" : ""}" aria-label="发送" data-a="sendMain">${ic("up")}</button>`);
+  put("#sib", `<button class="pickm" data-a="agent">${d.agent}${ic("chevD")}</button><span class="grow"></span>${live ? `<button class="round stop" aria-label="停止" data-a="stop">${ic("stop")}</button>` : `<button class="round ${si.value.trim() || d.quote ? "go" : ""}" aria-label="发送" data-a="sendSide">${ic("up")}</button>`}`);
+  const list = $("#sl"), low = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+  if (put("#sl", sideHTML(d)) && (low || jump)) list.scrollTop = 1e6;
+  put("#swarn", s.status === "ask" && (phone || ui.mac.max) ? `<button class="warnl" style="width:calc(100% - 28px)" data-a="toMain">${ic("alert")}主对话在等你批准${ic("chevR")}</button>` : "");
+  if (phone) {
+    $("#sheet").classList.toggle("open", ui.phone.open); $("#scrim").classList.toggle("open", ui.phone.open);
+    put("#pm", ic("more") + (d.unread ? '<i class="dot"></i>' : "")); put("#sst", statusText(s));
+  } else {
+    $("#sfp").classList.toggle("open", ui.mac.open); $("#sfp").inert = !ui.mac.open; $("#mac").classList.toggle("max", ui.mac.max);
+    for (const t of ["chg", "files"]) $("#" + t).style.display = ui.mac.tab === t ? "" : "none"; $("#sbox").style.display = ui.mac.tab === "side" ? "" : "none";
+    const name = { chg: ["layers", "改动"], files: ["folder", "项目文件"], side: ["chat", "旁聊"] };
+    put("#strip", ui.mac.tabs.map(t => `<div class="tab ${ui.mac.tab === t ? "on" : ""}">${ic(name[t][0])}<button data-a="tab:${t}">${name[t][1]}</button>${t === "side" && d.unread ? '<i class="dot"></i>' : ""}${ui.mac.tab === t ? `<button class="x" aria-label="关闭标签" data-a="closeTab:${t}">${ic("x")}</button>` : ""}</div>`).join("") +
+      (ui.mac.tabs.length < 3 ? `<button class="tb" title="打开" aria-label="打开" data-a="plus" id="plusb">${ic("plus")}</button>` : "") + `<span class="grow"></span><button class="tb" aria-label="放大" data-a="max">${ic(ui.mac.max ? "shrink" : "expand")}</button><button class="tb on" aria-label="收起右侧面板" data-a="panel">${ic("panel")}</button>`);
+    put("#ss", Object.entries(S.all).map(([id, x]) => `<button class="${id === S.cur ? "on" : ""}" data-a="sess:${id}"><i class="s ${x.status}"></i><span>${esc(x.title)}</span></button>`).join(""));
+  }
+  for (const t of [mi, si]) { t.style.height = "36px"; if (t.value) t.style.height = Math.min(t.scrollHeight, 120) + "px"; }
+}
+const statusText = s => s.status === "run" ? `主对话正在运行 · ${elapsed()}` : s.status === "ask" ? "主对话已暂停" : "主对话已完成";
+setInterval(() => { if (cur().status !== "run") return; document.querySelectorAll(".el").forEach(e => e.textContent = elapsed()); put("#sst", statusText(cur())); }, 1000);
+function fit() {
+  const d = $(".dev"), w = page.dev === "mac" ? 1080 : 414, h = page.dev === "mac" ? 700 : 804;
+  scale = Math.min(1, (innerWidth - 24) / w, Math.max(.72, (innerHeight - 190) / h)); d.style.zoom = scale;
+}
+
+/* ---------- the page's own controls: each plays one way in, or one state ---------- */
+const CAP = {
+  "": "点下面的按钮看演示，也可以直接在界面里操作：打字、划选文字、点菜单都有效。",
+  btw: "主对话运行时，在输入框里打 /btw 加问题，回车就发到旁聊。主对话继续跑，不排队也不打断。",
+  sel: "划选主对话里的一段文字，点“旁问”。这段会作为引用带过去。",
+  menu: { mac: "从右侧面板的 ＋ 打开旁聊。还没问过时，会给几个常用问题。", phone: "从右上角的会话菜单打开旁聊。还没问过时，会给几个常用问题。" },
+  key: "按 ⌘; 打开旁聊，再按一次收起。",
+  follow: "旁聊可以连着问，需要时会自己去查文件。", codex: "主对话用 Claude，旁聊可以换成 Codex 接着问。",
+  deny: "在旁聊里要求改代码，它不会动手，而是让你把这句话带回主对话。",
+  unread: { mac: "旁聊还在回答时收起面板，答完后按钮上出现蓝点。点开还是原来的内容。", phone: "旁聊还在回答时收起弹层，答完后会话菜单上出现蓝点。点开还是原来的内容。" },
+  wait: { mac: "旁聊开着时，主对话的审批照常显示在左边，不会出现在旁聊里。", phone: "弹层挡住了主对话，所以主对话等你批准时，旁聊顶部会提醒，点一下就回去。" },
+};
+function cap(t) { const c = CAP[page.play || ""]; $("#cap").textContent = t || c[page.dev] || c; }
+function ctl() {
+  const b = (a, t, on) => `<button class="${on ? "on" : ""}" data-a="${a}">${t}</button>`, p = (n, t) => b("play:" + n, t, page.play === n), phone = page.dev === "phone";
+  $("#ctl").innerHTML = `<div class="g"><b>怎么打开</b>${p("btw", "输入 /btw")}${p("sel", "划选文字")}${p("menu", phone ? "会话菜单" : "面板 ＋")}${phone ? "" : p("key", "快捷键 ⌘;")}</div>
+    <div class="g"><b>用起来</b>${p("follow", "追问并查文件")}${p("codex", "换成 Codex")}${p("deny", "要求改代码")}${p("unread", "收起后答完")}${p("wait", "主对话等批准")}</div>
+    <div class="g"><b>设备</b>${b("dev:mac", "Mac", !phone)}${b("dev:phone", "iPhone", phone)}</div>
+    <div class="g"><b>外观</b>${b("theme:dark", "深色", page.theme === "dark")}${b("theme:light", "浅色", page.theme === "light")}</div><div class="g">${b("reset", "重新开始")}</div>`;
+}
+let run = 0;
+function stopPlay() { run++; page.play = ""; }
+async function play(n) {
+  const my = ++run; page.play = n; reset(); mount(); cap();
+  const wait = ms => new Promise((ok, no) => setTimeout(() => my === run ? ok() : no("stopped"), ms));
+  const type = async (id, t) => { const e = $(id); e.focus({ preventScroll: true }); for (let i = 1; i <= t.length; i++) { e.value = t.slice(0, i); paint(); await wait(t[i - 1] === "/" ? 500 : 55); } await wait(450); };
+  const done = async () => { while (side().msgs.at(-1)?.live) await wait(120); };
+  try {
+    await wait(500);
+    if (n === "btw") { await type("#mi", "/btw 为什么是 3 次，不是 5 次？"); sendMain(); }
+    if (n === "sel") {
+      const w = document.createTreeWalker($("#ml"), NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode()) && !t.data.includes(PICK));
+      const i = t.data.indexOf(PICK), g = getSelection(), r = document.createRange(); r.setStart(t, i); g.removeAllRanges(); g.addRange(r);
+      for (let k = 2; k <= PICK.length; k += 2) { r.setEnd(t, i + k); g.removeAllRanges(); g.addRange(r); await wait(28); }
+      r.setEnd(t, i + PICK.length); g.removeAllRanges(); g.addRange(r); selPill(); await wait(900);
+      $('.qpill [data-a="sel:side"]').classList.add("hot"); await wait(500); A.sel("side"); await wait(700); await type("#si", "为什么要这样分？"); sendSide();
+    }
+    if (n === "menu") {
+      if (page.dev === "mac") { ui.mac.open = true; paint(); await wait(600); A.plus("", $("#plusb")); } else A.pmore("", $("#pm"));
+      await wait(700); $('.menu [data-a="openSide"]').classList.add("hot"); await wait(550); openSide();
+    }
+    if (n === "key") openSide();
+    if (["follow", "codex", "deny", "wait"].includes(n)) { openSide(); await wait(400); ask("为什么是 3 次，不是 5 次？"); await done(); await wait(500); }
+    if (n === "follow") { await type("#si", "单次超时在哪里配置？"); sendSide(); }
+    if (n === "codex") { A.agent("", $("#sib .pickm")); await wait(700); A.setAgent("Codex"); await wait(500); await type("#si", "单次超时在哪里配置？"); sendSide(); }
+    if (n === "deny") { await type("#si", "改成 5 次"); sendSide(); }
+    if (n === "wait") { cur().status = "ask"; paint(); }
+    if (n === "unread") { openSide(); await wait(400); ask("为什么是 3 次，不是 5 次？"); await wait(1500); closeSide(); }
+  } catch (e) { if (e !== "stopped") throw e; }
+}
+
+/* ---------- input ---------- */
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-a]");
+  if (!el) { if (!e.target.closest(".menu,.qpill") && getSelection().isCollapsed) closeFloat(); e.target.closest(".cmp")?.querySelector("textarea").focus(); return; }
+  const i = el.dataset.a.indexOf(":"), a = i < 0 ? el.dataset.a : el.dataset.a.slice(0, i), arg = i < 0 ? "" : el.dataset.a.slice(i + 1);
+  if (e.isTrusted && !el.closest(".ctl")) run++;
+  A[a](arg, el);
+});
+document.addEventListener("mousedown", e => { if (e.target.closest(".qpill")) e.preventDefault(); else if (!e.target.closest(".menu,[data-a]")) closeFloat(); });
+document.addEventListener("mouseup", e => { if (!e.target.closest(".qpill,.ctl")) setTimeout(selPill, 10); });
+document.addEventListener("touchend", e => { if (!e.target.closest(".qpill,.ctl,button")) setTimeout(selPill, 300); });
+document.addEventListener("input", e => { if (e.target.matches("textarea")) { run++; paint(); } });
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === ";") { e.preventDefault(); const g = $(".qpill") && getSelection().toString().trim(); if (g) return A.sel("side"); return sideShown() ? closeSide() : openSide(); }
+  if (e.key === "Escape") return closeFloat();
+  if (!e.target.matches("textarea") || e.isComposing) return;
+  if (e.key === "Tab" && $(".slash")) { e.preventDefault(); return A.slash($(".slash .on code").textContent); }
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (e.target.id === "si") return sendSide(); const c = $(".slash .on code"); if (c && c.textContent !== e.target.value) return A.slash(c.textContent); sendMain(); }
+});
+addEventListener("resize", () => { fit(); closeFloat(); });
+
+document.documentElement.dataset.theme = page.theme;
+reset(); mount(); cap();
+if (q.get("play")) play(q.get("play"));
+</script>
+</body>
+</html>

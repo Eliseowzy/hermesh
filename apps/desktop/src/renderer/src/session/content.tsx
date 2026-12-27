@@ -304,7 +304,7 @@ export function Link({ href, children }: { href?: string; children?: ReactNode }
   const draft = useContext(DraftContext);
   const files = useContext(FilesHomeContext);
   const gitCtx = useContext(GitMarkdownContext);
-  const file = !draft && files && href ? fileOfLink(href, window.hermesh?.platform === "win32") : null;
+  const file = !draft && files && href ? fileOfLink(href, files.windows) : null;
   if (file) return <FileTag target={file}>{children}</FileTag>;
   if (!draft && href && web.test(href)) {
     if (href.startsWith("https://")) {
@@ -352,7 +352,7 @@ export function Link({ href, children }: { href?: string; children?: ReactNode }
 export function InlineCode({ children }: { children?: ReactNode }) {
   const draft = useContext(DraftContext);
   const files = useContext(FilesHomeContext);
-  const file = !draft && files && typeof children === "string" ? fileOfCode(children, window.hermesh?.platform === "win32") : null;
+  const file = !draft && files && typeof children === "string" ? fileOfCode(children, files.windows) : null;
   if (file && typeof children === "string") return <FileTag target={file} code={children} />;
   return <code>{children}</code>;
 }

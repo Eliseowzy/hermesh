@@ -200,6 +200,8 @@
 
 /* Share notices (docs/collaboration.md §3.1) */
 "Someone" = "誰か";
+"%@ asks to view what you shared" = "%@ が共有の閲覧をリクエストしています";
+"Once you allow it, they can open the page." = "許可すると、相手がページを開けるようになります。";
 "%@ accepted your invite" = "%@ が招待を承諾しました";
 "They see the session only after you confirm." = "確認するまで、相手はこのセッションを見られません。";
 "%@ invited you to collaborate on a session" = "%@ からセッションの共同作業に招待されました";

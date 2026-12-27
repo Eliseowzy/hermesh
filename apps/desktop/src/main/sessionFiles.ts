@@ -83,16 +83,34 @@ export async function saveSessionFile(ref: SessionFileRef, name: string) {
   shell.showItemInFolder(to);
 }
 
-/** Finder, for a session on this Mac: the file as it is now, where the machine says the session's folder is (or at its absolute path for external session images). */
-export async function revealSessionFile(ref: SessionFileRef): Promise<boolean> {
-  if (ref.blob) return false;
+/**
+ * Where a session's file or folder is on this computer, as it is now; null when it is not there. One outside the
+ * session's folder too: it is only shown where it is, never read.
+ */
+async function placeOf(ref: SessionFileRef): Promise<string | null> {
+  if (ref.blob) return null;
   const res = await sessionService().resolveFiles({ sessionId: ref.session, paths: [ref.path] });
   const f = res.files[0];
   const abs = Boolean(f && path.isAbsolute(f.path));
-  if (!f || (!abs && res.folderGone) || (f.kind !== FileRefKind.FILE && f.kind !== FileRefKind.FOLDER)) return false;
-  const full = abs ? f.path : path.join(res.folder, f.path);
-  if (!(await fs.stat(full).then(() => true, () => false))) return false;
-  shell.showItemInFolder(full);
+  if (!f || (!abs && res.folderGone) || f.kind === FileRefKind.MISSING || f.kind === FileRefKind.UNSPECIFIED) return null;
+  // A share a reply names is not asked for: Windows would sign in to its server.
+  if (f.kind === FileRefKind.OUTSIDE && /^[\\/]{2}/.test(f.path)) return null;
+  const full = abs ? path.normalize(f.path) : path.join(res.folder, f.path);
+  return fs.stat(full).then(() => full, () => null);
+}
+
+/** The file or folder in the system's file browser, for a session on this computer. */
+export async function revealSessionFile(ref: SessionFileRef): Promise<boolean> {
+  const full = await placeOf(ref);
+  if (full) shell.showItemInFolder(full);
+  return full !== null;
+}
+
+/** A terminal in the folder, or in the one the file is in, for a session on this computer. */
+export async function openSessionFileInTerminal(ref: SessionFileRef): Promise<boolean> {
+  const full = await placeOf(ref);
+  if (!full) return false;
+  platform.openFolder((await fs.stat(full)).isDirectory() ? full : path.dirname(full), "terminal");
   return true;
 }
 

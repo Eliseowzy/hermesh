@@ -571,7 +571,7 @@ test("failed sessions tell what went wrong and what to do; an archived one says 
 
   await page.getByRole("button", { name: "显示已归档" }).click();
   await open(page, "归档的");
-  await expect(page.getByText("已归档：只读，worktree 已释放，改动还在分支上。")).toBeVisible();
+  await expect(page.getByText("已归档：只读。代码都在分支上。")).toBeVisible();
   await expect(page.getByRole("button", { name: "取消归档" }).last()).toBeVisible();
   await snap(page, "session-archived");
   await app.close();
@@ -836,6 +836,14 @@ test("words pasted too long for the box are attached as a file of them; a click 
     const log = page.getByRole("log");
     await expect(log.locator(".um").first().getByTestId("user-attachments")).toContainText("pasted-text.txt");
     await expect(log.locator(".um").first()).not.toContainText("第 1300 行");
+    // Its menu, sent: open it, or keep a copy.
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler("popup-menu");
+      ipcMain.handle("popup-menu", (_e, items: { label?: string }[]) => ((globalThis as unknown as { shown: unknown }).shown = items.map((i) => i.label), "open"));
+    });
+    await log.locator(".um").first().getByTestId("user-attachments").locator(".tile").click({ button: "right" });
+    await expect.poll(() => app.evaluate(() => (globalThis as unknown as { shown: unknown }).shown)).toEqual(["在侧边面板中打开", undefined, "存储到“下载”"]);
+    await expect(page.getByTestId("attachment-bar")).toBeVisible();
     await expect(log.locator(".am").first()).toContainText("看看这段", { timeout: 30_000 });
   } finally {
     await app.close();
@@ -1478,6 +1486,31 @@ test("single-dollar math and CJK bold/strikethrough next to punctuation render c
   }
 });
 
+test("a \\[ … \\] formula over several lines renders while it streams and after a reload", async () => {
+  const reply = ["密度定义为", "\\[", "\\rho = \\frac{m}{V}", "\\]", "其中 **m** 是质量。", "", "\\[", "a", "- b", "=", "c", "\\]", "", "结束。"].join("\\n");
+  const started = JSON.parse(await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", "多行公式", "--prompt", "say 准备好了", "--wait", "-o", "json"));
+  const { app, page } = await launch();
+  try {
+    await open(page, "多行公式");
+    const md = page.getByRole("log", { name: "对话" }).locator(".am .md").last();
+    await expect(md).toHaveText("准备好了");
+    await cli("session", "send", started.session.session_id, "--message", `stream ${reply}`);
+    const rendered = async () => {
+      await expect(md).toContainText("结束。");
+      await expect(md.locator(".katex-display")).toHaveCount(2);
+      await expect(md.locator(".katex-error")).toHaveCount(0);
+      await expect(md.locator("strong")).toHaveText("m");
+    };
+    await rendered();
+    await page.reload();
+    await open(page, "多行公式");
+    await rendered();
+    await snap(page, "session-multiline-math");
+  } finally {
+    await app.close();
+  }
+});
+
 test("a reply shows as the agent writes it, never as raw Markdown, and stays when the turn is interrupted", async () => {
   // Bold text and a table header long enough to stay open over several 100 ms updates.
   const reply = ["## 计划", "先看 **这一段很长很长的加粗文字会跨过好几次刷新** 的文件。", "", "| 文件名称写得很长很长 | 改动说明也写得很长很长 |", "|---|---|", "| a.go | 新增 |", "", "```go", "func main() {}", "```", "", "最后一段说明。"].join("\\n");
@@ -1834,19 +1867,52 @@ test("quota recovery only offers a retry when another Agent is available on the 
   }
 });
 
-test("switching across providers in an active session asks for confirmation before summarizing context", async () => {
+test("switching across providers in an active session uses agent tabs and switches with undo toast", async () => {
   const { app, page } = await launch();
   try {
-    // 1. In a brand-new session, switching providers needs no confirmation.
+    const pickAgentModel = async (openBtn: Locator, panel: Locator, providerId: string, modelSlug: string) => {
+      const switcher = panel.getByTestId("model-agent-switcher");
+      const tab = panel.getByTestId(`model-tab-${providerId}`);
+      const item = panel.getByTestId(`picker-model-${modelSlug}`);
+      for (let tries = 0; ; tries++) {
+        if (!(await panel.isVisible())) await openBtn.click();
+        try {
+          if (await switcher.isVisible()) {
+            if ((await switcher.getAttribute("aria-expanded")) !== "true") await switcher.click({ timeout: 3000 });
+            await tab.click({ timeout: 3000 });
+          }
+          await item.click({ timeout: 3000 });
+          return;
+        } catch (e) {
+          if (tries >= 5) throw e;
+        }
+      }
+    };
+
+    // 1. In a brand-new session, the model panel uses an inline agent switcher and switching needs no confirmation or toast.
     await page.getByTestId("nav-new-thread").click();
     const bar = page.getByTestId("composer-bar");
     const modelBtn = bar.getByRole("button", { name: "模型" });
     const panel = page.getByTestId("model-traits-popover");
-    await pickFrom(modelBtn, panel.getByTestId("picker-model-gemini-3-pro"));
+    const toast = page.locator(".toast");
+
+    await modelBtn.click();
+    const switcher = panel.getByTestId("model-agent-switcher");
+    await expect(switcher).toBeVisible();
+    await expect(switcher).toContainText("Scripted Agent");
+    await expect(panel.getByTestId("picker-provider-gemini")).toHaveCount(0);
+    await switcher.click();
+    await expect(panel.getByTestId("model-tabs")).toBeVisible();
+    await expect(panel.getByTestId("model-tab-scripted")).toHaveAttribute("aria-selected", "true");
+    await panel.getByTestId("model-tab-gemini").click();
+    await expect(switcher).toContainText("Gemini CLI");
+    await expect(panel.getByTestId("picker-provider-scripted")).toHaveCount(0);
+    await panel.getByTestId("picker-model-gemini-3-pro").click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(toast).toHaveCount(0);
     await expect(page.getByTestId("model-picker-trigger")).toHaveText("Gemini 3 Pro");
 
-    await pickFrom(modelBtn, panel.getByTestId("picker-model-scripted-fast"));
+    await pickAgentModel(modelBtn, panel, "scripted", "scripted-fast");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByTestId("model-picker-trigger")).toHaveText("Scripted Fast");
 
@@ -1857,45 +1923,50 @@ test("switching across providers in an active session asks for confirmation befo
     const log = page.getByRole("log", { name: "对话" });
     await expect(log).toContainText("第一轮由Scripted完成", { timeout: 15_000 });
 
-    // Same-provider model switch (Scripted Fast -> Scripted Pro): no confirmation dialog.
-    await pickFrom(modelBtn, panel.getByTestId("picker-model-scripted-pro"));
+    // Same-provider model switch (Scripted Fast -> Scripted Pro): no dialog and no provider-switch toast.
+    await pickAgentModel(modelBtn, panel, "scripted", "scripted-pro");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByTestId("model-picker-trigger")).toHaveText("Scripted Pro");
 
-    // Cross-provider switch (Scripted Agent -> Gemini CLI): asks for confirmation; Cancel keeps Scripted Pro.
-    await pickFrom(modelBtn, panel.getByTestId("picker-model-gemini-3-pro"));
-    const confirm = page.getByRole("dialog", { name: "切换到 Gemini CLI？" });
-    await expect(confirm).toBeVisible();
-    await expect(confirm).toContainText("下一条消息会将与 Scripted Agent 的历史对话按摘要交接给 Gemini CLI");
-    await confirm.getByRole("button", { name: "取消" }).click();
-    await expect(confirm).toBeHidden();
+    // Cross-provider switch without background tasks (Scripted Agent -> Gemini CLI):
+    // switches immediately without top confirm sheet and offers undo in a toast.
+    await pickAgentModel(modelBtn, panel, "gemini", "gemini-3-pro");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByTestId("model-picker-trigger")).toHaveText("Gemini 3 Pro");
+    await expect(toast).toContainText("已切换到 Gemini CLI，下一条消息会摘要交接 Scripted Agent 的对话");
+    await toast.getByRole("button", { name: "撤销" }).click();
     await expect(page.getByTestId("model-picker-trigger")).toHaveText("Scripted Pro");
 
-    // Confirm switching to Gemini CLI; reverting back to still-bound Scripted Agent before sending needs no dialog.
-    await pickFrom(modelBtn, panel.getByTestId("picker-model-gemini-3-pro"));
-    await expect(confirm).toBeVisible();
-    await confirm.getByRole("button", { name: "切换到 Gemini CLI" }).click();
-    await expect(confirm).toBeHidden();
-    await expect(page.getByTestId("model-picker-trigger")).toHaveText("Gemini 3 Pro");
+    // Switching away to New Session before clicking Undo must not mutate the new screen's model selection.
+    await pickAgentModel(modelBtn, panel, "gemini", "gemini-3-pro");
+    await expect(toast).toContainText("已切换到 Gemini CLI");
+    await page.getByTestId("nav-new-thread").click();
+    await expect(page.getByTestId("model-picker-trigger")).toHaveText("Scripted Fast");
+    await toast.getByRole("button", { name: "撤销" }).click();
+    await expect(page.getByTestId("model-picker-trigger")).toHaveText("Scripted Fast");
 
-    await pickFrom(modelBtn, panel.getByTestId("picker-model-scripted-fast"));
+    // Reopen the active session: it kept Gemini 3 Pro (undo on another route was ignored), and
+    // reverting manually back to still-bound Scripted Agent before sending needs no dialog or toast.
+    await (await sessionList(page)).getByText(/第一轮由Scripted完成/).first().click();
+    await expect(page.getByTestId("model-picker-trigger")).toHaveText("Gemini 3 Pro");
+    await pickAgentModel(modelBtn, panel, "scripted", "scripted-fast");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByTestId("model-picker-trigger")).toHaveText("Scripted Fast");
 
-    // Confirm switching to Gemini CLI again and send Turn 2 end-to-end with handoff!
-    await pickFrom(modelBtn, panel.getByTestId("picker-model-gemini-3-pro"));
-    await confirm.getByRole("button", { name: "切换到 Gemini CLI" }).click();
-    await expect(confirm).toBeHidden();
+    // Switch to Gemini CLI again and send Turn 2 end-to-end with handoff!
+    await pickAgentModel(modelBtn, panel, "gemini", "gemini-3-pro");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await input.fill("stream 第二轮由Gemini接手完成");
     await input.press("Enter");
     await expect(log.locator(".am").filter({ hasText: "第二轮由Gemini接手完成" })).toBeVisible({ timeout: 15_000 });
 
-    // Once Turn 2 has run on Gemini CLI, switching back to Scripted Agent DOES ask for confirmation from Gemini CLI!
-    await pickFrom(modelBtn, panel.getByTestId("picker-model-scripted-fast"));
-    const confirmBack = page.getByRole("dialog", { name: "切换到 Scripted Agent？" });
-    await expect(confirmBack).toBeVisible();
-    await expect(confirmBack).toContainText("下一条消息会将与 Gemini CLI 的历史对话按摘要交接给 Scripted Agent");
-    await confirmBack.getByRole("button", { name: "取消" }).click();
+    // Once Turn 2 has run on Gemini CLI, switching back to Scripted Agent switches immediately with toast + undo!
+    await pickAgentModel(modelBtn, panel, "scripted", "scripted-fast");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByTestId("model-picker-trigger")).toHaveText("Scripted Fast");
+    await expect(toast).toContainText("已切换到 Scripted Agent，下一条消息会摘要交接 Gemini CLI 的对话");
+    await toast.getByRole("button", { name: "撤销" }).click();
+    await expect(page.getByTestId("model-picker-trigger")).toHaveText("Gemini 3 Pro");
   } finally {
     await app.close();
   }
@@ -1941,10 +2012,12 @@ test("switching models between turns draws a minimalist divider between the reco
     expect(sw1Box.y).toBeLessThan(u2Box.y);
 
     // Cross-provider switch (Scripted Pro -> Gemini 3 Pro) draws both provider names on the divider before Turn 3.
-    await pickFrom(modelBtn, panel.getByTestId("picker-model-gemini-3-pro"));
-    const confirm = page.getByRole("dialog", { name: "切换到 Gemini CLI？" });
-    await confirm.getByRole("button", { name: "切换到 Gemini CLI" }).click();
-    await expect(confirm).toBeHidden();
+    await modelBtn.click();
+    await panel.getByTestId("model-agent-switcher").click();
+    await panel.getByTestId("model-tab-gemini").click();
+    await panel.getByTestId("picker-model-gemini-3-pro").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByTestId("model-picker-trigger")).toHaveText("Gemini 3 Pro");
     await input.fill("say 第三轮跨Agent接手");
     await input.press("Enter");
     await expect(log.locator(".am").filter({ hasText: "第三轮跨Agent接手" })).toBeVisible({ timeout: 15_000 });

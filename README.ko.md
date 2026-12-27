@@ -275,7 +275,7 @@ Mac이나 Windows PC 한 대가 신뢰할 수 있는 기기이자 실행 환경 
 
 ## 지원 에이전트
 
-**Her용 모델:** DeepSeek, OpenAI, Anthropic, Google Gemini, OpenRouter, Qwen, Kimi, Zhipu GLM, 각 프로바이더의 Token Plan, ChatGPT 구독, 로컬 Ollama 및 모든 호환 서비스. 자세한 내용은 [Models](her/docs/cli/models.md)를 참고하세요.
+**Her용 모델:** DeepSeek, OpenAI, Anthropic, Google Gemini, OpenRouter, TrustedRouter, Qwen, Kimi, Zhipu GLM, 각 프로바이더의 Token Plan, ChatGPT 구독, 로컬 Ollama 및 모든 호환 서비스. 자세한 내용은 [Models](her/docs/cli/models.md)를 참고하세요.
 
 **오케스트레이션 에이전트(작업 지시자):** Her를 비롯해 MCP를 지원하는 모든 어시스턴트(ChatGPT, Claude.ai, Grok Bot, Muse, Cursor) 및 `hermesh` CLI를 호출할 수 있는 모든 에이전트.
 

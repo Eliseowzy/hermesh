@@ -147,16 +147,9 @@ final class DuoUITests: XCTestCase {
         shot("her" + suffix)
         if !app.buttons["overview-place"].isHittable { openMenu() }
         app.buttons["overview-place"].firstMatch.tap()
-        if app.buttons["new"].exists {
-            tap("new")
-            sleep(1)
-            shot("new" + suffix)
-        } else {
-            openMenu()
-            tap("account")
-            sleep(1)
-            shot("new" + suffix)
-        }
+        tap("new")
+        sleep(1)
+        shot("new" + suffix)
         app.buttons["添加环境…"].firstMatch.tap()
         sleep(2)
         shot("add-machine" + suffix)
@@ -235,7 +228,7 @@ final class DuoUITests: XCTestCase {
             XCTAssertLessThan(button.midY, frame.midY, "menu button at the top of the vertical bar")
             XCTAssertFalse(app.buttons["account"].exists, "account is shown only while the sidebar is open")
             XCTAssertFalse(app.buttons["new-session-place"].exists, "no create button in the page's feature UITabBar")
-            XCTAssertFalse(app.buttons["new"].exists, "no + button on pages when sidebar is closed on Duo")
+            if !app.navigationBars["概览"].exists { XCTAssertFalse(app.buttons["new"].exists, "+ on the overview only when sidebar is closed on Duo") }
             if !app.descendants(matching: .any)["sessions-hub"].exists {
                 XCTAssertFalse(app.buttons["search"].exists && app.buttons["view-options"].exists,
                                "sidebar search and sort buttons hidden while sidebar is closed outside Sessions Hub")

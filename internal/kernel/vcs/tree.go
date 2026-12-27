@@ -3,11 +3,15 @@ package vcs
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // A checkpoint's tree read back (docs/session-files.md §6.2): a turn's files as it
@@ -59,6 +63,141 @@ func TreeEntries(ctx context.Context, dir, tree string, paths []string) ([]TreeE
 		entries = append(entries, TreeEntry{Path: path, Mode: f[0], Type: f[1], OID: f[2], Size: size})
 	}
 	return entries, nil
+}
+
+var (
+	treeLookupMu    sync.Mutex
+	treeLookupCache = map[string]*TreeEntry{}
+)
+
+// The answers TreeLookup keeps at most.
+const maxTreeLookups = 8192
+
+// TreeLookup finds the entries of a tree at exactly these paths, by path; one not there is left
+// out. A tree never changes, so what was asked once, there or not, runs no git again.
+func TreeLookup(ctx context.Context, dir, tree string, paths []string) (map[string]TreeEntry, error) {
+	found := map[string]TreeEntry{}
+	var ask []string
+	treeLookupMu.Lock()
+	for _, p := range paths {
+		if x, ok := treeLookupCache[tree+"\x00"+p]; !ok {
+			ask = append(ask, p)
+		} else if x != nil {
+			found[p] = *x
+		}
+	}
+	treeLookupMu.Unlock()
+	if len(ask) == 0 {
+		return found, nil
+	}
+	got, err := TreeEntries(ctx, dir, tree, ask)
+	if err != nil {
+		return found, err
+	}
+	entries := map[string]*TreeEntry{}
+	for i, x := range got {
+		entries[x.Path] = &got[i]
+	}
+	for _, p := range ask {
+		// Asked for with something in it, git names only that: the folder is there all the same.
+		if entries[p] == nil && slices.ContainsFunc(got, func(x TreeEntry) bool { return strings.HasPrefix(x.Path, p+"/") }) {
+			entries[p] = &TreeEntry{Path: p, Mode: "040000", Type: "tree"}
+		}
+		if x := entries[p]; x != nil {
+			found[p] = *x
+		}
+	}
+	treeLookupMu.Lock()
+	defer treeLookupMu.Unlock()
+	if len(treeLookupCache)+len(ask) > maxTreeLookups {
+		clear(treeLookupCache)
+	}
+	for _, p := range ask {
+		treeLookupCache[tree+"\x00"+p] = entries[p]
+	}
+	return found, nil
+}
+
+var (
+	namedMu    sync.Mutex
+	namedCache = map[string]string{} // by tree, prefix and path; "": none, or more than one
+	// The files of the folder asked about last, for the replies on screen that ask at once.
+	folderMu    sync.Mutex
+	folderDir   string
+	folderAt    time.Time
+	folderNames string
+)
+
+// FindNamed finds the one file under prefix that each path ends the name of ("Cards.kt" for
+// "app/ui/Cards.kt"), by path and whole from the root; none, or more than one, is left out. In a
+// tree, or with tree "", among the files in dir now (then from dir, with no prefix), but those Git ignores.
+func FindNamed(ctx context.Context, dir, tree, prefix string, paths []string) (map[string]string, error) {
+	if tree == "" {
+		folderMu.Lock()
+		defer folderMu.Unlock()
+		if folderDir != dir || time.Since(folderAt) > 2*time.Second {
+			out, err := runGit(ctx, dir, nil, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+			if err != nil {
+				return nil, err
+			}
+			folderDir, folderAt, folderNames = dir, time.Now(), out
+		}
+		return endingWith(folderNames, "", paths), nil
+	}
+	key := func(p string) string { return tree + "\x00" + prefix + "\x00" + p }
+	found := map[string]string{}
+	var ask []string
+	namedMu.Lock()
+	for _, p := range paths {
+		if full, ok := namedCache[key(p)]; !ok {
+			ask = append(ask, p)
+		} else if full != "" {
+			found[p] = full
+		}
+	}
+	namedMu.Unlock()
+	if len(ask) == 0 {
+		return found, nil
+	}
+	out, err := runGit(ctx, dir, nil, "ls-tree", "-r", "-z", "--name-only", "--full-tree", tree)
+	if err != nil {
+		return found, err
+	}
+	got := endingWith(out, prefix, ask)
+	maps.Copy(found, got)
+	namedMu.Lock()
+	defer namedMu.Unlock()
+	if len(namedCache)+len(ask) > maxTreeLookups {
+		clear(namedCache)
+	}
+	for _, p := range ask {
+		namedCache[key(p)] = got[p]
+	}
+	return found, nil
+}
+
+// endingWith gives, for each path, the only one of names (NUL after each) under prefix that ends with it.
+func endingWith(names, prefix string, paths []string) map[string]string {
+	byBase := map[string][]string{}
+	for _, p := range paths {
+		byBase[path.Base(p)] = append(byBase[path.Base(p)], p)
+	}
+	found := map[string]string{}
+	for name := range strings.SplitSeq(names, "\x00") {
+		for _, p := range byBase[name[strings.LastIndexByte(name, '/')+1:]] {
+			rest, ok := strings.CutPrefix(name, prefix)
+			if !ok || rest != p && !strings.HasSuffix(rest, "/"+p) {
+				continue
+			}
+			if had, ok := found[p]; ok && had != name { // an unmerged file is listed more than once
+				found[p] = ""
+			} else {
+				found[p] = name
+			}
+		}
+	}
+	maps.DeleteFunc(found, func(_, name string) bool { return name == "" })
+	return found
 }
 
 // ReadBlob reads a blob's bytes.

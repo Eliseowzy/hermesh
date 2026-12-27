@@ -45,6 +45,14 @@ func ParseShellShortcut(actor *sessionv1.Actor, text string) (string, bool) {
 	return cmd, true
 }
 
+// shellShortcut is ParseShellShortcut in session s: a side chat, which changes nothing, has none.
+func shellShortcut(s *sessionv1.Session, actor *sessionv1.Actor, text string) (string, bool) {
+	if store.SideOf(s) != "" {
+		return "", false
+	}
+	return ParseShellShortcut(actor, text)
+}
+
 func (e *Engine) buildShellEnv(sessionID string) []string {
 	base := shellenv.Environ()
 	overrides := map[string]string{

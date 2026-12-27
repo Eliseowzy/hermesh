@@ -11,7 +11,8 @@ import "./styles/quoting.css";
 // it: selecting with the mouse brings Reply and 标记 over the words; the composer gathers them above its box; words
 // marked show marked in their message until the message goes.
 
-export type Quote = ReplyQuote;
+/** `side`: of the session's side chat, taken back from it (docs/side-chat.md). */
+export type Quote = ReplyQuote & { side?: boolean };
 
 /** The most quotes one message carries (the core's quotesMax). */
 export const QUOTES_MAX = 20;
@@ -64,12 +65,14 @@ function holdRange(range: Range | null) {
  * selection settles, and go when the selection does, on a scroll, and on a press elsewhere. 标记 opens its card under
  * the words. `canMark` false (a machine that takes no quotes yet): Reply alone.
  */
-export function SelectionPill({ root, canMark, onQuote, blocked, testId = "her-reply-pill" }: {
+export function SelectionPill({ root, canMark, onQuote, blocked, onSide, testId = "her-reply-pill" }: {
   root: HTMLElement | null;
   canMark: boolean;
   onQuote: (q: Quote) => void;
   /** Where quotes can't go yet (a machine from before them): Reply and 标记 say why instead. */
   blocked?: () => void;
+  /** Asks about the words in the session's side chat, where it can have one. */
+  onSide?: (q: Quote) => void;
   testId?: string;
 }) {
   const { t } = useTranslation("common");
@@ -146,6 +149,22 @@ export function SelectionPill({ root, canMark, onQuote, blocked, testId = "her-r
                 >
                   <Icon name="mark" className="qmark-i" />
                   {t("quoting.mark")}
+                </button>
+              </>
+            )}
+            {onSide && (
+              <>
+                <span className="qpill-sep" aria-hidden="true" />
+                <button
+                  data-testid="quote-side"
+                  onClick={() => {
+                    getSelection()?.removeAllRanges();
+                    setAt(null);
+                    onSide(at.quote);
+                  }}
+                >
+                  <Icon name="chat" />
+                  {t("quoting.side")}
                 </button>
               </>
             )}
@@ -338,20 +357,31 @@ function rangesOf(el: Element, words: string): Range[] {
 
 const messageOf = (root: ParentNode, ref: string) => root.querySelector(`[data-reply-key="${CSS.escape(ref)}"]`);
 
+/** One conversation's marked words in the page's one highlight of them: panes beside each other have their own. */
+function markWords(was: Range[], now: Range[]): Range[] {
+  const all = CSS.highlights.get("hm-mark") ?? new Highlight();
+  for (const r of was) all.delete(r);
+  for (const r of now) all.add(r);
+  if (all.size) CSS.highlights.set("hm-mark", all);
+  else CSS.highlights.delete("hm-mark");
+  return now;
+}
+
 /** Words marked for the next message, underlined in their messages (`root`) while they wait to be sent. */
 export function useMarkedWords(root: HTMLElement | null, quotes: Quote[]) {
   const marks = quotes.filter((q) => q.mark);
   const key = marks.map((q) => `${q.ref}\0${q.text}`).join("\n");
   useEffect(() => {
     if (typeof CSS === "undefined" || !CSS.highlights) return;
-    if (!root || marks.length === 0) return void CSS.highlights.delete("hm-mark");
+    if (!root || marks.length === 0) return;
     let frame = 0;
+    let painted: Range[] = [];
     const paint = () => {
       const ranges = marks.flatMap((q) => {
         const el = messageOf(root, q.ref);
         return el ? rangesOf(el, q.text) : [];
       });
-      CSS.highlights.set("hm-mark", new Highlight(...ranges));
+      painted = markWords(painted, ranges);
     };
     paint();
     // Messages laid out again (streamed, read earlier, scrolled into a list's window): painted again.
@@ -363,7 +393,7 @@ export function useMarkedWords(root: HTMLElement | null, quotes: Quote[]) {
     return () => {
       seen.disconnect();
       cancelAnimationFrame(frame);
-      CSS.highlights.delete("hm-mark");
+      markWords(painted, []);
     };
   }, [root, key]);
 }

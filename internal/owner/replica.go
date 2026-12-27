@@ -514,6 +514,9 @@ func (r *replica) watchOwner(s *sources, answer chan struct{}, onFirst func()) (
 		if u.SharedWithMe != nil {
 			r.o.shr.setWith(s.ctx, u.SharedWithMe)
 		}
+		if u.PublishedSessions != nil {
+			r.o.pub.set(u.PublishedSessions)
+		}
 		var evict, probe []string
 		r.mu.Lock()
 		r.polls++
@@ -811,6 +814,7 @@ func (r *replica) followLocal(s *sources, id string, ready func()) error {
 			r.broadcastLocked(s, &localv1.WatchSessionsResponse{Sessions: machine.BasicSessions(m.Sessions), DeletedSessionIds: m.DeletedSessionIds})
 			r.mu.Unlock()
 			r.o.withdrawInvitesTo(m.DeletedSessionIds)
+			r.o.unpublishDeleted(id, m.DeletedSessionIds)
 		}
 		return nil
 	})
@@ -972,6 +976,7 @@ func (r *replica) machineChanged(s *sources, f *feed, machineID string, m *machi
 	r.kickLocked()
 	r.mu.Unlock()
 	r.o.withdrawInvitesTo(m.DeletedSessionIds)
+	r.o.unpublishDeleted(machineID, m.DeletedSessionIds)
 	if m.Presence != nil {
 		r.o.shr.setPresence(machineID, m.Presence)
 	}

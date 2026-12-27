@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hermesh/screen/v1/screen.proto.
  */
 export const file_hermesh_screen_v1_screen: GenFile = /*@__PURE__*/
-  fileDesc("Ch5oZXJtZXNoL3NjcmVlbi92MS9zY3JlZW4ucHJvdG8SEWhlcm1lc2guc2NyZWVuLnYxIm4KDkNvbm5lY3RSZXF1ZXN0Eg0KBW9mZmVyGAEgASgJEhIKCnNlc3Npb25faWQYAiABKAkSDgoGdmlld2VyGAMgASgJEg8KB3BvaW50ZXIYBCABKAgSGAoQY2FuZGlkYXRlc19sYXRlchgFIAEoCCJPCg9Db25uZWN0UmVzcG9uc2USDgoGYW5zd2VyGAEgASgJEhIKCnNlc3Npb25faWQYAiABKAkSGAoQY2FuZGlkYXRlc19sYXRlchgDIAEoCCJ7ChFDYW5kaWRhdGVzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg0KBXVmcmFnGAIgASgJEhIKCmNhbmRpZGF0ZXMYAyADKAkSEAoIY29tcGxldGUYBCABKAgSDAoEaGF2ZRgFIAEoDRIPCgduZXR3b3JrGAYgASgJIkkKEkNhbmRpZGF0ZXNSZXNwb25zZRISCgpjYW5kaWRhdGVzGAEgAygJEhAKCGNvbXBsZXRlGAIgASgIEg0KBWFnYWluGAMgASgIIswCCgVJbnB1dBInCgRtb3ZlGAEgASgLMhcuaGVybWVzaC5zY3JlZW4udjEuTW92ZUgAEisKBmJ1dHRvbhgCIAEoCzIZLmhlcm1lc2guc2NyZWVuLnYxLkJ1dHRvbkgAEikKBXdoZWVsGAMgASgLMhguaGVybWVzaC5zY3JlZW4udjEuV2hlZWxIABIlCgNrZXkYBCABKAsyFi5oZXJtZXNoLnNjcmVlbi52MS5LZXlIABInCgR0ZXh0GAUgASgLMhcuaGVybWVzaC5zY3JlZW4udjEuVGV4dEgAEjYKDHNob3dfcG9pbnRlchgGIAEoCzIeLmhlcm1lc2guc2NyZWVuLnYxLlNob3dQb2ludGVySAASMQoJY2xpcGJvYXJkGAcgASgLMhwuaGVybWVzaC5zY3JlZW4udjEuQ2xpcGJvYXJkSABCBwoFZXZlbnQiHAoETW92ZRIJCgF4GAEgASgBEgkKAXkYAiABKAEibAoGQnV0dG9uEgkKAXgYASABKAESCQoBeRgCIAEoARIuCgZidXR0b24YAyABKA4yHi5oZXJtZXNoLnNjcmVlbi52MS5Nb3VzZUJ1dHRvbhIMCgRkb3duGAQgASgIEg4KBmNsaWNrcxgFIAEoDSI1CgVXaGVlbBIJCgF4GAEgASgBEgkKAXkYAiABKAESCgoCZHgYAyABKAESCgoCZHkYBCABKAEigwEKA0tleRIoCgNrZXkYASABKA4yGy5oZXJtZXNoLnNjcmVlbi52MS5OYW1lZEtleRIRCgljaGFyYWN0ZXIYAiABKAkSDwoHY29tbWFuZBgDIAEoCBIOCgZvcHRpb24YBCABKAgSDwoHY29udHJvbBgFIAEoCBINCgVzaGlmdBgGIAEoCCI9CgRUZXh0EgwKBHRleHQYASABKAkSJwoFcGFzdGUYAiABKA4yGC5oZXJtZXNoLnNjcmVlbi52MS5QYXN0ZSJCCglDbGlwYm9hcmQSDAoEdGV4dBgBIAEoCRInCgVwYXN0ZRgCIAEoDjIYLmhlcm1lc2guc2NyZWVuLnYxLlBhc3RlIhwKC1Nob3dQb2ludGVyEg0KBXNob3duGAEgASgIIqEBCgtTY3JlZW5FdmVudBIrCgZmb3JtYXQYASABKAsyGS5oZXJtZXNoLnNjcmVlbi52MS5Gb3JtYXRIABIpCgVzdGF0ZRgCIAEoCzIYLmhlcm1lc2guc2NyZWVuLnYxLlN0YXRlSAASMQoJY2xpcGJvYXJkGAMgASgLMhwuaGVybWVzaC5zY3JlZW4udjEuQ2xpcGJvYXJkSABCBwoFZXZlbnQiJwoGRm9ybWF0Eg0KBXdpZHRoGAEgASgNEg4KBmhlaWdodBgCIAEoDSI7CgVTdGF0ZRINCgVlcnJvchgBIAEoCRIOCgZkZXRhaWwYAiABKAkSEwoLY2FuX2NvbnRyb2wYAyABKAgqWgoLTW91c2VCdXR0b24SHAoYTU9VU0VfQlVUVE9OX1VOU1BFQ0lGSUVEEAASFQoRTU9VU0VfQlVUVE9OX0xFRlQQARIWChJNT1VTRV9CVVRUT05fUklHSFQQAirOAgoITmFtZWRLZXkSGQoVTkFNRURfS0VZX1VOU1BFQ0lGSUVEEAASFAoQTkFNRURfS0VZX1JFVFVSThABEhEKDU5BTUVEX0tFWV9UQUIQAhITCg9OQU1FRF9LRVlfU1BBQ0UQAxIXChNOQU1FRF9LRVlfQkFDS1NQQUNFEAQSFAoQTkFNRURfS0VZX0VTQ0FQRRAFEhIKDk5BTUVEX0tFWV9MRUZUEAYSEwoPTkFNRURfS0VZX1JJR0hUEAcSEgoOTkFNRURfS0VZX0RPV04QCBIQCgxOQU1FRF9LRVlfVVAQCRIUChBOQU1FRF9LRVlfREVMRVRFEAoSEgoOTkFNRURfS0VZX0hPTUUQCxIRCg1OQU1FRF9LRVlfRU5EEAwSFQoRTkFNRURfS0VZX1BBR0VfVVAQDRIXChNOQU1FRF9LRVlfUEFHRV9ET1dOEA4qQQoFUGFzdGUSFQoRUEFTVEVfVU5TUEVDSUZJRUQQABINCglQQVNURV9BUFAQARISCg5QQVNURV9URVJNSU5BTBACMrwBCg1TY3JlZW5TZXJ2aWNlElAKB0Nvbm5lY3QSIS5oZXJtZXNoLnNjcmVlbi52MS5Db25uZWN0UmVxdWVzdBoiLmhlcm1lc2guc2NyZWVuLnYxLkNvbm5lY3RSZXNwb25zZRJZCgpDYW5kaWRhdGVzEiQuaGVybWVzaC5zY3JlZW4udjEuQ2FuZGlkYXRlc1JlcXVlc3QaJS5oZXJtZXNoLnNjcmVlbi52MS5DYW5kaWRhdGVzUmVzcG9uc2ViBnByb3RvMw");
+  fileDesc("Ch5oZXJtZXNoL3NjcmVlbi92MS9zY3JlZW4ucHJvdG8SEWhlcm1lc2guc2NyZWVuLnYxIosBCg5Db25uZWN0UmVxdWVzdBINCgVvZmZlchgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEg4KBnZpZXdlchgDIAEoCRIPCgdwb2ludGVyGAQgASgIEhgKEGNhbmRpZGF0ZXNfbGF0ZXIYBSABKAgSDAoEZmxvdxgGIAEoDRINCgVyb3V0ZRgHIAEoCCJdCg9Db25uZWN0UmVzcG9uc2USDgoGYW5zd2VyGAEgASgJEhIKCnNlc3Npb25faWQYAiABKAkSGAoQY2FuZGlkYXRlc19sYXRlchgDIAEoCBIMCgRmbG93GAQgASgNInsKEUNhbmRpZGF0ZXNSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDQoFdWZyYWcYAiABKAkSEgoKY2FuZGlkYXRlcxgDIAMoCRIQCghjb21wbGV0ZRgEIAEoCBIMCgRoYXZlGAUgASgNEg8KB25ldHdvcmsYBiABKAkiSQoSQ2FuZGlkYXRlc1Jlc3BvbnNlEhIKCmNhbmRpZGF0ZXMYASADKAkSEAoIY29tcGxldGUYAiABKAgSDQoFYWdhaW4YAyABKAgiwwMKBUlucHV0EicKBG1vdmUYASABKAsyFy5oZXJtZXNoLnNjcmVlbi52MS5Nb3ZlSAASKwoGYnV0dG9uGAIgASgLMhkuaGVybWVzaC5zY3JlZW4udjEuQnV0dG9uSAASKQoFd2hlZWwYAyABKAsyGC5oZXJtZXNoLnNjcmVlbi52MS5XaGVlbEgAEiUKA2tleRgEIAEoCzIWLmhlcm1lc2guc2NyZWVuLnYxLktleUgAEicKBHRleHQYBSABKAsyFy5oZXJtZXNoLnNjcmVlbi52MS5UZXh0SAASNgoMc2hvd19wb2ludGVyGAYgASgLMh4uaGVybWVzaC5zY3JlZW4udjEuU2hvd1BvaW50ZXJIABIxCgljbGlwYm9hcmQYByABKAsyHC5oZXJtZXNoLnNjcmVlbi52MS5DbGlwYm9hcmRIABInCgR2aWV3GAggASgLMhcuaGVybWVzaC5zY3JlZW4udjEuVmlld0gAEg4KBm51bWJlchgJIAEoDRINCgVvcmRlchgKIAEoDRItCghzY3JvbGxlZBgLIAEoCzIbLmhlcm1lc2guc2NyZWVuLnYxLlNjcm9sbGVkQgcKBWV2ZW50IkYKCFNjcm9sbGVkEgkKAXgYASABKAESCQoBeRgCIAEoARIKCgJkeBgDIAEoARIKCgJkeRgEIAEoARIMCgRzdGVwGAUgASgNIjsKBFZpZXcSCQoBeBgBIAEoARIJCgF5GAIgASgBEg0KBXdpZHRoGAMgASgBEg4KBmhlaWdodBgEIAEoASIcCgRNb3ZlEgkKAXgYASABKAESCQoBeRgCIAEoASJsCgZCdXR0b24SCQoBeBgBIAEoARIJCgF5GAIgASgBEi4KBmJ1dHRvbhgDIAEoDjIeLmhlcm1lc2guc2NyZWVuLnYxLk1vdXNlQnV0dG9uEgwKBGRvd24YBCABKAgSDgoGY2xpY2tzGAUgASgNIjUKBVdoZWVsEgkKAXgYASABKAESCQoBeRgCIAEoARIKCgJkeBgDIAEoARIKCgJkeRgEIAEoASKDAQoDS2V5EigKA2tleRgBIAEoDjIbLmhlcm1lc2guc2NyZWVuLnYxLk5hbWVkS2V5EhEKCWNoYXJhY3RlchgCIAEoCRIPCgdjb21tYW5kGAMgASgIEg4KBm9wdGlvbhgEIAEoCBIPCgdjb250cm9sGAUgASgIEg0KBXNoaWZ0GAYgASgIIj0KBFRleHQSDAoEdGV4dBgBIAEoCRInCgVwYXN0ZRgCIAEoDjIYLmhlcm1lc2guc2NyZWVuLnYxLlBhc3RlIkIKCUNsaXBib2FyZBIMCgR0ZXh0GAEgASgJEicKBXBhc3RlGAIgASgOMhguaGVybWVzaC5zY3JlZW4udjEuUGFzdGUiHAoLU2hvd1BvaW50ZXISDQoFc2hvd24YASABKAgisAEKC1NjcmVlbkV2ZW50EisKBmZvcm1hdBgBIAEoCzIZLmhlcm1lc2guc2NyZWVuLnYxLkZvcm1hdEgAEikKBXN0YXRlGAIgASgLMhguaGVybWVzaC5zY3JlZW4udjEuU3RhdGVIABIxCgljbGlwYm9hcmQYAyABKAsyHC5oZXJtZXNoLnNjcmVlbi52MS5DbGlwYm9hcmRIABINCgVvcmRlchgEIAEoDUIHCgVldmVudCInCgZGb3JtYXQSDQoFd2lkdGgYASABKA0SDgoGaGVpZ2h0GAIgASgNIjsKBVN0YXRlEg0KBWVycm9yGAEgASgJEg4KBmRldGFpbBgCIAEoCRITCgtjYW5fY29udHJvbBgDIAEoCCpaCgtNb3VzZUJ1dHRvbhIcChhNT1VTRV9CVVRUT05fVU5TUEVDSUZJRUQQABIVChFNT1VTRV9CVVRUT05fTEVGVBABEhYKEk1PVVNFX0JVVFRPTl9SSUdIVBACKs4CCghOYW1lZEtleRIZChVOQU1FRF9LRVlfVU5TUEVDSUZJRUQQABIUChBOQU1FRF9LRVlfUkVUVVJOEAESEQoNTkFNRURfS0VZX1RBQhACEhMKD05BTUVEX0tFWV9TUEFDRRADEhcKE05BTUVEX0tFWV9CQUNLU1BBQ0UQBBIUChBOQU1FRF9LRVlfRVNDQVBFEAUSEgoOTkFNRURfS0VZX0xFRlQQBhITCg9OQU1FRF9LRVlfUklHSFQQBxISCg5OQU1FRF9LRVlfRE9XThAIEhAKDE5BTUVEX0tFWV9VUBAJEhQKEE5BTUVEX0tFWV9ERUxFVEUQChISCg5OQU1FRF9LRVlfSE9NRRALEhEKDU5BTUVEX0tFWV9FTkQQDBIVChFOQU1FRF9LRVlfUEFHRV9VUBANEhcKE05BTUVEX0tFWV9QQUdFX0RPV04QDipBCgVQYXN0ZRIVChFQQVNURV9VTlNQRUNJRklFRBAAEg0KCVBBU1RFX0FQUBABEhIKDlBBU1RFX1RFUk1JTkFMEAIyvAEKDVNjcmVlblNlcnZpY2USUAoHQ29ubmVjdBIhLmhlcm1lc2guc2NyZWVuLnYxLkNvbm5lY3RSZXF1ZXN0GiIuaGVybWVzaC5zY3JlZW4udjEuQ29ubmVjdFJlc3BvbnNlElkKCkNhbmRpZGF0ZXMSJC5oZXJtZXNoLnNjcmVlbi52MS5DYW5kaWRhdGVzUmVxdWVzdBolLmhlcm1lc2guc2NyZWVuLnYxLkNhbmRpZGF0ZXNSZXNwb25zZWIGcHJvdG8z");
 
 /**
  * @generated from message hermesh.screen.v1.ConnectRequest
@@ -54,6 +54,24 @@ export type ConnectRequest = Message<"hermesh.screen.v1.ConnectRequest"> & {
    * @generated from field: bool candidates_later = 5;
    */
   candidatesLater: boolean;
+
+  /**
+   * The newest way of sending the picture, beside H.264 over RTP as a video
+   * call has it (0), that the viewer takes. 1: internal/screen/flow, with the
+   * messages of the helper's Parts.swift; made for slow and distant networks.
+   *
+   * @generated from field: uint32 flow = 6;
+   */
+  flow: number;
+
+  /**
+   * The offer is of a second connection for the live session session_id, over
+   * another of the viewer's networks. Only to a machine that answered with a
+   * flow: its packets go by both, and Input and ScreenEvent with their order.
+   *
+   * @generated from field: bool route = 7;
+   */
+  route: boolean;
 };
 
 /**
@@ -88,6 +106,14 @@ export type ConnectResponse = Message<"hermesh.screen.v1.ConnectResponse"> & {
    * @generated from field: bool candidates_later = 3;
    */
   candidatesLater: boolean;
+
+  /**
+   * The way the machine sends the picture: at most the viewer's flow, and 0
+   * from a machine that does not know it.
+   *
+   * @generated from field: uint32 flow = 4;
+   */
+  flow: number;
 };
 
 /**
@@ -241,7 +267,38 @@ export type Input = Message<"hermesh.screen.v1.Input"> & {
      */
     value: Clipboard;
     case: "clipboard";
+  } | {
+    /**
+     * @generated from field: hermesh.screen.v1.View view = 8;
+     */
+    value: View;
+    case: "view";
   } | { case: undefined; value?: undefined };
+
+  /**
+   * Counts text and keys from 1, so that the machine can say which of them it has shown (with
+   * ConnectResponse.flow).
+   *
+   * @generated from field: uint32 number = 9;
+   */
+  number: number;
+
+  /**
+   * Counts what goes by a data channel, from 1 on each, when the session may
+   * have two routes: what came already by the other is passed over. With
+   * scrolled alone, the order of the input before it.
+   *
+   * @generated from field: uint32 order = 10;
+   */
+  order: number;
+
+  /**
+   * How far was scrolled before this, instead of wheel (with
+   * ConnectResponse.flow).
+   *
+   * @generated from field: hermesh.screen.v1.Scrolled scrolled = 11;
+   */
+  scrolled?: Scrolled | undefined;
 };
 
 /**
@@ -250,6 +307,88 @@ export type Input = Message<"hermesh.screen.v1.Input"> & {
  */
 export const InputSchema: GenMessage<Input> = /*@__PURE__*/
   messageDesc(file_hermesh_screen_v1_screen, 4);
+
+/**
+ * How far the viewer scrolled in all, since the session began: the machine
+ * scrolls by what is new of it. Each says what the ones before it did, so
+ * that none waits for one that was lost.
+ *
+ * @generated from message hermesh.screen.v1.Scrolled
+ */
+export type Scrolled = Message<"hermesh.screen.v1.Scrolled"> & {
+  /**
+   * Where the pointer was.
+   *
+   * @generated from field: double x = 1;
+   */
+  x: number;
+
+  /**
+   * @generated from field: double y = 2;
+   */
+  y: number;
+
+  /**
+   * As a wheel's, added up.
+   *
+   * @generated from field: double dx = 3;
+   */
+  dx: number;
+
+  /**
+   * @generated from field: double dy = 4;
+   */
+  dy: number;
+
+  /**
+   * Counts the steps: what comes after a later one is passed over.
+   *
+   * @generated from field: uint32 step = 5;
+   */
+  step: number;
+};
+
+/**
+ * Describes the message hermesh.screen.v1.Scrolled.
+ * Use `create(ScrolledSchema)` to create a new message.
+ */
+export const ScrolledSchema: GenMessage<Scrolled> = /*@__PURE__*/
+  messageDesc(file_hermesh_screen_v1_screen, 5);
+
+/**
+ * The part of the display the viewer is zoomed in on: sent first, with
+ * ConnectResponse.flow.
+ *
+ * @generated from message hermesh.screen.v1.View
+ */
+export type View = Message<"hermesh.screen.v1.View"> & {
+  /**
+   * @generated from field: double x = 1;
+   */
+  x: number;
+
+  /**
+   * @generated from field: double y = 2;
+   */
+  y: number;
+
+  /**
+   * @generated from field: double width = 3;
+   */
+  width: number;
+
+  /**
+   * @generated from field: double height = 4;
+   */
+  height: number;
+};
+
+/**
+ * Describes the message hermesh.screen.v1.View.
+ * Use `create(ViewSchema)` to create a new message.
+ */
+export const ViewSchema: GenMessage<View> = /*@__PURE__*/
+  messageDesc(file_hermesh_screen_v1_screen, 6);
 
 /**
  * The pointer moved. While a button is down it drags.
@@ -273,7 +412,7 @@ export type Move = Message<"hermesh.screen.v1.Move"> & {
  * Use `create(MoveSchema)` to create a new message.
  */
 export const MoveSchema: GenMessage<Move> = /*@__PURE__*/
-  messageDesc(file_hermesh_screen_v1_screen, 5);
+  messageDesc(file_hermesh_screen_v1_screen, 7);
 
 /**
  * A mouse button went down or up.
@@ -314,7 +453,7 @@ export type Button = Message<"hermesh.screen.v1.Button"> & {
  * Use `create(ButtonSchema)` to create a new message.
  */
 export const ButtonSchema: GenMessage<Button> = /*@__PURE__*/
-  messageDesc(file_hermesh_screen_v1_screen, 6);
+  messageDesc(file_hermesh_screen_v1_screen, 8);
 
 /**
  * Scrolling, in points of the display: positive dy moves down the page.
@@ -348,7 +487,7 @@ export type Wheel = Message<"hermesh.screen.v1.Wheel"> & {
  * Use `create(WheelSchema)` to create a new message.
  */
 export const WheelSchema: GenMessage<Wheel> = /*@__PURE__*/
-  messageDesc(file_hermesh_screen_v1_screen, 7);
+  messageDesc(file_hermesh_screen_v1_screen, 9);
 
 /**
  * One key pressed and released, with the modifiers held meanwhile: a named
@@ -394,7 +533,7 @@ export type Key = Message<"hermesh.screen.v1.Key"> & {
  * Use `create(KeySchema)` to create a new message.
  */
 export const KeySchema: GenMessage<Key> = /*@__PURE__*/
-  messageDesc(file_hermesh_screen_v1_screen, 8);
+  messageDesc(file_hermesh_screen_v1_screen, 10);
 
 /**
  * Text entered as it is, whatever keyboard the machine has selected.
@@ -422,7 +561,7 @@ export type Text = Message<"hermesh.screen.v1.Text"> & {
  * Use `create(TextSchema)` to create a new message.
  */
 export const TextSchema: GenMessage<Text> = /*@__PURE__*/
-  messageDesc(file_hermesh_screen_v1_screen, 9);
+  messageDesc(file_hermesh_screen_v1_screen, 11);
 
 /**
  * Text on a clipboard. From the viewer: the phone's clipboard, given to
@@ -449,7 +588,7 @@ export type Clipboard = Message<"hermesh.screen.v1.Clipboard"> & {
  * Use `create(ClipboardSchema)` to create a new message.
  */
 export const ClipboardSchema: GenMessage<Clipboard> = /*@__PURE__*/
-  messageDesc(file_hermesh_screen_v1_screen, 10);
+  messageDesc(file_hermesh_screen_v1_screen, 12);
 
 /**
  * Whether the picture has the pointer in it, from now on.
@@ -468,7 +607,7 @@ export type ShowPointer = Message<"hermesh.screen.v1.ShowPointer"> & {
  * Use `create(ShowPointerSchema)` to create a new message.
  */
 export const ShowPointerSchema: GenMessage<ShowPointer> = /*@__PURE__*/
-  messageDesc(file_hermesh_screen_v1_screen, 11);
+  messageDesc(file_hermesh_screen_v1_screen, 13);
 
 /**
  * What the machine tells the viewer, on the "input" channel.
@@ -498,6 +637,13 @@ export type ScreenEvent = Message<"hermesh.screen.v1.ScreenEvent"> & {
     value: Clipboard;
     case: "clipboard";
   } | { case: undefined; value?: undefined };
+
+  /**
+   * As Input.order.
+   *
+   * @generated from field: uint32 order = 4;
+   */
+  order: number;
 };
 
 /**
@@ -505,7 +651,7 @@ export type ScreenEvent = Message<"hermesh.screen.v1.ScreenEvent"> & {
  * Use `create(ScreenEventSchema)` to create a new message.
  */
 export const ScreenEventSchema: GenMessage<ScreenEvent> = /*@__PURE__*/
-  messageDesc(file_hermesh_screen_v1_screen, 12);
+  messageDesc(file_hermesh_screen_v1_screen, 14);
 
 /**
  * The picture's size in pixels.
@@ -529,7 +675,7 @@ export type Format = Message<"hermesh.screen.v1.Format"> & {
  * Use `create(FormatSchema)` to create a new message.
  */
 export const FormatSchema: GenMessage<Format> = /*@__PURE__*/
-  messageDesc(file_hermesh_screen_v1_screen, 13);
+  messageDesc(file_hermesh_screen_v1_screen, 15);
 
 /**
  * Why there is no picture, or what the viewer can't do.
@@ -564,7 +710,7 @@ export type State = Message<"hermesh.screen.v1.State"> & {
  * Use `create(StateSchema)` to create a new message.
  */
 export const StateSchema: GenMessage<State> = /*@__PURE__*/
-  messageDesc(file_hermesh_screen_v1_screen, 14);
+  messageDesc(file_hermesh_screen_v1_screen, 16);
 
 /**
  * @generated from enum hermesh.screen.v1.MouseButton

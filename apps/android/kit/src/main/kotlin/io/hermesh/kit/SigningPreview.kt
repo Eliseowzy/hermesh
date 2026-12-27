@@ -538,8 +538,6 @@ object SigningPreview {
                     "install" -> kitL("Install %@ on %@", agent, target)
                     "update" -> kitL("Update %@ on %@", agent, target)
                     "verify" -> kitL("Verify %@ on %@", agent, target)
-                    "enable_auto" -> kitL("Enable automatic updates for %@ on %@", agent, target)
-                    "disable_auto" -> kitL("Disable automatic updates for %@ on %@", agent, target)
                     "cancel" -> kitL("Cancel maintenance of %@ on %@", agent, target)
                     else -> throw Refusal.Unsupported(type)
                 }

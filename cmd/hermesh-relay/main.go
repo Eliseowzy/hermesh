@@ -34,6 +34,7 @@ func main() {
 	var dataDir, listen, domain, certFile, keyFile, debugAddr, publicURL, setupURL string
 	var withMCP bool
 	var apnsKey, apnsKeyID, apnsTeam, apnsTopic, pushSpool string
+	var huaweiKey, huaweiKeyID, huaweiClientID, huaweiProjectID string
 	var pairingTTL time.Duration
 	var pairingsPerMinute int
 	var turnListen, turnHost, turnPorts string
@@ -50,15 +51,25 @@ func main() {
 			}
 			var pusher relay.Pusher
 			var err error
-			switch {
-			case apnsKey != "":
-				a, err := relay.NewAPNs(apnsKey, apnsKeyID, apnsTeam, apnsTopic)
-				if err != nil {
-					return fmt.Errorf("APNs: %w", err)
-				}
-				pusher = a
-			case pushSpool != "":
+			if pushSpool != "" {
 				pusher = relay.Spool{Dir: pushSpool}
+			} else if apnsKey != "" || huaweiKey != "" {
+				var rp relay.RoutePusher
+				if apnsKey != "" {
+					a, err := relay.NewAPNs(apnsKey, apnsKeyID, apnsTeam, apnsTopic)
+					if err != nil {
+						return fmt.Errorf("APNs: %w", err)
+					}
+					rp.APNs = a
+				}
+				if huaweiKey != "" {
+					hp, err := relay.NewHuaweiPush(huaweiKey, huaweiClientID, huaweiKeyID, huaweiProjectID)
+					if err != nil {
+						return fmt.Errorf("Huawei Push: %w", err)
+					}
+					rp.Huawei = hp
+				}
+				pusher = rp
 			}
 			var mcpURL string
 			if withMCP {
@@ -169,6 +180,10 @@ func main() {
 	serve.Flags().StringVar(&apnsKeyID, "apns-key-id", os.Getenv("HERMESH_APNS_KEY_ID"), "the APNs key's id")
 	serve.Flags().StringVar(&apnsTeam, "apns-team-id", os.Getenv("HERMESH_APNS_TEAM_ID"), "the Apple developer team id the APNs key belongs to")
 	serve.Flags().StringVar(&apnsTopic, "apns-topic", "io.hermesh.ios", "the iPhone app's bundle id")
+	serve.Flags().StringVar(&huaweiKey, "huawei-push-key", os.Getenv("HERMESH_HUAWEI_PUSH_KEY"), "a Huawei AppGallery Connect service-account JSON or PEM key to notify HarmonyOS devices via Push Kit")
+	serve.Flags().StringVar(&huaweiKeyID, "huawei-push-key-id", os.Getenv("HERMESH_HUAWEI_PUSH_KEY_ID"), "the Huawei Push service-account key id (optional when --huawei-push-key is a JSON key file)")
+	serve.Flags().StringVar(&huaweiClientID, "huawei-push-client-id", os.Getenv("HERMESH_HUAWEI_PUSH_CLIENT_ID"), "the Huawei Push service-account sub_account / client id (optional when --huawei-push-key is a JSON key file)")
+	serve.Flags().StringVar(&huaweiProjectID, "huawei-push-project-id", os.Getenv("HERMESH_HUAWEI_PUSH_PROJECT_ID"), "the Huawei AppGallery Connect project id (optional when --huawei-push-key is a JSON key file)")
 	serve.Flags().StringVar(&pushSpool, "push-spool", "", "write notifications to files in this directory instead of sending them (tests)")
 	serve.Flags().DurationVar(&pairingTTL, "pairing-ttl", 0, "how long a pairing request waits (tests; default 10m)")
 	serve.Flags().IntVar(&pairingsPerMinute, "pairings-per-minute", 0, "pairing requests one address may make a minute (tests; default 10)")

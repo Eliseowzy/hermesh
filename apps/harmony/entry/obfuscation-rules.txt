@@ -1,0 +1,3 @@
+# Keep Node-API module exports and JavaScriptProxy bridge methods unobfuscated.
+-keep-property-name
+read

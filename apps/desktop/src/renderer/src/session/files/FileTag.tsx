@@ -7,11 +7,12 @@ import { useStoreRef } from "../../store";
 import { FilesHomeContext, FilesRunContext, outsideText, useFileInfo } from "./files";
 import { ReplyImagesContext } from "./images";
 import { fileMenu, openSessionFile, openSessionFolder } from "./open";
+import { plainlyOutside } from "./paths";
 
 /**
  * A file or folder a reply points at, as an inline tag: its icon, name and
  * lines; a click opens it, a secondary click offers the rest. From inline code it shows only once
- * the machine says the path is there; from a link it shows anyway, grey when there is nothing there
+ * the machine says the path is there (outside the session's folder, only on this computer); from a link it shows anyway, grey when there is nothing there
  * or it is outside the session's folder.
  */
 export function FileTag({ target, code, children }: { target: FileRef; code?: string; children?: ReactNode }) {
@@ -22,9 +23,10 @@ export function FileTag({ target, code, children }: { target: FileRef; code?: st
   const replyImages = useContext(ReplyImagesContext);
   const info = useFileInfo(target.path);
   const found = info?.kind === FileRefKind.FILE || info?.kind === FileRefKind.FOLDER;
-  if (!home || (code !== undefined && !found)) return code !== undefined ? <code>{code}</code> : <span>{children}</span>;
-  const missing = info?.kind === FileRefKind.MISSING;
   const outside = info?.kind === FileRefKind.OUTSIDE;
+  const there = found || (outside && home?.outsideChecked && plainlyOutside(info.path));
+  if (!home || (code !== undefined && !there)) return code !== undefined ? <code>{code}</code> : <span>{children}</span>;
+  const missing = info?.kind === FileRefKind.MISSING;
   const folder = info ? info.kind === FileRefKind.FOLDER : /[\\/]$/.test(target.path);
   const path = info && !outside && !missing ? info.path : target.path;
   const file = { session: home.session, run, path };
@@ -55,8 +57,9 @@ export function FileTag({ target, code, children }: { target: FileRef; code?: st
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (missing || outside || folder) return;
-        void fileMenu(stRef.current, home, file, info?.folder ?? "", { open, line: target.line });
+        const only = missing ? "missing" : outside ? "outside" : folder ? "folder" : undefined;
+        const opens = !missing && !outside && !(folder && home.shared);
+        void fileMenu(stRef.current, home, { ...file, path: info?.path || target.path }, info?.folder ?? "", { open: opens ? open : undefined, line: target.line, only });
       }}
     >
       <FileIcon name={path} dir={folder} />

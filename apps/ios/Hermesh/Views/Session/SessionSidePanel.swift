@@ -738,6 +738,7 @@ enum WideTrailingPanelKind: Equatable {
     case none
     case files
     case background
+    case side
 }
 
 @MainActor private protocol WideSidePanelHitTarget: AnyObject {
@@ -967,7 +968,7 @@ final class WideSidePanelController<FilesContent: View, BackgroundContent: View>
                 filesHost = host
                 self.filesKey = filesKey
             }
-        case .background:
+        case .background, .side:
             if let host = bgHost {
                 if self.bgKey != bgKey {
                     host.rootView = makeBackground()
@@ -998,9 +999,9 @@ final class WideSidePanelController<FilesContent: View, BackgroundContent: View>
             shownKind = kind
             filesHost?.view.isHidden = (kind != .files)
             filesHost?.view.accessibilityElementsHidden = (kind != .files)
-            bgHost?.view.isHidden = (kind != .background)
-            bgHost?.view.accessibilityElementsHidden = (kind != .background)
-            grip.accessibilityIdentifier = (kind == .background) ? "bg-panel-edge-grip" : "side-panel-edge-grip"
+            bgHost?.view.isHidden = (kind == .files)
+            bgHost?.view.accessibilityElementsHidden = (kind == .files)
+            grip.accessibilityIdentifier = (kind != .files) ? "bg-panel-edge-grip" : "side-panel-edge-grip"
         }
 
         let b = view.bounds

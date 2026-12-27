@@ -442,12 +442,12 @@ fun CardCloseButton(modifier: Modifier = Modifier, action: () -> Unit) {
 
 /** The one main action of a card or page, its full width: the large prominent button. */
 @Composable
-fun CardButton(title: String, modifier: Modifier = Modifier, symbol: String? = null, enabled: Boolean = true, id: String? = null, action: () -> Unit) {
+fun CardButton(title: String, modifier: Modifier = Modifier, symbol: String? = null, enabled: Boolean = true, id: String? = null, destructive: Boolean = false, action: () -> Unit) {
     Row(
         modifier
             .fillMaxWidth()
             .height(52.dp)
-            .background(if (enabled) colors.accent else colors.tertiaryFill, Capsule)
+            .background(if (enabled) (if (destructive) colors.red else colors.accent) else colors.tertiaryFill, Capsule)
             .press(enabled, id = id, onClick = action),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,

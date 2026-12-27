@@ -1,0 +1,22 @@
+/* A session's side chat (docs/side-chat.md §10), in the side panel (files.css): the conversation's rows and box, in a narrower column. */
+.side-chat{border-top:0;min-width:0}
+.spage .sfp .side-chat .dbody{padding-top:18px}
+.side-chat .cmp-zone{padding:28px 12px 12px}
+.side-only{flex:1;min-width:0;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--l2)}
+.side-only .ic{width:14px;height:14px}
+/* What may be done with an answer is always in sight: taking it back is what a side chat is for. */
+.side-chat .am.end{margin-bottom:34px}
+.side-chat .am .msg-act{opacity:1}
+.msg-act .side-bring{display:inline-flex;align-items:center;gap:4px;width:auto;padding:0 7px;font:inherit;font-size:12px;white-space:nowrap}
+.side-blank{height:100%;box-sizing:border-box;padding:0 24px 150px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:8px;color:var(--l2);font-size:13px;line-height:1.55}
+.side-blank b{font-size:15px;font-weight:600;color:var(--l1)}
+.side-blank p{margin:0 0 6px;max-width:36em}
+.side-blank button{max-width:100%;padding:6px 11px;border:0;border-radius:9px;background:var(--fill);font:inherit;text-align:left;color:var(--l1);cursor:default}
+.side-blank button:hover{background:var(--fill2)}
+.side-blank button:disabled{opacity:.5}
+.side-waits{position:absolute;z-index:5;top:10px;left:14px;right:14px;height:36px;padding:0 12px;display:flex;align-items:center;gap:8px;border:0;border-radius:10px;background:var(--win2);box-shadow:0 0 0 .5px var(--menu-bd),0 4px 14px rgba(0,0,0,.14);font:inherit;font-size:13px;color:var(--l1);cursor:default}
+.side-waits span{flex:1;text-align:left}
+.side-waits .ic{width:14px;height:14px}
+.side-waits .ic:first-child{color:var(--orange)}
+.tb:has(>.tb-dot){position:relative}
+.tb-dot{position:absolute;top:3px;right:3px;box-shadow:0 0 0 2px var(--win)}

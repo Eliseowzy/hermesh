@@ -288,6 +288,10 @@ public nonisolated struct Hermesh_Relay_V1_GetInfoResponse: Sendable {
   /// center sends them.
   public var shareByEmail: Bool = false
 
+  /// The owner's sessions can be published on a web page (PublishService,
+  /// docs/session-web-share.md): only a hosted center has the page.
+  public var publishSessions: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1717,6 +1721,16 @@ public nonisolated struct Hermesh_Relay_V1_OwnerUpdate: Sendable {
   /// Clears the value of `activity`. Subsequent reads from it will return its default value.
   public mutating func clearActivity() {self._activity = nil}
 
+  /// Unset where the relay publishes no sessions.
+  public var publishedSessions: Hermesh_Publish_V1_ListPublishedSessionsResponse {
+    get {_publishedSessions ?? Hermesh_Publish_V1_ListPublishedSessionsResponse()}
+    set {_publishedSessions = newValue}
+  }
+  /// Returns true if `publishedSessions` has been explicitly set.
+  public var hasPublishedSessions: Bool {self._publishedSessions != nil}
+  /// Clears the value of `publishedSessions`. Subsequent reads from it will return its default value.
+  public mutating func clearPublishedSessions() {self._publishedSessions = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1727,6 +1741,7 @@ public nonisolated struct Hermesh_Relay_V1_OwnerUpdate: Sendable {
   fileprivate var _shares: Hermesh_Relay_V1_ListSharesResponse? = nil
   fileprivate var _sharedWithMe: Hermesh_Relay_V1_ListSharedWithMeResponse? = nil
   fileprivate var _activity: Hermesh_Relay_V1_Activity? = nil
+  fileprivate var _publishedSessions: Hermesh_Publish_V1_ListPublishedSessionsResponse? = nil
 }
 
 /// Person is how the relay's operator knows another owner: by the account
@@ -3328,7 +3343,7 @@ nonisolated extension Hermesh_Relay_V1_GetInfoRequest: SwiftProtobuf.Message, Sw
 
 nonisolated extension Hermesh_Relay_V1_GetInfoResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetInfoResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}relay_id\0\u{3}owner_id\0\u{1}claimed\0\u{3}protocol_version\0\u{3}root_chain\0\u{1}hosted\0\u{3}console_url\0\u{3}erase_order\0\u{3}erase_acks\0\u{1}sharing\0\u{3}share_by_email\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}relay_id\0\u{3}owner_id\0\u{1}claimed\0\u{3}protocol_version\0\u{3}root_chain\0\u{1}hosted\0\u{3}console_url\0\u{3}erase_order\0\u{3}erase_acks\0\u{1}sharing\0\u{3}share_by_email\0\u{3}publish_sessions\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3347,6 +3362,7 @@ nonisolated extension Hermesh_Relay_V1_GetInfoResponse: SwiftProtobuf.Message, S
       case 9: try { try decoder.decodeRepeatedStringField(value: &self.eraseAcks) }()
       case 10: try { try decoder.decodeSingularBoolField(value: &self.sharing) }()
       case 11: try { try decoder.decodeSingularBoolField(value: &self.shareByEmail) }()
+      case 12: try { try decoder.decodeSingularBoolField(value: &self.publishSessions) }()
       default: break
       }
     }
@@ -3390,6 +3406,9 @@ nonisolated extension Hermesh_Relay_V1_GetInfoResponse: SwiftProtobuf.Message, S
     if self.shareByEmail != false {
       try visitor.visitSingularBoolField(value: self.shareByEmail, fieldNumber: 11)
     }
+    if self.publishSessions != false {
+      try visitor.visitSingularBoolField(value: self.publishSessions, fieldNumber: 12)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -3405,6 +3424,7 @@ nonisolated extension Hermesh_Relay_V1_GetInfoResponse: SwiftProtobuf.Message, S
     if lhs.eraseAcks != rhs.eraseAcks {return false}
     if lhs.sharing != rhs.sharing {return false}
     if lhs.shareByEmail != rhs.shareByEmail {return false}
+    if lhs.publishSessions != rhs.publishSessions {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -5804,7 +5824,7 @@ nonisolated extension Hermesh_Relay_V1_WatchOwnerRequest: SwiftProtobuf.Message,
 
 nonisolated extension Hermesh_Relay_V1_OwnerUpdate: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OwnerUpdate"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}machines\0\u{1}clients\0\u{1}pairings\0\u{3}delta_streams\0\u{1}shares\0\u{3}shared_with_me\0\u{1}activity\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}machines\0\u{1}clients\0\u{1}pairings\0\u{3}delta_streams\0\u{1}shares\0\u{3}shared_with_me\0\u{1}activity\0\u{3}published_sessions\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -5819,6 +5839,7 @@ nonisolated extension Hermesh_Relay_V1_OwnerUpdate: SwiftProtobuf.Message, Swift
       case 5: try { try decoder.decodeSingularMessageField(value: &self._shares) }()
       case 6: try { try decoder.decodeSingularMessageField(value: &self._sharedWithMe) }()
       case 7: try { try decoder.decodeSingularMessageField(value: &self._activity) }()
+      case 8: try { try decoder.decodeSingularMessageField(value: &self._publishedSessions) }()
       default: break
       }
     }
@@ -5850,6 +5871,9 @@ nonisolated extension Hermesh_Relay_V1_OwnerUpdate: SwiftProtobuf.Message, Swift
     try { if let v = self._activity {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
     } }()
+    try { if let v = self._publishedSessions {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -5861,6 +5885,7 @@ nonisolated extension Hermesh_Relay_V1_OwnerUpdate: SwiftProtobuf.Message, Swift
     if lhs._shares != rhs._shares {return false}
     if lhs._sharedWithMe != rhs._sharedWithMe {return false}
     if lhs._activity != rhs._activity {return false}
+    if lhs._publishedSessions != rhs._publishedSessions {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

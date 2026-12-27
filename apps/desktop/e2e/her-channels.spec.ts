@@ -176,7 +176,7 @@ test("Her's chat channels: the card, the pages, adding one, and the places' conv
   // The hover card says where the place is.
   await front.hover();
   const hover = page.getByTestId("session-hover-card");
-  await expect(hover).toContainText(/Telegram · 群 · (her-server|owner-mac|linux-her)/);
+  await expect(hover).toContainText(/Telegram · 群 · (her-server|本机|linux-her)/);
   await expect(hover.locator(".shover-logo .ch-mark")).toHaveAttribute("data-kind", "telegram");
   await snap(page, "channels-session-hover");
   await expect(front.locator(".dot-u")).toHaveCount(0);

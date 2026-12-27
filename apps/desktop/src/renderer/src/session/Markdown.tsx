@@ -36,6 +36,8 @@ const SourceContext = createContext("");
 const BasePathContext = createContext("");
 const ModeContext = createContext<"chat" | "document" | "compact">("chat");
 
+type MarkdownProps = { text: string; streaming?: boolean; mode?: "chat" | "document" | "compact"; basePath?: string };
+
 /**
  * An agent's reply or document as GitHub Flavored Markdown with safe GFM HTML, formulas, diagrams,
  * callouts and footnotes, rendered as React elements (non-HTML `<Type>` stays text, external images
@@ -44,7 +46,18 @@ const ModeContext = createContext<"chat" | "document" | "compact">("chat");
  * memoized, and the block still being written is closed (remend) so nothing shows as raw Markdown
  * on its way (docs/reply-streaming.md); document-scoped references take the whole-document path.
  */
-export function Markdown({ text, streaming = false, mode = "chat", basePath = "" }: { text: string; streaming?: boolean; mode?: "chat" | "document" | "compact"; basePath?: string }) {
+export function Markdown({ text, streaming = false, mode = "chat", basePath = "" }: MarkdownProps) {
+  // Splitting into blocks parses too, outside every block's own boundary: failing there must not take the window down.
+  return (
+    <div className="md sel-text" data-mode={mode}>
+      <RenderBoundary source={text}>
+        <MarkdownBlocks text={text} streaming={streaming} mode={mode} basePath={basePath} />
+      </RenderBoundary>
+    </div>
+  );
+}
+
+function MarkdownBlocks({ text, streaming, mode, basePath }: Required<MarkdownProps>) {
   const { t } = useTranslation("session");
   const footnoteLabel = t("markdown.footnotes");
   const footnoteBackLabel = t("markdown.backToReference");
@@ -77,31 +90,29 @@ export function Markdown({ text, streaming = false, mode = "chat", basePath = ""
       <ModeContext.Provider value={mode}>
         <BasePathContext.Provider value={basePath}>
           <ReplyImagesContext.Provider value={prepared.replyImages}>
-            <div className="md sel-text" data-mode={mode}>
-              {prepared.entries.map((entry) =>
-                entry.kind === "images" ? (
-                  <SessionImageSlot key={`imgs:${entry.id}`} raw={entry.raw} />
-                ) : (
-                  <Block
-                    key={entry.block.id}
-                    text={entry.block.text}
-                    pending={entry.block.pending}
-                    features={entry.features}
-                    animate={animate}
-                    prefix={prefix}
-                    offset={entry.block.id}
-                    mode={mode}
-                    inSession={inSession}
-                    basePath={basePath}
-                    explicitKey={prepared.explicitKey}
-                    allowedLinksKey={prepared.blockAllowedLinks[entry.idx] ?? ""}
-                    gitCtx={effectiveGitCtx}
-                    footnoteLabel={footnoteLabel}
-                    footnoteBackLabel={footnoteBackLabel}
-                  />
-                ),
-              )}
-            </div>
+            {prepared.entries.map((entry) =>
+              entry.kind === "images" ? (
+                <SessionImageSlot key={`imgs:${entry.id}`} raw={entry.raw} />
+              ) : (
+                <Block
+                  key={entry.block.id}
+                  text={entry.block.text}
+                  pending={entry.block.pending}
+                  features={entry.features}
+                  animate={animate}
+                  prefix={prefix}
+                  offset={entry.block.id}
+                  mode={mode}
+                  inSession={inSession}
+                  basePath={basePath}
+                  explicitKey={prepared.explicitKey}
+                  allowedLinksKey={prepared.blockAllowedLinks[entry.idx] ?? ""}
+                  gitCtx={effectiveGitCtx}
+                  footnoteLabel={footnoteLabel}
+                  footnoteBackLabel={footnoteBackLabel}
+                />
+              ),
+            )}
           </ReplyImagesContext.Provider>
         </BasePathContext.Provider>
       </ModeContext.Provider>

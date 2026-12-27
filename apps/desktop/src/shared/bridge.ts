@@ -20,15 +20,13 @@ export type Command =
   | "newGrant" | "addMachine" | "addProject" | "enterCode"
   | "answer" | "interrupt" | "archive" | "unarchive" | "copySessionId" | "copyDiagnostics"
   | `open:${string}` | `pairing:${string}`
-  | `searchGrant:${string}` | `searchMachine:${string}` | "undo" | "upgrade"
+  | `searchGrant:${string}` | `searchMachine:${string}` | "undo" | "closePane" | "upgrade"
   /** The Her entry at an environment: `her:<machine id>` (a notification's). */
   | `her:${string}`
-  /** Opens Remote Desktop for an environment in the main window: `screen:<machine id>`. */
-  | `screen:${string}`
   /** A request to observe a session, answered in its share panel: `share:<session id>` (a notification's, docs/collaboration.md §3.1). */
   | `share:${string}`
   /** An email invite to this account, to accept: `shareInvite:<offer id>` (a notification's, §4.10). */
-  | `shareInvite:${string}`;
+  | `shareInvite:${string}` | `publish:${string}`;
 
 export type ScreenStreamEvent =
   | { sessionKey: string; kind: "video"; key: boolean; data: Uint8Array }
@@ -94,6 +92,11 @@ export type SessionPageEvent = { kind: "link"; url: string } | { kind: "title"; 
 export type StarCheck = "starred" | "canStar" | "openWeb" | "offline";
 export type StarResult = "starred" | "opened";
 
+/** only: the session shown, when it is shown alone. */
+export type WindowPanes = { only: string | null; cols: number; rows: number };
+/** What a dragged session's picture shows. out: the pointer is outside the window. */
+export type SessionDrag = { sessionId: string; title: string; agent: string; where: string; lines: { own: boolean; text: string }[]; out: boolean };
+
 export type Bridge = {
   platform: string;
   /** The window's material shows through the sidebar (macOS's vibrancy, Windows 11's Mica). */
@@ -112,9 +115,7 @@ export type Bridge = {
   onPilotEnabled?(cb: (on: boolean) => void): () => void;
   /** Opens the pane of System Settings where the owner allows a computer use permission (main/computer.ts). */
   openComputerPermission(kind: ComputerPermission): void;
-  /** Opens Remote Desktop for an environment in the main window (from Settings). */
-  openRemoteDesktop(machineId: string): void;
-  /** Opens or focuses a standalone Remote Desktop window (#screen/<machineId>). */
+  /** Opens or focuses an environment's Remote Desktop window (#screen/<machineId>). */
   openScreenWindow(machineId: string, title: string): void;
   /** Starts a Remote Desktop stream after confirming OpenScreen in the signer. */
   startScreenStream(machineId: string, viewerName: string): Promise<string>;
@@ -124,6 +125,19 @@ export type Bridge = {
   stopScreenStream(sessionKey: string): void;
   /** Receives frames and status updates from active Remote Desktop streams in this window. */
   onScreenStream(cb: (ev: ScreenStreamEvent) => void): () => void;
+  /**
+   * A session in a window of its own (#session/<id>), the window it is dragged from left as it is. One that already
+   * shows this session alone is brought forward instead; atPointer: opened, or moved, to where the pointer is.
+   */
+  openSessionWindow(sessionId: string, atPointer?: boolean): void;
+  /** What this window's session area shows: the window's least size follows it, and a session shown alone is found again. */
+  setWindowPanes(panes: WindowPanes): void;
+  /** This window follows the pointer, until false: dragged by something that is not of its drag region. */
+  moveWindow(on: boolean): void;
+  /** A session being dragged: outside the window, a small picture of the window it would open follows the pointer. null: let go. */
+  dragSession(drag: SessionDrag | null): void;
+  /** The picture's own page: what it shows, as the drag goes on. */
+  onDragSession(cb: (drag: SessionDrag & { open: boolean }) => void): () => void;
   /** The settings window, on a tab ("grants"), optionally with an item in it selected ("env/<machine id>", "grants/<grant id>"; settingsRoute.ts). */
   openSettings(tab?: string): void;
   /** In the settings window: another tab was asked for while it is open ("grants", "env/<id>"). */
@@ -174,8 +188,10 @@ export type Bridge = {
   closeOfficeCopy(id: string): void;
   /** A session's file saved to Downloads (a number added when its name is taken), and shown there. */
   saveSessionFile(file: SessionFileRef, name: string): Promise<void>;
-  /** A session's file in Finder, when the session works on this Mac and the file is there; false otherwise. */
+  /** A session's file or folder in the system's file browser, when the session works on this computer and it is there; false otherwise. */
   revealSessionFile(file: SessionFileRef): Promise<boolean>;
+  /** A terminal in a session's folder, or in the folder its file is in, as `revealSessionFile`. */
+  openSessionFileInTerminal(file: SessionFileRef): Promise<boolean>;
   /** Saves a file from an assistant's folder on its machine to Downloads, and shows it there; `sha`: a file Her sent, from this computer's copy when it has one. */
   saveHerFile(machineId: string, botId: string, path: string, sha?: string): Promise<void>;
   /** macOS's share menu for a file from an assistant's folder, at `at` in the window (nothing elsewhere); `sha`: a file Her sent. */
@@ -330,6 +346,8 @@ export type MenuState = {
     project: string;
   };
   sidebar: boolean;
+  /** How many panes the session area shows: ⌘W closes one while there are more. */
+  panes: number;
   /** The toast offers Undo (⌘Z undoes it rather than typing). */
   undo: boolean;
 };

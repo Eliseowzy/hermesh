@@ -11,6 +11,7 @@ import (
 	v12 "github.com/hermeshai/hermesh/gen/go/hermesh/her/v1"
 	v1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
 	v11 "github.com/hermeshai/hermesh/gen/go/hermesh/machine/v1"
+	v13 "github.com/hermeshai/hermesh/gen/go/hermesh/publish/v1"
 	http "net/http"
 	strings "strings"
 )
@@ -313,6 +314,24 @@ const (
 	// LocalServiceSetAccountNameProcedure is the fully-qualified name of the LocalService's
 	// SetAccountName RPC.
 	LocalServiceSetAccountNameProcedure = "/hermesh.local.v1.LocalService/SetAccountName"
+	// LocalServicePublishSessionProcedure is the fully-qualified name of the LocalService's
+	// PublishSession RPC.
+	LocalServicePublishSessionProcedure = "/hermesh.local.v1.LocalService/PublishSession"
+	// LocalServiceUnpublishSessionProcedure is the fully-qualified name of the LocalService's
+	// UnpublishSession RPC.
+	LocalServiceUnpublishSessionProcedure = "/hermesh.local.v1.LocalService/UnpublishSession"
+	// LocalServiceSetPublishedSessionModeProcedure is the fully-qualified name of the LocalService's
+	// SetPublishedSessionMode RPC.
+	LocalServiceSetPublishedSessionModeProcedure = "/hermesh.local.v1.LocalService/SetPublishedSessionMode"
+	// LocalServiceAddPublishedSessionViewerProcedure is the fully-qualified name of the LocalService's
+	// AddPublishedSessionViewer RPC.
+	LocalServiceAddPublishedSessionViewerProcedure = "/hermesh.local.v1.LocalService/AddPublishedSessionViewer"
+	// LocalServiceRemovePublishedSessionViewerProcedure is the fully-qualified name of the
+	// LocalService's RemovePublishedSessionViewer RPC.
+	LocalServiceRemovePublishedSessionViewerProcedure = "/hermesh.local.v1.LocalService/RemovePublishedSessionViewer"
+	// LocalServiceAnswerPublishedSessionRequestProcedure is the fully-qualified name of the
+	// LocalService's AnswerPublishedSessionRequest RPC.
+	LocalServiceAnswerPublishedSessionRequestProcedure = "/hermesh.local.v1.LocalService/AnswerPublishedSessionRequest"
 )
 
 // LocalServiceClient is a client for the hermesh.local.v1.LocalService service.
@@ -560,6 +579,17 @@ type LocalServiceClient interface {
 	DropShare(context.Context, *v1.DropShareRequest) (*v1.DropShareResponse, error)
 	// SetAccountName changes the name others see this account by.
 	SetAccountName(context.Context, *v1.SetAccountNameRequest) (*v1.SetAccountNameResponse, error)
+	// Sharing a session as a web page (docs/session-web-share.md): a copy the
+	// hosted center keeps and can read. What is published comes with Watch
+	// (WatchResponse.published_sessions). PublishSession makes the copy, or
+	// renews it with the turns that ended since; it returns once the page
+	// shows it. The other calls are the center's (PublishService).
+	PublishSession(context.Context, *v1.PublishSessionRequest) (*v1.PublishSessionResponse, error)
+	UnpublishSession(context.Context, *v13.UnpublishSessionRequest) (*v13.UnpublishSessionResponse, error)
+	SetPublishedSessionMode(context.Context, *v13.SetPublishedSessionModeRequest) (*v13.SetPublishedSessionModeResponse, error)
+	AddPublishedSessionViewer(context.Context, *v13.AddPublishedSessionViewerRequest) (*v13.AddPublishedSessionViewerResponse, error)
+	RemovePublishedSessionViewer(context.Context, *v13.RemovePublishedSessionViewerRequest) (*v13.RemovePublishedSessionViewerResponse, error)
+	AnswerPublishedSessionRequest(context.Context, *v13.AnswerPublishedSessionRequestRequest) (*v13.AnswerPublishedSessionRequestResponse, error)
 }
 
 // NewLocalServiceClient constructs a client for the hermesh.local.v1.LocalService service. By
@@ -1173,111 +1203,153 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("SetAccountName")),
 			connect.WithClientOptions(opts...),
 		),
+		publishSession: connect.NewClient[v1.PublishSessionRequest, v1.PublishSessionResponse](
+			httpClient,
+			baseURL+LocalServicePublishSessionProcedure,
+			connect.WithSchema(localServiceMethods.ByName("PublishSession")),
+			connect.WithClientOptions(opts...),
+		),
+		unpublishSession: connect.NewClient[v13.UnpublishSessionRequest, v13.UnpublishSessionResponse](
+			httpClient,
+			baseURL+LocalServiceUnpublishSessionProcedure,
+			connect.WithSchema(localServiceMethods.ByName("UnpublishSession")),
+			connect.WithClientOptions(opts...),
+		),
+		setPublishedSessionMode: connect.NewClient[v13.SetPublishedSessionModeRequest, v13.SetPublishedSessionModeResponse](
+			httpClient,
+			baseURL+LocalServiceSetPublishedSessionModeProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetPublishedSessionMode")),
+			connect.WithClientOptions(opts...),
+		),
+		addPublishedSessionViewer: connect.NewClient[v13.AddPublishedSessionViewerRequest, v13.AddPublishedSessionViewerResponse](
+			httpClient,
+			baseURL+LocalServiceAddPublishedSessionViewerProcedure,
+			connect.WithSchema(localServiceMethods.ByName("AddPublishedSessionViewer")),
+			connect.WithClientOptions(opts...),
+		),
+		removePublishedSessionViewer: connect.NewClient[v13.RemovePublishedSessionViewerRequest, v13.RemovePublishedSessionViewerResponse](
+			httpClient,
+			baseURL+LocalServiceRemovePublishedSessionViewerProcedure,
+			connect.WithSchema(localServiceMethods.ByName("RemovePublishedSessionViewer")),
+			connect.WithClientOptions(opts...),
+		),
+		answerPublishedSessionRequest: connect.NewClient[v13.AnswerPublishedSessionRequestRequest, v13.AnswerPublishedSessionRequestResponse](
+			httpClient,
+			baseURL+LocalServiceAnswerPublishedSessionRequestProcedure,
+			connect.WithSchema(localServiceMethods.ByName("AnswerPublishedSessionRequest")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // localServiceClient implements LocalServiceClient.
 type localServiceClient struct {
-	getStatus                *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
-	watch                    *connect.Client[v1.WatchRequest, v1.WatchResponse]
-	listProfiles             *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
-	switchProfile            *connect.Client[v1.SwitchProfileRequest, v1.SwitchProfileResponse]
-	addProfile               *connect.Client[v1.AddProfileRequest, v1.AddProfileResponse]
-	signOut                  *connect.Client[v1.SignOutRequest, v1.SignOutResponse]
-	signIn                   *connect.Client[v1.SignInRequest, v1.SignInResponse]
-	setup                    *connect.Client[v1.SetupRequest, v1.SetupResponse]
-	requestJoin              *connect.Client[v1.RequestJoinRequest, v1.RequestJoinResponse]
-	waitJoin                 *connect.Client[v1.WaitJoinRequest, v1.WaitJoinResponse]
-	confirmJoin              *connect.Client[v1.ConfirmJoinRequest, v1.ConfirmJoinResponse]
-	listDevices              *connect.Client[v1.ListDevicesRequest, v1.ListDevicesResponse]
-	approveDevicePairing     *connect.Client[v1.ApproveDevicePairingRequest, v1.ApproveDevicePairingResponse]
-	removeDevice             *connect.Client[v1.RemoveDeviceRequest, v1.RemoveDeviceResponse]
-	leave                    *connect.Client[v1.LeaveRequest, v1.LeaveResponse]
-	eraseEverything          *connect.Client[v1.EraseEverythingRequest, v1.EraseEverythingResponse]
-	eraseStatus              *connect.Client[v1.EraseStatusRequest, v1.EraseStatusResponse]
-	finishErase              *connect.Client[v1.FinishEraseRequest, v1.FinishEraseResponse]
-	watchSigningRequests     *connect.Client[v1.WatchSigningRequestsRequest, v1.SigningRequest]
-	completeSigningRequest   *connect.Client[v1.CompleteSigningRequestRequest, v1.CompleteSigningRequestResponse]
-	showSigner               *connect.Client[v1.ShowSignerRequest, v1.ShowSignerResponse]
-	setLocalMachine          *connect.Client[v1.SetLocalMachineRequest, v1.SetLocalMachineResponse]
-	lookupPairing            *connect.Client[v1.LookupPairingRequest, v1.LookupPairingResponse]
-	listPairingRequests      *connect.Client[v1.ListPairingRequestsRequest, v1.ListPairingRequestsResponse]
-	createJoinInvite         *connect.Client[v1.CreateJoinInviteRequest, v1.CreateJoinInviteResponse]
-	approveMachinePairing    *connect.Client[v1.ApproveMachinePairingRequest, v1.ApproveMachinePairingResponse]
-	approveClientPairing     *connect.Client[v1.ApproveClientPairingRequest, v1.ApproveClientPairingResponse]
-	listMachines             *connect.Client[v1.ListMachinesRequest, v1.ListMachinesResponse]
-	renameMachine            *connect.Client[v1.RenameMachineRequest, v1.RenameMachineResponse]
-	setMachinePaused         *connect.Client[v1.SetMachinePausedRequest, v1.SetMachinePausedResponse]
-	updateMachine            *connect.Client[v1.UpdateMachineRequest, v1.UpdateMachineResponse]
-	reportLocalUpdate        *connect.Client[v1.ReportLocalUpdateRequest, v1.ReportLocalUpdateResponse]
-	maintainProvider         *connect.Client[v1.MaintainProviderRequest, v1.MaintainProviderResponse]
-	setAgentDefaults         *connect.Client[v1.SetAgentDefaultsRequest, v1.SetAgentDefaultsResponse]
-	setAgentEnabled          *connect.Client[v1.SetAgentEnabledRequest, v1.SetAgentEnabledResponse]
-	setNetworkProxy          *connect.Client[v1.SetNetworkProxyRequest, v1.SetNetworkProxyResponse]
-	testNetworkProxy         *connect.Client[v1.TestNetworkProxyRequest, v11.TestNetworkProxyResponse]
-	resolveTerminalProxyEnv  *connect.Client[v1.ResolveTerminalProxyEnvRequest, v1.ResolveTerminalProxyEnvResponse]
-	removeMachine            *connect.Client[v1.RemoveMachineRequest, v1.RemoveMachineResponse]
-	checkAgents              *connect.Client[v1.CheckAgentsRequest, v1.CheckAgentsResponse]
-	listMachineRepos         *connect.Client[v1.ListMachineReposRequest, v1.ListMachineReposResponse]
-	listMachineFolders       *connect.Client[v1.ListMachineFoldersRequest, v11.ListFoldersResponse]
-	createMachineFolder      *connect.Client[v1.CreateMachineFolderRequest, v1.CreateMachineFolderResponse]
-	setMachineMaxRuntimeMode *connect.Client[v1.SetMachineMaxRuntimeModeRequest, v1.SetMachineMaxRuntimeModeResponse]
-	testMachineAgent         *connect.Client[v1.TestMachineAgentRequest, v11.TestAgentResponse]
-	getDiagnostics           *connect.Client[v1.GetDiagnosticsRequest, v1.GetDiagnosticsResponse]
-	listWorkspaces           *connect.Client[v1.ListWorkspacesRequest, v11.ListWorkspacesResponse]
-	releaseWorkspaces        *connect.Client[v1.ReleaseWorkspacesRequest, v11.ReleaseWorkspacesResponse]
-	setWorkspacePolicy       *connect.Client[v1.SetWorkspacePolicyRequest, v1.SetWorkspacePolicyResponse]
-	setHer                   *connect.Client[v1.SetHerRequest, v1.SetHerResponse]
-	setHerAssistantMode      *connect.Client[v1.SetHerAssistantModeRequest, v1.SetHerAssistantModeResponse]
-	setHerCommandConnector   *connect.Client[v1.SetHerCommandConnectorRequest, v1.SetHerCommandConnectorResponse]
-	herOpen                  *connect.Client[v1.HerOpenRequest, v12.OpenEvent]
-	herCall                  *connect.Client[v1.HerCallRequest, v12.CallResponse]
-	herSend                  *connect.Client[v1.HerSendRequest, v1.HerSendResponse]
-	listHerWaiting           *connect.Client[v1.ListHerWaitingRequest, v1.ListHerWaitingResponse]
-	deleteHerWaiting         *connect.Client[v1.DeleteHerWaitingRequest, v1.DeleteHerWaitingResponse]
-	getHerConversation       *connect.Client[v1.GetHerConversationRequest, v1.GetHerConversationResponse]
-	herUpload                *connect.Client[v1.HerUploadRequest, v1.HerUploadResponse]
-	herDownload              *connect.Client[v1.HerDownloadRequest, v1.HerDownloadResponse]
-	getHerConsole            *connect.Client[v1.GetHerConsoleRequest, v1.GetHerConsoleResponse]
-	stopScreen               *connect.Client[v1.StopScreenRequest, v1.StopScreenResponse]
-	setScreenPolicy          *connect.Client[v1.SetScreenPolicyRequest, v1.SetScreenPolicyResponse]
-	promptScreenPermission   *connect.Client[v1.PromptScreenPermissionRequest, v1.PromptScreenPermissionResponse]
-	openScreenTicket         *connect.Client[v1.OpenScreenTicketRequest, v1.OpenScreenTicketResponse]
-	listProjects             *connect.Client[v1.ListProjectsRequest, v1.ListProjectsResponse]
-	addProject               *connect.Client[v1.AddProjectRequest, v1.AddProjectResponse]
-	removeProject            *connect.Client[v1.RemoveProjectRequest, v1.RemoveProjectResponse]
-	setProjectGroup          *connect.Client[v1.SetProjectGroupRequest, v1.SetProjectGroupResponse]
-	listProjectPictures      *connect.Client[v1.ListProjectPicturesRequest, v11.ListProjectPicturesResponse]
-	getProjectPicture        *connect.Client[v1.GetProjectPictureRequest, v11.ProjectPicture]
-	setProjectIcon           *connect.Client[v1.SetProjectIconRequest, v11.SetProjectIconResponse]
-	listClients              *connect.Client[v1.ListClientsRequest, v1.ListClientsResponse]
-	updateClient             *connect.Client[v1.UpdateClientRequest, v1.UpdateClientResponse]
-	renameClient             *connect.Client[v1.RenameClientRequest, v1.RenameClientResponse]
-	revokeClient             *connect.Client[v1.RevokeClientRequest, v1.RevokeClientResponse]
-	setMCPAllowed            *connect.Client[v1.SetMCPAllowedRequest, v1.SetMCPAllowedResponse]
-	listWakes                *connect.Client[v1.ListWakesRequest, v1.ListWakesResponse]
-	setWake                  *connect.Client[v1.SetWakeRequest, v1.SetWakeResponse]
-	checkWake                *connect.Client[v1.CheckWakeRequest, v1.CheckWakeResponse]
-	clearWake                *connect.Client[v1.ClearWakeRequest, v1.ClearWakeResponse]
-	openWakeLink             *connect.Client[v1.OpenWakeLinkRequest, v1.OpenWakeLinkResponse]
-	listSessions             *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
-	watchSessions            *connect.Client[v1.WatchSessionsRequest, v1.WatchSessionsResponse]
-	queryWork                *connect.Client[v1.QueryWorkRequest, v1.QueryWorkResponse]
-	registerPush             *connect.Client[v1.RegisterPushRequest, v1.RegisterPushResponse]
-	reportActivity           *connect.Client[v1.ReportActivityRequest, v1.ReportActivityResponse]
-	migrateSession           *connect.Client[v1.MigrateSessionRequest, v1.MigrateSessionProgress]
-	cancelSessionMigration   *connect.Client[v1.CancelSessionMigrationRequest, v1.CancelSessionMigrationResponse]
-	createShareInvite        *connect.Client[v1.CreateShareInviteRequest, v1.CreateShareInviteResponse]
-	approveShareRequest      *connect.Client[v1.ApproveShareRequestRequest, v1.ApproveShareRequestResponse]
-	declineShareRequest      *connect.Client[v1.DeclineShareRequestRequest, v1.DeclineShareRequestResponse]
-	revokeShare              *connect.Client[v1.RevokeShareRequest, v1.RevokeShareResponse]
-	changeShare              *connect.Client[v1.ChangeShareRequest, v1.ChangeShareResponse]
-	listSessionModels        *connect.Client[v11.ListSessionModelsRequest, v11.ListSessionModelsResponse]
-	inviteShareByEmail       *connect.Client[v1.InviteShareByEmailRequest, v1.InviteShareByEmailResponse]
-	previewShareInvite       *connect.Client[v1.PreviewShareInviteRequest, v1.PreviewShareInviteResponse]
-	acceptShareInvite        *connect.Client[v1.AcceptShareInviteRequest, v1.AcceptShareInviteResponse]
-	dropShare                *connect.Client[v1.DropShareRequest, v1.DropShareResponse]
-	setAccountName           *connect.Client[v1.SetAccountNameRequest, v1.SetAccountNameResponse]
+	getStatus                     *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
+	watch                         *connect.Client[v1.WatchRequest, v1.WatchResponse]
+	listProfiles                  *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
+	switchProfile                 *connect.Client[v1.SwitchProfileRequest, v1.SwitchProfileResponse]
+	addProfile                    *connect.Client[v1.AddProfileRequest, v1.AddProfileResponse]
+	signOut                       *connect.Client[v1.SignOutRequest, v1.SignOutResponse]
+	signIn                        *connect.Client[v1.SignInRequest, v1.SignInResponse]
+	setup                         *connect.Client[v1.SetupRequest, v1.SetupResponse]
+	requestJoin                   *connect.Client[v1.RequestJoinRequest, v1.RequestJoinResponse]
+	waitJoin                      *connect.Client[v1.WaitJoinRequest, v1.WaitJoinResponse]
+	confirmJoin                   *connect.Client[v1.ConfirmJoinRequest, v1.ConfirmJoinResponse]
+	listDevices                   *connect.Client[v1.ListDevicesRequest, v1.ListDevicesResponse]
+	approveDevicePairing          *connect.Client[v1.ApproveDevicePairingRequest, v1.ApproveDevicePairingResponse]
+	removeDevice                  *connect.Client[v1.RemoveDeviceRequest, v1.RemoveDeviceResponse]
+	leave                         *connect.Client[v1.LeaveRequest, v1.LeaveResponse]
+	eraseEverything               *connect.Client[v1.EraseEverythingRequest, v1.EraseEverythingResponse]
+	eraseStatus                   *connect.Client[v1.EraseStatusRequest, v1.EraseStatusResponse]
+	finishErase                   *connect.Client[v1.FinishEraseRequest, v1.FinishEraseResponse]
+	watchSigningRequests          *connect.Client[v1.WatchSigningRequestsRequest, v1.SigningRequest]
+	completeSigningRequest        *connect.Client[v1.CompleteSigningRequestRequest, v1.CompleteSigningRequestResponse]
+	showSigner                    *connect.Client[v1.ShowSignerRequest, v1.ShowSignerResponse]
+	setLocalMachine               *connect.Client[v1.SetLocalMachineRequest, v1.SetLocalMachineResponse]
+	lookupPairing                 *connect.Client[v1.LookupPairingRequest, v1.LookupPairingResponse]
+	listPairingRequests           *connect.Client[v1.ListPairingRequestsRequest, v1.ListPairingRequestsResponse]
+	createJoinInvite              *connect.Client[v1.CreateJoinInviteRequest, v1.CreateJoinInviteResponse]
+	approveMachinePairing         *connect.Client[v1.ApproveMachinePairingRequest, v1.ApproveMachinePairingResponse]
+	approveClientPairing          *connect.Client[v1.ApproveClientPairingRequest, v1.ApproveClientPairingResponse]
+	listMachines                  *connect.Client[v1.ListMachinesRequest, v1.ListMachinesResponse]
+	renameMachine                 *connect.Client[v1.RenameMachineRequest, v1.RenameMachineResponse]
+	setMachinePaused              *connect.Client[v1.SetMachinePausedRequest, v1.SetMachinePausedResponse]
+	updateMachine                 *connect.Client[v1.UpdateMachineRequest, v1.UpdateMachineResponse]
+	reportLocalUpdate             *connect.Client[v1.ReportLocalUpdateRequest, v1.ReportLocalUpdateResponse]
+	maintainProvider              *connect.Client[v1.MaintainProviderRequest, v1.MaintainProviderResponse]
+	setAgentDefaults              *connect.Client[v1.SetAgentDefaultsRequest, v1.SetAgentDefaultsResponse]
+	setAgentEnabled               *connect.Client[v1.SetAgentEnabledRequest, v1.SetAgentEnabledResponse]
+	setNetworkProxy               *connect.Client[v1.SetNetworkProxyRequest, v1.SetNetworkProxyResponse]
+	testNetworkProxy              *connect.Client[v1.TestNetworkProxyRequest, v11.TestNetworkProxyResponse]
+	resolveTerminalProxyEnv       *connect.Client[v1.ResolveTerminalProxyEnvRequest, v1.ResolveTerminalProxyEnvResponse]
+	removeMachine                 *connect.Client[v1.RemoveMachineRequest, v1.RemoveMachineResponse]
+	checkAgents                   *connect.Client[v1.CheckAgentsRequest, v1.CheckAgentsResponse]
+	listMachineRepos              *connect.Client[v1.ListMachineReposRequest, v1.ListMachineReposResponse]
+	listMachineFolders            *connect.Client[v1.ListMachineFoldersRequest, v11.ListFoldersResponse]
+	createMachineFolder           *connect.Client[v1.CreateMachineFolderRequest, v1.CreateMachineFolderResponse]
+	setMachineMaxRuntimeMode      *connect.Client[v1.SetMachineMaxRuntimeModeRequest, v1.SetMachineMaxRuntimeModeResponse]
+	testMachineAgent              *connect.Client[v1.TestMachineAgentRequest, v11.TestAgentResponse]
+	getDiagnostics                *connect.Client[v1.GetDiagnosticsRequest, v1.GetDiagnosticsResponse]
+	listWorkspaces                *connect.Client[v1.ListWorkspacesRequest, v11.ListWorkspacesResponse]
+	releaseWorkspaces             *connect.Client[v1.ReleaseWorkspacesRequest, v11.ReleaseWorkspacesResponse]
+	setWorkspacePolicy            *connect.Client[v1.SetWorkspacePolicyRequest, v1.SetWorkspacePolicyResponse]
+	setHer                        *connect.Client[v1.SetHerRequest, v1.SetHerResponse]
+	setHerAssistantMode           *connect.Client[v1.SetHerAssistantModeRequest, v1.SetHerAssistantModeResponse]
+	setHerCommandConnector        *connect.Client[v1.SetHerCommandConnectorRequest, v1.SetHerCommandConnectorResponse]
+	herOpen                       *connect.Client[v1.HerOpenRequest, v12.OpenEvent]
+	herCall                       *connect.Client[v1.HerCallRequest, v12.CallResponse]
+	herSend                       *connect.Client[v1.HerSendRequest, v1.HerSendResponse]
+	listHerWaiting                *connect.Client[v1.ListHerWaitingRequest, v1.ListHerWaitingResponse]
+	deleteHerWaiting              *connect.Client[v1.DeleteHerWaitingRequest, v1.DeleteHerWaitingResponse]
+	getHerConversation            *connect.Client[v1.GetHerConversationRequest, v1.GetHerConversationResponse]
+	herUpload                     *connect.Client[v1.HerUploadRequest, v1.HerUploadResponse]
+	herDownload                   *connect.Client[v1.HerDownloadRequest, v1.HerDownloadResponse]
+	getHerConsole                 *connect.Client[v1.GetHerConsoleRequest, v1.GetHerConsoleResponse]
+	stopScreen                    *connect.Client[v1.StopScreenRequest, v1.StopScreenResponse]
+	setScreenPolicy               *connect.Client[v1.SetScreenPolicyRequest, v1.SetScreenPolicyResponse]
+	promptScreenPermission        *connect.Client[v1.PromptScreenPermissionRequest, v1.PromptScreenPermissionResponse]
+	openScreenTicket              *connect.Client[v1.OpenScreenTicketRequest, v1.OpenScreenTicketResponse]
+	listProjects                  *connect.Client[v1.ListProjectsRequest, v1.ListProjectsResponse]
+	addProject                    *connect.Client[v1.AddProjectRequest, v1.AddProjectResponse]
+	removeProject                 *connect.Client[v1.RemoveProjectRequest, v1.RemoveProjectResponse]
+	setProjectGroup               *connect.Client[v1.SetProjectGroupRequest, v1.SetProjectGroupResponse]
+	listProjectPictures           *connect.Client[v1.ListProjectPicturesRequest, v11.ListProjectPicturesResponse]
+	getProjectPicture             *connect.Client[v1.GetProjectPictureRequest, v11.ProjectPicture]
+	setProjectIcon                *connect.Client[v1.SetProjectIconRequest, v11.SetProjectIconResponse]
+	listClients                   *connect.Client[v1.ListClientsRequest, v1.ListClientsResponse]
+	updateClient                  *connect.Client[v1.UpdateClientRequest, v1.UpdateClientResponse]
+	renameClient                  *connect.Client[v1.RenameClientRequest, v1.RenameClientResponse]
+	revokeClient                  *connect.Client[v1.RevokeClientRequest, v1.RevokeClientResponse]
+	setMCPAllowed                 *connect.Client[v1.SetMCPAllowedRequest, v1.SetMCPAllowedResponse]
+	listWakes                     *connect.Client[v1.ListWakesRequest, v1.ListWakesResponse]
+	setWake                       *connect.Client[v1.SetWakeRequest, v1.SetWakeResponse]
+	checkWake                     *connect.Client[v1.CheckWakeRequest, v1.CheckWakeResponse]
+	clearWake                     *connect.Client[v1.ClearWakeRequest, v1.ClearWakeResponse]
+	openWakeLink                  *connect.Client[v1.OpenWakeLinkRequest, v1.OpenWakeLinkResponse]
+	listSessions                  *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
+	watchSessions                 *connect.Client[v1.WatchSessionsRequest, v1.WatchSessionsResponse]
+	queryWork                     *connect.Client[v1.QueryWorkRequest, v1.QueryWorkResponse]
+	registerPush                  *connect.Client[v1.RegisterPushRequest, v1.RegisterPushResponse]
+	reportActivity                *connect.Client[v1.ReportActivityRequest, v1.ReportActivityResponse]
+	migrateSession                *connect.Client[v1.MigrateSessionRequest, v1.MigrateSessionProgress]
+	cancelSessionMigration        *connect.Client[v1.CancelSessionMigrationRequest, v1.CancelSessionMigrationResponse]
+	createShareInvite             *connect.Client[v1.CreateShareInviteRequest, v1.CreateShareInviteResponse]
+	approveShareRequest           *connect.Client[v1.ApproveShareRequestRequest, v1.ApproveShareRequestResponse]
+	declineShareRequest           *connect.Client[v1.DeclineShareRequestRequest, v1.DeclineShareRequestResponse]
+	revokeShare                   *connect.Client[v1.RevokeShareRequest, v1.RevokeShareResponse]
+	changeShare                   *connect.Client[v1.ChangeShareRequest, v1.ChangeShareResponse]
+	listSessionModels             *connect.Client[v11.ListSessionModelsRequest, v11.ListSessionModelsResponse]
+	inviteShareByEmail            *connect.Client[v1.InviteShareByEmailRequest, v1.InviteShareByEmailResponse]
+	previewShareInvite            *connect.Client[v1.PreviewShareInviteRequest, v1.PreviewShareInviteResponse]
+	acceptShareInvite             *connect.Client[v1.AcceptShareInviteRequest, v1.AcceptShareInviteResponse]
+	dropShare                     *connect.Client[v1.DropShareRequest, v1.DropShareResponse]
+	setAccountName                *connect.Client[v1.SetAccountNameRequest, v1.SetAccountNameResponse]
+	publishSession                *connect.Client[v1.PublishSessionRequest, v1.PublishSessionResponse]
+	unpublishSession              *connect.Client[v13.UnpublishSessionRequest, v13.UnpublishSessionResponse]
+	setPublishedSessionMode       *connect.Client[v13.SetPublishedSessionModeRequest, v13.SetPublishedSessionModeResponse]
+	addPublishedSessionViewer     *connect.Client[v13.AddPublishedSessionViewerRequest, v13.AddPublishedSessionViewerResponse]
+	removePublishedSessionViewer  *connect.Client[v13.RemovePublishedSessionViewerRequest, v13.RemovePublishedSessionViewerResponse]
+	answerPublishedSessionRequest *connect.Client[v13.AnswerPublishedSessionRequestRequest, v13.AnswerPublishedSessionRequestResponse]
 }
 
 // GetStatus calls hermesh.local.v1.LocalService.GetStatus.
@@ -2160,6 +2232,60 @@ func (c *localServiceClient) SetAccountName(ctx context.Context, req *v1.SetAcco
 	return nil, err
 }
 
+// PublishSession calls hermesh.local.v1.LocalService.PublishSession.
+func (c *localServiceClient) PublishSession(ctx context.Context, req *v1.PublishSessionRequest) (*v1.PublishSessionResponse, error) {
+	response, err := c.publishSession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// UnpublishSession calls hermesh.local.v1.LocalService.UnpublishSession.
+func (c *localServiceClient) UnpublishSession(ctx context.Context, req *v13.UnpublishSessionRequest) (*v13.UnpublishSessionResponse, error) {
+	response, err := c.unpublishSession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetPublishedSessionMode calls hermesh.local.v1.LocalService.SetPublishedSessionMode.
+func (c *localServiceClient) SetPublishedSessionMode(ctx context.Context, req *v13.SetPublishedSessionModeRequest) (*v13.SetPublishedSessionModeResponse, error) {
+	response, err := c.setPublishedSessionMode.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// AddPublishedSessionViewer calls hermesh.local.v1.LocalService.AddPublishedSessionViewer.
+func (c *localServiceClient) AddPublishedSessionViewer(ctx context.Context, req *v13.AddPublishedSessionViewerRequest) (*v13.AddPublishedSessionViewerResponse, error) {
+	response, err := c.addPublishedSessionViewer.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// RemovePublishedSessionViewer calls hermesh.local.v1.LocalService.RemovePublishedSessionViewer.
+func (c *localServiceClient) RemovePublishedSessionViewer(ctx context.Context, req *v13.RemovePublishedSessionViewerRequest) (*v13.RemovePublishedSessionViewerResponse, error) {
+	response, err := c.removePublishedSessionViewer.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// AnswerPublishedSessionRequest calls hermesh.local.v1.LocalService.AnswerPublishedSessionRequest.
+func (c *localServiceClient) AnswerPublishedSessionRequest(ctx context.Context, req *v13.AnswerPublishedSessionRequestRequest) (*v13.AnswerPublishedSessionRequestResponse, error) {
+	response, err := c.answerPublishedSessionRequest.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // LocalServiceHandler is an implementation of the hermesh.local.v1.LocalService service.
 type LocalServiceHandler interface {
 	GetStatus(context.Context, *v1.GetStatusRequest) (*v1.GetStatusResponse, error)
@@ -2405,6 +2531,17 @@ type LocalServiceHandler interface {
 	DropShare(context.Context, *v1.DropShareRequest) (*v1.DropShareResponse, error)
 	// SetAccountName changes the name others see this account by.
 	SetAccountName(context.Context, *v1.SetAccountNameRequest) (*v1.SetAccountNameResponse, error)
+	// Sharing a session as a web page (docs/session-web-share.md): a copy the
+	// hosted center keeps and can read. What is published comes with Watch
+	// (WatchResponse.published_sessions). PublishSession makes the copy, or
+	// renews it with the turns that ended since; it returns once the page
+	// shows it. The other calls are the center's (PublishService).
+	PublishSession(context.Context, *v1.PublishSessionRequest) (*v1.PublishSessionResponse, error)
+	UnpublishSession(context.Context, *v13.UnpublishSessionRequest) (*v13.UnpublishSessionResponse, error)
+	SetPublishedSessionMode(context.Context, *v13.SetPublishedSessionModeRequest) (*v13.SetPublishedSessionModeResponse, error)
+	AddPublishedSessionViewer(context.Context, *v13.AddPublishedSessionViewerRequest) (*v13.AddPublishedSessionViewerResponse, error)
+	RemovePublishedSessionViewer(context.Context, *v13.RemovePublishedSessionViewerRequest) (*v13.RemovePublishedSessionViewerResponse, error)
+	AnswerPublishedSessionRequest(context.Context, *v13.AnswerPublishedSessionRequestRequest) (*v13.AnswerPublishedSessionRequestResponse, error)
 }
 
 // NewLocalServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -3014,6 +3151,42 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("SetAccountName")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServicePublishSessionHandler := connect.NewUnaryHandlerSimple(
+		LocalServicePublishSessionProcedure,
+		svc.PublishSession,
+		connect.WithSchema(localServiceMethods.ByName("PublishSession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceUnpublishSessionHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceUnpublishSessionProcedure,
+		svc.UnpublishSession,
+		connect.WithSchema(localServiceMethods.ByName("UnpublishSession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSetPublishedSessionModeHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetPublishedSessionModeProcedure,
+		svc.SetPublishedSessionMode,
+		connect.WithSchema(localServiceMethods.ByName("SetPublishedSessionMode")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceAddPublishedSessionViewerHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceAddPublishedSessionViewerProcedure,
+		svc.AddPublishedSessionViewer,
+		connect.WithSchema(localServiceMethods.ByName("AddPublishedSessionViewer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceRemovePublishedSessionViewerHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceRemovePublishedSessionViewerProcedure,
+		svc.RemovePublishedSessionViewer,
+		connect.WithSchema(localServiceMethods.ByName("RemovePublishedSessionViewer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceAnswerPublishedSessionRequestHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceAnswerPublishedSessionRequestProcedure,
+		svc.AnswerPublishedSessionRequest,
+		connect.WithSchema(localServiceMethods.ByName("AnswerPublishedSessionRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/hermesh.local.v1.LocalService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LocalServiceGetStatusProcedure:
@@ -3216,6 +3389,18 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceDropShareHandler.ServeHTTP(w, r)
 		case LocalServiceSetAccountNameProcedure:
 			localServiceSetAccountNameHandler.ServeHTTP(w, r)
+		case LocalServicePublishSessionProcedure:
+			localServicePublishSessionHandler.ServeHTTP(w, r)
+		case LocalServiceUnpublishSessionProcedure:
+			localServiceUnpublishSessionHandler.ServeHTTP(w, r)
+		case LocalServiceSetPublishedSessionModeProcedure:
+			localServiceSetPublishedSessionModeHandler.ServeHTTP(w, r)
+		case LocalServiceAddPublishedSessionViewerProcedure:
+			localServiceAddPublishedSessionViewerHandler.ServeHTTP(w, r)
+		case LocalServiceRemovePublishedSessionViewerProcedure:
+			localServiceRemovePublishedSessionViewerHandler.ServeHTTP(w, r)
+		case LocalServiceAnswerPublishedSessionRequestProcedure:
+			localServiceAnswerPublishedSessionRequestHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -3623,4 +3808,28 @@ func (UnimplementedLocalServiceHandler) DropShare(context.Context, *v1.DropShare
 
 func (UnimplementedLocalServiceHandler) SetAccountName(context.Context, *v1.SetAccountNameRequest) (*v1.SetAccountNameResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.SetAccountName is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) PublishSession(context.Context, *v1.PublishSessionRequest) (*v1.PublishSessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.PublishSession is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) UnpublishSession(context.Context, *v13.UnpublishSessionRequest) (*v13.UnpublishSessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.UnpublishSession is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetPublishedSessionMode(context.Context, *v13.SetPublishedSessionModeRequest) (*v13.SetPublishedSessionModeResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.SetPublishedSessionMode is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) AddPublishedSessionViewer(context.Context, *v13.AddPublishedSessionViewerRequest) (*v13.AddPublishedSessionViewerResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.AddPublishedSessionViewer is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) RemovePublishedSessionViewer(context.Context, *v13.RemovePublishedSessionViewerRequest) (*v13.RemovePublishedSessionViewerResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.RemovePublishedSessionViewer is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) AnswerPublishedSessionRequest(context.Context, *v13.AnswerPublishedSessionRequestRequest) (*v13.AnswerPublishedSessionRequestResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.local.v1.LocalService.AnswerPublishedSessionRequest is not implemented"))
 }

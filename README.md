@@ -275,7 +275,7 @@ A Mac or Windows PC can serve as both a trusted device and an execution machine 
 
 ## Supported agents
 
-**Models for Her:** DeepSeek, OpenAI, Anthropic, Google Gemini, OpenRouter, Qwen, Kimi, Zhipu GLM, the providers' Token Plans, a ChatGPT subscription, a local Ollama, or any compatible service. See [Models](her/docs/cli/models.md).
+**Models for Her:** DeepSeek, OpenAI, Anthropic, Google Gemini, OpenRouter, TrustedRouter, Qwen, Kimi, Zhipu GLM, the providers' Token Plans, a ChatGPT subscription, a local Ollama, or any compatible service. See [Models](her/docs/cli/models.md).
 
 **Orchestrating agents (task dispatchers):** Her, and any MCP-compatible assistant (ChatGPT, Claude.ai, Grok Bot, Muse, Cursor) or any agent capable of invoking the `hermesh` CLI.
 

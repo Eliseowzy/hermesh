@@ -973,6 +973,9 @@ func TestSharingUnavailableOnASelfHostedRelay(t *testing.T) {
 	if info.Hosted || info.Sharing {
 		t.Fatalf("the self-hosted relay says hosted=%v sharing=%v", info.Hosted, info.Sharing)
 	}
+	if !o.Status().SelfHosted {
+		t.Fatal("the status does not say the relay is the owner's own")
+	}
 	// A screen that opens now is told sharing is not available.
 	lsrv := httptest.NewServer(d.LocalHandler())
 	t.Cleanup(lsrv.Close)

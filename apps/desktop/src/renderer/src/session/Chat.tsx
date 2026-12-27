@@ -1,3 +1,4 @@
+import { BringBack } from "./side/bringBack";
 import { PdfCards } from "../PdfChat";
 import { splitPdf, type PdfQuote } from "../pdfContext";
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from "react";
@@ -29,7 +30,7 @@ import { Code } from "./Code";
 import { Markdown } from "./Markdown";
 import { TerminalOutput } from "./TerminalOutput";
 import { FilesHomeContext, FilesRunContext, sizeText, useFileInfo } from "./files/files";
-import { fileMenu, openSessionFile } from "./files/open";
+import { attachmentMenu, fileMenu, openSessionFile } from "./files/open";
 import { partialInput, partialOutput, useToolInput, useToolOutput } from "./output";
 import { BubbleText } from "./BubbleText";
 import { useRowKept, useRowState } from "./useRowState";
@@ -645,7 +646,7 @@ function RowView({ it, rowKey, end, copyText, live, sessionId, machineId, provid
     case "workspace":
       return <WorkspaceLine id={rowKey} row={it} />;
     case "notice":
-      return <div className="tnote">{t("chat.forkedCopy")}</div>;
+      return <div className="tnote">{t(it.code === "context_compacted" ? "chat.contextCompacted" : "chat.forkedCopy")}</div>;
     case "modelSwitch":
       return <ModelSwitchLine row={it} machineId={machineId} providers={providers} />;
     case "migration":
@@ -715,6 +716,7 @@ function MigrationDivider({ row, sessionId }: { row: MigrationRow; sessionId: st
 }
 
 function UserAttachments({ attachments, sessionId, machineId, pdf }: { pdf: PdfQuote[]; attachments: AttachmentRef[]; sessionId?: string; machineId?: string }) {
+  const stRef = useStoreRef();
   const urls = useSyncExternalStore(subscribeAttachments, attachmentSnapshot);
   useEffect(() => {
     for (const a of attachments) {
@@ -731,9 +733,10 @@ function UserAttachments({ attachments, sessionId, machineId, pdf }: { pdf: PdfQ
   const files = attachments.filter(a => !region(a));
   // A picture, the Lightbox (one that could not be read too: it says why there, and tries again); a page, Markdown,
   // code or text, a tab of the side panel; the rest, Quick Look.
+  const fileOf = (a: AttachmentRef) => ({ session: sessionId ?? "", run: "", path: a.name, blob: { machine: machineId ?? "", sha: a.blobSha256 } });
   const open = (a: AttachmentRef) => {
     if (isImageAttachment(a)) return openAttachmentLightbox(sessionId ?? "", machineId ?? "", pictures, pictures.indexOf(a));
-    const file = { session: sessionId ?? "", run: "", path: a.name, blob: { machine: machineId ?? "", sha: a.blobSha256 } };
+    const file = fileOf(a);
     if (opensInApp(a.name) && sessionId) return openAttachment(file, a.sizeBytes);
     void window.hermesh?.quickLookSessionFile(file, a.name);
   };
@@ -762,6 +765,11 @@ function UserAttachments({ attachments, sessionId, machineId, pdf }: { pdf: PdfQ
             meta={!url && a.sizeBytes > 0n ? sizeText(a.sizeBytes) : undefined}
             views
             onOpen={() => open(a)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              void attachmentMenu(stRef.current, fileOf(a), () => open(a), !isImageAttachment(a) && opensInApp(a.name) && Boolean(sessionId));
+            }}
           />
         );
       })}
@@ -798,6 +806,7 @@ export function UserBubble({ byline, tone = "self", fromName, text, itemId, stat
 }) {
   const { t } = useTranslation("session");
   const show = useContext(QuoteShow);
+  const bring = useContext(BringBack);
   const pdf = splitPdf(text);
   text = pdf.text;
   const hasAtt = (!!attachments && attachments.length > 0) || pdf.quotes.length > 0;
@@ -810,8 +819,8 @@ export function UserBubble({ byline, tone = "self", fromName, text, itemId, stat
       {hasText && (
         <div className="bub sel-text">
           {quotes?.map((q, i) => (
-            <button key={i} className="mq" data-testid="message-quote" onClick={() => show?.({ ref: q.itemId, own: q.own, text: q.text, partial: q.partial })}>
-              <b>{q.own ? t("chat.quoteOwn") : t("chat.quoteAgent")}</b>
+            <button key={i} className="mq" data-testid="message-quote" onClick={() => show?.({ ref: q.itemId, own: q.own, text: q.text, partial: q.partial, side: q.side })}>
+              <b>{t(bring ? "side.quoting" : q.side ? "side.title" : q.own ? "chat.quoteOwn" : "chat.quoteAgent")}</b>
               <span className="mq-w">“{q.text}”</span>
               {q.note && <span className="mq-n">{q.note}</span>}
             </button>
@@ -820,7 +829,7 @@ export function UserBubble({ byline, tone = "self", fromName, text, itemId, stat
         </div>
       )}
       {note}
-      {!note && <Copy text={text} at={at} from={fromName} onRewind={onRewind} onFork={onFork} />}
+      {!note && <Copy text={text} at={at} from={fromName} onRewind={onRewind} onFork={onFork} onBring={bring && itemId && text ? () => bring({ itemId, own: true, text }) : undefined} />}
     </div>
   );
 }
@@ -913,6 +922,7 @@ export function AgentText({
   checkpoint?: Checkpoint;
 }) {
   const home = useContext(FilesHomeContext);
+  const bring = useContext(BringBack);
   const settled = end && !live;
   const changedPaths = useMemo(
     () => (settled && checkpoint ? checkpoint.files.filter((f) => f.status !== "D").map((f) => f.path) : null),
@@ -933,7 +943,7 @@ export function AgentText({
           <ReplyDeliverables items={deliverables} runId={runId} changedPaths={changedPaths} />
         )}
       </FilesRunContext.Provider>
-      {end && !live && <Copy text={copyText ?? text} at={at} />}
+      {end && !live && <Copy text={copyText ?? text} at={at} onBring={bring && itemId ? () => bring({ itemId, own: false, text }) : undefined} />}
     </div>
   );
 }
@@ -1104,7 +1114,7 @@ function WakeLine({ reason, onOpen }: { reason: string; onOpen?: (reason: string
 
 /** Under a message on hover: when it was sent, and Copy. */
 /** On hover under a message: who sent it (`from`, when it isn't the owner), when, and Copy. */
-function Copy({ text, at, from, onRewind, onFork }: { text: string; at?: Date; from?: string; onRewind?: () => void; onFork?: () => void }) {
+function Copy({ text, at, from, onRewind, onFork, onBring }: { text: string; at?: Date; from?: string; onRewind?: () => void; onFork?: () => void; onBring?: () => void }) {
   const { t } = useTranslation("session");
   const [done, setDone] = useState(false);
   const [menu, setMenu] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
@@ -1137,6 +1147,12 @@ function Copy({ text, at, from, onRewind, onFork }: { text: string; at?: Date; f
           onClick={() => navigator.clipboard.writeText(text).then(() => (setDone(true), setTimeout(() => setDone(false), 1500)))}
         >
           <Icon name={done ? "check" : "copy"} className="sm" />
+        </button>
+      )}
+      {onBring && (
+        <button type="button" className="tb side-bring" data-testid="side-bring" onClick={onBring}>
+          <Icon name="reply" className="sm" />
+          {t("side.bring")}
         </button>
       )}
       {menuItems.length > 0 && (

@@ -35,8 +35,10 @@
     "hidePanel": "사이드 패널 가리기"
   },
   "chat": {
-    "archived": "보관됨(읽기 전용): worktree는 해제되었으며 변경 사항은 브랜치에 보존되어 있습니다.",
-    "archivedKept": "보관됨(읽기 전용): 로컬 파일이 있어 worktree를 유지했습니다.",
+    "archived": "보관됨: 읽기 전용.",
+    "archivedKept": " 로컬 파일은 유지되었습니다.",
+    "archivedUncommitted_other": " 파일 {{count}}개가 커밋되지 않았습니다. 보관을 해제하면 복원됩니다.",
+    "archivedOnBranch": " 모든 코드가 브랜치에 있습니다.",
     "unarchive": "보관 해제",
     "log": "대화",
     "failed": "실패",
@@ -48,6 +50,7 @@
     "importedFrom": "{{agent}}에서 가져옴",
     "earlierOmitted": "이전 대화는 {{agent}}에 남아 있으며, 여기에는 최근 100턴이 표시됩니다",
     "forkedCopy": "다른 프로그램에서 이 세션을 열고 있어 이 메시지는 사본에서 이어서 진행되었습니다. 여기서부터는 사본이며 원본 세션에는 이 메시지들이 전달되지 않습니다.",
+    "contextCompacted": "컨텍스트가 압축되었습니다: 에이전트가 지금까지의 대화를 요약해 그 요약으로 작업합니다. 이전 세부 내용은 더 이상 참조하지 못할 수 있습니다.",
     "interruptedBy": "이 턴을 중단함 · {{name}}",
     "quoteOwn": "내 메시지",
     "quoteAgent": "답변에서 인용",
@@ -224,11 +227,14 @@
   },
   "files": {
     "open": "열기",
+    "openPanel": "사이드 패널에서 열기",
     "copyPath": "경로 복사",
     "copyRelPath": "상대 경로 복사",
     "save": "‘다운로드’에 저장",
     "saved": "‘다운로드’에 저장됨",
     "revealFinder": "Finder에서 보기",
+    "revealFinder_win": "파일 탐색기에서 보기",
+    "revealFinder_linux": "파일 관리자에서 보기",
     "openBrowser": "브라우저에서 열기",
     "refresh": "새로고침",
     "source": "소스",
@@ -336,6 +342,37 @@
     "title": "사이드 패널",
     "newTab": "새 탭"
   },
+  "side": {
+    "title": "사이드 채팅",
+    "titleAsked_other": "사이드 채팅 (질문 {{count}}개)",
+    "unread": "사이드 채팅에 새 답변이 있습니다",
+    "readOnly": "읽기 전용",
+    "readOnlyHint": "사이드 채팅은 프로젝트 파일을 읽을 수 있지만 아무것도 변경하지 않습니다",
+    "more": "사이드 채팅 메뉴",
+    "promote": "독립 세션으로 전환",
+    "promoted": "독립 세션으로 전환했습니다",
+    "clear": "사이드 채팅 비우기",
+    "clearTitle": "이 사이드 채팅을 비울까요?",
+    "clearBody": "질문과 답변이 삭제되며 복구할 수 없습니다. 메인 대화에는 영향이 없습니다.",
+    "cleared": "사이드 채팅을 비웠습니다",
+    "bring": "메인 대화로 가져가기",
+    "blankTitle": "메인 대화를 방해하지 않고 물어보세요",
+    "blankBody": "사이드 채팅은 메인 대화의 진행 상황을 알고 프로젝트 파일도 읽을 수 있지만 아무것도 변경하지 않습니다.",
+    "askProgress": "지금 어디까지 진행됐나요?",
+    "askChanges": "방금 무엇을 변경했나요?",
+    "askRisks": "놓친 부분이나 위험이 있나요?",
+    "ask": "질문하기…",
+    "askMore": "계속 질문하기…",
+    "askQuote": "이 부분에 대해 질문…",
+    "explain": "이 부분을 설명해 주세요.",
+    "quoting": "메인 대화의 이 부분",
+    "fromSide": "사이드 채팅에서",
+    "goesThere": "사이드 채팅으로 전송",
+    "mainWaits": "메인 대화가 회원님을 기다리고 있습니다",
+    "switched": "{{agent}}(으)로 전환했습니다. 메인 대화는 요약으로 전달됩니다",
+    "offline": "{{name}}이(가) 오프라인이라 지금은 질문할 수 없습니다",
+    "needsUpdate": "사이드 채팅을 사용하려면 {{name}}의 Hermesh를 업데이트해야 합니다"
+  },
   "migration": {
     "waitingTitle": "현재 응답이 끝난 뒤 ‘{{name}}’(으)로 이동합니다…",
     "movingTitle": "‘{{name}}’(으)로 이동 중",
@@ -359,5 +396,10 @@
     "dividerSyncAction": "동기화",
     "dividerSyncing": "동기화 중…",
     "dividerSynced": "로컬 설정 동기화 완료"
+  },
+  "split": {
+    "close": "분할 창 닫기",
+    "resize": "분할 창 크기 조절",
+    "putAway_other": "너비가 부족하여 다른 분할 창 {{count}}개를 잠시 숨겼습니다. 패널을 닫으면 다시 표시됩니다"
   }
 }

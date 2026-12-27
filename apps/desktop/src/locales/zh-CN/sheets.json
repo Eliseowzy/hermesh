@@ -350,6 +350,16 @@
     "erased": "已在「{{name}}」上关闭 Her，并清空了它的数据",
     "offline": "「{{name}}」离线，Her 的数据会留在上面。"
   },
+  "archive": {
+    "title": "归档「{{title}}」？",
+    "uncommitted_other": "{{count}} 个文件还没提交。归档会保存这些改动，取消归档即可恢复。",
+    "files_other": "{{count}} 项可能不是临时文件",
+    "more_other": "另有 {{count}} 项",
+    "delete": "同时删除这些文件",
+    "deleteDesc": "删除后无法恢复",
+    "button": "归档",
+    "buttonDelete": "归档并删除"
+  },
   "needSignIn": {
     "newGrant": "连接 agent需要登录",
     "addMachine": "添加环境需要登录",

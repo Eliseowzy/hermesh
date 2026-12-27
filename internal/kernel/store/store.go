@@ -248,6 +248,14 @@ CREATE TABLE message_proposals (
 );
 CREATE INDEX idx_message_proposals_session ON message_proposals(session_id, created_at ASC);
 `,
+}, {
+	Version:     8,
+	Description: "sessions_side_of",
+	// The session a side chat belongs to (docs/side-chat.md §4.1); empty for every other.
+	SQL: `
+ALTER TABLE sessions ADD COLUMN side_of TEXT NOT NULL DEFAULT '';
+CREATE INDEX idx_sessions_side_of ON sessions(side_of) WHERE side_of <> '';
+`,
 }}
 
 // MigrationRole is which side of a migration a MigrationRecord is.
@@ -470,6 +478,8 @@ type SessionFilter struct {
 	IncludeArchived bool
 	Before          *sessionv1.SessionCursor
 	Limit           uint32
+	// IncludeSide: side chats too, which no list of sessions has.
+	IncludeSide bool
 }
 
 type SessionSummary struct {
@@ -945,6 +955,9 @@ func (tx *Tx) putSessionInternal(s *sessionv1.Session) error {
 	if err := tx.fillPendingProposals(s); err != nil {
 		return err
 	}
+	if err := tx.fillSideChat(s); err != nil {
+		return err
+	}
 
 	b, err := proto.Marshal(s)
 	if err != nil {
@@ -959,19 +972,20 @@ func (tx *Tx) putSessionInternal(s *sessionv1.Session) error {
 		pinned = 1
 	}
 	_, err = tx.tx.Exec(
-		`INSERT INTO sessions(session_id, project_id, status, archived, pinned, last_seq, created_at, updated_at, payload)
-		 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO sessions(session_id, project_id, status, archived, pinned, last_seq, created_at, updated_at, payload, side_of)
+		 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(session_id) DO UPDATE SET
 		   project_id=excluded.project_id, status=excluded.status, archived=excluded.archived,
 		   pinned=excluded.pinned, last_seq=MAX(sessions.last_seq, excluded.last_seq),
 		   updated_at=excluded.updated_at, payload=excluded.payload`,
 		s.SessionId, s.ProjectId, int32(s.Status), archived, pinned, s.Progress.LastEventSeq,
-		s.CreatedAt.AsTime().UnixMilli(), s.UpdatedAt.AsTime().UnixMilli(), b,
+		s.CreatedAt.AsTime().UnixMilli(), s.UpdatedAt.AsTime().UnixMilli(), b, SideOf(s),
 	)
-	if err == nil {
-		tx.summaryDirty = true
+	if err != nil {
+		return err
 	}
-	return err
+	tx.summaryDirty = true
+	return tx.refreshSideParent(SideOf(s))
 }
 
 func (tx *Tx) GetSession(sessionID string) (*sessionv1.Session, error) {
@@ -993,7 +1007,7 @@ func (tx *Tx) GetSession(sessionID string) (*sessionv1.Session, error) {
 }
 
 func (tx *Tx) DeleteSession(sessionID string) error {
-	var projectID, createdBy string
+	var projectID, createdBy, sideOf string
 	var b []byte
 	if err := tx.tx.QueryRow(`SELECT project_id, payload FROM sessions WHERE session_id = ?`, sessionID).Scan(&projectID, &b); err == nil && len(b) > 0 {
 		s := &sessionv1.Session{}
@@ -1002,6 +1016,7 @@ func (tx *Tx) DeleteSession(sessionID string) error {
 			if createdBy == "" {
 				createdBy = s.GetActor().GetId()
 			}
+			sideOf = SideOf(s)
 		}
 	}
 	for _, tbl := range []string{"message_proposals", "session_events", "session_allow_rules", "checkpoints", "turn_image_blobs", "background_tasks", "runtime_requests", "turn_items", "runs", "provider_sessions", "workspace_copies", "sessions"} {
@@ -1009,15 +1024,16 @@ func (tx *Tx) DeleteSession(sessionID string) error {
 			return err
 		}
 	}
+	tx.summaryDirty = true
+	tx.markTurnItemsDirty(sessionID)
+	tx.markSessionActivitiesDeleted(sessionID)
+	if sideOf != "" { // no list had it to be told it is gone
+		return tx.refreshSideParent(sideOf)
+	}
 	_, err := tx.tx.Exec(
 		`INSERT OR REPLACE INTO deleted_sessions(session_id, project_id, created_by, deleted_at) VALUES(?, ?, ?, ?)`,
 		sessionID, projectID, createdBy, time.Now().UnixMilli(),
 	)
-	if err == nil {
-		tx.summaryDirty = true
-		tx.markTurnItemsDirty(sessionID)
-		tx.markSessionActivitiesDeleted(sessionID)
-	}
 	return err
 }
 
@@ -1098,7 +1114,7 @@ func (s *Store) SessionSummary() (SessionSummary, error) {
 	}
 	s.summaryMu.Unlock()
 
-	rows, err := s.reader.Query(`SELECT project_id, status, COUNT(*) FROM sessions WHERE archived = 0 GROUP BY project_id, status`)
+	rows, err := s.reader.Query(`SELECT project_id, status, side_of <> '', COUNT(*) FROM sessions WHERE archived = 0 GROUP BY 1, 2, 3`)
 	if err != nil {
 		return SessionSummary{Counts: map[string]uint32{}, ActiveByProject: map[string]uint32{}}, err
 	}
@@ -1111,9 +1127,17 @@ func (s *Store) SessionSummary() (SessionSummary, error) {
 	for rows.Next() {
 		var projectID string
 		var rawStatus int32
+		var side bool
 		var n uint32
-		if err := rows.Scan(&projectID, &rawStatus, &n); err != nil {
+		if err := rows.Scan(&projectID, &rawStatus, &side, &n); err != nil {
 			return SessionSummary{Counts: map[string]uint32{}, ActiveByProject: map[string]uint32{}}, err
+		}
+		if side { // no session of its own, but work a restart would cut short
+			switch sessionv1.SessionStatus(rawStatus) {
+			case sessionv1.SessionStatus_SESSION_STATUS_PREPARING, sessionv1.SessionStatus_SESSION_STATUS_RUNNING, sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT:
+				sum.Running += int(n)
+			}
+			continue
 		}
 		switch sessionv1.SessionStatus(rawStatus) {
 		case sessionv1.SessionStatus_SESSION_STATUS_QUEUED:
@@ -1161,6 +1185,9 @@ func cloneSessionSummary(in SessionSummary) SessionSummary {
 func (s *Store) QuerySessions(f SessionFilter) ([]*sessionv1.Session, error) {
 	q := `SELECT payload, last_seq FROM sessions WHERE 1=1`
 	var args []any
+	if !f.IncludeSide {
+		q += ` AND side_of = ''`
+	}
 	if f.ProjectID != "" {
 		q += ` AND project_id = ?`
 		args = append(args, f.ProjectID)

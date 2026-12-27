@@ -30,11 +30,14 @@ const (
 	KindKeyframe Kind = 'k'
 	KindInput    Kind = 'i' // hermesh.screen.v1.Input: JSON to the helper, protobuf from the app
 	KindPointer  Kind = 'c' // JSON: shown
+	KindNext     Kind = 'n' // JSON: bps; with start's flow, one KindFlow is wanted
+	KindView     Kind = 'w' // JSON: x, y, width, height, what the viewer is zoomed in on
 	// From the helper, and from the core to the app.
 	KindFormat Kind = 'f' // JSON: width, height
 	KindVideo  Kind = 'v' // 1 byte of flags (1: keyframe), the times (see below), Annex B
 	KindState  Kind = 'e' // from the helper JSON: error, detail, can_control; to the app a ScreenEvent
 	KindLog    Kind = 'l'
+	KindFlow   Kind = 'g' // a message of the helper's Parts.swift
 	// From the helper: JSON {"text"}, what was copied on the machine; the
 	// viewer gets it as a ScreenEvent's clipboard.
 	KindClipboard Kind = 'x'

@@ -424,7 +424,8 @@ public enum SessionGrouping: String, CaseIterable, Codable, Sendable {
     case status, date, project, agent, machine
 }
 
-/// How the session list sorts each section: workbench default (active by creation, others by last activity), creation time, or last activity.
+/// How the session list sorts each section: workbench default (by status, active by creation and others by last activity;
+/// by anything else, by last activity), creation time, or last activity (which orders the projects too).
 public enum SessionSort: String, CaseIterable, Codable, Sendable {
     case `default`, created, updated
 }
@@ -749,9 +750,10 @@ public func naturalSectionKey(
 }
 
 /// The list as the view lays it out. Pinned sessions sit in their own section
-/// at the top (whatever the grouping); active sessions sort by creation time
-/// (plus any manual drag order) so concurrent tool heartbeats never jump rows,
-/// while sessions needing attention or done sort by when they settled.
+/// at the top (whatever the grouping); by status, active sessions sort by
+/// creation time (plus any manual drag order), elsewhere by when their turn
+/// started, so concurrent tool heartbeats never jump rows, while sessions
+/// needing attention or done sort by when they settled.
 ///
 /// alwaysActive: by status, the running section stays while nothing runs, empty, so the menu always shows it
 /// (docs/her-team.md §16); not while there is no session at all.
@@ -793,21 +795,29 @@ public func sessionSections(_ sessions: [Session], view: SessionListLayout, arch
             keys.append(m)
         }
     }
-    let days: [SessionBucket] = [.today, .yesterday, .week, .earlier]
-    let order: [String] = switch view.group {
-    case .status: [SessionBucket.attention, .active, .done].map(\.rawValue)
-    case .date: (view.newestFirst ? days : days.reversed()).map(\.rawValue)
-    case .project: keys.sorted { a, b in (a == herSection) != (b == herSection) ? a == herSection : a.localizedStandardCompare(b) == .orderedAscending }
-    case .agent: keys.sorted { a, b in (a == herAgent) != (b == herAgent) ? a == herAgent : agentTitle(a).localizedStandardCompare(agentTitle(b)) == .orderedAscending }
-    case .machine: keys.sorted { (machines.firstIndex(of: $0) ?? .max, $0) < (machines.firstIndex(of: $1) ?? .max, $1) }
-    }
     func timeFor(_ s: Session) -> Date {
         if view.sort == .created { return s.createdDate }
         let kids = kidsOf(s)
         // A conversation with work under it moves with its latest activity, whatever is running.
         if !kids.isEmpty { return treeUpdated(s, children: kids) }
-        if view.sort == .updated { return activityDate(s) }
+        if view.sort == .updated || view.group != .status { return activityDate(s) }
         return s.isActive && !s.needsAttention ? s.createdDate : s.updatedDate
+    }
+    // Sorted by last activity, the projects follow their latest session; else they stay by name.
+    func projectBefore(_ a: String, _ b: String) -> Bool {
+        if (a == herSection) != (b == herSection) { return a == herSection }
+        if view.sort == .updated, let ta = by[a]?.map(timeFor).max(), let tb = by[b]?.map(timeFor).max(), ta != tb {
+            return view.newestFirst ? ta > tb : ta < tb
+        }
+        return a.localizedStandardCompare(b) == .orderedAscending
+    }
+    let days: [SessionBucket] = [.today, .yesterday, .week, .earlier]
+    let order: [String] = switch view.group {
+    case .status: [SessionBucket.attention, .active, .done].map(\.rawValue)
+    case .date: (view.newestFirst ? days : days.reversed()).map(\.rawValue)
+    case .project: keys.sorted(by: projectBefore)
+    case .agent: keys.sorted { a, b in (a == herAgent) != (b == herAgent) ? a == herAgent : agentTitle(a).localizedStandardCompare(agentTitle(b)) == .orderedAscending }
+    case .machine: keys.sorted { (machines.firstIndex(of: $0) ?? .max, $0) < (machines.firstIndex(of: $1) ?? .max, $1) }
     }
     func sorted(_ list: [Session], secID: String? = nil, isActiveBucket: Bool = false) -> [Session] {
         if let secID, let secManual = sectionOrder[secID], !secManual.isEmpty {

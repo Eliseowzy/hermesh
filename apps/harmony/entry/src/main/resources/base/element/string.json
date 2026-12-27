@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Hermesh HarmonyOS Native client"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Hermesh workspace and coding agent controller"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Hermesh"
+    },
+    {
+      "name": "push_ext_desc",
+      "value": "Hermesh end-to-end encrypted notification decryptor"
+    }
+  ]
+}

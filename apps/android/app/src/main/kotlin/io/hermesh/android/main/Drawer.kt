@@ -95,6 +95,7 @@ import io.hermesh.sessions.ContinueOnMenuState
 import io.hermesh.sessions.GitMark
 import io.hermesh.sessions.HER_AGENT
 import io.hermesh.sessions.HER_SECTION
+import io.hermesh.sessions.MachineAgents
 import io.hermesh.sessions.MachineDeviceKind
 import io.hermesh.sessions.SCRATCH_PROJECT
 import io.hermesh.sessions.SECTION_EXPAND_STEP
@@ -106,6 +107,7 @@ import io.hermesh.sessions.SessionGrouping
 import io.hermesh.sessions.SessionSection
 import io.hermesh.sessions.SessionSort
 import io.hermesh.sessions.TreeMark
+import io.hermesh.sessions.agentLimits
 import io.hermesh.sessions.agentTitle
 import io.hermesh.sessions.displayTitle
 import io.hermesh.sessions.evaluateContinueOnMenu
@@ -118,8 +120,10 @@ import io.hermesh.sessions.isFailed
 import io.hermesh.sessions.isHerConversation
 import io.hermesh.sessions.isQueuePaused
 import io.hermesh.sessions.listTime
+import io.hermesh.sessions.lowLimits
 import io.hermesh.sessions.machineDeviceKind
 import io.hermesh.sessions.needsAttention
+import io.hermesh.sessions.page
 import io.hermesh.sessions.sectionNewTarget
 import io.hermesh.sessions.sessionSections
 import io.hermesh.sessions.sliceChildren
@@ -238,7 +242,7 @@ private fun SessionsHeading() {
     }
 }
 
-/** The account menu at the menu's foot: pairing actions as on the Mac, and Settings. */
+/** The account menu at the menu's foot: usage and limits, and Settings, as on the Mac. Pairing is in the overview's +. */
 @Composable
 fun AccountMenuButton(id: String = "account") {
     val model = LocalModel.current
@@ -247,7 +251,14 @@ fun AccountMenuButton(id: String = "account") {
     val who = if (account) s.account else if (s.hosted) L("Hermesh service") else L("Your own server")
     val state = if (s.relayConnected) L("Connected") else L("Not connected")
     PullDownMenu({
-        newMenuItems(model) + MenuItem.Divider + MenuItem.Action(L("Settings"), "gearshape", "$who · $state", id = "account-settings-open") { model.accountPresented = true }
+        // The agent with the least left, while a window of it runs low.
+        val low = lowLimits(agentLimits(model.machines.map { MachineAgents(it.machineId, it.status.agentsList) }, model.now)).firstOrNull()
+        listOf(
+            MenuItem.Action(
+                L("Usage and Limits"), "chart.bar", low?.least?.let { L("%@ %lld%% left", agentTitle(low.agent), it.left) }, id = "account-usage-open",
+            ) { model.sheet = SheetKind.UsageLimits },
+            MenuItem.Action(L("Settings"), "gearshape", "$who · $state", id = "account-settings-open") { model.accountPresented = true },
+        )
     }) { open ->
         Box(
             Modifier.size(52.dp).glass(CircleShape).tap(id = id, label = L("Account and devices"), onClick = open),
@@ -255,14 +266,6 @@ fun AccountMenuButton(id: String = "account") {
         ) { AccountPicture(s, Modifier.size(44.dp)) }
     }
 }
-
-/** Connect an agent, add an environment, or scan or enter a pairing code: the overview's + and the account menu. */
-fun newMenuItems(model: AppModel): List<MenuItem> = listOf(
-    MenuItem.Action(L("Connect an Agent…"), "link") { model.sheet = SheetKind.ConnectAgent() },
-    MenuItem.Action(L("Add Environment…"), "desktopcomputer") { model.sheet = SheetKind.AddMachine },
-    MenuItem.Action(L("Scan a Code…"), "qrcode.viewfinder") { model.sheet = SheetKind.Scan },
-    MenuItem.Action(L("Enter a Pairing Code…"), "number") { model.sheet = SheetKind.EnterCode },
-)
 
 /** The list's view menu: Group, Sort and Show, each a submenu saying what it is set to. */
 @Composable
@@ -287,7 +290,11 @@ fun ViewMenu(metadata: Boolean? = null, setMetadata: ((Boolean) -> Unit)? = null
                 L("Sort"),
                 pickerItems(
                     L("Sort By"),
-                    listOf(SessionSort.Default to L("Default (In Progress by Created)"), SessionSort.Created to L("Created"), SessionSort.Updated to L("Last Active")),
+                    listOf(
+                        SessionSort.Default to if (v.group == SessionGrouping.Status) L("Default (In Progress by Created)") else L("Default (by Last Active)"),
+                        SessionSort.Created to L("Created"),
+                        SessionSort.Updated to L("Last Active"),
+                    ),
                     v.sort,
                 ) { model.listView = model.listView.copy(sort = it) } + MenuItem.Divider +
                     pickerItems(L("Order"), listOf(true to L("Newest First"), false to L("Oldest First")), v.newestFirst) { model.listView = model.listView.copy(newestFirst = it) } +
@@ -914,9 +921,7 @@ fun sessionActions(model: AppModel, s: Session, isChild: Boolean, rename: () -> 
         if (s.isArchivable && !archivable) {
             out += MenuItem.Action(title, "archivebox", L("Tasks are still running"), enabled = false, id = "archive-still-running") {}
         } else {
-            out += MenuItem.Action(title, "archivebox", enabled = archivable, id = "session-archive") {
-                if (children > 0) archive() else model.scope.launch { model.setArchived(s, true) }
-            }
+            out += MenuItem.Action(title, "archivebox", enabled = archivable, id = "session-archive", action = archive)
         }
     }
     return menuGroups(
@@ -969,17 +974,7 @@ fun SessionDialogs(
             AlertButton(L("Rename"), id = "rename-confirm") { model.scope.launch { model.rename(s, title) } },
         ))
     }
-    if (archiving) {
-        val n = model.sentFrom(s).size
-        Alert(
-            if (n == 1) L("Archive “%@” and %lld task?", s.displayTitle, n) else L("Archive “%@” and %lld tasks?", s.displayTitle, n),
-            if (n == 1) L("The %lld task it sent will be archived too, releasing its worktree while keeping changes on its branch. You can unarchive them later.", n)
-            else L("The %lld tasks it sent will be archived too, releasing their worktrees while keeping changes on their branches. You can unarchive them later.", n),
-            dismiss = endArchive,
-            buttons = listOf(AlertButton(L("Archive All"), id = "archive-confirm") { model.scope.launch { model.setArchived(s, true) } }, AlertButton(L("Cancel"), AlertButton.Role.CANCEL)),
-            from = from,
-        )
-    }
+    if (archiving) ArchiveDialogs(s, endArchive, from)
     if (deleting && s.isChannelPlace) {
         // Deleting a chat place's conversation is clearing it: Her stays there, and the next message starts anew.
         val kind = io.hermesh.her.HerChannelKind.of(s.herSource.channel)
@@ -997,6 +992,7 @@ fun SessionDialogs(
         if (s.isHerConversation) parts += L("The tasks it sent are kept.")
         val people = model.sharedWithCount(s.sessionId)
         if (people > 0) parts += L("%lld people it’s shared with will lose access.", people)
+        if (model.published.page(s.sessionId) != null) parts += L("It also stops being shared, and its link stops working.")
         Alert(
             L("Delete “%@”?", s.displayTitle), parts.joinToString(" "), dismiss = endDelete,
             buttons = listOf(AlertButton(L("Delete"), AlertButton.Role.DESTRUCTIVE, "delete-confirm") { model.scope.launch { model.delete(s) } }, AlertButton(L("Cancel"), AlertButton.Role.CANCEL)),

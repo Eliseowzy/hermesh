@@ -1002,7 +1002,7 @@ private fun HerConsoleView(chat: HerChat, machine: HerMachine) {
     var failed by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         if (url != null) return@LaunchedEffect
-        if (!Authentication.confirm(L("Manage %@", machine.machineName))) {
+        if (!model.holdsOwnerKey() || !Authentication.confirm(L("Manage %@", machine.machineName))) {
             model.pop()
             return@LaunchedEffect
         }

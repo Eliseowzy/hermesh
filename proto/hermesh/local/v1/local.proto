@@ -6,6 +6,7 @@ import "google/protobuf/timestamp.proto";
 import "hermesh/her/v1/her.proto";
 import "hermesh/identity/v1/identity.proto";
 import "hermesh/machine/v1/machine.proto";
+import "hermesh/publish/v1/publish.proto";
 import "hermesh/session/v1/session.proto";
 
 // LocalService is served by the hermeshd bundled with Hermesh.app over a
@@ -270,6 +271,34 @@ service LocalService {
   rpc DropShare(DropShareRequest) returns (DropShareResponse);
   // SetAccountName changes the name others see this account by.
   rpc SetAccountName(SetAccountNameRequest) returns (SetAccountNameResponse);
+
+  // Sharing a session as a web page (docs/session-web-share.md): a copy the
+  // hosted center keeps and can read. What is published comes with Watch
+  // (WatchResponse.published_sessions). PublishSession makes the copy, or
+  // renews it with the turns that ended since; it returns once the page
+  // shows it. The other calls are the center's (PublishService).
+  rpc PublishSession(PublishSessionRequest) returns (PublishSessionResponse);
+  rpc UnpublishSession(hermesh.publish.v1.UnpublishSessionRequest) returns (hermesh.publish.v1.UnpublishSessionResponse);
+  rpc SetPublishedSessionMode(hermesh.publish.v1.SetPublishedSessionModeRequest) returns (hermesh.publish.v1.SetPublishedSessionModeResponse);
+  rpc AddPublishedSessionViewer(hermesh.publish.v1.AddPublishedSessionViewerRequest) returns (hermesh.publish.v1.AddPublishedSessionViewerResponse);
+  rpc RemovePublishedSessionViewer(hermesh.publish.v1.RemovePublishedSessionViewerRequest) returns (hermesh.publish.v1.RemovePublishedSessionViewerResponse);
+  rpc AnswerPublishedSessionRequest(hermesh.publish.v1.AnswerPublishedSessionRequestRequest) returns (hermesh.publish.v1.AnswerPublishedSessionRequestResponse);
+}
+
+message PublishSessionRequest {
+  string session_id = 1;
+  // Of the first copy; one published already keeps its own.
+  hermesh.publish.v1.PublishMode mode = 2;
+}
+message PublishSessionResponse {
+  hermesh.publish.v1.PublishedSession session = 1;
+}
+
+// PublishedSessions is what this owner shares on the web.
+message PublishedSessions {
+  // The center has the page; otherwise the rest is empty.
+  bool available = 1;
+  repeated hermesh.publish.v1.PublishedSession sessions = 2;
 }
 
 message WatchRequest {}
@@ -307,6 +336,8 @@ message WatchResponse {
   Sharing sharing = 18;
   // With reset, and whole whenever it changed. Unset: a relay without it.
   Activity activity = 19;
+  // With reset, and whole whenever it changed.
+  PublishedSessions published_sessions = 20;
 }
 
 // Sharing is what this device knows of the sessions people share with one
@@ -633,6 +664,10 @@ message GetStatusResponse {
   // agents may use this device's machine. Always on for machine_only.
   // While signed out they cannot, all the same.
   bool remote_control = 25;
+  // The relay is known to be a server of the owner's own. Not simply
+  // hosted unset, which is so too until this device has heard from the
+  // relay: the apps say on it that sharing needs the official service.
+  bool self_hosted = 26;
 }
 
 message RelayHealth {
@@ -1198,6 +1233,9 @@ message CheckAgentsRequest {
   // Also refresh out-of-band account rate limits (e.g. Antigravity's
   // `agy -p /usage`), subject to cooldown. Set only when viewing Limits.
   bool limits = 2;
+  // Look up the providers' latest releases instead of checking the agents
+  // again. Set only when viewing Agent Providers.
+  bool updates = 3;
 }
 
 message CheckAgentsResponse {}

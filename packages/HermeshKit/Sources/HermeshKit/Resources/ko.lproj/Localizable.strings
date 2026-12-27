@@ -193,8 +193,6 @@
 "Install %@ on %@" = "%2$@에 %1$@ 설치";
 "Update %@ on %@" = "%2$@의 %1$@ 업데이트";
 "Verify %@ on %@" = "%2$@의 %1$@ 검증";
-"Enable automatic updates for %@ on %@" = "%2$@에서 %1$@ 자동 업데이트 켜기";
-"Disable automatic updates for %@ on %@" = "%2$@에서 %1$@ 자동 업데이트 끄기";
 "Cancel maintenance of %@ on %@" = "%2$@에서 %1$@ 유지관리 취소";
 "Hermesh runs this operation as the machine’s user." = "Hermesh가 대상 환경의 사용자 권한으로 이 작업을 실행합니다.";
 "Enable %@ on %@" = "%2$@에서 %1$@ 활성화";

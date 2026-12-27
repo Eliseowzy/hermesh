@@ -20,7 +20,8 @@ export function copySessionId(st: Store, s: Session) {
  * The question shows with its conversation, which may still be loading when the session is: a second for it.
  */
 export function focusAnswer(until = performance.now() + 1000) {
-  const at = document.getElementById("qtext") ?? document.querySelector<HTMLElement>(".qx .qopt");
+  const pane = document.querySelector(".split.many > .pane.focus") ?? document;
+  const at = pane.querySelector<HTMLElement>("#qtext") ?? pane.querySelector<HTMLElement>(".qx .qopt");
   if (at) at.focus();
   else if (performance.now() < until) requestAnimationFrame(() => focusAnswer(until));
 }

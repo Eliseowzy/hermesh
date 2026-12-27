@@ -15,8 +15,9 @@ export type Target = { line: number; endLine?: number; seq: number };
 /**
  * What a tab shows. "files": a file at a turn ("" for as it is now), the tree beside it or not; with no
  * path, the tree alone (项目文件). "page": a .html running. "changes": workspace / per-turn file changes.
+ * "side": the session's side chat (docs/side-chat.md).
  */
-export type TabKind = "files" | "page" | "attachment" | "changes";
+export type TabKind = "files" | "page" | "attachment" | "changes" | "side";
 export type ChangesScope = "turn" | "all";
 
 export type Tab = {
@@ -102,6 +103,15 @@ export function usePanelOpen(session: string): boolean {
     (l) => (listeners.add(l), () => listeners.delete(l)),
     () => (session ? panelOf(session).open : false),
   );
+}
+
+/** Which of these sessions have their side panel open, and which of those enlarged; for the window's one place at the right (split/useSide.ts). */
+export function useOpenPanels(sessions: readonly string[]): { open: string[]; max: string[] } {
+  const now = useSyncExternalStore(
+    (l) => (listeners.add(l), () => listeners.delete(l)),
+    () => sessions.map((s) => (panelOf(s).open ? (panelOf(s).max ? "2" : "1") : "0")).join(""),
+  );
+  return { open: sessions.filter((_, i) => now[i] !== "0"), max: sessions.filter((_, i) => now[i] === "2") };
 }
 
 /** Subscribes to the active file path shown in the side panel (empty when closed or on tree/changes list). */
@@ -273,6 +283,23 @@ export function openChanges(p: Panel, turn?: number) {
   changed(p);
 }
 
+/** 旁聊: the session's side chat, one tab of it at most. */
+export function openSideTab(p: Panel) {
+  const tab = p.tabs.find((t) => t.kind === "side") ?? add(p, "side", { session: p.session, run: "", path: "" }, false);
+  p.active = tab.key;
+  p.open = true;
+  changed(p);
+}
+
+/** Whether the session's side chat is what its side panel shows. */
+export function useSideShown(session: string): boolean {
+  return useSyncExternalStore(
+    (l) => (listeners.add(l), () => listeners.delete(l)),
+    () => session !== "" && sideShown(panelOf(session)),
+  );
+}
+const sideShown = (p: Panel) => p.open && p.tabs.some((t) => t.key === p.active && t.kind === "side");
+
 export function setChangesScope(p: Panel, tab: Tab, scope: ChangesScope, turn?: number) {
   tab.changesScope = scope;
   if (turn !== undefined) tab.changesTurn = turn;
@@ -318,6 +345,11 @@ export function activate(p: Panel, key: string) {
   changed(p);
 }
 
+/** The session's agent can't have a side chat after all: its tab goes. */
+export function closeSideTab(p: Panel) {
+  const tab = p.tabs.find((t) => t.kind === "side");
+  if (tab) closeTab(p, tab.key);
+}
 export function closeTab(p: Panel, key: string) {
   const i = p.tabs.findIndex((t) => t.key === key);
   if (i < 0) return;

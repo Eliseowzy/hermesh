@@ -54,7 +54,9 @@ private struct PageView: View {
         @Bindable var model = model
         let menuCoversPage = sideBars && !model.menuBeside && model.drawerOpen
         NavigationStack(path: $model.path) {
-            rootPage.navigationDestination(for: Route.self) { routePage($0) }
+            // Beside the page, not around it: a menu opened in a sheet of the page would have the sheet made anew, and
+            // never show (iOS 26.5).
+            rootPage.background { Color.clear.navigationDestination(for: Route.self) { routePage($0) } }
         }
         .environment(\.menuCoversPage, menuCoversPage)
         .overlay(alignment: .top) { // in the middle of a root page's bar while its title is large
@@ -1011,24 +1013,16 @@ extension UIColor {
     }
 }
 
-/// Connect an agent, add an environment, or scan or enter a pairing code: shared by Overview's `+` and the sidebar's
-/// account menu.
-struct NewMenuItems: View {
+/// New: connect an agent, add an environment, or scan or enter a pairing code.
+struct NewMenu: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Button("Connect an Agent…", systemImage: "link") { model.sheet = .connectAgent() }
-        Button("Add Environment…", systemImage: "desktopcomputer") { model.sheet = .addMachine }
-        Button("Scan a Code…", systemImage: "qrcode.viewfinder") { model.sheet = .scan }
-        Button("Enter a Pairing Code…", systemImage: "number") { model.sheet = .enterCode }
-    }
-}
-
-/// New: connect an agent, add an environment, or scan or enter a pairing code.
-struct NewMenu: View {
-    var body: some View {
         Menu {
-            NewMenuItems()
+            Button("Connect an Agent…", systemImage: "link") { model.sheet = .connectAgent() }
+            Button("Add Environment…", systemImage: "desktopcomputer") { model.sheet = .addMachine }
+            Button("Scan a Code…", systemImage: "qrcode.viewfinder") { model.sheet = .scan }
+            Button("Enter a Pairing Code…", systemImage: "number") { model.sheet = .enterCode }
         } label: {
             Image(systemName: "plus")
         }

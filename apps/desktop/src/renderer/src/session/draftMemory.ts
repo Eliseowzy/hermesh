@@ -62,6 +62,9 @@ function mergeAttachments(first: readonly DraftAttachment[], second: readonly Dr
   return out;
 }
 
+const sameDraft = (a: ComposerDraft, b: ComposerDraft) =>
+  a.text === b.text && a.attachments.length === b.attachments.length && a.attachments.every((x, i) => x.blobSha256 === b.attachments[i]?.blobSha256);
+
 function parseBigInt(raw: unknown): bigint {
   if (typeof raw === "bigint") return raw;
   if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) return BigInt(Math.trunc(raw));
@@ -129,20 +132,47 @@ export function createDraftManager(store = defaultStore(), maxDrafts = MAX_DRAFT
   const live = new Map<string, ComposerDraft>();
   const listeners = new Set<() => void>();
 
+  // What storage held when last read or written here: another window may have written since.
+  let known: string | null = null;
+
+  const stored = (): string | null => {
+    try {
+      return store?.getItem(storageKey) ?? null;
+    } catch {
+      return known;
+    }
+  };
+
   const ensureLoaded = (): Map<string, ComposerDraft> => {
     if (!persisted) {
-      let raw: string | null = null;
-      try {
-        raw = store?.getItem(storageKey) ?? null;
-      } catch {
-        raw = null;
-      }
-      persisted = parseEntries(raw);
+      known = stored();
+      persisted = parseEntries(known);
       while (persisted.size > maxDrafts) {
         persisted.delete(persisted.keys().next().value!);
       }
     }
     return persisted;
+  };
+
+  /** Takes in what another window wrote; the drafts it left alone stay the same objects. Whether any changed. */
+  const takeIn = (): boolean => {
+    const mine = ensureLoaded();
+    const raw = stored();
+    if (raw === known) return false;
+    known = raw;
+    const theirs = parseEntries(raw);
+    let changed = false;
+    for (const [key, draft] of theirs) {
+      const was = mine.get(key);
+      if (was && sameDraft(was, draft)) theirs.set(key, was);
+      else {
+        live.delete(key);
+        changed = true;
+      }
+    }
+    for (const key of mine.keys()) if (!theirs.has(key)) changed = true;
+    persisted = theirs;
+    return changed;
   };
 
   const flush = (map: Map<string, ComposerDraft>) => {
@@ -153,6 +183,7 @@ export function createDraftManager(store = defaultStore(), maxDrafts = MAX_DRAFT
       } else {
         store?.setItem(storageKey, serializeEntries(map));
       }
+      known = stored();
     } catch {
       // Without storage, drafts still stick in memory while the window is open.
     }
@@ -160,6 +191,11 @@ export function createDraftManager(store = defaultStore(), maxDrafts = MAX_DRAFT
 
   const notify = () => {
     for (const l of listeners) l();
+  };
+
+  /** Another window wrote drafts. */
+  const sync = () => {
+    if (takeIn()) notify();
   };
 
   const read = (key: string): ComposerDraft => {
@@ -171,16 +207,17 @@ export function createDraftManager(store = defaultStore(), maxDrafts = MAX_DRAFT
 
   const save = (key: string, next: ComposerDraft) => {
     if (!key) return;
+    const others = takeIn();
     const map = ensureLoaded();
     const prev = read(key);
     const normalized: ComposerDraft = {
       text: next.text,
       attachments: mergeAttachments(next.attachments, []),
     };
-    const sameAttachments =
-      prev.attachments.length === normalized.attachments.length &&
-      prev.attachments.every((a, i) => a.blobSha256 === normalized.attachments[i]?.blobSha256);
-    if (prev.text === normalized.text && sameAttachments) return;
+    if (sameDraft(prev, normalized)) {
+      if (others) notify();
+      return;
+    }
 
     if (normalized.text === "" && normalized.attachments.length === 0) {
       live.delete(key);
@@ -210,17 +247,20 @@ export function createDraftManager(store = defaultStore(), maxDrafts = MAX_DRAFT
   };
 
   const setText = (key: string, text: string) => {
+    sync();
     const cur = read(key);
     save(key, { text, attachments: cur.attachments });
   };
 
   const addAttachment = (key: string, att: DraftAttachment) => {
+    sync();
     const cur = read(key);
     if (cur.attachments.some((a) => a.blobSha256 === att.blobSha256)) return;
     save(key, { text: cur.text, attachments: [...cur.attachments, cleanAttachment(att)] });
   };
 
   const removeAttachment = (key: string, blobSha256: string) => {
+    sync();
     const cur = read(key);
     if (!cur.attachments.some((a) => a.blobSha256 === blobSha256)) return;
     save(key, { text: cur.text, attachments: cur.attachments.filter((a) => a.blobSha256 !== blobSha256) });
@@ -228,6 +268,7 @@ export function createDraftManager(store = defaultStore(), maxDrafts = MAX_DRAFT
 
   const clear = (key: string) => {
     if (!key) return;
+    sync();
     const map = ensureLoaded();
     const hadLive = live.delete(key);
     const hadPersisted = map.delete(key);
@@ -237,6 +278,7 @@ export function createDraftManager(store = defaultStore(), maxDrafts = MAX_DRAFT
 
   const restore = (key: string, failed: ComposerDraft): ComposerDraft => {
     if (!key || isDraftEmpty(failed)) return read(key);
+    sync();
     const cur = read(key);
     const merged: ComposerDraft = {
       text: [failed.text, cur.text].filter((s) => s.trim() !== "").join("\n"),
@@ -248,6 +290,7 @@ export function createDraftManager(store = defaultStore(), maxDrafts = MAX_DRAFT
 
   const move = (fromKey: string, toKey: string) => {
     if (!fromKey || !toKey || fromKey === toKey) return;
+    sync();
     const carried = read(fromKey);
     clear(fromKey);
     if (isDraftEmpty(carried)) return;
@@ -285,11 +328,14 @@ export function createDraftManager(store = defaultStore(), maxDrafts = MAX_DRAFT
     move,
     forgetSession: (sessionId: string) => sessionId && clear(sessionDraftKey(sessionId)),
     clearAll,
+    sync,
     subscribe,
   };
 }
 
 const drafts = createDraftManager();
+// A session open in two windows has one draft: what is written in one shows in the other.
+if (typeof addEventListener === "function") addEventListener("storage", (e) => (e.key === storageKey || e.key === null) && drafts.sync());
 
 export const readDraft = drafts.read;
 export const saveDraft = drafts.save;

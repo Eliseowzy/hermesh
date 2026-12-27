@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -218,6 +219,31 @@ func TestProjectGroupRelease(t *testing.T) {
 	h.wait(id, idle)
 	if b, err := os.ReadFile(filepath.Join(webDir, "b.txt")); err != nil || string(b) != "two" {
 		t.Fatalf("web/b.txt brought back: %q %v", b, err)
+	}
+
+	// Archived with a member's file edited by hand, another ignored, and a folder beside the
+	// members: the first is saved, the others are asked about by where they are.
+	put(t, webDir, "", map[string]string{"hand.txt": "keep this", "demo.mov": "x"})
+	put(t, root, "", map[string]string{"notes/a.txt": "x", "plan.txt": "x"})
+	if err := os.WriteFile(filepath.Join(web, ".git", "info", "exclude"), []byte("*.mov\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	check := h.checkArchive(id)
+	if check.UncommittedFiles != 2 || !slices.Equal(check.LocalFiles, []string{mount["web"] + "/demo.mov", "notes/", "plan.txt"}) {
+		t.Fatalf("asks about %v", check)
+	}
+	if ws := h.setArchived(id, true, 0, check.LocalFiles[:2]...); !ws.WorktreeKept {
+		t.Fatalf("plan.txt was not agreed to: %v", ws)
+	}
+	h.setArchived(id, false, 0)
+	if ws := h.setArchived(id, true, 0, check.LocalFiles...); ws.WorktreeKept || ws.ArchivedUncommittedFiles != 2 {
+		t.Fatalf("archived: %v", ws)
+	}
+	h.setArchived(id, false, 0)
+	for f, want := range map[string]string{"hand.txt": "keep this", "b.txt": "two"} {
+		if b, err := os.ReadFile(filepath.Join(webDir, f)); err != nil || string(b) != want {
+			t.Fatalf("web/%s after unarchiving: %q %v", f, b, err)
+		}
 	}
 
 	if _, err := h.e.UpdateSession(ctx, h.kp(), &sessionv1.UpdateSessionRequest{SessionId: id, HasArchived: true, Archived: true}); err != nil {

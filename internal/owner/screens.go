@@ -313,21 +313,23 @@ func watchResponseEmpty(r *localv1.WatchResponse) bool {
 		len(r.Pairings) == 0 &&
 		len(r.RemovedPairingCodes) == 0 &&
 		r.Sharing == nil &&
+		r.PublishedSessions == nil &&
 		r.Activity == nil)
 }
 
 // shown is what a screen was last sent, but its sessions.
 type shown struct {
-	status   *localv1.GetStatusResponse
-	machines kept[*localv1.Machine]
-	clients  kept[*localv1.Client]
-	devices  kept[*localv1.Device]
-	projects kept[*localv1.Project]
-	pairings kept[*localv1.PairingDetails]
-	sharing  *localv1.Sharing
-	activity *localv1.Activity
-	work     uint64
-	herKept  uint64
+	status    *localv1.GetStatusResponse
+	machines  kept[*localv1.Machine]
+	clients   kept[*localv1.Client]
+	devices   kept[*localv1.Device]
+	projects  kept[*localv1.Project]
+	pairings  kept[*localv1.PairingDetails]
+	sharing   *localv1.Sharing
+	activity  *localv1.Activity
+	published *localv1.PublishedSessions
+	work      uint64
+	herKept   uint64
 }
 
 // diff is what changed since the screen was last sent (everything, the
@@ -430,6 +432,9 @@ func (w *shown) diff(ctx context.Context, l *localService, o *Owner, mode string
 		}
 		if sh := o.shr.state(); !proto.Equal(sh, w.sharing) {
 			w.sharing, out.Sharing = sh, sh
+		}
+		if p := o.pub.state(); !proto.Equal(p, w.published) {
+			w.published, out.PublishedSessions = p, p
 		}
 		if a := o.act.state(); !proto.Equal(a, w.activity) {
 			w.activity, out.Activity = a, a

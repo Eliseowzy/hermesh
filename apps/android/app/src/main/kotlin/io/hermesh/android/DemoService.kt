@@ -8,12 +8,18 @@ import hermesh.identity.v1.Identity
 import hermesh.identity.v1.Identity.ShareRole
 import hermesh.local.v1.Local
 import hermesh.machine.v1.Machine
+import hermesh.publish.v1.Publish
+import hermesh.publish.v1.Publish.PublishedSession
+import hermesh.publish.v1.Publish.PublishedSessionViewer
+import hermesh.publish.v1.Publish.PublishedViewerState
 import hermesh.session.v1.SessionOuterClass.*
 import io.hermesh.her.HerReviewDemo
 import io.hermesh.kit.APIError
 import io.hermesh.kit.L
 import io.hermesh.sessions.displayTitle
+import io.hermesh.sessions.finishedTurns
 import io.hermesh.sessions.isInterruptible
+import io.hermesh.sessions.page
 import io.hermesh.sessions.paginateSessionProjection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,8 +60,15 @@ class DemoService {
     private val projects = ArrayList<Local.Project>()
     private val pairings = ArrayList<Local.PairingDetails>()
     private val sessions = ArrayList<Session>()
+
+    /** The sessions' side chats, by their own ids: in no list. */
+    private val sides = HashMap<String, Session>()
+
     /** Who the demo owner shares with and who shares with it: only in the debug scenario (-DemoSharing). */
     private var sharing = Local.Sharing.getDefaultInstance()
+
+    /** The sessions the demo owner shares as web pages: only in the debug scenario (-DemoPublish). */
+    private var published = Local.PublishedSessions.getDefaultInstance()
     private var workVersion = 0L
     private var deleted = emptyList<String>()
 
@@ -157,6 +170,11 @@ class DemoService {
         finish("demo-finished-session", "Hello, world!")
         pairing(Identity.PairingKind.PAIRING_KIND_CLIENT)
         if (sharingDemo) seedSharing(question)
+        if (ownServerDemo) status = status.toBuilder().setHosted(false).setSelfHosted(true).clearAccount().build()
+        if (publishDemo) {
+            published = Local.PublishedSessions.newBuilder().setAvailable(true).build()
+            sharing = sharing.toBuilder().setAccountName("Demo").build()
+        }
     }
 
     private fun demoLimits(agent: String): Machine.AgentLimits {
@@ -175,7 +193,7 @@ class DemoService {
         Local.Machine.newBuilder().setMachineId(id).setMachineName(name).setOnline(true).setVersion("Demo")
             .setStatus(
                 Machine.MachineStatus.newBuilder().setName(name).setPlatform(platform).setMaxSessions(4)
-                    .addAllAbilities(listOf("session_quotes", "session_migration", "git"))
+                    .addAllAbilities(listOf("session_quotes", "session_migration", "git", "side_chat"))
                     .setDiskFreeBytes(50L * 1024 * 1024 * 1024)
                     .setScreen(
                         Machine.ScreenStatus.newBuilder().setAvailable(true).setWay(if (platform.startsWith("darwin")) "darwin" else "x11").setCanControl(true),
@@ -230,8 +248,13 @@ class DemoService {
             val s = update(i) { it.setProgress(it.progress.toBuilder().setLastEventSeq(seq)) }
             projections[id] = projection(id).toBuilder().setSession(s).build()
         }
+        sides[id]?.let { side ->
+            val s = side.toBuilder().setProgress(side.progress.toBuilder().setLastEventSeq(seq)).build()
+            sides[id] = s
+            projections[id] = projection(id).toBuilder().setSession(s).build()
+        }
         val ev = SessionEvent.newBuilder().setSeq(seq).setSessionId(id).setOccurredAt(ts(Instant.now()))
-        sessions.getOrNull(i)?.let { ev.session = it }
+        (sessions.getOrNull(i) ?: sides[id])?.let { ev.session = it }
         build(ev)
         val built = ev.build()
         list += built
@@ -304,13 +327,86 @@ class DemoService {
         Local.WatchResponse.newBuilder().setReset(true).setStatus(status)
             .addAllMachines(machines).addAllClients(clients).addAllDevices(devices).addAllProjects(projects)
             .addAllPairings(pairings).addAllSessions(sessions).addAllDeletedSessionIds(deleted).setWorkVersion(workVersion)
-            .setSharing(sharing)
+            .setSharing(sharing).setPublishedSessions(published)
             .build()
 
     private fun publish() {
         workVersion += 1
         val data = world().toByteArray()
         watchers.values.forEach { it.trySend(data) }
+    }
+
+    // Side chats (docs/side-chat.md): made and answered here, with no agent.
+
+    private fun openSide(main: String): Session {
+        sides.values.firstOrNull { it.lineage.parentSessionId == main }?.let { return it }
+        val m = sessions.firstOrNull { it.sessionId == main } ?: throw APIError("not_found", "session not found")
+        val id = "side-" + UUID.randomUUID().toString().take(8)
+        val s = session(id, "", m.machineId, SessionStatus.SESSION_STATUS_IDLE).toBuilder()
+            .setProjectId(m.projectId).setAgent(m.agent).setModelSelection(m.modelSelection).setCreatedBy("owner").clearProgress()
+            .setLineage(SessionLineage.newBuilder().setRelationship("side").setParentSessionId(main))
+            .build()
+        sides[id] = s
+        sideChanged(id)
+        return s
+    }
+
+    private fun sideAsked(req: DispatchMessageRequest): ByteArray {
+        val id = req.sessionId
+        endSide(id)
+        val side = sides.getValue(id)
+        val n = side.progress.turnCount + 1
+        val run = "side-r$n"
+        sides[id] = side.toBuilder().setProgress(side.progress.toBuilder().setTurnCount(n)).setStatus(SessionStatus.SESSION_STATUS_RUNNING).setActiveRunId(run)
+            .apply { if (req.hasModelSelection()) setModelSelection(req.modelSelection).setAgent(req.modelSelection.instanceId) }
+            .build()
+        beginRun(id, run, n, "owner", RunStatus.RUN_STATUS_RUNNING)
+        appendItem(id, run, TurnItemKind.TURN_ITEM_KIND_USER_MESSAGE) { it.setActor(owner).setText(req.text).addAllQuotes(req.quotesList) }
+        sideChanged(id)
+        tasks[id] = scope.launch {
+            delay(1200)
+            synchronized(lock) { endSide(id, L("Simulated side chat answer in Demo Mode. The main conversation isn’t interrupted.")) }
+        }
+        return DispatchMessageResponse.newBuilder().setSession(sides[id]).setRun(projection(id).runsList.last()).build().toByteArray()
+    }
+
+    /** The turn under way, ended with what it said. */
+    private fun endSide(id: String, answer: String = "") {
+        val side = sides[id]?.takeIf { it.activeRunId.isNotEmpty() } ?: return
+        val run = side.activeRunId
+        tasks.remove(id)?.cancel()
+        sides[id] = side.toBuilder().setStatus(SessionStatus.SESSION_STATUS_IDLE).setActiveRunId("").build()
+        if (answer.isNotEmpty()) appendItem(id, run, TurnItemKind.TURN_ITEM_KIND_ASSISTANT_MESSAGE) { it.setText(answer) }
+        val p = projection(id).toBuilder()
+        val i = p.runsList.indexOfFirst { it.runId == run }
+        if (i >= 0) {
+            val done = p.getRuns(i).toBuilder().setStatus(RunStatus.RUN_STATUS_COMPLETED).setCompletedAt(ts(Instant.now())).build()
+            projections[id] = p.setRuns(i, done).build()
+            emitEvent(id) { it.setType("run.completed").setRun(done) }
+        }
+        sideChanged(id)
+    }
+
+    /** The session it is beside says how it is. */
+    private fun sideChanged(id: String) {
+        val s = sides[id] ?: return
+        val main = s.lineage.parentSessionId
+        val i = index(main)
+        if (i < 0) return
+        update(i) { it.setSideChat(SideChatSummary.newBuilder().setSessionId(id).setStatus(s.status).setTurnCount(s.progress.turnCount).setSeenTurns(s.seenTurns)) }
+        emitEvent(main) { it.setType("session.updated") }
+        publish()
+    }
+
+    private fun promoteSide(from: Session): Session {
+        val p = projection(from.sessionId)
+        val s = from.toBuilder().setSessionId("demo-from-side-" + UUID.randomUUID().toString().take(8))
+            .setTitle(p.itemsList.firstOrNull { it.kind == TurnItemKind.TURN_ITEM_KIND_USER_MESSAGE }?.text.orEmpty().take(40))
+            .clearLineage().setStatus(SessionStatus.SESSION_STATUS_IDLE).setActiveRunId("").build()
+        sessions.add(0, s)
+        projections[s.sessionId] = p.toBuilder().setSession(s).build()
+        publish()
+        return s
     }
 
     private fun finish(id: String, greeting: String) {
@@ -538,6 +634,73 @@ class DemoService {
         sharing = b.build()
     }
 
+    /** The calls about web pages, against the scenario's state; null: not one of them. */
+    private fun publishCall(rpc: String, data: ByteArray): ByteArray? {
+        fun done(m: com.google.protobuf.MessageLite): ByteArray {
+            publish()
+            return m.toByteArray()
+        }
+        fun change(id: String, edit: (PublishedSession.Builder) -> Unit) {
+            val i = published.sessionsList.indexOfFirst { it.publishId == id }
+            if (i >= 0) published = published.toBuilder().setSessions(i, published.getSessions(i).toBuilder().also(edit)).build()
+        }
+        fun viewer(id: String, state: PublishedViewerState) = PublishedSessionViewer.newBuilder().setViewerId(id).setState(state)
+        when (rpc) {
+            "PublishSession" -> {
+                val req = Local.PublishSessionRequest.parseFrom(data)
+                if (published.page(req.sessionId) == null) {
+                    val kai = viewer("viewer-kai", PublishedViewerState.PUBLISHED_VIEWER_STATE_ASKED).setName("Kai Wu").setProvider("Google").setAccountHint("k***@example.com")
+                    published = published.toBuilder().addSessions(
+                        PublishedSession.newBuilder().setPublishId(DEMO_PAGE).setSessionId(req.sessionId).setMode(req.mode)
+                            .setUrl("https://hermesh.io/share/$DEMO_PAGE").addViewers(kai),
+                    ).build()
+                }
+                change(DEMO_PAGE) { it.setTurnCount(sessions.firstOrNull { s -> s.sessionId == req.sessionId }?.finishedTurns ?: 0).setCapturedAt(ts(Instant.now())) }
+                return done(Local.PublishSessionResponse.newBuilder().setSession(published.page(req.sessionId)).build())
+            }
+            "UnpublishSession" -> {
+                val id = Publish.UnpublishSessionRequest.parseFrom(data).publishId
+                published = published.toBuilder().clearSessions().addAllSessions(published.sessionsList.filter { it.publishId != id }).build()
+                return done(Publish.UnpublishSessionResponse.getDefaultInstance())
+            }
+            "SetPublishedSessionMode" -> {
+                val req = Publish.SetPublishedSessionModeRequest.parseFrom(data)
+                change(req.publishId) { p ->
+                    p.mode = req.mode
+                    if (req.mode == Publish.PublishMode.PUBLISH_MODE_PUBLIC) {
+                        val kept = p.viewersList.filter { it.state != PublishedViewerState.PUBLISHED_VIEWER_STATE_ASKED }
+                        p.clearViewers().addAllViewers(kept)
+                    }
+                }
+                return done(Publish.SetPublishedSessionModeResponse.getDefaultInstance())
+            }
+            "AddPublishedSessionViewer" -> {
+                val req = Publish.AddPublishedSessionViewerRequest.parseFrom(data)
+                if (req.email == "demo@example.com") throw APIError("invalid_argument", "this is your own address")
+                change(req.publishId) { it.addViewers(viewer("viewer-${req.email}", PublishedViewerState.PUBLISHED_VIEWER_STATE_ADDED).setEmail(req.email)) }
+                return done(Publish.AddPublishedSessionViewerResponse.getDefaultInstance())
+            }
+            "RemovePublishedSessionViewer" -> {
+                val req = Publish.RemovePublishedSessionViewerRequest.parseFrom(data)
+                change(req.publishId) { p ->
+                    val kept = p.viewersList.filter { it.viewerId != req.viewerId }
+                    p.clearViewers().addAllViewers(kept)
+                }
+                return done(Publish.RemovePublishedSessionViewerResponse.getDefaultInstance())
+            }
+            "AnswerPublishedSessionRequest" -> {
+                val req = Publish.AnswerPublishedSessionRequestRequest.parseFrom(data)
+                val state = if (req.allow) PublishedViewerState.PUBLISHED_VIEWER_STATE_ADDED else PublishedViewerState.PUBLISHED_VIEWER_STATE_DECLINED
+                change(req.publishId) { p ->
+                    val i = p.viewersList.indexOfFirst { it.viewerId == req.viewerId }
+                    if (i >= 0) p.setViewers(i, p.getViewers(i).toBuilder().setState(state))
+                }
+                return done(Publish.AnswerPublishedSessionRequestResponse.getDefaultInstance())
+            }
+            else -> return null
+        }
+    }
+
     /** The sharing calls, against the scenario's state; null: not one of them. */
     private fun sharingCall(rpc: String, data: ByteArray): ByteArray? {
         fun done(m: com.google.protobuf.MessageLite): ByteArray {
@@ -737,6 +900,7 @@ class DemoService {
     private fun answer(rpc: String, data: ByteArray): ByteArray {
         val empty = ByteArray(0)
         if (sharingDemo) sharingCall(rpc, data)?.let { return it }
+        if (publishDemo) publishCall(rpc, data)?.let { return it }
         when (rpc) {
             "GetStatus" -> return status.toByteArray()
             "ListMachines" -> return Local.ListMachinesResponse.newBuilder().addAllMachines(machines).build().toByteArray()
@@ -762,7 +926,7 @@ class DemoService {
                         listOf("claude", "codex").filter { it !in disabled }.map { pid ->
                             ProviderInstance.newBuilder().setInstanceId(pid).setDriver(pid).setDisplayName(if (pid == "claude") "Claude Code" else "Codex")
                                 .setEnabled(true).setInstalled(true).setAuthenticated(true)
-                                .apply { if (pid == "claude") setCapabilities(ProviderCapabilities.newBuilder().setMidTurnSteer(true)) }
+                                .setCapabilities(ProviderCapabilities.newBuilder().setMidTurnSteer(pid == "claude").setSideChat(true))
                                 .addModels(ModelCatalogEntry.newBuilder().setSlug("demo-model").setName("Demo Model").setShortName("Demo Model").setIsDefault(true))
                                 .build()
                         },
@@ -772,7 +936,7 @@ class DemoService {
             "GetSession" -> {
                 val req = GetSessionRequest.parseFrom(data)
                 if (req.cachedOnly) return GetSessionResponse.getDefaultInstance().toByteArray()
-                val s = sessions.firstOrNull { it.sessionId == req.sessionId } ?: sharedDemoSession(req.sessionId)
+                val s = sessions.firstOrNull { it.sessionId == req.sessionId } ?: sharedDemoSession(req.sessionId) ?: sides[req.sessionId]
                     ?: throw APIError("not_found", "session not found")
                 var p = projection(req.sessionId).toBuilder().setSession(s).build()
                 var hasEarlier = p.hasEarlierItems
@@ -814,7 +978,26 @@ class DemoService {
                 publish()
                 return StartSessionResponse.newBuilder().setSession(sessions[0]).build().toByteArray()
             }
-            "DispatchMessage" -> return dispatch(DispatchMessageRequest.parseFrom(data))
+            "DispatchMessage" -> {
+                val req = DispatchMessageRequest.parseFrom(data)
+                return if (req.sessionId in sides) sideAsked(req) else dispatch(req)
+            }
+            "OpenSideChat" -> {
+                val req = OpenSideChatRequest.parseFrom(data)
+                return OpenSideChatResponse.newBuilder().setSession(openSide(req.parentSessionId)).build().toByteArray()
+            }
+            "ForkSession" -> {
+                val from = sides[ForkSessionRequest.parseFrom(data).sourceSessionId]
+                if (from != null) return ForkSessionResponse.newBuilder().setSession(promoteSide(from)).build().toByteArray()
+            }
+            "MarkSessionsSeen" -> {
+                for (seen in MarkSessionsSeenRequest.parseFrom(data).sessionsList) {
+                    val side = sides[seen.sessionId] ?: continue
+                    sides[seen.sessionId] = side.toBuilder().setSeenTurns(seen.turns).build()
+                    sideChanged(seen.sessionId)
+                }
+                return MarkSessionsSeenResponse.getDefaultInstance().toByteArray()
+            }
             "ManageQueue" -> return manageQueue(ManageQueueRequest.parseFrom(data))
             "LookupPairing" -> {
                 val code = Local.LookupPairingRequest.parseFrom(data).code
@@ -824,6 +1007,10 @@ class DemoService {
             "RespondRuntimeRequest" -> return respond(RespondRuntimeRequestRequest.parseFrom(data))
             "InterruptSession" -> {
                 val id = InterruptSessionRequest.parseFrom(data).sessionId
+                if (id in sides) {
+                    endSide(id, L("The simulated task was stopped."))
+                    return InterruptSessionResponse.newBuilder().setSession(sides[id]).build().toByteArray()
+                }
                 val i = index(id)
                 if (i < 0) throw kotlinx.coroutines.CancellationException()
                 stopTask(id)
@@ -876,6 +1063,10 @@ class DemoService {
                 val id = DeleteSessionRequest.parseFrom(data).sessionId
                 if (id == HerReviewDemo.codingID) herReview.interrupt()
                 tasks.remove(id)?.cancel()
+                sides.remove(id)?.lineage?.parentSessionId?.let { main ->
+                    index(main).takeIf { it >= 0 }?.let { i -> update(i) { it.clearSideChat() } }
+                    emitEvent(main) { it.setType("session.updated") }
+                }
                 sessions.removeAll { it.sessionId == id }
                 projections.remove(id)
                 events.remove(id)
@@ -1592,10 +1783,17 @@ class DemoService {
         /** What cleaning a demo machine's caches and logs frees. */
         private const val DEMO_RECLAIMABLE = 4_200_000_000L
 
+        /** The id of the page the -DemoPublish scenario makes. */
+        private const val DEMO_PAGE = "demoPublishedSession01"
+
         private fun ts(at: Instant): Timestamp = Timestamp.newBuilder().setSeconds(at.epochSecond).setNanos(at.nano).build()
 
         /** The debug-only sharing scenario (DemoSharing.swift): -DemoSharing, and with -DemoCollab both people are collaborators. */
         val sharingDemo: Boolean get() = BuildConfig.DEBUG && (LaunchArgs.has("-DemoSharing") || LaunchArgs.has("-DemoCollab"))
+        /** -DemoPublish: the center serves web pages of sessions (docs/session-web-share.md); once one is shared, someone asks to see it. */
+        val publishDemo: Boolean get() = BuildConfig.DEBUG && LaunchArgs.has("-DemoPublish")
+        /** -DemoOwnServer: the relay is the owner's own, which has neither sharing nor web pages. */
+        val ownServerDemo: Boolean get() = BuildConfig.DEBUG && LaunchArgs.has("-DemoOwnServer")
         val collabDemo: Boolean get() = BuildConfig.DEBUG && LaunchArgs.has("-DemoCollab")
 
         /** -DemoShareNotice <offer id>: as if a share notice about it was tapped. */

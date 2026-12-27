@@ -32,6 +32,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
+	"github.com/hermeshai/hermesh/gen/go/hermesh/publish/v1/publishv1connect"
 	relayv1 "github.com/hermeshai/hermesh/gen/go/hermesh/relay/v1"
 	"github.com/hermeshai/hermesh/gen/go/hermesh/relay/v1/relayv1connect"
 	"github.com/hermeshai/hermesh/pkg/identity"
@@ -98,6 +99,9 @@ type Config struct {
 	// with its connection address (default 20): the address is not secret,
 	// so a stranger could otherwise flood the owner's signer.
 	MaxOwnerPendingPairings int
+	// Publish keeps the sessions owners publish on the web (publish.go,
+	// docs/session-web-share.md); nil: none can be.
+	Publish publishv1connect.PublishServiceHandler
 	// Pusher sends notifications to the owners' iPhones (push.go); nil
 	// sends none.
 	Pusher Pusher
@@ -919,6 +923,9 @@ func (s *Server) controlMux(role relayv1.Role) http.Handler {
 	case relayv1.Role_ROLE_OWNER:
 		path, h := relayv1connect.NewOwnerControlServiceHandler(&ownerControl{s: s}, transport.NoCompression)
 		mux.Handle(path, countOwnerRPCs(h))
+		if s.cfg.Publish != nil {
+			mux.Handle(publishHandler(s.cfg.Publish))
+		}
 	}
 	return mux
 }

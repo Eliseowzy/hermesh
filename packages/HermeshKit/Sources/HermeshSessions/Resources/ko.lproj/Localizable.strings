@@ -200,6 +200,8 @@
 
 /* Share notices (docs/collaboration.md §3.1) */
 "Someone" = "누군가";
+"%@ asks to view what you shared" = "%@ 님이 공유한 내용을 보려고 요청합니다";
+"Once you allow it, they can open the page." = "허용하면 상대방이 페이지를 열 수 있습니다.";
 "%@ accepted your invite" = "%@ 님이 초대를 수락했습니다";
 "They see the session only after you confirm." = "확인해야 상대가 이 세션을 볼 수 있습니다.";
 "%@ invited you to collaborate on a session" = "%@ 님이 세션 공동 작업에 초대했습니다";

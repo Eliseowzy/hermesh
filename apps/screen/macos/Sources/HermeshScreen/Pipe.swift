@@ -10,9 +10,12 @@ enum Kind: UInt8 {
     case keyframe = 0x6B  // k
     case input = 0x69  // i: JSON InputMessage
     case pointer = 0x63  // c: JSON PointerMessage, whether the picture shows the pointer
+    case next = 0x6E  // n: JSON NextMessage, one flow message is wanted
+    case view = 0x77  // w: JSON ViewMessage, what the viewer is zoomed in on
     // From the helper.
     case format = 0x66  // f: JSON FormatMessage
     case video = 0x76  // v: 1 byte of flags (1 = keyframe), three times of 8 bytes (Stamps), Annex B
+    case flow = 0x67  // g: a message of Parts
     case state = 0x65  // e: JSON StateMessage
     case log = 0x6C  // l: text
     case clipboard = 0x78  // x: JSON ClipboardMessage, what was copied on this Mac
@@ -110,10 +113,14 @@ struct StartMessage: Decodable {
     var fps: Int?
     var bitrate: Int?
     var pointer: Bool?
+    /// Above 0: messages as asked for (Pull), in place of video.
+    var flow: Int?
 }
 
 struct BitrateMessage: Decodable { var bps: Int }
 struct PointerMessage: Decodable { var shown: Bool }
+struct NextMessage: Decodable { var bps: Double }
+struct ViewMessage: Decodable { var x: Double; var y: Double; var width: Double; var height: Double }
 
 struct FormatMessage: Encodable {
     var width: Int
@@ -143,4 +150,5 @@ struct InputMessage: Decodable {
     var key: Key?
     var text: Text?
     var clipboard: Clipboard?
+    var number: UInt32?
 }

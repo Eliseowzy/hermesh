@@ -20,6 +20,7 @@
       "addMachine": "환경 추가…",
       "addProject": "프로젝트 추가…",
       "enterCode": "페어링 코드 입력…",
+      "closePane": "분할 창 닫기",
       "close": "창 닫기"
     },
     "edit": {
@@ -100,6 +101,10 @@
     "notYours": "Hermesh 서명 도구가 이 Hermesh를 관리할 수 없습니다: 소켓 소유자가 다릅니다."
   },
   "herConsole": "Her 콘솔 — {{name}}",
+  "dragSession": {
+    "open": "놓으면 새 창에서 열립니다",
+    "move": "놓으면 열려 있는 창을 여기로 옮깁니다"
+  },
   "screenWindow": "원격 데스크톱 — {{name}}",
   "herConsoleBad": "콘솔 주소가 Hermesh에서 열 수 있는 주소가 아닙니다.",
   "daemon": {

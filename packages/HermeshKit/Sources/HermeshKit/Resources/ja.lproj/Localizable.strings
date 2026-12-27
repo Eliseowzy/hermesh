@@ -193,8 +193,6 @@
 "Install %@ on %@" = "%2$@に%1$@をインストール";
 "Update %@ on %@" = "%2$@の%1$@をアップデート";
 "Verify %@ on %@" = "%2$@の%1$@を検証";
-"Enable automatic updates for %@ on %@" = "%2$@での%1$@の自動アップデートを有効にする";
-"Disable automatic updates for %@ on %@" = "%2$@での%1$@の自動アップデートを無効にする";
 "Cancel maintenance of %@ on %@" = "%2$@での%1$@のメンテナンスをキャンセル";
 "Hermesh runs this operation as the machine’s user." = "Hermeshは対象環境のユーザーとしてこの操作を実行します。";
 "Enable %@ on %@" = "%2$@で%1$@を有効にする";

@@ -74,7 +74,8 @@ export function useAboveBottomBar(): number {
     let bar: Element | null = null;
     const sizes = new ResizeObserver(() => measure());
     const measure = () => {
-      const now = content.querySelector(".cbar, .her-main .cmp-col");
+      // Of several panes, the one in the corner the cards are in.
+      const now = (content.querySelector(".split.many .pane.last") ?? content).querySelector(".cbar, .her-main .cmp-col");
       if (now !== bar) {
         if (bar) sizes.unobserve(bar);
         if (now) sizes.observe(now);

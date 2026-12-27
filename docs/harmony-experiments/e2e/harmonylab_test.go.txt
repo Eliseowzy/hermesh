@@ -1,0 +1,703 @@
+//go:build unix
+
+package e2e
+
+import (
+	"bufio"
+	"context"
+	"crypto/ecdsa"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	localv1 "github.com/hermeshai/hermesh/gen/go/hermesh/local/v1"
+	"github.com/hermeshai/hermesh/gen/go/hermesh/local/v1/localv1connect"
+	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
+	"github.com/hermeshai/hermesh/gen/go/hermesh/session/v1/sessionv1connect"
+	"github.com/hermeshai/hermesh/pkg/identity"
+)
+
+const harmonyLabPkg = "io.hermesh.harmonylab"
+
+func hdc(args ...string) string {
+	bin := os.Getenv("HERMESH_HDC")
+	if bin == "" {
+		bin = "/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc"
+	}
+	out, _ := exec.Command(bin, args...).CombinedOutput()
+	return string(out)
+}
+
+func harmonyLabLog(what string) []string {
+	var out []string
+	raw := hdc("shell", "hilog", "-x")
+	for _, l := range strings.Split(raw, "\n") {
+		l = strings.TrimRight(l, "\r")
+		if strings.Contains(l, "HARMONYLAB") && strings.Contains(l, what) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func harmonyLabWait(t *testing.T, what string, n int, timeout time.Duration) []string {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for {
+		if l := harmonyLabLog(what); len(l) >= n {
+			return l
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timeout waiting for %d occurrences of %q in HARMONYLAB hilog", n, what)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+func harmonyStartAbility(extras ...string) {
+	base := []string{"shell", "aa", "start", "-a", "EntryAbility", "-b", harmonyLabPkg}
+	hdc(append(base, extras...)...)
+}
+
+// newHarmonyOwnerMac starts an isolated local relay bound to 0.0.0.0 (so the
+// HarmonyOS emulator reaches it via 10.0.2.2) and an isolated local owner
+// daemon in t.TempDir() controlled directly over Connect RPC on w.sock.
+func newHarmonyOwnerMac(t *testing.T, daemonEnv []string, withTurn bool) *ownerMac {
+	t.Helper()
+	w := &ownerMac{t: t, bin: binaries(t), tmp: t.TempDir()}
+	w.ownerDebug = fmt.Sprintf("127.0.0.1:%d", freePort(t))
+	w.daemonEnv = append(slices.Clone(daemonEnv), "HERMESH_DEBUG_ADDR="+w.ownerDebug)
+	sockDir, _ := os.MkdirTemp(shortTemp, "hm")
+	t.Cleanup(func() { os.RemoveAll(sockDir) })
+	w.sock = filepath.Join(sockDir, "o.sock")
+	t.Cleanup(func() {
+		if t.Failed() {
+			for _, p := range w.logs {
+				t.Logf("==== %s output ====\n%s", p.name, p.output())
+			}
+		}
+	})
+
+	ctx := context.Background()
+	relayBin := filepath.Join(w.bin, "hermesh-relay")
+	port := freePort(t)
+	relayData := filepath.Join(w.tmp, "relay")
+	w.relayDebug = fmt.Sprintf("127.0.0.1:%d", freePort(t))
+	w.relayArgs = []string{
+		"serve",
+		"--data-dir", relayData,
+		"--listen", fmt.Sprintf("0.0.0.0:%d", port),
+		"--debug-addr", w.relayDebug,
+		"--pairings-per-minute", "100",
+	}
+	if withTurn {
+		lan := strings.TrimSpace(run(t, nil, 5*time.Second, "ipconfig", "getifaddr", "en0").stdout)
+		if lan != "" {
+			w.relayArgs = append(w.relayArgs, "--turn-listen", fmt.Sprintf("0.0.0.0:%d", freePort(t)), "--turn-host", lan)
+		}
+	}
+	w.startRelay()
+	claim := strings.TrimSpace(run(t, nil, 10*time.Second, relayBin, "claim-code", "--data-dir", relayData).stdout)
+
+	w.startOwner()
+	w.root, _ = identity.GenerateKey()
+	w.app = newTestApp(t, w.sock, w.root)
+	relayURL := fmt.Sprintf("http://127.0.0.1:%d", port)
+	setup, err := w.app.client.Setup(ctx, &localv1.SetupRequest{
+		RelayUrl:     relayURL,
+		ClaimCode:    claim,
+		RootLabel:    "test-mac",
+		RootPlatform: "macos",
+	})
+	if err != nil {
+		t.Fatalf("setup: %v\n%s", err, w.owner.output())
+	}
+	if setup.OwnerId != identity.OwnerID(rootPub(w.root)) {
+		t.Fatalf("owner %s mismatch", setup.OwnerId)
+	}
+	localMachine, err := w.app.client.SetLocalMachine(ctx, &localv1.SetLocalMachineRequest{
+		Enabled:     true,
+		MachineName: "owner-mac",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, 30*time.Second, "machine online", func() bool {
+		res, err := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{})
+		return err == nil && len(res.Machines) == 1 && res.Machines[0].Online && res.Machines[0].Status != nil
+	})
+	w.repo = gitRepo(t, map[string]string{"README.md": "# demo\n"})
+	w.repoHead = gitOut(t, w.repo, "rev-parse", "HEAD")
+	if _, err := w.app.client.AddProject(ctx, &localv1.AddProjectRequest{
+		MachineId: localMachine.MachineId,
+		ProjectId: "demo",
+		Path:      w.repo,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return w
+}
+
+func harmonyConnect(t *testing.T, root *identity.SoftwareKey, signer bool) *mobileCore {
+	t.Helper()
+	lines := harmonyLabWait(t, "CORE_START {", 1, 30*time.Second)
+	last := lines[len(lines)-1]
+	idx := strings.Index(last, "CORE_START ")
+	jsonPart := last[idx+len("CORE_START "):]
+	var wrapper struct {
+		LoadMs    float64 `json:"load_ms"`
+		StartMs   float64 `json:"start_ms"`
+		FileKeyRc int     `json:"file_key_rc"`
+		Error     string  `json:"error"`
+		Core      struct {
+			Port  int    `json:"port"`
+			Token string `json:"token"`
+			Error string `json:"error"`
+		} `json:"core"`
+	}
+	if err := json.Unmarshal([]byte(jsonPart), &wrapper); err != nil || wrapper.Core.Port == 0 {
+		t.Fatalf("harmony core did not start: err=%v raw=%s", err, jsonPart)
+	}
+	hp := freePort(t)
+	hostPort := fmt.Sprint(hp)
+	fwd := hdc("fport", "tcp:"+hostPort, fmt.Sprintf("tcp:%d", wrapper.Core.Port))
+	if !strings.Contains(fwd, "OK") {
+		t.Fatalf("hdc fport failed: %s", fwd)
+	}
+	t.Cleanup(func() {
+		hdc("fport", "rm", "tcp:"+hostPort, fmt.Sprintf("tcp:%d", wrapper.Core.Port))
+	})
+
+	m := &mobileCore{t: t, started: time.Now(), port: hostPort, token: wrapper.Core.Token}
+	hc := &http.Client{Transport: &bearer{token: wrapper.Core.Token, next: &http.Transport{}}}
+	m.client = localv1connect.NewLocalServiceClient(hc, "http://127.0.0.1:"+hostPort)
+	m.sessions = sessionv1connect.NewSessionServiceClient(hc, "http://127.0.0.1:"+hostPort)
+	m.app = &testApp{
+		t:        t,
+		client:   m.client,
+		sessions: m.sessions,
+		root:     root,
+		keys:     map[string]*identity.SoftwareKey{identity.KeyID(root.Public()): root},
+	}
+	if signer {
+		ctx, cancel := context.WithCancel(context.Background())
+		m.app.cancel = cancel
+		t.Cleanup(cancel)
+		go m.app.signLoop(ctx)
+	}
+	return m
+}
+
+func harmonyHuksSigner(t *testing.T, m *mobileCore) []byte {
+	t.Helper()
+	before := len(harmonyLabLog("HUKS_CREATED "))
+	harmonyStartAbility("--ps", "cmd", "huks_create")
+	lines := harmonyLabWait(t, "HUKS_CREATED ", before+1, 20*time.Second)
+	created := lines[len(lines)-1]
+	t.Logf("RESULT huks: %s", regexp.MustCompile(` spki=\S+`).ReplaceAllString(created[strings.Index(created, "HUKS_CREATED"):], ""))
+	mSpki := regexp.MustCompile(`spki=(\S+)`).FindStringSubmatch(created)
+	if len(mSpki) < 2 {
+		t.Fatalf("missing spki in %s", created)
+	}
+	spki, err := base64.StdEncoding.DecodeString(mSpki[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := identity.ParsePublicKey(spki)
+	if err != nil {
+		t.Fatalf("core cannot parse HUKS P-256 SPKI public key: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go func() {
+		batch := 0
+		for ctx.Err() == nil {
+			stream, err := m.client.WatchSigningRequests(ctx, &localv1.WatchSigningRequestsRequest{})
+			if err != nil {
+				time.Sleep(150 * time.Millisecond)
+				continue
+			}
+			reqs := make(chan *localv1.SigningRequest, 64)
+			go func() {
+				for stream.Receive() {
+					reqs <- stream.Msg()
+				}
+				close(reqs)
+			}()
+			for req := range reqs {
+				if req.CreateRootKey {
+					m.client.CompleteSigningRequest(ctx, &localv1.CompleteSigningRequestRequest{
+						RequestId: req.RequestId,
+						PublicKey: spki,
+					})
+					continue
+				}
+				pending := []*localv1.SigningRequest{req}
+			collect:
+				for {
+					select {
+					case r, ok := <-reqs:
+						if !ok {
+							break collect
+						}
+						pending = append(pending, r)
+					case <-time.After(250 * time.Millisecond):
+						break collect
+					}
+				}
+				batch++
+				tag := fmt.Sprintf("hb%d", batch)
+				var msgs, types []string
+				for _, r := range pending {
+					msgs = append(msgs, base64.StdEncoding.EncodeToString(r.Message))
+					types = append(types, r.Type)
+				}
+				began := time.Now()
+				harmonyStartAbility("--ps", "cmd", "huks_sign", "--ps", "tag", tag, "--ps", "msgs", strings.Join(msgs, ","))
+				doneLines := harmonyLabWait(t, "HUKS_BATCH tag="+tag, 1, 20*time.Second)
+				done := doneLines[len(doneLines)-1]
+				okCount := 0
+				for i, r := range pending {
+					var sig []byte
+					for _, l := range harmonyLabLog(fmt.Sprintf("HUKS_SIG tag=%s i=%d ", tag, i)) {
+						sub := regexp.MustCompile(`b64=(\S+)`).FindStringSubmatch(l)
+						if len(sub) >= 2 {
+							sig, _ = base64.StdEncoding.DecodeString(sub[1])
+						}
+					}
+					h := sha256.Sum256(r.Message)
+					if sig != nil && ecdsa.VerifyASN1(pub, h[:], sig) {
+						okCount++
+						m.client.CompleteSigningRequest(ctx, &localv1.CompleteSigningRequestRequest{
+							RequestId: r.RequestId,
+							Signature: sig,
+						})
+					} else {
+						m.client.CompleteSigningRequest(ctx, &localv1.CompleteSigningRequestRequest{
+							RequestId: r.RequestId,
+							Rejected:  true,
+						})
+					}
+				}
+				t.Logf("RESULT huks: batch %s of %d requests %v: %d/%d ECDSA ASN.1 signatures verified in Go (%v total); %s",
+					tag, len(pending), types, okCount, len(pending), time.Since(began).Round(time.Millisecond),
+					done[strings.Index(done, "HUKS_BATCH"):])
+			}
+			stream.Close()
+		}
+	}()
+	return spki
+}
+
+func harmonyPct(d []time.Duration, p float64) time.Duration {
+	if len(d) == 0 {
+		return -1
+	}
+	s := append([]time.Duration(nil), d...)
+	sort.Slice(s, func(i, j int) bool { return s[i] < s[j] })
+	return s[min(len(s)-1, int(float64(len(s))*p))]
+}
+
+type harmonyScreenResult struct {
+	connected, first, span time.Duration
+	frames, keys, bytes    int
+	last                   struct {
+		Phase, Path, Local, Remote string
+		RTT                        int `json:"rtt_ms"`
+	}
+	phases []string
+	err    string
+}
+
+func harmonyScreen(m *mobileCore, machineID string, d time.Duration) (r harmonyScreenResult) {
+	r.connected, r.first = -1, -1
+	conn, err := net.Dial("tcp", "127.0.0.1:"+m.port)
+	if err != nil {
+		r.err = err.Error()
+		return
+	}
+	defer conn.Close()
+	began := time.Now()
+	fmt.Fprintf(conn, "GET /screen/%s?name=harmonylab HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: hermesh-screen\r\nAuthorization: Bearer %s\r\n\r\n", machineID, m.token)
+	br := bufio.NewReader(conn)
+	res, err := http.ReadResponse(br, nil)
+	if err != nil || res.StatusCode != 101 {
+		r.err = fmt.Sprint("upgrade: ", err, res)
+		return
+	}
+	conn.SetReadDeadline(time.Now().Add(d))
+	var firstAt time.Time
+	for {
+		var head [4]byte
+		if _, err := io.ReadFull(br, head[:]); err != nil {
+			break
+		}
+		body := make([]byte, binary.BigEndian.Uint32(head[:]))
+		if _, err := io.ReadFull(br, body); err != nil {
+			break
+		}
+		switch body[0] {
+		case 'p':
+			var st struct {
+				Phase, Path, Local, Remote, Error string
+				RTT                               int `json:"rtt_ms"`
+			}
+			json.Unmarshal(body[1:], &st)
+			if len(r.phases) == 0 || r.phases[len(r.phases)-1] != st.Phase+"/"+st.Path {
+				r.phases = append(r.phases, st.Phase+"/"+st.Path)
+			}
+			if st.Phase == "connected" && r.connected < 0 {
+				r.connected = time.Since(began)
+			}
+			if st.Error != "" {
+				r.err = st.Error
+			}
+			r.last.Phase, r.last.Path, r.last.Local, r.last.Remote, r.last.RTT = st.Phase, st.Path, st.Local, st.Remote, st.RTT
+		case 'v':
+			if r.first < 0 {
+				r.first = time.Since(began)
+				firstAt = time.Now()
+			}
+			r.frames++
+			if body[1]&1 != 0 {
+				r.keys++
+			}
+			data := body[1+9:]
+			r.bytes += len(data)
+		}
+	}
+	if !firstAt.IsZero() {
+		r.span = time.Since(firstAt)
+	}
+	return
+}
+
+func TestHarmonyLab(t *testing.T) {
+	stages := os.Getenv("HERMESH_HARMONY_LAB")
+	if stages == "" {
+		t.Skip("set HERMESH_HARMONY_LAB to the stages to run")
+	}
+	on := func(s string) bool { return strings.Contains(","+stages+",", ","+s+",") }
+	reps := 3
+	fmt.Sscan(os.Getenv("HERMESH_HARMONY_LAB_REPS"), &reps)
+
+	fake := filepath.Join(binaries(t), "fakeacp")
+	env := []string{
+		"HERMESH_GEMINI_BIN=" + fake,
+		"FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp"),
+		"FAKE_ACP_MODELS=gemini-3-pro",
+		"GEMINI_HOME=" + t.TempDir(),
+	}
+	if on("screen") {
+		scrEnv, _ := screenEnv(t)
+		env = append(env, scrEnv...)
+	}
+	w := newHarmonyOwnerMac(t, env, on("screen"))
+
+	ctx := context.Background()
+	st, err := w.app.client.GetStatus(ctx, &localv1.GetStatusRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	phoneRelay := strings.Replace(st.RelayUrl, "127.0.0.1", "10.0.2.2", 1)
+
+	// Fresh install on HarmonyOS emulator so EL2 storage starts clean.
+	hapPath := os.Getenv("HERMESH_HARMONY_HAP")
+	if hapPath == "" {
+		t.Fatal("HERMESH_HARMONY_HAP must point to entry-default-unsigned.hap")
+	}
+	hdc("shell", "aa", "force-stop", harmonyLabPkg)
+	hdc("uninstall", harmonyLabPkg)
+	if out := hdc("install", hapPath); !strings.Contains(out, "install bundle successfully") {
+		t.Fatalf("hdc install failed: %s", out)
+	}
+	hdc("shell", "hilog", "-r")
+	harmonyStartAbility("--ps", "cmd", "core_only")
+
+	root, _ := identity.GenerateKey()
+	m := harmonyConnect(t, root, !on("huks"))
+	rootPublic := rootPub(root)
+	if on("huks") {
+		rootPublic = harmonyHuksSigner(t, m)
+	}
+	for _, l := range harmonyLabLog("CORE_START {") {
+		redacted := regexp.MustCompile(`"token":"[^"]*"`).ReplaceAllString(l[strings.Index(l, "CORE_START"):], `"token":"…"`)
+		t.Log("app: ", redacted)
+	}
+
+	// Pairing: HarmonyOS phone requests join (RootPlatform: "harmonyos"), Mac approves, phone confirms match code.
+	began := time.Now()
+	join, err := m.client.RequestJoin(ctx, &localv1.RequestJoinRequest{
+		RelayUrl:      phoneRelay,
+		OwnerId:       st.OwnerId,
+		RootPublicKey: rootPublic,
+		RootLabel:     "lab-harmony",
+		RootPlatform:  "harmonyos",
+	})
+	if err != nil {
+		t.Fatalf("request join: %v", err)
+	}
+	requested := time.Since(began)
+	var approval *localv1.ApproveDevicePairingResponse
+	eventually(t, 30*time.Second, "the HarmonyOS phone request approved on Mac", func() bool {
+		approval, err = w.app.client.ApproveDevicePairing(ctx, &localv1.ApproveDevicePairingRequest{Code: join.Code})
+		return err == nil
+	})
+	eventually(t, 60*time.Second, "the approval reaches the HarmonyOS phone", func() bool {
+		r, err := m.client.WaitJoin(ctx, &localv1.WaitJoinRequest{Code: join.Code})
+		return err == nil && r.Done
+	})
+	if _, err := m.client.ConfirmJoin(ctx, &localv1.ConfirmJoinRequest{
+		Code:      join.Code,
+		Accept:    true,
+		MatchCode: approval.MatchCode,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("RESULT join: request %v, whole pairing %v", requested.Round(time.Millisecond), time.Since(began).Round(time.Millisecond))
+
+	front, leave := context.WithCancel(ctx)
+	scr := watchScreenOf(front, t, m.client)
+	ready := func(s *screen) bool {
+		for _, x := range s.machines {
+			if !x.Online || x.Unreachable != "" || x.Syncing || x.Status == nil || x.GetTunnel().GetPhase() != "ready" {
+				return false
+			}
+		}
+		return len(s.machines) == 1
+	}
+	if d := within(60*time.Second, scr.has(ready)); d < 0 {
+		scr.mu.Lock()
+		for _, x := range scr.machines {
+			t.Logf("machine %s online=%v unreachable=%q tunnel=%v", x.MachineName, x.Online, x.Unreachable, x.GetTunnel())
+		}
+		scr.mu.Unlock()
+		t.Fatal("the Mac did not become reachable from the HarmonyOS phone")
+	} else {
+		t.Logf("RESULT world: Mac reachable from the HarmonyOS phone %v after pairing", d.Round(time.Millisecond))
+	}
+
+	tunnel := func() string {
+		scr.mu.Lock()
+		defer scr.mu.Unlock()
+		for _, x := range scr.machines {
+			return fmt.Sprintf("phase=%s path=%s rtt=%dms err=%q",
+				x.GetTunnel().GetPhase(), x.GetTunnel().GetPath(), x.GetTunnel().GetRttMs(), x.GetTunnel().GetLastError())
+		}
+		return ""
+	}
+	time.Sleep(6 * time.Second)
+	t.Logf("RESULT tunnel: %s", tunnel())
+
+	if on("direct") {
+		scr.mu.Lock()
+		for _, x := range scr.machines {
+			t.Logf("RESULT direct: Mac offers tcp %v quic %v", x.GetStatus().GetDirectAddrs(), x.GetStatus().GetDirectQuicAddrs())
+		}
+		scr.mu.Unlock()
+		hostRoot, _ := identity.GenerateKey()
+		hm := joinMobile(t, w, st.RelayUrl, t.TempDir(), hostRoot)
+		hscr := watchScreenOf(front, t, hm.client)
+		eventually(t, 60*time.Second, "the Mac reachable from host mobileCore", hscr.has(ready))
+		for i := range 2 {
+			harmonyStartAbility("--ps", "cmd", "network")
+			hm.do("network")
+			time.Sleep(5 * time.Second)
+			hscr.mu.Lock()
+			for _, x := range hscr.machines {
+				t.Logf("RESULT direct try %d: core on Mac: phase=%s path=%s rtt=%dms; core on HarmonyOS: %s",
+					i, x.GetTunnel().GetPhase(), x.GetTunnel().GetPath(), x.GetTunnel().GetRttMs(), tunnel())
+			}
+			hscr.mu.Unlock()
+		}
+		harmonyStartAbility("--ps", "cmd", "path")
+		time.Sleep(2 * time.Second)
+		t.Logf("RESULT path_idempotent: after PathChanged with unchanged interfaces, tunnel: %s", tunnel())
+	}
+
+	startMacSession := func(title, prompt string, waitIdle bool) string {
+		res, err := w.app.sessions.StartSession(ctx, &sessionv1.StartSessionRequest{
+			ProjectId:      "demo",
+			Title:          title,
+			ModelSelection: &sessionv1.ModelSelection{InstanceId: "gemini"},
+			InitialPrompt:  prompt,
+		})
+		if err != nil {
+			t.Fatalf("StartSession(%s): %v", title, err)
+		}
+		sid := res.GetSession().GetSessionId()
+		if waitIdle {
+			eventually(t, 60*time.Second, "session idle", func() bool {
+				g, err := w.app.sessions.GetSession(ctx, &sessionv1.GetSessionRequest{SessionId: sid})
+				return err == nil && g.GetProjection().GetSession().GetStatus() == sessionv1.SessionStatus_SESSION_STATUS_IDLE
+			})
+		}
+		return sid
+	}
+
+	type piece struct {
+		at   time.Time
+		size int
+	}
+	follow := func(sid string, timeout time.Duration, pieces chan<- piece) (string, error) {
+		sctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		for sctx.Err() == nil {
+			stream, err := m.sessions.SubscribeSession(sctx, &sessionv1.SubscribeSessionRequest{SessionId: sid})
+			if err != nil {
+				time.Sleep(100 * time.Millisecond)
+				continue
+			}
+			for stream.Receive() {
+				e := stream.Msg()
+				if e.Type == "item.delta" && e.TextDelta != "" {
+					pieces <- piece{time.Now(), len(e.TextDelta)}
+					continue
+				}
+				if it := e.GetItem(); it != nil && it.Kind == sessionv1.TurnItemKind_TURN_ITEM_KIND_ASSISTANT_MESSAGE {
+					if it.Streaming {
+						pieces <- piece{time.Now(), 0}
+					} else {
+						stream.Close()
+						return it.Text, nil
+					}
+				}
+			}
+			stream.Close()
+		}
+		return "", sctx.Err()
+	}
+	text := func(n int) string {
+		var b strings.Builder
+		for i := 0; b.Len() < n; i++ {
+			fmt.Fprintf(&b, "第 %d 句，鸿蒙内核流式输出验证。", i)
+		}
+		return b.String()
+	}
+
+	if on("session") {
+		want := text(600)
+		sid := startMacSession("鸿蒙内核", "stream "+want, false)
+		pieces := make(chan piece, 4096)
+		got, err := follow(sid, 2*time.Minute, pieces)
+		if err != nil || got != want {
+			t.Fatalf("streamed reply mismatch: err=%v got=%d want=%d", err, len(got), len(want))
+		}
+		t.Logf("RESULT session: reply streamed to HarmonyOS phone whole (%d pieces, %d bytes)", len(pieces), len(got))
+		eventually(t, 30*time.Second, "the session idle", func() bool {
+			g, err := w.app.sessions.GetSession(ctx, &sessionv1.GetSessionRequest{SessionId: sid})
+			return err == nil && g.GetProjection().GetSession().GetStatus() == sessionv1.SessionStatus_SESSION_STATUS_IDLE
+		})
+		if _, err := m.sessions.DispatchMessage(ctx, &sessionv1.DispatchMessageRequest{
+			SessionId: sid,
+			Text:      "say 鸿蒙手机发来的消息已收到",
+		}); err != nil {
+			t.Fatalf("dispatch from HarmonyOS phone: %v", err)
+		}
+		eventually(t, 60*time.Second, "the agent answers HarmonyOS phone message", func() bool {
+			g, err := w.app.sessions.GetSession(ctx, &sessionv1.GetSessionRequest{SessionId: sid})
+			if err != nil || g.GetProjection().GetSession().GetStatus() != sessionv1.SessionStatus_SESSION_STATUS_IDLE {
+				return false
+			}
+			for _, it := range g.GetProjection().GetItems() {
+				if strings.Contains(it.GetText(), "鸿蒙手机发来的消息已收到") {
+					return true
+				}
+			}
+			return false
+		})
+		t.Logf("RESULT session: message dispatched from HarmonyOS phone was answered by Mac agent")
+		res, err := m.sessions.GetSession(ctx, &sessionv1.GetSessionRequest{SessionId: sid})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("RESULT session: projection on HarmonyOS phone has %d items", len(res.GetProjection().GetItems()))
+	}
+
+	if on("screen") {
+		var machineID string
+		scr.mu.Lock()
+		for id := range scr.machines {
+			machineID = id
+		}
+		scr.mu.Unlock()
+		hostRoot, _ := identity.GenerateKey()
+		hm := joinMobile(t, w, st.RelayUrl, t.TempDir(), hostRoot)
+		hscr := watchScreenOf(front, t, hm.client)
+		eventually(t, 60*time.Second, "the Mac reachable from host mobileCore", hscr.has(ready))
+		for i := range reps {
+			for _, c := range []struct {
+				name string
+				m    *mobileCore
+			}{{"harmonyos", m}, {"mac", hm}} {
+				r := harmonyScreen(c.m, machineID, 10*time.Second)
+				t.Logf("RESULT screen run %d core=%s: connected=%v first_frame=%v frames=%d (key=%d) KiB=%d span=%v path=%s local=%q remote=%q rtt=%dms phases=%v err=%q",
+					i, c.name, r.connected.Round(time.Millisecond), r.first.Round(time.Millisecond),
+					r.frames, r.keys, r.bytes>>10, r.span.Round(time.Millisecond),
+					r.last.Path, r.last.Local, r.last.Remote, r.last.RTT, r.phases, r.err)
+				time.Sleep(time.Second)
+			}
+		}
+	}
+
+	if on("lifecycle") {
+		for _, life := range []string{"pause", "none"} {
+			var took []time.Duration
+			for i := range reps {
+				harmonyStartAbility("--ps", "lifecycle", life)
+				eventually(t, 60*time.Second, "Mac reachable before lifecycle run", scr.has(ready))
+				time.Sleep(2 * time.Second)
+				leave()
+				hdc("shell", "uinput", "-K", "-d", "1", "-u", "1")
+				time.Sleep(2 * time.Second)
+				awaySID := startMacSession(fmt.Sprintf("鸿蒙后台 %s %d", life, i), "say 鸿蒙在后台时的回复", true)
+				time.Sleep(10 * time.Second)
+				back := time.Now()
+				harmonyStartAbility("--ps", "lifecycle", life)
+				scr.mu.Lock()
+				resets := scr.resets
+				scr.mu.Unlock()
+				front, leave = context.WithCancel(ctx)
+				deadline := time.Now().Add(60 * time.Second)
+				for time.Now().Before(deadline) {
+					fctx, stop := context.WithTimeout(ctx, 2*time.Second)
+					_, err := m.client.GetStatus(fctx, &localv1.GetStatusRequest{})
+					stop()
+					if err == nil {
+						break
+					}
+					time.Sleep(20 * time.Millisecond)
+				}
+				answered := time.Since(back)
+				scr.follow(front, t, m.client)
+				d := time.Duration(-1)
+				if wDur := within(60*time.Second, scr.has(func(s *screen) bool {
+					return (life == "none" || s.resets > resets) && s.sessions[awaySID] != nil && ready(s)
+				})); wDur >= 0 {
+					d = time.Since(back)
+				}
+				took = append(took, d)
+				t.Logf("lifecycle=%s run %d: LocalService answered after %v, new session shown + Mac ready after %v, tunnel %s",
+					life, i, answered.Round(time.Millisecond), d.Round(time.Millisecond), tunnel())
+			}
+			t.Logf("RESULT lifecycle=%s: median %v worst %v (n=%d)",
+				life, harmonyPct(took, 0.5).Round(time.Millisecond), harmonyPct(took, 1.0).Round(time.Millisecond), len(took))
+		}
+	}
+	leave()
+}

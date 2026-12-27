@@ -116,6 +116,25 @@ func ask(_ s: inout Session) {
     #expect(sessionSections(all, view: SessionListLayout(group: .machine), archived: false, now: now, machines: ["m2", "m1"]).map(\.key) == ["m2", "m1", "m3"])
 }
 
+@Test func byProjectASessionAtWorkMovesUpAndByLastActivitySoDoesItsProject() {
+    let day = 86400.0
+    var going = session("going", .running, updated: -1, created: -3 * day, project: "web")
+    going.progress.turnStartedAt = ts(-300)
+    let all = [session("api1", .idle, updated: -5 * day, project: "api"), session("web1", .idle, updated: -day, project: "web"),
+               session("web2", .idle, updated: -10, project: "web"), going] // web2 was done after that turn started
+    func shown(_ view: SessionListLayout) -> [[String]] {
+        sessionSections(all, view: view, archived: false, now: now).map { [$0.key] + $0.sessions.map(\.sessionID) }
+    }
+    #expect(shown(SessionListLayout(group: .project)) == [["api", "api1"], ["web", "web2", "going", "web1"]])
+    #expect(shown(SessionListLayout(group: .project, sort: .updated)) == [["web", "web2", "going", "web1"], ["api", "api1"]])
+    #expect(shown(SessionListLayout(group: .project, sort: .updated, newestFirst: false)) == [["api", "api1"], ["web", "web1", "going", "web2"]])
+    #expect(shown(SessionListLayout(group: .project, sort: .created)) == [["api", "api1"], ["web", "web2", "web1", "going"]])
+    // By status, those at work stay by creation.
+    var later = session("later", .running, created: -2 * day)
+    later.progress.turnStartedAt = ts(-600)
+    #expect(sessionSections([going, later], view: SessionListLayout(), archived: false, now: now)[0].sessions.map(\.sessionID) == ["later", "going"])
+}
+
 @Test func sectionPlusTargetResolvesProjectMachineAgentAndHerRegardlessOfSort() {
     let herConv = session("h1", .idle, updated: -5, project: scratchProject, agent: herAgent, machine: "m1")
     let newerWeb = session("a", .idle, updated: -10, project: "web", agent: "codex", machine: "m2")

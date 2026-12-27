@@ -49,9 +49,9 @@ final class SidebarUITests: XCTestCase {
                       "tapping a row beside the floating account button should open its session")
     }
 
-    /// The avatar button opens a clean pull-up menu with pairing actions (as on the Mac) and Settings, without
-    /// duplicating New Session / Her / Overview.
-    func testAccountMenuPairingAndSettingsWithoutRedundantPlaces() {
+    /// The avatar button opens a pull-up menu of two, as on the Mac: Usage and Limits, and Settings. Pairing is in the
+    /// overview's +, and New Session / Her / Overview are the sidebar's own.
+    func testAccountMenuIsUsageAndSettings() {
         launchDemo(["-DemoSessions", "24"])
         openDrawer()
         let drawer = app.descendants(matching: .any)["drawer"].firstMatch
@@ -68,22 +68,46 @@ final class SidebarUITests: XCTestCase {
         }
         XCTAssertTrue(lastRow.isHittable, "scrolled to bottom of 24-session list")
 
-        // Open the native pull-up menu from the avatar button: pairing items and Settings exist, redundant places do not.
+        // The native pull-up menu of the avatar button: the two, and nothing that has its place elsewhere.
         account.tap()
         XCTAssertTrue(app.accountSettingsItem.waitForExistence(timeout: 5), "expected account-settings-open in account menu")
         for redundant in ["account-menu-new", "account-menu-her", "account-menu-overview"] {
             XCTAssertFalse(app.buttons[redundant].exists, "redundant \(redundant) should not appear in account menu")
         }
         for title in ["Connect an Agent…", "Add Environment…", "Scan a Code…", "Enter a Pairing Code…"] {
-            XCTAssertTrue(app.buttons[title].exists, "expected '\(title)' in account menu")
+            XCTAssertFalse(app.buttons[title].exists, "'\(title)' is in the overview's +")
         }
+        XCTAssertLessThan(app.accountUsageItem.frame.minY, app.accountSettingsItem.frame.minY, "Settings last")
         attach(XCUIScreen.main.screenshot(), name: "sidebar-account-menu")
 
-        // Open Add Environment directly from the account menu.
-        let addEnv = app.buttons["Add Environment…"]
-        addEnv.tap()
-        XCTAssertTrue(app.buttons["close"].waitForExistence(timeout: 10), "Add Environment sheet opened from account menu")
+        app.openUsageLimits()
+        XCTAssertTrue(app.descendants(matching: .any)["limit-claude-300"].firstMatch.waitForExistence(timeout: 10), "it opens on Limits")
         app.buttons["close"].tap()
+        XCTAssertTrue(account.waitForExistence(timeout: 5), "back to the sidebar")
+    }
+
+    /// With Duo's bars on the side, Usage and Limits has its two pages as its title, at the cards' edge, not a control
+    /// alone in the bar the cross has left.
+    func testDuoUsageAndLimitsTitles() {
+        launchDemo(["-HermeshTestDuoTabs", "YES"])
+        app.buttons["menu"].tap()
+        XCTAssertTrue(app.buttons["account"].waitForExistence(timeout: 10))
+        app.buttons["account"].tap()
+        XCTAssertTrue(app.accountSettingsItem.waitForExistence(timeout: 10))
+        app.accountUsageItem.tap()
+        let limits = app.buttons["limits-title"], usage = app.buttons["usage-title"]
+        XCTAssertTrue(limits.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.segmentedControls["usage-limits-views"].exists)
+        XCTAssertTrue(limits.isSelected && !usage.isSelected, "it opens on Limits")
+        XCTAssertTrue(app.descendants(matching: .any)["limit-claude-300"].firstMatch.waitForExistence(timeout: 10))
+        attach(XCUIScreen.main.screenshot(), name: "duo-limits")
+        usage.tap()
+        XCTAssertTrue(app.segmentedControls["usage-group"].waitForExistence(timeout: 10))
+        XCTAssertTrue(usage.isSelected && !limits.isSelected)
+        XCTAssertEqual(limits.frame.minX, app.segmentedControls["usage-group"].frame.minX, accuracy: 6, "in line with what is under it")
+        attach(XCUIScreen.main.screenshot(), name: "duo-usage")
+        app.buttons["close"].tap()
+        XCTAssertTrue(limits.waitForNonExistence(timeout: 10))
     }
 
     /// A session that cleanly completes while the owner is viewing another page lights up with the brand-blue
@@ -155,12 +179,13 @@ final class SidebarUITests: XCTestCase {
             XCTAssertFalse(app.buttons[forbiddenWhenClosed].exists, "\(forbiddenWhenClosed) must not appear while sidebar is closed on Her")
         }
 
-        // Overview tab opens Overview without any + button on Duo closed; tapping See All switches straight to the
+        // Overview tab opens Overview, its + the only place for pairing on Duo closed; tapping See All switches straight to the
         // Sessions </> tab (full SessionsHubView) instead of pushing a stale list.
         tabBar.buttons["overview-place"].tap()
         XCTAssertTrue(app.navigationBars["Overview"].waitForExistence(timeout: 10))
         XCTAssertTrue(tabBar.buttons["overview-place"].isSelected)
-        XCTAssertFalse(app.buttons["new"].exists, "no + button on Overview when Duo sidebar is closed")
+        XCTAssertTrue(app.buttons["new"].waitForExistence(timeout: 5), "+ on Overview when Duo sidebar is closed")
+        attach(XCUIScreen.main.screenshot(), name: "duo-closed-overview")
         let seeAll = app.buttons["see-all"]
         for _ in 0 ..< 5 where !seeAll.isHittable { app.swipeUp() }
         XCTAssertTrue(seeAll.waitForExistence(timeout: 5) && seeAll.isHittable, "See All under Recently Finished on Overview")

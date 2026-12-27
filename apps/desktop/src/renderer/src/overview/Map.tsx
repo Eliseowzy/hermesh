@@ -9,6 +9,7 @@ import { grantFace } from "../components";
 import { problemShort, problemsOf, severe } from "../health";
 import { EnvironmentBadge, Icon } from "../icons";
 import { hostOf } from "../sheets/Pairing";
+import { machineMenu } from "../machineMenu";
 import { useStore } from "../store";
 import { isWindowHidden, onWindowHiddenChange } from "../visibility";
 import {
@@ -41,9 +42,8 @@ export function liveOnMap(s: Session): boolean {
 // and the nodes (HTML) stay together.
 
 /**
- * The map; pick is the node the owner clicked (its links stay lit and
- * In Progress turns into the sessions through it), onPick toggles it ("" for
- * none).
+ * The map; pick is the node the owner clicked (its links stay lit and the
+ * sessions through it show under the map), onPick toggles it ("" for none).
  */
 export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: string) => void; now: Date }) {
   const { t } = useTranslation("overview");
@@ -192,9 +192,6 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
   return (
     <div className="lmap-wrap">
     <div className={`lmap ${lit ? "focus" : ""}`}>
-      <div className="lmap-top">
-        <b>{t("map.title")}</b>
-      </div>
       <div className="lmap-box" ref={box} style={{ height: L.H * scale }}>
         <div className="lmap-stage" style={{ width: W, height: L.H, transform: `scale(${scale})` }}>
           <div
@@ -276,7 +273,7 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
               pinned={pick === n.key}
               onFocus={setHover}
               onClick={() => toggle(n.key)}
-              onMenu={() => machineMenu(n.machine)}
+              onMenu={() => machineMenu(st, n.machine)}
             >
               <EnvironmentBadge machine={n.machine} tiled />
               <span className="lm-t">
@@ -311,10 +308,12 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
 
         </div>
       </div>
-      <div className="lmap-foot">
-        {offline && <span><i className="off" />{t("map.offline")}</span>}
-        {unseen && <span><i className="off" />{t("map.notYet")}</span>}
-      </div>
+      {(offline || unseen) && (
+        <div className="lmap-foot">
+          {offline && <span><i className="off" />{t("map.offline")}</span>}
+          {unseen && <span><i className="off" />{t("map.notYet")}</span>}
+        </div>
+      )}
     </div>
     {card?.client && cardAt && (
       <ClientCard
@@ -374,7 +373,7 @@ function ThisMacHub() {
   const p = m ? problemsOf(m)[0] : undefined;
   return (
     <>
-      <div className="lmap-icon mac" style={{ width: HUB.s * 2, height: HUB.s * 2 }} onContextMenu={(e) => (e.preventDefault(), m && machineMenu(m))}>
+      <div className="lmap-icon mac" style={{ width: HUB.s * 2, height: HUB.s * 2 }} onContextMenu={(e) => (e.preventDefault(), m && machineMenu(st, m))}>
         <Icon name="laptop" />
       </div>
       <b>{t("thisMac")}</b>
@@ -441,12 +440,6 @@ function ClientCard({ c, now, style, ref, onMouseEnter, onMouseLeave }: {
       <p className="lm-card-note">{t("card.revokeElsewhere")}</p>
     </div>
   );
-}
-
-/** A machine node's context menu: its settings (a click on it drills down). */
-async function machineMenu(m: Machine) {
-  const id = await window.hermesh?.popupMenu([{ id: "settings", label: i18n.t("overview:map.machineSettings") }]);
-  if (id === "settings") window.hermesh?.openSettings(`env/${m.machineId}`);
 }
 
 function GrantIcon({ c }: { c: GrantLook }) {

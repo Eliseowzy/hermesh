@@ -96,6 +96,24 @@ func TestReleaseWorkspaceProtectsFiles(t *testing.T) {
 			if err != nil {
 				t.Fatalf("archive should succeed while keeping workspace: %v", err)
 			}
+			// Changes not committed are in a checkpoint and commits on their branch: the worktree
+			// goes, and unarchiving brings it back with them.
+			if kind == "modified" || kind == "staged" || kind == "untracked" || kind == "other branch" {
+				want := uint32(1)
+				if kind == "other branch" {
+					want = 0
+				}
+				if n := archRes.GetSession().GetWorkspaceStrategy().GetArchivedUncommittedFiles(); archRes.TransitionApplied == "workspace_kept" || h.worktreeExists(id) || n != want {
+					t.Fatalf("archive kept the worktree, or counted %d uncommitted files: %+v", n, archRes)
+				}
+				if _, err := h.e.UpdateSession(ctx, h.kp(), &sessionv1.UpdateSessionRequest{SessionId: id, HasArchived: true, Archived: false}); err != nil {
+					t.Fatalf("unarchive: %v", err)
+				}
+				if got, err := os.ReadFile(filepath.Join(dir, file)); err != nil || string(got) != "keep this" {
+					t.Fatalf("not restored: %q, %v", got, err)
+				}
+				return
+			}
 			if archRes.TransitionApplied != "workspace_kept" || archRes.GetSession().GetStatus() != archived {
 				t.Fatalf("archive response: %+v", archRes)
 			}
@@ -223,7 +241,7 @@ func TestReleaseWorkspaceRegenerable(t *testing.T) {
 
 func TestRegenerablePath(t *testing.T) {
 	for path, want := range map[string]bool{
-		"node_modules/": true, "web/node_modules/": true, ".venv/": true, "a/__pycache__/": true, "m.pyc": true, ".DS_Store": true,
+		"node_modules/": true, "web/node_modules/": true, ".venv/": true, "a/__pycache__/": true, "m.pyc": true, ".DS_Store": true, "web/tsconfig.tsbuildinfo": true, "apps/android/app/.cxx/": true, "apps/android/.kotlin/": true,
 		"packages/HermeshKit/.swiftpm/": true, "apps/ios/Hermesh.xcodeproj/xcuserdata/": true,
 		".env": false, "dist/": false, "build/": false, "apps/ios/build/": false, "secrets/key.pem": false, "node_modules": true, "pyc/": false, "notes.pyc/": false,
 	} {
@@ -309,7 +327,7 @@ func TestArchiveSessionWorktreeLifecycle(t *testing.T) {
 		t.Fatalf("releasing cleaned archived worktree failed: %+v", rel)
 	}
 
-	// 3. A file flushed by the live provider process during shutdown on Archive is preserved (not deleted).
+	// 3. A file flushed by the live provider process during shutdown on Archive is saved with the rest.
 	flushID := h.start("say ready")
 	flushSess := h.wait(flushID, idle)
 	lease := h.e.Supervisor().Get(flushSess.ActiveProviderSessionId)
@@ -338,9 +356,12 @@ func TestArchiveSessionWorktreeLifecycle(t *testing.T) {
 	case aErr := <-errArch:
 		t.Fatalf("archive with shutdown flush failed: %v", aErr)
 	case r := <-doneArch:
-		if r.GetSession().GetStatus() != archived || r.TransitionApplied != "workspace_kept" {
-			t.Fatalf("expected workspace_kept after shutdown flush, got %+v", r)
+		if r.GetSession().GetStatus() != archived || r.GetSession().GetWorkspaceStrategy().GetArchivedUncommittedFiles() != 1 {
+			t.Fatalf("shutdown flush not counted: %+v", r)
 		}
+	}
+	if _, err := h.e.UpdateSession(ctx, h.kp(), &sessionv1.UpdateSessionRequest{SessionId: flushID, HasArchived: true, Archived: false}); err != nil {
+		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(flushedPath); err != nil || string(b) != "flushed on close" {
 		t.Fatalf("shutdown-flushed file lost on archive: %q %v", b, err)
@@ -708,6 +729,7 @@ func TestArchiveExtremeFaultsAndRaces(t *testing.T) {
 func TestArchiveGraceUndoAndDeferredCleanup(t *testing.T) {
 	h := newHarness(t, DefaultLimits())
 	ctx := context.Background()
+	h.exclude("node_modules/\n.env.local\n")
 
 	// 1. Undo within grace window is 100% lossless: TMPDIR, regenerable caches (node_modules),
 	// and live provider lease all survive untouched.

@@ -146,6 +146,18 @@ export function useCheckAgents(on = true, machineId?: string, checkOnMount = tru
 }
 
 /**
+ * Has the machine look up its providers' latest releases once a page showing updates opens, and again when it
+ * knows none (it restarted while the page is open): never in the background.
+ */
+export function useLookUpReleases(on: boolean, m: Machine) {
+  const machineId = m.machineId;
+  const known = !!m.status?.providerMaintenance.some((c) => c.targetVersion);
+  useEffect(() => {
+    if (on) void local.checkAgents({ machineId, updates: true }).catch(() => { /* Only a hint: the page shows no update until a lookup succeeds. */ });
+  }, [on, machineId, known]);
+}
+
+/**
  * Keeps rechecking in the active window while a Terminal sign-in launched from
  * Hermesh is still pending, and rechecks on window focus whenever this Mac has
  * an installed agent still waiting on sign-in or model discovery.

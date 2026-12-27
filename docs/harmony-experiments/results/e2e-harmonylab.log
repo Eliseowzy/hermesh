@@ -1,0 +1,31 @@
+=== RUN   TestHarmonyLab
+    zz_harmonylab_test.go:436: RESULT huks: HUKS_CREATED create_ms=14 len=91
+    zz_harmonylab_test.go:440: app:  CORE_START {"load_ms":7.89446,"start_ms":19.3079,"file_key_rc":0,"core":{"port":40185,"token":"…"}}
+    zz_harmonylab_test.go:297: RESULT huks: batch hb1 of 2 requests [hermesh.identity.v1.PairingRequest hermesh.identity.v1.OwnerDeviceCert]: 2/2 ECDSA ASN.1 signatures verified in Go (323ms total); HUKS_BATCH tag=hb1 count=2 sign_ms=7
+    zz_harmonylab_test.go:472: RESULT join: request 583ms, whole pairing 595ms
+    zz_harmonylab_test.go:492: RESULT world: Mac reachable from the HarmonyOS phone 10ms after pairing
+    zz_harmonylab_test.go:505: RESULT tunnel: phase=ready path=relay rtt=3ms err=""
+    zz_harmonylab_test.go:510: RESULT direct: Mac offers tcp [192.168.1.127:54247 [2408:8207:2537:d390:4a6:df13:f223:5dc6]:54247] quic [192.168.1.127:59436 [2408:8207:2537:d390:4a6:df13:f223:5dc6]:57809]
+    zz_harmonylab_test.go:523: RESULT direct try 0: core on Mac: phase=ready path=quic_lan rtt=1ms; core on HarmonyOS: phase=ready path=quic_lan rtt=9ms err=""
+    zz_harmonylab_test.go:523: RESULT direct try 1: core on Mac: phase=ready path=quic_lan rtt=1ms; core on HarmonyOS: phase=ready path=quic_lan rtt=9ms err=""
+    zz_harmonylab_test.go:530: RESULT path_idempotent: after PathChanged with unchanged interfaces, tunnel: phase=ready path=quic_lan rtt=9ms err=""
+    zz_harmonylab_test.go:601: RESULT session: reply streamed to HarmonyOS phone whole (61 pieces, 634 bytes)
+    zz_harmonylab_test.go:624: RESULT session: message dispatched from HarmonyOS phone was answered by Mac agent
+    zz_harmonylab_test.go:629: RESULT session: projection on HarmonyOS phone has 8 items
+    zz_harmonylab_test.go:649: RESULT screen run 0 core=harmonyos: connected=60ms first_frame=869ms frames=1085 (key=1) KiB=184 span=9.136s path=direct local="host 10.0.2.15:54048" remote="host 192.168.1.127:50546" rtt=2ms phases=[connecting/ connected/direct] err=""
+    zz_harmonylab_test.go:649: RESULT screen run 0 core=mac: connected=75ms first_frame=465ms frames=1108 (key=1) KiB=188 span=9.546s path=direct local="host [2408:8207:2537:d390:4a6:df13:f223:5dc6]:54907" remote="host [2408:8207:2537:d390:4a6:df13:f223:5dc6]:58036" rtt=1ms phases=[connecting/ connected/direct] err=""
+    zz_harmonylab_test.go:649: RESULT screen run 1 core=harmonyos: connected=235ms first_frame=321ms frames=1163 (key=2) KiB=198 span=9.682s path=direct local="host 10.0.2.15:49994" remote="srflx 192.168.1.127:63593" rtt=2ms phases=[connecting/ connected/direct] err=""
+    zz_harmonylab_test.go:649: RESULT screen run 1 core=mac: connected=55ms first_frame=275ms frames=1168 (key=2) KiB=199 span=9.725s path=direct local="host 127.0.0.1:54282" remote="host 192.168.1.127:58268" rtt=4ms phases=[connecting/ connected/direct] err=""
+    zz_harmonylab_test.go:649: RESULT screen run 2 core=harmonyos: connected=40ms first_frame=280ms frames=1168 (key=1) KiB=198 span=9.727s path=direct local="host 10.0.2.15:47965" remote="host 192.168.1.127:54566" rtt=3ms phases=[connecting/ connected/direct] err=""
+    zz_harmonylab_test.go:649: RESULT screen run 2 core=mac: connected=38ms first_frame=264ms frames=1170 (key=2) KiB=199 span=9.736s path=direct local="host [2408:8207:2537:d390:4a6:df13:f223:5dc6]:63237" remote="host [2408:8207:2537:d390:4a6:df13:f223:5dc6]:54164" rtt=4ms phases=[connecting/ connected/direct] err=""
+    zz_harmonylab_test.go:695: lifecycle=pause run 0: LocalService answered after 126ms, new session shown + Mac ready after 141ms, tunnel phase=ready path=quic_lan rtt=1ms err=""
+    zz_harmonylab_test.go:695: lifecycle=pause run 1: LocalService answered after 111ms, new session shown + Mac ready after 128ms, tunnel phase=ready path=quic_lan rtt=2ms err=""
+    zz_harmonylab_test.go:695: lifecycle=pause run 2: LocalService answered after 157ms, new session shown + Mac ready after 183ms, tunnel phase=ready path=quic_lan rtt=2ms err=""
+    zz_harmonylab_test.go:698: RESULT lifecycle=pause: median 141ms worst 183ms (n=3)
+    zz_harmonylab_test.go:695: lifecycle=none run 0: LocalService answered after 113ms, new session shown + Mac ready after 128ms, tunnel phase=ready path=quic_lan rtt=1ms err=""
+    zz_harmonylab_test.go:695: lifecycle=none run 1: LocalService answered after 107ms, new session shown + Mac ready after 122ms, tunnel phase=ready path=quic_lan rtt=1ms err=""
+    zz_harmonylab_test.go:695: lifecycle=none run 2: LocalService answered after 84ms, new session shown + Mac ready after 107ms, tunnel phase=ready path=quic_lan rtt=1ms err=""
+    zz_harmonylab_test.go:698: RESULT lifecycle=none: median 122ms worst 128ms (n=3)
+--- PASS: TestHarmonyLab (188.18s)
+PASS
+ok  	github.com/hermeshai/hermesh/e2e	188.899s

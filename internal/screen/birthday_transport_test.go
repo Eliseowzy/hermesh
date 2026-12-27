@@ -189,7 +189,7 @@ func TestBirthdayAdoptionPreservesWebRTCMediaAndInput(t *testing.T) {
 			if phone && strings.Contains(message, "Birthday stopped:") && strings.Contains(message, "adopted=1") {
 				wire.adopted.Store(true)
 			}
-		}}, nil)
+		}}, nil, videoOnly)
 		birthdayWebRTCCheck(t, err)
 		pc, err := api.NewPeerConnection(webrtc.Configuration{ICEServers: []webrtc.ICEServer{{
 			URLs: []string{"turn:1.2.3.4:3478?transport=udp"}, Username: "test-user", Credential: "test-pass",

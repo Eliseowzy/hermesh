@@ -20,6 +20,7 @@
       "addMachine": "Add Environment…",
       "addProject": "Add Project…",
       "enterCode": "Enter Pairing Code…",
+      "closePane": "Close Pane",
       "close": "Close Window"
     },
     "edit": {
@@ -100,6 +101,10 @@
     "notYours": "Hermesh Signer couldn’t connect because the local socket belongs to another user."
   },
   "herConsole": "Her Console — {{name}}",
+  "dragSession": {
+    "open": "Release to open in a new window",
+    "move": "Release to move its open window here"
+  },
   "screenWindow": "Remote Desktop — {{name}}",
   "herConsoleBad": "Hermesh blocked opening an unrecognized console URL.",
   "daemon": {

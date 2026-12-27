@@ -1,4 +1,4 @@
-import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 import { answerMenu, fixture, launch, onMac, onWindows, sessionList, snap } from "./app";
@@ -51,6 +51,87 @@ function pictureOnClipboard(app: ElectronApplication) {
     return nativeImage.createFromBuffer(Buffer.from(await blob.arrayBuffer())).getSize();
   });
 }
+
+type Asked = { menus: string[][]; revealed: string[]; terminals: string[] };
+
+/** The next native menus answer `id`; what they held, and what was asked of Finder and the terminal, are kept instead of shown. */
+async function watchMenus(app: ElectronApplication) {
+  await app.evaluate(({ ipcMain, shell }) => {
+    const g = globalThis as unknown as { asked: Asked; answer: string };
+    g.asked = { menus: [], revealed: [], terminals: [] };
+    ipcMain.removeHandler("popup-menu");
+    ipcMain.handle("popup-menu", (_e, items: { label?: string }[]) => (g.asked.menus.push(items.map((i) => i.label ?? "-")), g.answer));
+    shell.showItemInFolder = (p) => void g.asked.revealed.push(p);
+    const cp = process.getBuiltinModule("node:child_process");
+    const run = cp.execFile;
+    cp.execFile = ((file: string, args: string[], ...rest: unknown[]) =>
+      file === "open" ? void g.asked.terminals.push(args.at(-1)!) : (run as (...a: unknown[]) => unknown)(file, args, ...rest)) as typeof cp.execFile;
+    process.getBuiltinModule("node:module").syncBuiltinESMExports();
+  });
+  return {
+    pick: async (target: Locator, id: string) => {
+      await app.evaluate((_e, id) => void ((globalThis as unknown as { answer: string }).answer = id), id);
+      await target.click({ button: "right" });
+    },
+    asked: () => app.evaluate(() => (globalThis as unknown as { asked: Asked }).asked),
+  };
+}
+
+test("a file's menu finds it on this computer: a file, a folder, an archive outside the session's folder; one not there has its path alone", async () => {
+  const { app, page } = await launch();
+  await open(page, "本机文件");
+  const reply = page.getByRole("log", { name: "对话" }).locator(".am").filter({ hasText: "打包好了：" });
+  const tag = (name: string) => reply.locator(".fref:not(.mono)").getByText(name, { exact: true });
+  const gone = (name: string) => reply.locator(".fref.gone").getByText(name, { exact: true });
+  await expect(gone("site-1.0.zip")).toBeVisible();
+  await expect(gone("gone.md")).toBeVisible();
+  const menus = await watchMenus(app);
+  const reveal = onMac ? "在访达中显示" : onWindows ? "在文件资源管理器中显示" : "在文件管理器中显示";
+  const place = [reveal, "在终端中打开"];
+  const paths = ["拷贝路径", "拷贝相对路径"];
+  const cases: [string, string[], RegExp][] = [
+    ["guide.md", ["在侧边面板中打开", "-", ...place, "-", ...paths, "-", "存储到“下载”"], /[\\/]docs[\\/]guide\.md$/],
+    ["docs", ["在侧边面板中打开", "-", ...place, "-", ...paths], /[\\/]docs$/],
+    ["site-1.0.zip", [...place, "-", "拷贝路径"], /[\\/]site-1\.0\.zip$/],
+  ];
+  for (const [i, [name, labels, where]] of cases.entries()) {
+    await menus.pick(tag(name), "reveal");
+    await expect.poll(async () => (await menus.asked()).revealed.length).toBe(i + 1);
+    const { menus: shown, revealed } = await menus.asked();
+    expect(shown.at(-1)).toEqual(labels);
+    expect(revealed[i]!.replace(/[\\/]$/, "")).toMatch(where);
+    expect(fs.existsSync(revealed[i]!)).toBe(true);
+    if (!onMac) continue;
+    // A terminal opens in the folder itself, or in the one a file is in.
+    await menus.pick(tag(name), "terminal");
+    await expect.poll(async () => (await menus.asked()).terminals.length).toBe(i + 1);
+    const dir = revealed[i]!.replace(/\/$/, "");
+    expect((await menus.asked()).terminals[i]!.replace(/\/$/, "")).toBe(name === "docs" ? dir : path.dirname(dir));
+  }
+  // In inline code too, only what is there: not its old copy, a route (on a Mac /library is /Library), or .git.
+  const code = reply.locator(".fref.mono.gone");
+  await expect(code).toHaveCount(1);
+  await expect(code).toHaveText(/site-1\.0\.zip$/);
+  await expect(reply.locator("code")).toHaveText([/\.old$/, "/api/v1/users", "/library", ".git/"]);
+  await menus.pick(code, "none");
+  await expect.poll(async () => (await menus.asked()).menus.at(-1)).toEqual([...place, "-", "拷贝路径"]);
+  // A name alone is the one file that has it: found where it is, and opened in the side panel by its menu and by a click.
+  const named = reply.locator(".fref.mono:not(.gone)");
+  await expect(named).toHaveText("guide.md");
+  await expect(named).toHaveAttribute("data-path", "docs/guide.md");
+  const doc = page.getByTestId("file-markdown");
+  await menus.pick(named, "open");
+  await expect(doc).toContainText("指南");
+  await page.getByTestId("toolbar-panel-btn").click();
+  await expect(doc).toBeHidden();
+  await named.click();
+  await expect(doc).toContainText("指南");
+  await menus.pick(tag("site-1.0.zip"), "copyPath");
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe((await menus.asked()).revealed[2]!);
+  await menus.pick(tag("gone.md"), "none");
+  await expect.poll(async () => (await menus.asked()).menus.at(-1)).toEqual(paths);
+  await app.close();
+});
 
 // The Lightbox as macOS's Preview (docs/image-viewer.md): before the test below, which takes files-mac away at its end.
 test("the Lightbox fits a long screenshot, zooms at the pointer, pans by wheel, keys and scroller, copies the picture, and strips every picture along its foot", async () => {

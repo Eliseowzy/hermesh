@@ -3,6 +3,7 @@ package kernel
 import (
 	"errors"
 	"fmt"
+	"github.com/hermeshai/hermesh/internal/kernel/store"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -24,7 +25,7 @@ const (
 // checkQuotes makes a message's quotes what the machine will keep: each names a message of the
 // session that is the owner's or the agent's, has words, and no more than quoteMax of them; whose
 // message it is comes from the item, not from the request.
-func (e *Engine) checkQuotes(sessionID string, qs []*sessionv1.MessageQuote) ([]*sessionv1.MessageQuote, error) {
+func (e *Engine) checkQuotes(sess *sessionv1.Session, qs []*sessionv1.MessageQuote) ([]*sessionv1.MessageQuote, error) {
 	if len(qs) == 0 {
 		return nil, nil
 	}
@@ -37,7 +38,17 @@ func (e *Engine) checkQuotes(sessionID string, qs []*sessionv1.MessageQuote) ([]
 		if text == "" {
 			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a quote has no words"))
 		}
-		it, err := e.st.TurnItem(sessionID, q.GetItemId())
+		side := false
+		it, err := e.st.TurnItem(sess.SessionId, q.GetItemId())
+		if err != nil {
+			// A side chat asks about its session's messages, and what it says is taken back there.
+			if parent := store.SideOf(sess); parent != "" {
+				it, err = e.st.TurnItem(parent, q.GetItemId())
+			} else if id := sess.GetSideChat().GetSessionId(); id != "" {
+				it, err = e.st.TurnItem(id, q.GetItemId())
+				side = err == nil
+			}
+		}
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a quote names no message of this session"))
 		}
@@ -59,6 +70,7 @@ func (e *Engine) checkQuotes(sessionID string, qs []*sessionv1.MessageQuote) ([]
 			Partial: partial || cut,
 			Note:    note,
 			Mark:    q.GetMark(),
+			Side:    side,
 		})
 	}
 	return out, nil
@@ -126,6 +138,12 @@ func quoteWhere(q *sessionv1.MessageQuote) string {
 	whose := "your"
 	if q.GetOwn() {
 		whose = "my"
+	}
+	if q.GetSide() {
+		if q.GetOwn() {
+			return "what I asked in a side chat about this conversation, which you have not seen"
+		}
+		return "an answer I got in a side chat about this conversation, which you have not seen"
 	}
 	if q.GetPartial() {
 		return "this part of " + whose + " earlier message"

@@ -40,6 +40,7 @@ import { addQuote, flashWords, QuotesTray, quotesAreMarks, SelectionPill, sendsA
 import { Onboarding, useOnboarding } from "./ModelOnboarding";
 import { onboardingAfter, withOnboarding } from "./onboarding";
 import { SecureCard } from "./SecureCard";
+import { usePane } from "../split/pane";
 import { SessionCard, WorkCard } from "./TeamCards";
 import { outboxFor, splitAttached, stillSending, type Sending, type SendingItem, type WaitingItem } from "./waiting";
 
@@ -920,6 +921,7 @@ function Dock({ bot, conv, op, state, scroller, onWaiting, onHeight, onSpoken }:
   const asking = view && conv.rpc ? pendingApproval(view) : null;
   const waitsForChrome = useWaitsForChrome(conv.rpc, conv.session);
   const pdf = usePdf();
+  const { root } = usePane();
   const [draft, setDraft] = useState<Draft>(() => drafts.get(key) ?? { text: "", attachments: [] });
   const change = (d: Draft) => {
     setDraft(d);
@@ -952,7 +954,7 @@ function Dock({ bot, conv, op, state, scroller, onWaiting, onHeight, onSpoken }:
     const put = (text: string) => {
       const d = drafts.get(key) ?? { text: "", attachments: [] };
       change({ ...d, text: d.text.trim() ? `${d.text.trim()}\n${text}` : text });
-      requestAnimationFrame(() => document.querySelector<HTMLElement>(".her .cmp-in")?.focus());
+      requestAnimationFrame(() => (root.current ?? document).querySelector<HTMLElement>(".her .cmp-in")?.focus());
     };
     composerText.set(key, put);
     return () => {
@@ -977,7 +979,7 @@ function Dock({ bot, conv, op, state, scroller, onWaiting, onHeight, onSpoken }:
     const put = (reply: ReplyQuote) => {
       const d = drafts.get(key) ?? { text: "", attachments: [] };
       change({ ...d, quotes: addQuote(d.quotes ?? [], reply) });
-      if (!reply.mark) requestAnimationFrame(() => document.querySelector<HTMLElement>(".her .cmp-in")?.focus());
+      if (!reply.mark) requestAnimationFrame(() => (root.current ?? document).querySelector<HTMLElement>(".her .cmp-in")?.focus());
     };
     composerReply.set(key, put);
     return () => {
@@ -1101,7 +1103,7 @@ function Dock({ bot, conv, op, state, scroller, onWaiting, onHeight, onSpoken }:
           onChange={(q) => change({ ...draft, quotes: q })}
           replyLabel={quotes[0]?.own ? t("reply.own") : t("reply.to", { name: bot.name })}
           who={(q) => (q.own ? tc("quoting.yours") : tc("quoting.theirs", { name: bot.name }))}
-          onFocus={() => document.querySelector<HTMLElement>(".her .cmp-in")?.focus()}
+          onFocus={() => (root.current ?? document).querySelector<HTMLElement>(".her .cmp-in")?.focus()}
         />
       </>}
       sendsAlone={!!pdf?.parts.length || sendsAlone(quotes)}

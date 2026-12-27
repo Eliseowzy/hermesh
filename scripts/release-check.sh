@@ -84,4 +84,9 @@ for arch in arm64 x64; do
   done
 done
 need Hermesh-android-arm64.apk
+if [ -s "$DIR/Hermesh-harmony-arm64.hap" ]; then
+  need Hermesh-harmony-arm64.app
+else
+  need Hermesh-harmony-arm64-unsigned.hap
+fi
 echo "✓ release v$VERSION is complete"

@@ -7,6 +7,7 @@ import { AgentLogo } from "@hermesh/ui";
 import { sessions as sessionApi } from "../api";
 import { Icon } from "../icons";
 import { Preview } from "../her/Approval";
+import { usePane } from "../split/pane";
 import { QuestionPanel } from "./Question";
 import { errorText, useStore } from "../store";
 
@@ -147,8 +148,9 @@ function Card({ s, title, hover, why, tag, testId, preview, deny, denyLabel, onS
 
 function useAllowKey(allow: () => void) {
   const st = useStore();
+  const { active } = usePane();
   const keys = useRef({ allow, blocked: false });
-  keys.current = { allow, blocked: st.sheet !== null || st.searching };
+  keys.current = { allow, blocked: !active || st.sheet !== null || st.searching };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (keys.current.blocked || e.defaultPrevented) return;

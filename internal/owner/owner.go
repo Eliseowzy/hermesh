@@ -70,6 +70,7 @@ type Owner struct {
 	// shr: the sessions shared with other people, and theirs with this
 	// owner (shares.go).
 	shr *sharing
+	pub *publishing
 	// act: whether this device is in use, and what others are (activity.go).
 	act *activity
 	// iceServers are the relay's STUN and TURN servers, kept for Computer
@@ -302,6 +303,7 @@ func openProfile(cfg Config, hub *signHub) (*Owner, error) {
 	}
 	o.rep = newReplica(o)
 	o.shr = newSharing(o)
+	o.pub = &publishing{o: o, deleted: map[string]string{}}
 	o.act = newActivity(o)
 	return o, o.load()
 }
@@ -1397,7 +1399,7 @@ func (o *Owner) ownerStatus() *localv1.GetStatusResponse {
 		st.LocalMachineEnabled, st.LocalMachineId, st.LocalMachineName = true, o.localMachine.MachineID(), o.localMachine.Name()
 	}
 	if o.relayInfo != nil {
-		st.Hosted, st.ConsoleUrl = o.relayInfo.Hosted, o.relayInfo.ConsoleUrl
+		st.Hosted, st.SelfHosted, st.ConsoleUrl = o.relayInfo.Hosted, !o.relayInfo.Hosted, o.relayInfo.ConsoleUrl
 	}
 	if o.ownerID != "" {
 		st.McpUrl, st.AccountAvatarUrl = o.mcpURL, o.avatarURL
@@ -3327,14 +3329,15 @@ func (o *Owner) machineClient(ctx context.Context, machineID string) (*peer.Mach
 	return n, nil
 }
 
-// RecheckAgents has a machine check its coding agents now (Check Again)
-// and waits for it; the new state then reaches this device's replica.
-func (o *Owner) RecheckAgents(ctx context.Context, machineID string, withLimits bool) error {
+// RecheckAgents has a machine check its coding agents now (Check Again), or
+// with updates look up the providers' latest releases, and waits for it; the
+// new state then reaches this device's replica.
+func (o *Owner) RecheckAgents(ctx context.Context, machineID string, withLimits, updates bool) error {
 	n, err := o.machineClient(ctx, machineID)
 	if err != nil {
 		return err
 	}
-	_, err = n.Info.GetInfo(ctx, &machinev1.GetInfoRequest{Recheck: true, Limits: withLimits})
+	_, err = n.Info.GetInfo(ctx, &machinev1.GetInfoRequest{Recheck: !updates, Limits: withLimits, Updates: updates})
 	return err
 }
 

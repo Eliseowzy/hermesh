@@ -60,6 +60,21 @@ try {
     const mod = await page.evaluate(() => navigator.platform.includes("Mac")) ? "Meta" : "Control";
     await expect(page.getByRole("button", { name: "撤销", exact: true }).first()).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.fontRequests.length)).toBeGreaterThan(0);
+    if (name.endsWith("docx") || name.endsWith("xlsx")) {
+      const zoom = name.endsWith("docx")
+        ? page.getByRole("combobox").filter({ hasText: /%/ })
+        : page.getByTestId("xlsx-zoom");
+      const percent = () => zoom.evaluate(el => parseFloat(el.value || el.textContent));
+      const initial = await percent();
+      await canvas.hover({ position: { x: 150, y: 130 } });
+      await page.keyboard.down("Control");
+      await page.mouse.wheel(0, -40);
+      await expect.poll(percent).toBeGreaterThan(initial);
+      await page.mouse.wheel(0, 40);
+      await page.keyboard.up("Control");
+      await expect.poll(percent).toBe(initial);
+      await expect(page.getByText("files.officeCopyHint")).toBeVisible();
+    }
     if (name.endsWith("xlsx")) {
       await canvas.click({ position: { x: 153, y: 130 } });
       await page.keyboard.type("Draft-239");

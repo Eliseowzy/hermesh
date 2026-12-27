@@ -46,6 +46,7 @@ jobs:
       ios: ${{ steps.route.outputs.ios }}
       hermeshkit: ${{ steps.route.outputs.hermeshkit }}
       android: ${{ steps.route.outputs.android }}
+      harmony: ${{ steps.route.outputs.harmony }}
       ios_suite: ${{ steps.route.outputs.ios_suite }}
       ios_shards: ${{ steps.ios.outputs.shards }}
       ios_multi: ${{ steps.ios.outputs.multi }}
@@ -66,7 +67,7 @@ jobs:
       desktop_linux: ${{ steps.desktop.outputs.desktop_linux }}
       desktop_linux_shards: ${{ steps.desktop.outputs.shards }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
           persist-credentials: ${{ github.event_name == 'schedule' }}
@@ -107,6 +108,14 @@ jobs:
              result=$(python3 -I "$router" "$GITHUB_EVENT_NAME" "$BASE" "$HEAD_SHA") &&
              grep -Eq '^hermeshkit=(true|false)$' <<< "$result"; then
             decision="$result"
+          fi
+          # Bootstrap compatibility while base main's route.py predates the harmony flag.
+          if ! grep -Eq '^harmony=(true|false)$' <<< "$decision" && ! grep -Eq '^mode=full$' <<< "$decision"; then
+            if [ -n "$BASE" ] && [ -z "$(git diff --name-only "$BASE" HEAD -- apps/harmony .github/workflows/harmony-beta.yml)" ]; then
+              decision="$decision"$'\n'"harmony=false"
+            else
+              decision="$decision"$'\n'"harmony=true"
+            fi
           fi
           printf '%s\n' "$decision" | tee -a "$GITHUB_OUTPUT"
       # Pull requests run a fast single-job Debug compile check (app + UI tests) with no
@@ -191,7 +200,9 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Prepare the device Office engine
         env:
           BETTEROFFICE_TOKEN: ${{ secrets.BETTEROFFICE_TOKEN }}
@@ -204,20 +215,20 @@ jobs:
         run: echo "version=$(xcrun --sdk iphonesimulator --show-sdk-version)" >> "$GITHUB_OUTPUT"
       - name: Cache the Go core
         id: core
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/ios/build/HermeshCore.xcframework
           key: ios-core-sim-${{ steps.sdk.outputs.version }}-${{ hashFiles('go.mod', 'go.sum', 'cmd/hermesh-mobile/**/*.go', 'internal/**/*.go', 'pkg/**/*.go', 'gen/**/*.go', 'third_party/pion-ice/**', '!**/*_test.go', 'apps/ios/scripts/build-core.sh') }}
       - name: Trust the restored Go core
         if: steps.core.outputs.cache-hit == 'true'
         run: touch apps/ios/build/HermeshCore.xcframework/Info.plist
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: steps.core.outputs.cache-hit != 'true'
         with:
           go-version-file: go.mod
       - name: Cache iOS web bundles
         id: web_bundles
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             apps/ios/build/Highlighter
@@ -226,7 +237,7 @@ jobs:
       - name: Trust the restored iOS web bundles
         if: steps.web_bundles.outputs.cache-hit == 'true'
         run: touch apps/ios/build/Highlighter/highlighter.js apps/ios/build/Diagram/mermaid.min.js
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.web_bundles.outputs.cache-hit != 'true'
         with:
           node-version: 24
@@ -234,7 +245,7 @@ jobs:
         run: corepack enable
       - name: Cache SwiftPM packages
         id: spm
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/spm-cache
           key: ios-spm-${{ hashFiles('apps/ios/Hermesh.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'packages/HermeshKit/Package.swift') }}
@@ -247,13 +258,13 @@ jobs:
       # An artifact keeps no file modes: the products go as a tarball.
       - name: Pack the products
         run: tar -czf "$RUNNER_TEMP/ios-products.tgz" -C "$RUNNER_TEMP/ios-demo/derived/Build" Products
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-products
           path: ${{ runner.temp }}/ios-products.tgz
           retention-days: 1
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: ios-build-logs
@@ -273,7 +284,9 @@ jobs:
       matrix:
         tests: ${{ fromJSON(needs.changes.outputs.ios_shards) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Prepare the device Office engine
         if: needs.changes.outputs.ios_multi != 'true'
         env:
@@ -289,21 +302,21 @@ jobs:
       - name: Cache the Go core
         if: needs.changes.outputs.ios_multi != 'true'
         id: core
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/ios/build/HermeshCore.xcframework
           key: ios-core-sim-${{ steps.sdk.outputs.version }}-${{ hashFiles('go.mod', 'go.sum', 'cmd/hermesh-mobile/**/*.go', 'internal/**/*.go', 'pkg/**/*.go', 'gen/**/*.go', 'third_party/pion-ice/**', '!**/*_test.go', 'apps/ios/scripts/build-core.sh') }}
       - name: Trust the restored Go core
         if: steps.core.outputs.cache-hit == 'true'
         run: touch apps/ios/build/HermeshCore.xcframework/Info.plist
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: (needs.changes.outputs.ios_multi != 'true' && steps.core.outputs.cache-hit != 'true') || matrix.tests == 'full' || matrix.tests == 'full/1'
         with:
           go-version-file: go.mod
       - name: Cache iOS web bundles
         if: needs.changes.outputs.ios_multi != 'true'
         id: web_bundles
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             apps/ios/build/Highlighter
@@ -312,7 +325,7 @@ jobs:
       - name: Trust the restored iOS web bundles
         if: steps.web_bundles.outputs.cache-hit == 'true'
         run: touch apps/ios/build/Highlighter/highlighter.js apps/ios/build/Diagram/mermaid.min.js
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: needs.changes.outputs.ios_multi != 'true' && steps.web_bundles.outputs.cache-hit != 'true'
         with:
           node-version: 24
@@ -321,12 +334,12 @@ jobs:
       - name: Cache SwiftPM packages
         if: needs.changes.outputs.ios_multi != 'true'
         id: spm
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/spm-cache
           key: ios-spm-${{ hashFiles('apps/ios/Hermesh.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'packages/HermeshKit/Package.swift') }}
           restore-keys: ios-spm-
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.changes.outputs.ios_multi == 'true'
         with:
           name: ios-products
@@ -343,7 +356,7 @@ jobs:
           SPM_CACHE_DIR: ${{ needs.changes.outputs.ios_multi != 'true' && format('{0}/spm-cache', runner.temp) || '' }}
           SPM_CACHE_HIT: ${{ steps.spm.outputs.cache-hit == 'true' && '1' || '' }}
         run: apps/ios/scripts/test-demo-ui.sh "$RUNNER_TEMP/ios-demo" "$SUITE"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() || (always() && matrix.tests != 'compile')
         with:
           name: ios-demo-release-${{ strategy.job-index }}
@@ -359,11 +372,12 @@ jobs:
         os: ${{ fromJSON((needs.changes.outputs.mode == 'full' || needs.changes.outputs.go_macos == 'true') && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           # Note: string '0' (not numeric 0, which is falsy in GitHub Actions expressions).
           fetch-depth: ${{ matrix.os == 'ubuntu-latest' && '0' || '1' }}
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: lint
@@ -378,7 +392,7 @@ jobs:
         run: go tool buf breaking --against '.git#branch=origin/main'
       - name: Cache macOS screen helper build
         if: matrix.os == 'macos-latest'
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/screen/macos/.build
           key: swift-screen-macos-${{ hashFiles('apps/screen/macos/Package.swift', 'apps/screen/macos/Sources/**') }}
@@ -410,8 +424,10 @@ jobs:
         shard: ${{ fromJSON((needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.go_e2e == 'true') && '[1,2,3,4]' || '[0]') }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: end-to-end (scripted agents)
@@ -430,8 +446,10 @@ jobs:
     if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.screen_linux == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: lint and unit tests
@@ -452,8 +470,10 @@ jobs:
     if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.windows == 'true'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: vet
@@ -465,7 +485,7 @@ jobs:
         env:
           HERMESH_PANEL_SHOTS: ${{ runner.temp }}/panel
       # The signer's panel as the tests drew it, to look at against its design.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: signer-panel
@@ -480,15 +500,17 @@ jobs:
     if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.windows_arm == 'true'
     runs-on: windows-11-arm
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: the signer
         run: go test ./cmd/hermesh-signer -count=1 -v
         env:
           HERMESH_PANEL_SHOTS: ${{ runner.temp }}/panel
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: signer-panel-arm64
@@ -502,15 +524,17 @@ jobs:
     runs-on: windows-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: her -> target
           key: ci-windows-e2e-${{ hashFiles('her/rust-toolchain.toml', 'her/.cargo/config.toml') }}
@@ -533,18 +557,19 @@ jobs:
     if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           # The parent the baseline check compares with: a pull request's base, or the previous push.
           fetch-depth: 2
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - run: corepack enable
       - name: pnpm store
         id: pnpm
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm.outputs.path }}
           key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
@@ -573,20 +598,22 @@ jobs:
     if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Prepare the device Office engine
         env:
           BETTEROFFICE_TOKEN: ${{ secrets.BETTEROFFICE_TOKEN }}
         run: apps/mobile/office/setup.sh aarch64-linux-android
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
-      - uses: actions/setup-node@v4
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - run: corepack enable
@@ -601,10 +628,82 @@ jobs:
         run: make test-android
       - name: debug build
         run: cd apps/android && ./gradlew --quiet :app:assembleDebug :app:assembleDebugAndroidTest
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hermesh-android-debug
           path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+  # The HarmonyOS NEXT app (apps/harmony): compiles the Go core and Rust Office engine for aarch64-unknown-linux-ohos,
+  # builds the C++ Node-API bridge, syncs iOS/HermeshKit assets, and packages the release HAP on Linux.
+  harmony:
+    needs: changes
+    if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.harmony == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Linux system libraries for HarmonyOS resource compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libgl1-mesa-dev
+      - name: Prepare the device Office engine
+        env:
+          BETTEROFFICE_TOKEN: ${{ secrets.BETTEROFFICE_TOKEN }}
+        run: apps/mobile/office/setup.sh aarch64-unknown-linux-ohos
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: her -> apps/harmony/.native-cache/office
+          key: ci-harmony-office-ohos-${{ hashFiles('her/rust-toolchain.toml', 'her/.cargo/config.toml', 'her/Cargo.lock') }}
+          cache-on-failure: true
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - name: Cache HarmonyOS Command Line Tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/ohos-sdk
+          key: ohos-sdk-linux-amd64-26.0.0.821
+      - name: HarmonyOS Command Line Tools and NDK
+        run: |
+          SDK_DIR="$HOME/ohos-sdk"
+          if [ ! -x "$SDK_DIR/command-line-tools/bin/ohpm" ]; then
+            mkdir -p "$SDK_DIR"
+            TMP_SDK="$(mktemp -d)"
+            for part in aa ab; do
+              curl -fsSL -o "$TMP_SDK/ohos-sdk-linux-amd64.tar.gz.$part" \
+                "https://github.com/ErBWs/ohos-sdk/releases/download/26.0.0.821/ohos-sdk-linux-amd64.tar.gz.$part"
+            done
+            cat "$TMP_SDK"/ohos-sdk-linux-amd64.tar.gz.a[ab] > "$TMP_SDK/ohos-sdk-linux-amd64.tar.gz"
+            echo "0cbdf7ac5c1be1e42694d448ffaee0c0be0ba9a948197e2bc5b61ca5bdc481f2  $TMP_SDK/ohos-sdk-linux-amd64.tar.gz" | sha256sum -c -
+            tar -xzf "$TMP_SDK/ohos-sdk-linux-amd64.tar.gz" -C "$SDK_DIR"
+            rm -rf "$TMP_SDK"
+          fi
+          chmod +x "$SDK_DIR/command-line-tools/bin/"* "$SDK_DIR/command-line-tools/tool/node/bin/"* 2>/dev/null || true
+          echo "$SDK_DIR/command-line-tools/bin" >> "$GITHUB_PATH"
+          echo "$SDK_DIR/command-line-tools/tool/node/bin" >> "$GITHUB_PATH"
+          echo "DEVECO_SDK_HOME=$SDK_DIR/command-line-tools/sdk" >> "$GITHUB_ENV"
+          echo "HOS_SDK_HOME=$SDK_DIR/command-line-tools/sdk" >> "$GITHUB_ENV"
+          echo "OHOS_NDK_HOME=$SDK_DIR/command-line-tools/sdk/default/openharmony" >> "$GITHUB_ENV"
+      - name: release HAP build
+        env:
+          BETTEROFFICE_TOKEN: ${{ secrets.BETTEROFFICE_TOKEN }}
+        run: apps/harmony/scripts/package-harmony.sh "$RUNNER_TEMP/harmony-out" 0.0.0-dev
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hermesh-harmony-unsigned
+          path: ${{ runner.temp }}/harmony-out/Hermesh-harmony-arm64-unsigned.hap
+          if-no-files-found: error
           retention-days: 7
   # Her integration and console E2E on Linux, off the macOS critical path.
   her-integration:
@@ -613,26 +712,28 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: needs.changes.outputs.console_only != 'true'
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - run: corepack enable
       - name: pnpm store
         id: pnpm
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm.outputs.path }}
           key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: pnpm-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile
       - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: her -> target
           key: ci-her-linux-${{ hashFiles('her/rust-toolchain.toml', 'her/.cargo/config.toml') }}
@@ -665,11 +766,13 @@ jobs:
     if: needs.changes.outputs.app_macos == 'true'
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - run: corepack enable
@@ -677,13 +780,13 @@ jobs:
         id: pnpm
         shell: bash
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm.outputs.path }}
           key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: pnpm-${{ runner.os }}-${{ runner.arch }}-
       - name: Cache Electron's download
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/electron
@@ -693,7 +796,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Cache Cargo dependencies
         if: needs.changes.outputs.exhaustive == 'true' || needs.changes.outputs.desktop_her == 'true'
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: her -> target
           key: ci-app-${{ hashFiles('her/rust-toolchain.toml', 'her/.cargo/config.toml') }}
@@ -729,24 +832,26 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.desktop_linux_shards) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - run: corepack enable
       - name: pnpm store
         id: pnpm
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm.outputs.path }}
           key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: pnpm-${{ runner.os }}-${{ runner.arch }}-
       - name: Cache Electron's download
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/electron
           key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
@@ -767,11 +872,13 @@ jobs:
     runs-on: windows-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - run: corepack enable
@@ -779,13 +886,13 @@ jobs:
         id: pnpm
         shell: bash
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm.outputs.path }}
           key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: pnpm-${{ runner.os }}-${{ runner.arch }}-
       - name: Cache Electron's download
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/electron
@@ -803,13 +910,15 @@ jobs:
     if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_swift == 'true'
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Swift version
         id: swift
         run: echo "version=$(swift --version | head -n 1 | shasum -a 256 | cut -c1-12)" >> "$GITHUB_OUTPUT"
       - name: Cache HermeshKit build
         if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.hermeshkit == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/HermeshKit/.build
           key: swift-hermeshkit-${{ steps.swift.outputs.version }}-${{ github.event_name == 'pull_request' && 'debug' || 'release' }}-${{ hashFiles('packages/HermeshKit/Package.swift', 'packages/HermeshKit/Package.resolved') }}
@@ -820,19 +929,19 @@ jobs:
         env:
           SWIFT_BUILD_CONFIG: ${{ github.event_name == 'pull_request' && 'debug' || 'release' }}
         run: packages/HermeshKit/test.sh "$RUNNER_TEMP/hermeshkit"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.hermeshkit == 'true')
         with:
           name: hermeshkit-tests
           path: ${{ runner.temp }}/hermeshkit/*.log
           if-no-files-found: ignore
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: github.event_name != 'pull_request' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_signer == 'true')
         with:
           go-version-file: go.mod
       - name: Cache macOS native builds
         if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.mac_screen == 'true' || needs.changes.outputs.mac_signer == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             apps/screen/macos/.build
@@ -852,20 +961,22 @@ jobs:
     if: needs.changes.outputs.mode == 'full' || needs.changes.outputs.packaging == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       # From the Go module proxy, not Docker Hub, whose anonymous pulls a shared runner is often refused (429).
       - name: Validate release workflows
-        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes= .github/workflows/{release,android-beta,relay-image,promote}.yml
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes= .github/workflows/{release,android-beta,harmony-beta,relay-image,promote}.yml
       - name: Check packaging scripts and test their dependencies
         run: |
           for file in apps/desktop/scripts/*.mjs; do node --check "$file"; done
-          for file in scripts/release*.sh apps/ios/scripts/testflight.sh; do bash -n "$file"; done
+          for file in scripts/release*.sh apps/ios/scripts/testflight.sh apps/harmony/scripts/*.sh; do bash -n "$file"; done
           for file in apps/desktop/build/linux/{postinst,postrm,prerm}; do sh -n "$file"; done
           python3 -m py_compile apps/desktop/build/dmg/settings.py
           node --test apps/desktop/scripts/*.test.mjs
@@ -880,7 +991,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, go, go-e2e, screen-linux, windows, windows-arm, app-js, her-integration, app, desktop-linux, ios-build, ios-demo, android, mac-native, packaging]
+    needs: [changes, go, go-e2e, screen-linux, windows, windows-arm, app-js, her-integration, app, desktop-linux, ios-build, ios-demo, android, harmony, mac-native, packaging]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -900,7 +1011,7 @@ jobs:
               else
                 ({go: "go", "screen-linux": "screen_linux", windows: "windows",
                   "windows-arm": "windows_arm", "app-js": "app", "ios-demo": "ios", android: "android",
-                  "mac-native": "mac_swift", packaging: "packaging"} | to_entries)
+                  harmony: "harmony", "mac-native": "mac_swift", packaging: "packaging"} | to_entries)
                 # Jobs whose flag holds in a full run too (and on PRs where heavy E2E/builds are skipped).
                 + ({"go-e2e": "go_e2e_job", "ios-build": "ios_multi", app: "app_macos",
                     "her-integration": "her_job", "desktop-linux": "desktop_linux"} | to_entries | map(.exact = true))

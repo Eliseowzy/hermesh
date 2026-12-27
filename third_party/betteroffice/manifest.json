@@ -1,5 +1,5 @@
 {
-  "commit": "8d8b8224dc9a33cb53f52f00728c5f8647caf898",
+  "commit": "d634401102dfaa6533606e583f949e39351252f4",
   "dirty": false,
   "packages": {
     "fonts-latin": {
@@ -20,7 +20,7 @@
     },
     "docx-react": {
       "version": "0.6.1",
-      "sha256": "2f83f53ca9f275780c5a0a24212ae4c4d1732be4326e5127a717dfe06566f56d"
+      "sha256": "01c4601ba901b04407edc76ee6ebf491ab95b9dbf17b4717b880e028cb0913ca"
     },
     "pptx": {
       "version": "0.6.1",
@@ -44,9 +44,9 @@
     },
     "xlsx-react": {
       "version": "0.6.1",
-      "sha256": "14dea29816e58f283a31f7e1502c42c6208c110d0b2427f6e9bc544ef06428a4"
+      "sha256": "07d298acb273a815302315e2b19007196bbd281c93210000b144b6941ca87fa7"
     }
   },
-  "xlsxNativeSha256": "d5490b813da8e13876ef9e8082329cf2fa01db25447c7e6067865fe0c9a012ef",
-  "docxNativeSha256": "3a088648b2b11a9ccdc9a5e2d790f19c4aa7f7caa06028d67ed4938e636a6f20"
+  "xlsxNativeSha256": "bd3838d83b5a69c909992f997ba7159a533c21ab4727c5712128d5a3fda20f08",
+  "docxNativeSha256": "c9f7d6ddaa5f44fe8afe76cbcc0bd701c1c5e6e215c63096a0e314b20372423c"
 }

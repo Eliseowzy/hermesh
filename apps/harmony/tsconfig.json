@@ -1,0 +1,27 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "typeRoots": [
+      "../desktop/node_modules/@types"
+    ],
+    "paths": {
+      "@bufbuild/protobuf": ["../../packages/proto/node_modules/@bufbuild/protobuf/dist/esm/index.d.ts"],
+      "@bufbuild/protobuf/*": ["../../packages/proto/node_modules/@bufbuild/protobuf/dist/esm/*/index.d.ts"],
+      "@hermesh/proto/local": ["../../packages/proto/src/gen/hermesh/local/v1/local_pb.ts"],
+      "@hermesh/proto/session": ["../../packages/proto/src/gen/hermesh/session/v1/session_pb.ts"],
+      "@hermesh/proto/identity": ["../../packages/proto/src/gen/hermesh/identity/v1/identity_pb.ts"],
+      "@hermesh/proto/machine": ["../../packages/proto/src/gen/hermesh/machine/v1/machine_pb.ts"],
+      "@hermesh/proto/screen": ["../../packages/proto/src/gen/hermesh/screen/v1/screen_pb.ts"],
+      "@hermesh/proto/publish": ["../../packages/proto/src/gen/hermesh/publish/v1/publish_pb.ts"],
+      "@hermesh/proto/her": ["../../packages/proto/src/gen/hermesh/her/v1/her_pb.ts"],
+      "@hermesh/her-protocol": ["../../packages/her-protocol/src/index.ts"],
+      "@hermesh/her-client": ["../../packages/her-client/src/index.ts"],
+      "@hermesh/her-client/text": ["../../packages/her-client/src/text.ts"],
+      "@hermesh/core/*": ["../../packages/core/src/*.ts"]
+    }
+  },
+  "include": [
+    "sdk/**/*.ts"
+  ]
+}

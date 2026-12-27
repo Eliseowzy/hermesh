@@ -18,6 +18,7 @@ import hermesh.machine.v1.Machine.StorageCleanupPhase
 import hermesh.machine.v1.Machine.StorageCleanupStatus
 import hermesh.machine.v1.Machine.Workspace
 import hermesh.session.v1.SessionOuterClass.Answer
+import hermesh.session.v1.SessionOuterClass.ArchiveCheck
 import hermesh.session.v1.SessionOuterClass.ModelSelection
 import hermesh.session.v1.SessionOuterClass.SessionStatus
 import hermesh.session.v1.SessionOuterClass.StartSessionRequest
@@ -104,6 +105,9 @@ import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
 private const val TAG = "hermesh.connectivity"
+
+/** The owner key (its id) this phone was last told it lost. */
+private const val KEY_LOST_TOLD = "keyLostTold"
 
 /** A Compose state with Swift's didSet: `changed(old, new)` runs after each assignment. */
 private class Observed<T>(initial: T, private val changed: (T, T) -> Unit) : ReadWriteProperty<Any?, T> {
@@ -269,6 +273,9 @@ class AppModel(demo: DemoService? = null) {
     var projects by observed(emptyList<Local.Project>())
     /** Who this owner shares sessions with, and who shares with it (docs/collaboration.md; Sharing.kt). */
     var sharing by observed(Local.Sharing.getDefaultInstance())
+
+    /** The sessions this owner shares as web pages (Published.kt). */
+    var published by observed(Local.PublishedSessions.getDefaultInstance())
     /** The shared session this owner is leaving (DropShare): its page goes without saying it was stopped. */
     var droppingShare by observed("")
     var pairings by observed(emptyList<Local.PairingDetails>())
@@ -957,6 +964,19 @@ class AppModel(demo: DemoService? = null) {
         if (api == null || watchTask != null) return
         watchTask = scope.launch { watch() }
         clockTask = scope.launch { clock() }
+        scope.launch { noticeLostKey() }
+    }
+
+    /** Whether this phone still holds its owner key; without it, says so. Removing the screen lock deletes the key. */
+    suspend fun holdsOwnerKey(): Boolean = api?.live == null || signer.holds(status.deviceKeyId)
+
+    /** Says that the owner key is gone, once by itself; later only where the key is needed. */
+    private suspend fun noticeLostKey() {
+        if (isDemo) return
+        refreshStatus()
+        val key = status.deviceKeyId
+        if (status.removed || AppPrefs.string(KEY_LOST_TOLD) == key || holdsOwnerKey()) return
+        AppPrefs.set(KEY_LOST_TOLD, key)
     }
 
     // Keeping current
@@ -1137,6 +1157,7 @@ class AppModel(demo: DemoService? = null) {
         if (nextProjects != projects) projects = nextProjects
         val prevSharedWithMe = sharing.sharedWithMeList
         if (r.hasSharing() && r.sharing != sharing) sharing = r.sharing
+        if (r.hasPublishedSessions() && r.publishedSessions != published) published = r.publishedSessions
         val evictedShared = if (r.hasSharing()) {
             val stillShared = r.sharing.sharedWithMeList.map { it.sessionId }.toSet()
             prevSharedWithMe
@@ -1227,7 +1248,7 @@ class AppModel(demo: DemoService? = null) {
         work = work + (period to RangeWork(period, r.firstDay, res))
     }
 
-    /** The core's counts moved: the overview's Usage asks again while it shows; Live shows no counts. */
+    /** The core's counts moved: Usage asks again while it shows. */
     private fun workChanged() {
         if (workTask != null) return
         workTask = scope.launch {
@@ -1405,7 +1426,7 @@ class AppModel(demo: DemoService? = null) {
             if (s.status == SessionStatus.SESSION_STATUS_ARCHIVED && !s.workspaceStrategy.archiveCleanupPending) {
                 val title = awaitingCleanupTitles[s.sessionId] ?: continue
                 awaitingCleanupTitles.remove(s.sessionId)
-                if (s.workspaceStrategy.worktreeKept) show(L("Archived “%@” (worktree kept for local files)", title))
+                if (s.workspaceStrategy.worktreeKept) show(L("Archived “%@”; local files kept", title))
             }
         }
     }
@@ -1510,11 +1531,23 @@ class AppModel(demo: DemoService? = null) {
         }
     }
 
-    suspend fun setArchived(s: Session, archived: Boolean, undoable: Boolean = true) {
-        setTreeArchived(if (archived) listOf(s) + sentFrom(s) else listOf(s), archived, s.displayTitle, undoable)
+    /** The local files the owner was asked about before archiving, and whether they are to be deleted. */
+    class AskedFiles(val files: List<String>, val remove: Boolean)
+
+    /**
+     * What archiving a session and what it sent would find in their worktrees. Without an answer in time archiving goes
+     * on: the machine then keeps what may matter.
+     */
+    suspend fun checkArchive(s: Session): List<ArchiveCheck> {
+        val api = api ?: return emptyList()
+        return runCatching { api.checkArchive((listOf(s) + sentFrom(s)).map { it.sessionId }) }.getOrDefault(emptyList())
     }
 
-    private suspend fun setTreeArchived(tree: List<Session>, archived: Boolean, title: String, undoable: Boolean) {
+    suspend fun setArchived(s: Session, archived: Boolean, undoable: Boolean = true, asked: AskedFiles? = null) {
+        setTreeArchived(if (archived) listOf(s) + sentFrom(s) else listOf(s), archived, s.displayTitle, undoable, asked)
+    }
+
+    private suspend fun setTreeArchived(tree: List<Session>, archived: Boolean, title: String, undoable: Boolean, asked: AskedFiles? = null) {
         val api = api ?: return
         if (tree.isEmpty()) return
         val at = Instant.now()
@@ -1527,7 +1560,9 @@ class AppModel(demo: DemoService? = null) {
         pendingArchived = pendingArchived + tree.associate { it.sessionId to PendingArchiveState(archived, at) }
         val rootID = tree[0].sessionId
         val childCount = tree.size - 1
-        if (archived) awaitingCleanupTitles[rootID] = title else awaitingCleanupTitles.remove(rootID)
+        // Files the owner chose to keep are said to be kept at once, not again after the cleanup.
+        val keeps = asked != null && !asked.remove
+        if (archived && !keeps) awaitingCleanupTitles[rootID] = title else awaitingCleanupTitles.remove(rootID)
         val undo: (() -> Unit)? = if (undoable) {
             { scope.launch { setTreeArchived(tree, !archived, title, undoable = false) } }
         } else null
@@ -1535,16 +1570,18 @@ class AppModel(demo: DemoService? = null) {
             !archived -> L("Unarchived “%@”", title)
             childCount == 1 -> L("Archived “%@” and %lld task", title, childCount)
             childCount > 1 -> L("Archived “%@” and %lld tasks", title, childCount)
+            keeps -> L("Archived “%@”; local files kept", title)
             else -> L("Archived “%@”", title)
         }
         show(immediateText, undo)
 
         val prev = archiveChain
         val grace = if (archived) ARCHIVE_UNDO_GRACE_SECONDS else 0
+        val deleteFiles = if (asked != null && asked.remove) asked.files else emptyList()
         val task = scope.launch {
             prev?.join()
             try {
-                val responses = coroutineScope { tree.map { item -> async { api.archive(item.sessionId, archived, grace) } }.awaitAll() }
+                val responses = coroutineScope { tree.map { item -> async { api.archive(item.sessionId, archived, grace, deleteFiles) } }.awaitAll() }
                 for ((item, res) in tree.zip(responses)) {
                     if (archiveOps[item.sessionId] == ops[item.sessionId]) {
                         if (res.hasSession()) replace(res.session)
@@ -1554,9 +1591,9 @@ class AppModel(demo: DemoService? = null) {
                 if (archived && responses.any { it.transitionApplied == "workspace_kept" } && archiveOps[rootID] == ops[rootID]) {
                     awaitingCleanupTitles.remove(rootID)
                     val keptText = when {
-                        childCount == 1 -> L("Archived “%@” and %lld task (worktree kept for local files)", title, childCount)
-                        childCount > 1 -> L("Archived “%@” and %lld tasks (worktree kept for local files)", title, childCount)
-                        else -> L("Archived “%@” (worktree kept for local files)", title)
+                        childCount == 1 -> L("Archived “%@” and %lld task; local files kept", title, childCount)
+                        childCount > 1 -> L("Archived “%@” and %lld tasks; local files kept", title, childCount)
+                        else -> L("Archived “%@”; local files kept", title)
                     }
                     show(keptText, undo)
                 }
@@ -2107,7 +2144,7 @@ class AppModel(demo: DemoService? = null) {
             return
         }
         scope.launch {
-            if (!Authentication.confirm(L("Control %@", m.machineName))) return@launch
+            if (!holdsOwnerKey() || !Authentication.confirm(L("Control %@", m.machineName))) return@launch
             activeScreen = ScreenSession(m.machineId, m.machineName, linux)
         }
     }
@@ -2153,6 +2190,24 @@ class AppModel(demo: DemoService? = null) {
         }
     }
 
+    /**
+     * When a page showing updates has that machine look up its providers' latest releases: once it opens, and
+     * again when the machine knows none (it restarted while the page is open).
+     */
+    fun releasesStamp(machine: String): String {
+        val m = machines.firstOrNull { it.machineId == machine }?.takeIf { it.online } ?: return ""
+        return if (m.status.providerMaintenanceList.any { it.targetVersion.isNotEmpty() }) "known" else "unknown"
+    }
+
+    /** That machine looks up its providers' latest releases, for a page showing updates: never in the background. */
+    suspend fun lookUpReleases(machine: String) {
+        val api = api ?: return
+        runCatching {
+            api.checkAgents(machine, updates = true)
+            refreshMachines()
+        }
+    }
+
     /** Refreshes account rate limits on each online machine when Limits opens; stale cached limits stay visible while fresh ones arrive over Watch. */
     suspend fun refreshLimits() {
         val api = api ?: return
@@ -2187,11 +2242,15 @@ class AppModel(demo: DemoService? = null) {
         }
     }
 
-    /** Leaves the owner after this phone was removed: forgets it, and the owner role has the signer delete its key. */
+    /**
+     * Leaves the owner after this phone was removed, or lost its key: forgets it, and the owner role has the signer
+     * delete its key.
+     */
     suspend fun leave() {
         val api = api ?: return
         attempt {
-            api.leave()
+            // Without its key this phone can't wait to be removed first: it joins again with a new one.
+            api.leave(forceLocal = !status.removed)
             ownerGone()
         }
     }

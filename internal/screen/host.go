@@ -32,6 +32,7 @@ import (
 
 	relayv1 "github.com/hermeshai/hermesh/gen/go/hermesh/relay/v1"
 	screenv1 "github.com/hermeshai/hermesh/gen/go/hermesh/screen/v1"
+	"github.com/hermeshai/hermesh/internal/screen/flow"
 )
 
 // HostConfig is what a machine's side needs.
@@ -81,6 +82,8 @@ type Desktop struct {
 	Error      string `json:"error"`
 	Detail     string `json:"detail"`
 	CanControl bool   `json:"can_control"`
+	// Flow is the newest flow (flow.go) the helper makes messages for.
+	Flow uint32 `json:"flow"`
 }
 
 func NewHost(cfg HostConfig) *Host {
@@ -134,7 +137,11 @@ func (h *Host) Desktop() Desktop {
 		return Desktop{Error: "no_helper"}
 	}
 	if slices.Contains(h.cfg.Args, "--test-source") {
-		return Desktop{Available: true, Way: "test", CanControl: true}
+		d := Desktop{Available: true, Way: "test", CanControl: true}
+		if runtime.GOOS == "darwin" {
+			d.Flow = FlowVersion
+		}
+		return d
 	}
 	h.pmu.Lock()
 	first := h.probed.IsZero()
@@ -185,6 +192,7 @@ func (h *Host) probe() {
 		Error      string `json:"error"`
 		Detail     string `json:"detail"`
 		CanControl *bool  `json:"can_control"`
+		Flow       uint32 `json:"flow"`
 	}
 	var d Desktop
 	out, err := exec.CommandContext(ctx, h.cfg.Bin, "--status").Output()
@@ -213,7 +221,7 @@ func (h *Host) probe() {
 		if raw.CanControl != nil {
 			can = *raw.CanControl
 		}
-		d = Desktop{Available: raw.Available, Way: raw.Way, Error: raw.Error, Detail: raw.Detail, CanControl: can}
+		d = Desktop{Available: raw.Available, Way: raw.Way, Error: raw.Error, Detail: raw.Detail, CanControl: can, Flow: raw.Flow}
 	}
 	h.pmu.Lock()
 	h.desktop, h.probed, h.probing = d, time.Now(), false
@@ -254,6 +262,13 @@ func (h *Host) Connect(ctx context.Context, req *screenv1.ConnectRequest) (*scre
 		if s == nil || s.id != req.SessionId {
 			return nil, connect.NewError(connect.CodeNotFound, errors.New("the session has ended"))
 		}
+		if req.Route {
+			answer, err := s.route(ctx, offer)
+			if err != nil {
+				return nil, connect.NewError(connect.CodeInvalidArgument, err)
+			}
+			return &screenv1.ConnectResponse{Answer: answer, SessionId: s.id, Flow: s.flows}, nil
+		}
 		h.cfg.Log.Info("screen: the viewer looks for a path again", "session", s.id, "after", time.Since(s.opened).Round(time.Millisecond))
 		// The relay's servers as they are now: the credentials the session
 		// began with last an hour.
@@ -276,7 +291,7 @@ func (h *Host) Connect(ctx context.Context, req *screenv1.ConnectRequest) (*scre
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInvalidArgument, err)
 		}
-		return &screenv1.ConnectResponse{Answer: answer, SessionId: s.id, CandidatesLater: req.CandidatesLater}, nil
+		return &screenv1.ConnectResponse{Answer: answer, SessionId: s.id, CandidatesLater: req.CandidatesLater, Flow: s.flows}, nil
 	}
 	if h.Desktop().Error == "locked" { // GNOME shares no locked screen (docs/computer-control-linux.md §3.7)
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(ErrLocked))
@@ -298,7 +313,7 @@ func (h *Host) Connect(ctx context.Context, req *screenv1.ConnectRequest) (*scre
 		s.end("")
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	return &screenv1.ConnectResponse{Answer: answer, SessionId: s.id, CandidatesLater: req.CandidatesLater}, nil
+	return &screenv1.ConnectResponse{Answer: answer, SessionId: s.id, CandidatesLater: req.CandidatesLater, Flow: s.flows}, nil
 }
 
 // Candidates takes the candidates the viewer found after its offer, and
@@ -324,7 +339,10 @@ type hostSession struct {
 	viewer string
 	opened time.Time
 	pc     *webrtc.PeerConnection
-	track  *webrtc.TrackLocalStaticSample
+	track  *webrtc.TrackLocalStaticSample // the picture as video; nil with flow
+	flows  uint32                         // the flow's version, 0 for video
+	flow   *flow.Sender
+	came   chan struct{} // the helper answered KindNext
 	cmd    *exec.Cmd
 	done   chan struct{} // closed when the session ended
 
@@ -338,6 +356,8 @@ type hostSession struct {
 
 	mu       sync.Mutex
 	input    *webrtc.DataChannel
+	second   *hostRoute            // nil without (routes.go)
+	order    uint32                // of the latest event
 	format   *screenv1.ScreenEvent // the latest of each, for a channel that opens later
 	state    *screenv1.ScreenEvent
 	last     time.Time // the frame before
@@ -347,12 +367,21 @@ type hostSession struct {
 	ended    bool
 	checks   [3]uint64 // authenticated direct, public direct, relay requests
 	checkLog map[string]bool
+
+	// What the viewer did (routes.go).
+	moves    inOrder
+	tmu      sync.Mutex         // an input at a time
+	taken    uint32             // the order of the latest input
+	scrolled *screenv1.Scrolled // how far the machine was
+	ahead    *screenv1.Scrolled // how far it is to be, after the input follows, which may not have come yet
+	follows  uint32
 }
 
 func (h *Host) open(ctx context.Context, req *screenv1.ConnectRequest) (*hostSession, error) {
 	id := make([]byte, 8)
 	rand.Read(id)
-	s := &hostSession{h: h, id: hex.EncodeToString(id), viewer: req.Viewer, opened: time.Now(), done: make(chan struct{}), bitrate: startBitrate}
+	s := &hostSession{h: h, id: hex.EncodeToString(id), viewer: req.Viewer, opened: time.Now(), done: make(chan struct{}), bitrate: startBitrate,
+		flows: min(req.Flow, h.Desktop().Flow, FlowVersion), came: make(chan struct{}, 1)}
 	network, err := newSystemNet()
 	if err != nil {
 		return nil, err
@@ -362,7 +391,11 @@ func (h *Host) open(ctx context.Context, req *screenv1.ConnectRequest) (*hostSes
 	punch := &ice.BoundedNATPunchNet{Net: network, Report: func(message string) {
 		h.cfg.Log.Info("screen: NAT punch", "session", s.id, "detail", message)
 	}}
-	api, err := newAPI(func(e cc.BandwidthEstimator) { e.OnTargetBitrateChange(s.setBitrate) }, punch, s.observeCheck)
+	estimate, takes := func(e cc.BandwidthEstimator) { e.OnTargetBitrateChange(s.setBitrate) }, videoOnly
+	if s.flows > 0 {
+		estimate, takes = nil, flowOnly
+	}
+	api, err := newAPI(estimate, punch, s.observeCheck, takes)
 	if err != nil {
 		return nil, err
 	}
@@ -375,11 +408,7 @@ func (h *Host) open(ctx context.Context, req *screenv1.ConnectRequest) (*hostSes
 	if s.pc, err = api.NewPeerConnection(cfg); err != nil {
 		return nil, err
 	}
-	if s.track, err = webrtc.NewTrackLocalStaticSample(h264, "video", "screen"); err != nil {
-		s.pc.Close()
-		return nil, err
-	}
-	sender, err := s.pc.AddTrack(s.track)
+	sender, err := s.addPicture()
 	if err != nil {
 		s.pc.Close()
 		return nil, err
@@ -392,14 +421,12 @@ func (h *Host) open(ctx context.Context, req *screenv1.ConnectRequest) (*hostSes
 				h.cfg.Log.Info("screen: input ready", "session", s.id, "after", time.Since(s.opened).Round(time.Millisecond))
 				s.mu.Lock()
 				s.input = dc
-				format, state := s.format, s.state
 				s.mu.Unlock()
-				s.sendEvent(format)
-				s.sendEvent(state)
+				s.sayAgain()
 			})
-			dc.OnMessage(func(m webrtc.DataChannelMessage) { s.onInput(m.Data) })
-		case pointerChannel:
-			dc.OnMessage(func(m webrtc.DataChannelMessage) { s.onInput(m.Data) })
+			dc.OnMessage(func(m webrtc.DataChannelMessage) { s.onInput(m.Data, true) })
+		case pointerChannel, latestChannel:
+			dc.OnMessage(func(m webrtc.DataChannelMessage) { s.onInput(m.Data, false) })
 		}
 	})
 	// What the session goes through, as it changes: for telling why one is
@@ -407,7 +434,7 @@ func (h *Host) open(ctx context.Context, req *screenv1.ConnectRequest) (*hostSes
 	s.pc.SCTP().Transport().ICETransport().OnSelectedCandidatePairChange(func(p *webrtc.ICECandidatePair) {
 		h.cfg.Log.Info("screen: path", "session", s.id, "local", pathEnd(p.Local), "remote", pathEnd(p.Remote), "after", time.Since(s.opened).Round(time.Millisecond))
 		if s.pc.ConnectionState() == webrtc.PeerConnectionStateConnected {
-			go s.keyframe()
+			go s.refresh()
 		}
 	})
 	connected := make(chan struct{})
@@ -442,9 +469,9 @@ func (h *Host) open(ctx context.Context, req *screenv1.ConnectRequest) (*hostSes
 		switch st {
 		case webrtc.PeerConnectionStateConnected:
 			once.Do(func() { close(connected) })
-			s.keyframe()
+			s.refresh()
 		case webrtc.PeerConnectionStateFailed, webrtc.PeerConnectionStateClosed:
-			go s.end("")
+			s.lostRoute()
 		}
 	})
 	// A session slow to connect says how its checks went. Not once it is
@@ -485,8 +512,31 @@ func (h *Host) open(ctx context.Context, req *screenv1.ConnectRequest) (*hostSes
 	go s.readHelper(stdout)
 	// Up to 120 frames a second, which a 120 Hz screen gives and a 60 Hz one halves by itself: the
 	// picture on the phone is then 4 ms younger on average than at 60 (docs/computer-control.md §5).
-	s.toHelper(KindStart, map[string]any{"max_edge": 1920, "fps": 120, "bitrate": startBitrate, "pointer": req.Pointer})
+	s.toHelper(KindStart, map[string]any{"max_edge": 1920, "fps": 120, "bitrate": startBitrate, "pointer": req.Pointer, "flow": s.flows})
 	return s, nil
+}
+
+// addPicture gives the connection the track the picture goes by.
+func (s *hostSession) addPicture() (*webrtc.RTPSender, error) {
+	var err error
+	if s.flows == 0 {
+		if s.track, err = webrtc.NewTrackLocalStaticSample(h264, "video", "screen"); err != nil {
+			return nil, err
+		}
+		return s.pc.AddTrack(s.track)
+	}
+	track, write, err := newFlowTrack()
+	if err != nil {
+		return nil, err
+	}
+	s.flow = flow.NewSender()
+	path := s.flow.AddPath(write)
+	s.pc.OnTrack(func(t *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
+		// It comes with the viewer's first packet: it is ready (greet).
+		go s.pump()
+		readFlow(t, func(b []byte) { s.flow.Ack(path, b) })
+	})
+	return s.pc.AddTrack(track)
 }
 
 // answer takes the viewer's offer, the first or one that restarts ICE. With
@@ -682,6 +732,14 @@ func (s *hostSession) rawToHelper(k Kind, b []byte) {
 	WriteMessage(s.stdin, k, b)
 }
 
+// refresh sends a keyframe where the path changed: frames were lost. What
+// goes by the flow is not.
+func (s *hostSession) refresh() {
+	if s.flow == nil {
+		s.keyframe()
+	}
+}
+
 // keyframe asks the helper for one, at most a few times a second.
 func (s *hostSession) keyframe() {
 	s.mu.Lock()
@@ -729,17 +787,31 @@ func (s *hostSession) readRTCP(sender *webrtc.RTPSender) {
 
 var helperJSON = protojson.MarshalOptions{UseProtoNames: true}
 
-// onInput passes the viewer's input to the helper.
-func (s *hostSession) onInput(b []byte) {
+// onInput passes the viewer's input to the helper. ordered: it came by the channel that keeps its order.
+func (s *hostSession) onInput(b []byte, ordered bool) {
 	var in screenv1.Input
-	if proto.Unmarshal(b, &in) != nil || in.Event == nil {
+	if proto.Unmarshal(b, &in) != nil {
 		return
 	}
+	if in.GetMove() == nil {
+		s.take(&in, ordered)
+		return
+	}
+	n := in.Order
+	in.Order = 0 // not the helper's
+	s.moves.take(n, func() { s.pass(&in) })
+}
+
+func (s *hostSession) pass(in *screenv1.Input) {
 	if p := in.GetShowPointer(); p != nil {
 		s.toHelper(KindPointer, map[string]any{"shown": p.Shown})
 		return
 	}
-	if j, err := helperJSON.Marshal(&in); err == nil {
+	if v := in.GetView(); v != nil {
+		s.toHelper(KindView, map[string]any{"x": v.X, "y": v.Y, "width": v.Width, "height": v.Height})
+		return
+	}
+	if j, err := helperJSON.Marshal(in); err == nil {
 		s.h.input.Store(time.Now().UnixMilli())
 		s.rawToHelper(KindInput, j)
 	}
@@ -750,14 +822,30 @@ func (s *hostSession) sendEvent(ev *screenv1.ScreenEvent) {
 		return
 	}
 	s.mu.Lock()
-	dc := s.input
-	s.mu.Unlock()
-	if dc == nil || dc.ReadyState() != webrtc.DataChannelStateOpen {
+	defer s.mu.Unlock()
+	to := []*webrtc.DataChannel{s.input}
+	if s.second != nil {
+		to = append(to, s.second.input)
+	}
+	s.order++
+	b, err := proto.Marshal(&screenv1.ScreenEvent{Event: ev.Event, Order: s.order})
+	if err != nil {
 		return
 	}
-	if b, err := proto.Marshal(ev); err == nil {
-		dc.Send(b)
+	for _, dc := range to {
+		if dc != nil && dc.ReadyState() == webrtc.DataChannelStateOpen {
+			dc.Send(b)
+		}
 	}
+}
+
+// sayAgain tells a channel that opened what it was not open for.
+func (s *hostSession) sayAgain() {
+	s.mu.Lock()
+	format, state := s.format, s.state
+	s.mu.Unlock()
+	s.sendEvent(format)
+	s.sendEvent(state)
 }
 
 // readHelper sends the helper's frames and passes on what it reports,
@@ -770,8 +858,16 @@ func (s *hostSession) readHelper(stdout io.Reader) {
 			break
 		}
 		switch k {
+		case KindFlow:
+			if s.flow != nil {
+				s.flow.Send(p)
+				select {
+				case s.came <- struct{}{}:
+				default:
+				}
+			}
 		case KindVideo:
-			if len(p) <= helperVideoHeader {
+			if s.track == nil || len(p) <= helperVideoHeader {
 				continue
 			}
 			now := time.Now()
@@ -841,8 +937,17 @@ func (s *hostSession) end(reason string) {
 	}
 	s.cmu.Lock()
 	s.pc.Close()
+	s.mu.Lock()
+	second := s.second
+	s.mu.Unlock()
+	if second != nil {
+		second.pc.Close()
+	}
 	s.cmu.Unlock()
 	s.logChecks()
+	if s.flow != nil {
+		s.logFlow()
+	}
 	s.wmu.Lock()
 	s.stdin.Close() // the helper releases the buttons it holds and exits
 	s.wmu.Unlock()

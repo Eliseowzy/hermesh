@@ -7,8 +7,6 @@ private typealias Operation = Hermesh_Machine_V1_ProviderOperation
 
 enum MaintenanceAction: String {
     case install, update, verify, cancel
-    case enableAuto = "enable_auto"
-    case disableAuto = "disable_auto"
 
     var title: LocalizedStringKey {
         switch self {
@@ -16,8 +14,6 @@ enum MaintenanceAction: String {
         case .update: "Update"
         case .verify: "Check Again"
         case .cancel: "Cancel"
-        case .enableAuto: "Enable Automatic Updates"
-        case .disableAuto: "Disable Automatic Updates"
         }
     }
 }
@@ -38,6 +34,11 @@ func providerPhaseTitle(_ phase: String) -> LocalizedStringKey {
     case "interrupted": "Interrupted"
     default: "Unknown"
     }
+}
+
+/// The npm package Hermesh installs, with its latest version once that is looked up.
+func providerPackageSpec(_ cap: Hermesh_Machine_V1_ProviderMaintenance) -> String {
+    cap.targetVersion.isEmpty ? cap.package : "\(cap.package)@\(cap.targetVersion)"
 }
 
 /// Confirmation sheet presented before installing a provider CLI onto an environment.
@@ -67,7 +68,7 @@ struct ProviderInstallSheet: View {
                     Section {
                         LabeledContent("Environment", value: m.machineName)
                         if !cap.account.isEmpty { LabeledContent("Account", value: cap.account) }
-                        LabeledContent("Package", value: "npm · \(cap.package)@\(cap.targetVersion)")
+                        LabeledContent("Package", value: "npm · \(providerPackageSpec(cap))")
                     } footer: {
                         Text("Requires Face ID approval. After installation completes, sign in to \(agentTitle(provider)) to start tasks.")
                     }
@@ -131,6 +132,7 @@ struct ProviderMaintenanceSection: View {
         let active = providerOperationActive(latest?.phase ?? "")
         let managed = !(cap?.managedVersion.isEmpty ?? true)
         let hasUpdate = managed && hasProviderUpdate(current: cap?.managedVersion, target: cap?.targetVersion)
+        let busy = model.sessions.contains { $0.machineID == machine.machineID && $0.agent == agent && $0.isInterruptible }
         let disabled = !machine.online || sending || active
         let title = agentTitle(agent)
 
@@ -154,37 +156,27 @@ struct ProviderMaintenanceSection: View {
                             .disabled(disabled)
                             .accessibilityIdentifier("maintenance-verify")
                     } else if hasUpdate {
-                        Button(machine.status.runningSessions > 0 ? String(localized: "Update When Idle") : String(localized: "Update")) {
+                        Button(busy ? String(localized: "Update When Idle") : String(localized: "Update")) {
                             submit(.update, cap: cap, latest: latest)
                         }
                         .buttonStyle(.bordered)
                         .disabled(disabled)
                         .accessibilityIdentifier("maintenance-update")
-                    } else {
+                    } else if !cap.targetVersion.isEmpty {
                         Text("Up to date").foregroundStyle(.secondary)
                     }
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Installed Version")
-                        Text("\(info.version) · npm (\(cap.package))").font(.caption.monospaced()).foregroundStyle(.secondary)
+                        Text(verbatim: "\(info.version) · \(cap.native ? String(localized: "Official Installer") : "npm (\(cap.package))")").font(.caption.monospaced()).foregroundStyle(.secondary)
                         if hasUpdate {
                             Text("Update \(cap.targetVersion) available").font(.caption).foregroundStyle(.tint)
-                        } else if latest?.phase == "failed", latest?.request.action != "update", let detail = latest?.detail, !detail.isEmpty {
+                        }
+                        if latest?.phase == "failed", hasUpdate || latest?.request.action != "update", let detail = latest?.detail, !detail.isEmpty {
                             Text(detail).font(.caption).foregroundStyle(.orange)
                         }
                     }
                 }
-                Toggle(isOn: Binding(
-                    get: { cap.autoUpdate },
-                    set: { on in submit(on ? .enableAuto : .disableAuto, cap: cap, latest: latest) }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Update Automatically When Idle")
-                        Text("Upgrades when no tasks are running on \(machine.machineName)").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                .disabled(disabled)
-                .accessibilityIdentifier("maintenance-auto")
             } else {
                 LabeledContent("Installation Source") {
                     Text("External").foregroundStyle(.secondary)

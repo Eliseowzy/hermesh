@@ -129,6 +129,7 @@
     "find": "Search models or agents",
     "noMatch": "No matching models",
     "none": "No models to use on {{machine}} yet",
+    "noneForAgent": "{{agent}} has no models to use yet",
     "thinking": "Reasoning effort",
     "noThinking": "{{model}} has no thinking levels",
     "thinkingChanged": "{{model}} has no “{{from}}” level; reasoning effort is now “{{to}}”",
@@ -152,10 +153,14 @@
     "continueSummary": "The workspace keeps your file changes. {{to}} will use a summary of this conversation to continue the task.",
     "continueBackground": "Background tasks in {{from}} will stop.",
     "continueTask": "Continue the interrupted task.",
+    "switchedProvider": "Switched to {{to}}. The next message hands off {{from}}'s conversation as a summary.",
     "switchProviderTitle": "Switch to {{to}}?",
-    "switchProviderMessage": "Workspace file changes are kept. On your next message, earlier conversation with {{from}} will be summarized for {{to}} without full raw tool outputs.",
     "switchProviderBgMessage": "Workspace file changes are kept. On your next message, running background tasks in {{from}} will stop and earlier conversation will be summarized for {{to}}.",
-    "switchProviderConfirm": "Switch to {{to}}"
+    "switchProviderConfirm": "Switch to {{to}}",
+    "switchAgent": "Switch agent ({{n}})",
+    "currentAgent": "Current",
+    "modelCount_one": "{{count}} model",
+    "modelCount_other": "{{count}} models"
   },
   "composer": {
     "placeholder": "Reply, steer mid-turn, or queue a follow-up…",
@@ -187,6 +192,7 @@
     "held": "Queue paused",
     "resume": "Resume Queue",
     "steerNow": "Steer Now",
+    "retrySteer": "Steer requested · Retry",
     "moveUp": "Move Up",
     "edit": "Edit",
     "save": "Save",

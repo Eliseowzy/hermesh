@@ -35,33 +35,35 @@ private func vectors() throws -> [Vector] {
     return try JSONDecoder().decode([Vector].self, from: Data(contentsOf: url))
 }
 
-@Test func thePreviewVectors() throws {
-    let vs = try vectors()
-    #expect(vs.count > 10)
-    defer { SigningPreview.device = .mac }
-    SigningPreview.device = .mac
-    for v in vs {
-        let reqs = v.requests.map { r in
-            var s = SigningRequest()
-            s.type = r.type
-            s.body = r.body
-            s.message = r.message ?? SigningPreview.signingInput(type: r.type, body: r.body)
-            s.confirmed = r.confirmed ?? false
-            return s
-        }
-        let hints = SigningPreview.Hints(machineNames: v.hints.machineNames ?? [:], devices: v.hints.devices)
-        if v.refused == true {
-            #expect(throws: SigningPreview.RefusalList.self, "\(v.name)") { try SigningPreview.cards(reqs, hints) }
-            continue
-        }
-        let cards = try SigningPreview.cards(reqs, hints)
-        let want = v.cards ?? []
-        try #require(cards.count == want.count, "\(v.name)")
-        for (c, w) in zip(cards, want) {
-            #expect(c.code == w.code, "\(v.name): code")
-            let text = ([c.title, c.who, c.why, c.warning ?? ""] + c.lines + c.rows.map(\.value) + c.ids).joined(separator: "\n")
-            for s in w.shows {
-                #expect(text.contains(s), "\(v.name) doesn't show “\(s)”:\n\(text)")
+extension SigningPreviewDevice {
+    @Test func thePreviewVectors() throws {
+        let vs = try vectors()
+        #expect(vs.count > 10)
+        defer { SigningPreview.device = .mac }
+        SigningPreview.device = .mac
+        for v in vs {
+            let reqs = v.requests.map { r in
+                var s = SigningRequest()
+                s.type = r.type
+                s.body = r.body
+                s.message = r.message ?? SigningPreview.signingInput(type: r.type, body: r.body)
+                s.confirmed = r.confirmed ?? false
+                return s
+            }
+            let hints = SigningPreview.Hints(machineNames: v.hints.machineNames ?? [:], devices: v.hints.devices)
+            if v.refused == true {
+                #expect(throws: SigningPreview.RefusalList.self, "\(v.name)") { try SigningPreview.cards(reqs, hints) }
+                continue
+            }
+            let cards = try SigningPreview.cards(reqs, hints)
+            let want = v.cards ?? []
+            try #require(cards.count == want.count, "\(v.name)")
+            for (c, w) in zip(cards, want) {
+                #expect(c.code == w.code, "\(v.name): code")
+                let text = ([c.title, c.who, c.why, c.warning ?? ""] + c.lines + c.rows.map(\.value) + c.ids).joined(separator: "\n")
+                for s in w.shows {
+                    #expect(text.contains(s), "\(v.name) doesn't show “\(s)”:\n\(text)")
+                }
             }
         }
     }

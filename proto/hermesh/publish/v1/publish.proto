@@ -1,0 +1,293 @@
+syntax = "proto3";
+
+package hermesh.publish.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// A session its owner published for others to read on a web page
+// (docs/session-web-share.md): a copy of the conversation as it was, which
+// the center keeps and can read. The apps call it sharing; Share is the
+// collaboration of docs/collaboration.md.
+
+// ---------------------------------------------------------------------------
+// The copy. Its objects are named by the SHA-256 (lowercase hex) of their
+// bytes: a head, the conversation in segments, and the pictures its replies
+// show. A copy outlives the machine that made it, so fields are only ever
+// added here, and a reader keeps reading every format there was.
+
+enum PublishedObjectKind {
+  PUBLISHED_OBJECT_KIND_UNSPECIFIED = 0;
+  PUBLISHED_OBJECT_KIND_HEAD = 1;
+  PUBLISHED_OBJECT_KIND_SEGMENT = 2;
+  // PNG, JPEG, GIF or WebP, by its bytes.
+  PUBLISHED_OBJECT_KIND_IMAGE = 3;
+}
+
+message PublishedObject {
+  PublishedObjectKind kind = 1;
+  string sha256 = 2;
+  // An encoded PublishedHead or PublishedSegment, or the picture.
+  bytes data = 3;
+}
+
+// What a copy is made of. It is told apart from the head so that a new time
+// makes no new object.
+message PublishedManifest {
+  string head_sha256 = 1;
+  // In the conversation's order.
+  repeated string segment_sha256s = 2;
+  repeated string image_sha256s = 3;
+  // The last turn that had ended: any that ended since is not in the copy.
+  string last_run_id = 4;
+  google.protobuf.Timestamp captured_at = 5;
+  // How many turns the session had ended, as SessionProgress.turn_count
+  // counts them: what the session has more than that is not in the copy.
+  uint32 turn_count = 6;
+}
+
+message PublishedHead {
+  uint32 format = 1;
+  string title = 2;
+}
+
+message PublishedSegment {
+  repeated PublishedTurn turns = 1;
+  // The pictures these turns show, for a page to leave them their room.
+  repeated PublishedImage images = 2;
+}
+
+message PublishedImage {
+  string sha256 = 1;
+  // In pixels; 0 when not known.
+  uint32 width = 2;
+  uint32 height = 3;
+}
+
+message PublishedTurn {
+  google.protobuf.Timestamp at = 1;
+  repeated PublishedPart parts = 2;
+  // It was interrupted or failed.
+  bool unfinished = 3;
+  // The rest of the turn the segment before ends with.
+  bool continued = 4;
+}
+
+message PublishedPart {
+  oneof part {
+    PublishedMessage message = 1;
+    // The agent's, in Markdown. A picture's target is "published-image:" and
+    // its sha256, or nothing after it for one that is not in the copy.
+    string reply = 2;
+    PublishedQuestion question = 3;
+    PublishedWork work = 4;
+  }
+}
+
+// What a person wrote.
+message PublishedMessage {
+  // The collaborator who wrote it; "" for the owner.
+  string author = 1;
+  string text = 2;
+  repeated PublishedQuote quotes = 3;
+  // How many pictures and files came with it: they are not in the copy.
+  uint32 attachments = 4;
+}
+
+message PublishedQuote {
+  string text = 1;
+  // What the person wrote about it.
+  string note = 2;
+}
+
+// What the agent asked, and how it was settled.
+message PublishedQuestion {
+  repeated PublishedQuestionItem items = 1;
+  PublishedQuestionOutcome outcome = 2;
+}
+
+enum PublishedQuestionOutcome {
+  PUBLISHED_QUESTION_OUTCOME_UNSPECIFIED = 0;
+  PUBLISHED_QUESTION_OUTCOME_ANSWERED = 1;
+  // Declined, cancelled, or not answered in time.
+  PUBLISHED_QUESTION_OUTCOME_UNANSWERED = 2;
+}
+
+message PublishedQuestionItem {
+  string header = 1;
+  string text = 2;
+  repeated string options = 3;
+  repeated string selected = 4;
+  // Answered in the person's own words.
+  string answer = 5;
+  // It asked for something secret, answered or not: the answer is not in the
+  // copy.
+  bool secret = 6;
+}
+
+// What the agent did between two things it said.
+message PublishedWork {
+  uint32 commands = 1;
+  uint32 files = 2;
+}
+
+// How much a copy may hold, as the center says. 0: no limit of that kind.
+message PublishLimits {
+  // The segments together, and one of them.
+  uint64 text_bytes = 1;
+  uint64 segment_bytes = 2;
+  // The pictures: how many, and together. The first ones are taken.
+  uint32 images = 3;
+  uint64 images_bytes = 4;
+}
+
+// ---------------------------------------------------------------------------
+// PublishService is a hosted center's, for the owner's own trusted devices,
+// over the connection they have with it. Each call is about the caller's own
+// sessions; another owner's publish_id is one that does not exist.
+
+service PublishService {
+  // PreparePublish begins or renews a copy: what is there of it already need
+  // not be sent again. The first of a session reserves its publish_id, which
+  // nobody can open until PublishSession.
+  rpc PreparePublish(PreparePublishRequest) returns (PreparePublishResponse);
+  rpc PutPublishedObject(PutPublishedObjectRequest) returns (PutPublishedObjectResponse);
+  // PublishSession shows the copy manifest describes, in place of the one
+  // before, all at once.
+  rpc PublishSession(PublishSessionRequest) returns (PublishSessionResponse);
+  // UnpublishSession ends the link and deletes the copy.
+  rpc UnpublishSession(UnpublishSessionRequest) returns (UnpublishSessionResponse);
+  // MovePublishedSession: the session goes on as another, on another machine
+  // (docs/session-migration.md). Its link and its viewers go with it.
+  rpc MovePublishedSession(MovePublishedSessionRequest) returns (MovePublishedSessionResponse);
+  rpc ListPublishedSessions(ListPublishedSessionsRequest) returns (ListPublishedSessionsResponse);
+  rpc SetPublishedSessionMode(SetPublishedSessionModeRequest) returns (SetPublishedSessionModeResponse);
+  rpc AddPublishedSessionViewer(AddPublishedSessionViewerRequest) returns (AddPublishedSessionViewerResponse);
+  rpc RemovePublishedSessionViewer(RemovePublishedSessionViewerRequest) returns (RemovePublishedSessionViewerResponse);
+  rpc AnswerPublishedSessionRequest(AnswerPublishedSessionRequestRequest) returns (AnswerPublishedSessionRequestResponse);
+}
+
+enum PublishMode {
+  PUBLISH_MODE_UNSPECIFIED = 0;
+  // The people on its list, signed in.
+  PUBLISH_MODE_PEOPLE = 1;
+  // Anyone with the link.
+  PUBLISH_MODE_PUBLIC = 2;
+}
+
+message PublishedSession {
+  string publish_id = 1;
+  string url = 2;
+  string machine_id = 3;
+  string session_id = 4;
+  PublishMode mode = 5;
+  // As its manifest says.
+  string last_run_id = 6;
+  google.protobuf.Timestamp captured_at = 7;
+  google.protobuf.Timestamp created_at = 8;
+  repeated PublishedSessionViewer viewers = 9;
+  uint32 turn_count = 10;
+}
+
+enum PublishedViewerState {
+  PUBLISHED_VIEWER_STATE_UNSPECIFIED = 0;
+  PUBLISHED_VIEWER_STATE_ADDED = 1;
+  // They ask to see it.
+  PUBLISHED_VIEWER_STATE_ASKED = 2;
+  PUBLISHED_VIEWER_STATE_DECLINED = 3;
+}
+
+message PublishedSessionViewer {
+  string viewer_id = 1;
+  PublishedViewerState state = 2;
+  // The address the owner added; "" for one who asked.
+  string email = 3;
+  // As their account has them; unset until an address added is known to be
+  // someone's who opened the page.
+  string name = 4;
+  string avatar_url = 5;
+  // Of one who asked: their address, masked, and what they sign in with.
+  string account_hint = 6;
+  string provider = 7;
+  google.protobuf.Timestamp created_at = 8;
+  google.protobuf.Timestamp last_viewed_at = 9;
+}
+
+message PreparePublishRequest {
+  string machine_id = 1;
+  string session_id = 2;
+}
+message PreparePublishResponse {
+  string publish_id = 1;
+  // For PublishSession: refused when another device published since.
+  uint64 version = 2;
+  // The objects that need not be sent.
+  repeated string have_sha256s = 3;
+  PublishLimits limits = 4;
+}
+
+message PutPublishedObjectRequest {
+  string publish_id = 1;
+  PublishedObject object = 2;
+}
+message PutPublishedObjectResponse {}
+
+message PublishSessionRequest {
+  string publish_id = 1;
+  uint64 base_version = 2;
+  // Of the first copy; one published already keeps its own.
+  PublishMode mode = 3;
+  PublishedManifest manifest = 4;
+}
+message PublishSessionResponse {
+  // Nothing changed when missing_sha256s names any: they are to be put first.
+  PublishedSession session = 1;
+  repeated string missing_sha256s = 2;
+}
+
+message UnpublishSessionRequest {
+  string publish_id = 1;
+}
+message UnpublishSessionResponse {}
+
+message MovePublishedSessionRequest {
+  string publish_id = 1;
+  string machine_id = 2;
+  string session_id = 3;
+}
+message MovePublishedSessionResponse {}
+
+message ListPublishedSessionsRequest {}
+message ListPublishedSessionsResponse {
+  repeated PublishedSession sessions = 1;
+}
+
+message SetPublishedSessionModeRequest {
+  string publish_id = 1;
+  PublishMode mode = 2;
+}
+message SetPublishedSessionModeResponse {}
+
+message AddPublishedSessionViewerRequest {
+  string publish_id = 1;
+  string email = 2;
+  // The language of the email.
+  string locale = 3;
+}
+message AddPublishedSessionViewerResponse {
+  // No email went out, though they were added: the link is for the owner to
+  // send.
+  bool not_mailed = 1;
+}
+
+message RemovePublishedSessionViewerRequest {
+  string publish_id = 1;
+  string viewer_id = 2;
+}
+message RemovePublishedSessionViewerResponse {}
+
+message AnswerPublishedSessionRequestRequest {
+  string publish_id = 1;
+  string viewer_id = 2;
+  bool allow = 3;
+}
+message AnswerPublishedSessionRequestResponse {}

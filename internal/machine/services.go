@@ -89,6 +89,13 @@ func (s *machineService) GetInfo(ctx context.Context, req *machinev1.GetInfoRequ
 		case <-done:
 		case <-ctx.Done():
 		}
+	case req.Updates && principalFrom(ctx).Kind == PrincipalOwner:
+		done := s.n.CheckAgents(false, AgentsFresh)
+		s.n.LookUpReleases(ctx)
+		select {
+		case <-done:
+		case <-ctx.Done():
+		}
 	case principalFrom(ctx).Kind == PrincipalClient:
 		select {
 		case <-s.n.CheckAgents(false, AgentsFresh):

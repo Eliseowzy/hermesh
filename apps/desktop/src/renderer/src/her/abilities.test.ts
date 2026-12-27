@@ -84,6 +84,17 @@ test("the browsers as they stand, from browser/status and [browser]", () => {
   assert.deepEqual(extensionEdits(true, true), [{ key_path: "browser.extension", value: true }, { key_path: "browser.backend", value: null }]);
 });
 
+test("Linux built-in Chromium is not a system browser when browser/status omits system_program", () => {
+  const program = "/home/me/.her/browser/chromium/chrome-linux64/chrome";
+  const status = { embedded: false, window: false, os: "linux", program } as BrowserStatus;
+  const builtin = browsers(status, { browser: { enabled: true } });
+  assert.equal(builtin.program, program);
+  assert.equal(builtin.systemProgram, null);
+  assert.equal(builtin.brand, "other");
+  assert.equal(browsers({ ...status, system_program: "/usr/bin/chromium" }, {}).brand, "chromium");
+  assert.equal(browsers({ ...status, program: "/usr/bin/google-chrome" }, {}).brand, "chrome");
+});
+
 test("a site is kept by its origin", () => {
   assert.equal(siteOrigin("github.com"), "https://github.com");
   assert.equal(siteOrigin(" https://GitHub.com/a?b "), "https://github.com");

@@ -188,14 +188,15 @@ describe("hasProviderUpdate", () => {
     expect(hasProviderUpdate("1.1", "1.1.1")).toBe(true);
     expect(hasProviderUpdate("1.1.99+build.1", "1.1.100+build.2")).toBe(true);
 
-    // Same version or installed version newer than recipe target: never downgrade.
+    // Same version or installed version newer than the latest release: never downgrade.
     expect(hasProviderUpdate("1.1.100", "1.1.100")).toBe(false);
     expect(hasProviderUpdate("1.1.101", "1.1.100")).toBe(false);
     expect(hasProviderUpdate("1.2.0", "1.1.100")).toBe(false);
     expect(hasProviderUpdate("1.1.100+build.1", "1.1.100+build.2")).toBe(false);
 
-    // Cross-major, prerelease, or invalid strings are rejected.
-    expect(hasProviderUpdate("1.9.9", "2.0.0")).toBe(false);
+    expect(hasProviderUpdate("1.9.9", "2.0.0")).toBe(true);
+
+    // Older major, prerelease, or invalid strings are rejected.
     expect(hasProviderUpdate("2.0.0", "1.1.100")).toBe(false);
     expect(hasProviderUpdate("1.1.99-beta.1", "1.1.100")).toBe(false);
     expect(hasProviderUpdate("1.1.99", "1.1.100-rc.1")).toBe(false);

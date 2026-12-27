@@ -1041,6 +1041,7 @@ func (o *Owner) Leave(ctx context.Context, forceLocal bool) error {
 	}
 	o.clearHotProjections(false)
 	o.shr.forget()
+	o.pub.set(nil)
 	if err := o.st.clearRemoteAccountData(oldLocalID, newLocalID); err != nil {
 		return err
 	}

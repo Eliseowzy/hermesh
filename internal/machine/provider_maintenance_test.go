@@ -3,10 +3,13 @@ package machine
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,6 +36,211 @@ func writeFakeCLI(t *testing.T, path, version string) {
 	script := fmt.Sprintf("#!/bin/sh\necho %s\n", version)
 	if err := os.WriteFile(path, []byte(script), 0755); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func setLatest(n *Machine, id, version string) {
+	n.maintenance.mu.Lock()
+	n.maintenance.latest[id] = release{version: version, at: time.Now()}
+	n.maintenance.mu.Unlock()
+}
+
+// waitOperation waits for a provider operation to end and returns it.
+func waitOperation(t *testing.T, n *Machine, id string) *mv.ProviderOperation {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		st := &mv.MachineStatus{}
+		n.providerStatus(st)
+		for _, j := range st.ProviderOperations {
+			if j.Request.RequestId == id && !providerActive(j.Phase) {
+				return j
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("operation %s did not end", id)
+	return nil
+}
+
+func maintenanceOf(n *Machine, id string) *mv.ProviderMaintenance {
+	st := &mv.MachineStatus{}
+	n.providerStatus(st)
+	for _, c := range st.ProviderMaintenance {
+		if c.Provider == id {
+			return c
+		}
+	}
+	return nil
+}
+
+// isolatedShell points HOME, PATH and the login shell at a test's own folders.
+func isolatedShell(t *testing.T, path ...string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("managed provider installation is Unix-only")
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("SHELL", filepath.Join(t.TempDir(), "no-shell"))
+	t.Setenv("PATH", strings.Join(append(path, "/usr/bin", "/bin"), ":"))
+	for _, k := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "NPM_CONFIG_PREFIX"} {
+		t.Setenv(k, "")
+	}
+	shellenv.Reset()
+	t.Cleanup(shellenv.Reset)
+}
+
+// distTags serves each package's latest version, and counts the lookups.
+func distTags(t *testing.T, latest map[string]string) *atomic.Int32 {
+	t.Helper()
+	var asked atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		v, ok := latest[strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/"), "/dist-tags")]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprintf(w, `{"beta":"99.0.0-beta.1","latest":%q}`, v)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("HERMESH_NPM_DIST_TAGS", srv.URL+"/")
+	return &asked
+}
+
+// The latest release is looked up only when asked for, then kept for a while; a bad
+// answer is never offered, and asked for again.
+func TestLookUpReleases(t *testing.T) {
+	isolatedShell(t)
+	asked := distTags(t, map[string]string{"@openai/codex": "0.179.0", "@xai-official/grok": "1.0.0; rm -rf ~"})
+	n, err := Open(Config{DataDir: t.TempDir(), Discoverers: map[string]AgentDiscoverer{"codex": &dynamicFakeDiscoverer{}, "grok": &dynamicFakeDiscoverer{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.Close()
+	if !n.maintenance.writable {
+		t.Skip("provider maintenance is off on this platform or account")
+	}
+	if v := maintenanceOf(n, "codex").TargetVersion; v != "" || asked.Load() != 0 {
+		t.Fatalf("looked up without being asked: target %q, %d requests", v, asked.Load())
+	}
+	n.LookUpReleases(context.Background())
+	if v := maintenanceOf(n, "codex").TargetVersion; v != "0.179.0" {
+		t.Fatalf("codex target %q", v)
+	}
+	if v := maintenanceOf(n, "grok").TargetVersion; v != "" {
+		t.Fatalf("offered a malformed version %q", v)
+	}
+	n.LookUpReleases(context.Background())
+	if got := asked.Load(); got != 3 { // codex once, grok twice
+		t.Fatalf("%d requests, want 3", got)
+	}
+}
+
+// A CLI from its provider's own installer is updated with its own update command.
+func TestNativeProviderUpdate(t *testing.T) {
+	bin := t.TempDir()
+	isolatedShell(t, bin)
+	versions := filepath.Join(t.TempDir(), "claude", "versions")
+	version := filepath.Join(versions, "current-version")
+	cli := filepath.Join(versions, "2.1.330")
+	writeFakeCLI(t, cli, "")
+	script := func(next string) {
+		t.Helper()
+		body := fmt.Sprintf("#!/bin/sh\nif [ \"$1\" = update ]; then echo %s > %q; exit 0; fi\n"+
+			"if [ \"$1\" = --version ]; then cat %q; exit 0; fi\n"+
+			"read -r _; echo '{\"type\":\"control_response\",\"response\":{\"request_id\":\"probe\",\"subtype\":\"success\"}}'\n", next, version, version)
+		if err := os.WriteFile(cli, []byte(body), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(version, []byte("2.1.330\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	script("2.1.330")
+	link := filepath.Join(bin, "claude")
+	if err := os.Symlink(cli, link); err != nil {
+		t.Fatal(err)
+	}
+	disc := &dynamicFakeDiscoverer{bin: link}
+	n, err := Open(Config{DataDir: t.TempDir(), Discoverers: map[string]AgentDiscoverer{"claude": disc}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.Close()
+	if !n.maintenance.writable {
+		t.Skip("provider maintenance is off on this platform or account")
+	}
+	n.setAgentInfo("claude", disc.Discover(context.Background()))
+	setLatest(n, "claude", "2.1.355")
+	// Between messages, a session keeps the CLI's process running.
+	warm, other := &warmSession{}, &warmSession{}
+	n.sessions.Supervisor().Register(&rt.LeaseEntry{ProviderSessionID: "warm", InstanceID: "claude", DriverKind: "claude", Session: warm})
+	n.sessions.Supervisor().Register(&rt.LeaseEntry{ProviderSessionID: "other", InstanceID: "codex", DriverKind: "codex", Session: other})
+	if c := maintenanceOf(n, "claude"); !c.Native || c.ManagedVersion != "2.1.330" {
+		t.Fatalf("native install not recognized: %v", c)
+	}
+	update := func(id string) *mv.ProviderOperation {
+		t.Helper()
+		if err := n.startProviderOperation(&iv.MaintainProvider{RequestId: id, Provider: "claude", Action: "update", ExpectedVersion: "2.1.330", TargetVersion: "2.1.355"}); err != nil {
+			t.Fatal(err)
+		}
+		return waitOperation(t, n, id)
+	}
+	if j := update("native-none-001"); j.Phase != "failed" || !strings.Contains(j.Detail, "no newer version") {
+		t.Fatalf("an updater that changed nothing: %v", j)
+	}
+	// The CLI's own channel may be behind npm: any newer version counts.
+	script("2.1.352")
+	if j := update("native-update-001"); j.Phase != "succeeded" {
+		t.Fatalf("native update: %v", j)
+	}
+	if c := maintenanceOf(n, "claude"); c.ManagedVersion != "2.1.352" {
+		t.Fatalf("after the update: %v", c)
+	}
+	if !warm.closed.Load() || other.closed.Load() {
+		t.Fatalf("old processes after the update: claude's closed=%v, codex's closed=%v", warm.closed.Load(), other.closed.Load())
+	}
+}
+
+// An npm update whose new version doesn't speak its protocol puts the old version back.
+func TestNpmUpdateRestoresOldVersion(t *testing.T) {
+	bin := t.TempDir()
+	prefix := filepath.Join(t.TempDir(), "global")
+	isolatedShell(t, filepath.Join(prefix, "bin"), bin)
+	entry := filepath.Join(prefix, "lib", "node_modules", "@openai", "codex", "codex.js")
+	writeFakeCLI(t, entry, "0.171.0")
+	if err := os.MkdirAll(filepath.Join(prefix, "bin"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(prefix, "bin", "codex")
+	if err := os.Symlink(entry, link); err != nil {
+		t.Fatal(err)
+	}
+	// npm writes a CLI that only knows its version.
+	npm := fmt.Sprintf("#!/bin/sh\nfor a; do v=${a##*@}; done\nprintf '#!/bin/sh\\necho %%s\\n' \"$v\" > %q\n", entry)
+	if err := os.WriteFile(filepath.Join(bin, "npm"), []byte(npm), 0755); err != nil {
+		t.Fatal(err)
+	}
+	disc := &dynamicFakeDiscoverer{bin: link}
+	n, err := Open(Config{DataDir: t.TempDir(), Discoverers: map[string]AgentDiscoverer{"codex": disc}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.Close()
+	if !n.maintenance.writable {
+		t.Skip("provider maintenance is off on this platform or account")
+	}
+	n.setAgentInfo("codex", disc.Discover(context.Background()))
+	setLatest(n, "codex", "0.179.0")
+	if err := n.startProviderOperation(&iv.MaintainProvider{RequestId: "npm-restore-001", Provider: "codex", Action: "update", ExpectedVersion: "0.171.0", TargetVersion: "0.179.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if j := waitOperation(t, n, "npm-restore-001"); j.Phase != "failed" || !strings.Contains(j.Detail, "version 0.171.0 was restored") {
+		t.Fatalf("operation: %v", j)
+	}
+	if v := disc.Discover(context.Background()).Version; v != "0.171.0" {
+		t.Fatalf("installed version %s", v)
 	}
 }
 
@@ -252,7 +460,7 @@ func TestNewerProviderVersion(t *testing.T) {
 		{"1.1.101", "1.1.100", false},
 		{"1.2.0", "1.1.100", false},
 		{"1.1.100+build.1", "1.1.100+build.2", false},
-		{"1.9.9", "2.0.0", false},
+		{"1.9.9", "2.0.0", true},
 		{"2.0.0", "1.1.100", false},
 		{"1.1.99-beta.1", "1.1.100", false},
 		{"1.1.99", "1.1.100-rc.1", false},
@@ -272,7 +480,7 @@ func TestNewerProviderVersion(t *testing.T) {
 
 func TestMiniMaxRecipeAndEncodedModelID(t *testing.T) {
 	r, ok := providerRecipes["minimax"]
-	if !ok || r.pkg != "@minimax-ai/code" || r.version != "0.8.2" || r.command("minimax") != "mcode" {
+	if !ok || r.pkg != "@minimax-ai/code" || r.command("minimax") != "mcode" {
 		t.Fatalf("unexpected minimax recipe: %+v (ok=%v)", r, ok)
 	}
 	if len(r.npmArgs) == 0 {
@@ -338,6 +546,7 @@ func TestMiniMaxRecipeAndEncodedModelID(t *testing.T) {
 	}
 	defer n.Close()
 
+	setLatest(n, "minimax", "0.8.2")
 	waitJob := func(reqID string) {
 		t.Helper()
 		deadline := time.Now().Add(15 * time.Second)
@@ -384,6 +593,16 @@ func TestMiniMaxRecipeAndEncodedModelID(t *testing.T) {
 	}
 	waitJob("minimax-update-001")
 }
+
+// warmSession is a session's CLI process, kept between its messages.
+type warmSession struct {
+	rt.Session
+	closed atomic.Bool
+}
+
+func (s *warmSession) Alive() bool      { return !s.closed.Load() }
+func (s *warmSession) Close() error     { s.closed.Store(true); return nil }
+func (s *warmSession) ForceStop() error { return s.Close() }
 
 type dynamicFakeDiscoverer struct{ bin string }
 
@@ -448,6 +667,7 @@ func TestProviderInstallHonorsLoginShellNpmConfigPrefix(t *testing.T) {
 	}
 	defer n.Close()
 
+	setLatest(n, "minimax", "0.8.2")
 	if err := n.startProviderOperation(&iv.MaintainProvider{RequestId: "minimax-profile-prefix-01", Provider: "minimax", Action: "install", TargetVersion: "0.8.2"}); err != nil {
 		t.Fatal(err)
 	}

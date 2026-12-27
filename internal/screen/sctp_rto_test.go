@@ -22,11 +22,11 @@ func TestInputChannelRecoversFastAfterBlackhole(t *testing.T) {
 	netA := &blockNet{systemNet: sysA, open: func(net.Addr) bool { return !blocked.Load() }}
 	netB := &blockNet{systemNet: sysB, open: func(net.Addr) bool { return !blocked.Load() }}
 
-	apiA, err := newAPI(nil, netA, nil)
+	apiA, err := newAPI(nil, netA, nil, videoOnly)
 	if err != nil {
 		t.Fatal(err)
 	}
-	apiB, err := newAPI(nil, netB, nil)
+	apiB, err := newAPI(nil, netB, nil, videoOnly)
 	if err != nil {
 		t.Fatal(err)
 	}

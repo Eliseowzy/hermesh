@@ -23,6 +23,7 @@ import {
 } from "@hermesh/core";
 import { LocalService, type Activity, type Client, type GetStatusResponse, type InviteForMe, type Machine, type PairingDetails, type SharedSession, type ShareRequest } from "@hermesh/proto/local";
 import { HerLatestKind } from "@hermesh/proto/machine";
+import { PublishMode, PublishedViewerState, type PublishedSession } from "@hermesh/proto/publish";
 import { ActorKind, SessionService, SessionStatus, type Session } from "@hermesh/proto/session";
 import { app, BrowserWindow, nativeTheme, Notification } from "electron";
 import fs from "node:fs";
@@ -291,6 +292,23 @@ function noticeShareRequests(requests: ShareRequest[]) {
   for (const id of previous) if (!now.has(id)) withdraw(shareRequestId(id));
 }
 
+// Someone asks to see a session shared on the web, once (docs/session-web-share.md §5.4); withdrawn once answered.
+const pageAskId = (viewerId: string) => `publish-${viewerId}`;
+let notifiedPageAsks = new Set<string>();
+
+function noticePageAsks(pages: PublishedSession[]) {
+  const previous = notifiedPageAsks;
+  const asks = pages.flatMap((p) => (p.mode === PublishMode.PEOPLE ? p.viewers.filter((v) => v.state === PublishedViewerState.ASKED).map((v) => ({ p, v })) : []));
+  const now = new Set(asks.map(({ v }) => v.viewerId));
+  notifiedPageAsks = now;
+  for (const { p, v } of asks) {
+    if (previous.has(v.viewerId) || viewingNoticeTarget(`publish:${p.sessionId}`)) continue;
+    const s = world.sessions.find((x) => x.sessionId === p.sessionId);
+    post(pageAskId(v.viewerId), i18n.t("share:web.notice", { name: v.name || v.accountHint }), s ? displayTitle(s) : "", i18n.t("share:web.noticeBody"), `publish:${p.sessionId}`, { icon: noticeIcon({ kind: "shield" }) });
+  }
+  for (const id of previous) if (!now.has(id)) withdraw(pageAskId(id));
+}
+
 // An email invite to this account (§4.10), once; withdrawn once taken or gone.
 const shareInviteId = (offerId: string) => `share-invite-${offerId}`;
 let notifiedShareInvites = new Set<string>();
@@ -433,6 +451,10 @@ export function watch() {
             guardNotice(() => noticeShareRequests(sh.requests));
             guardNotice(() => noticeShareInvites(sh.invitesForMe));
             guardNotice(() => noticeSharedWithMe(sh.sharedWithMe));
+          }
+          if (w.published !== before.published && w.published) {
+            const pages = w.published.sessions;
+            guardNotice(() => noticePageAsks(pages));
           }
           if (w !== before) changed();
         }

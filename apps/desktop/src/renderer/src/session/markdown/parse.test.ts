@@ -35,6 +35,8 @@ const cases = [
   "> one\n>\n> two\n\n> three\n\nEnd",
   "- first\n\n  second paragraph\n\n  - nested\n\n- next\n\nEnd",
   "$$\nx^2 + y^2\n$$\n\n$100 and $200",
+  "Intro\n\n\\[\nA\n=\nB\n=\nC\n\n+ D\n\\]\n\nEnd",
+  "其中\n\\[\n\\rho = \\frac{m}{V}\n\\]，密度\n\nEnd",
   "概率为 $p$（例如 $p = 0.8$），构建的**“环境（Gym）”**!\n\n下一段",
   ':::details{title="Details"}\nInside\n\nMore\n:::\n\nEnd',
   "<details>\n<summary><b>FAQ</b></summary>\n\nFirst paragraph.\n\n- item 1\n- item 2\n\n</details>\n\nAfter",

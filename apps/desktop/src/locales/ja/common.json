@@ -67,9 +67,9 @@
     "account": "アカウントと設定",
     "disconnectedGrant": "切断されたエージェント",
     "archived": "「{{title}}」をアーカイブしました",
-    "archivedKept": "「{{title}}」をアーカイブしました（ローカルファイル保護のため worktree を保持）",
+    "archivedKept": "「{{title}}」をアーカイブしました。ローカルファイルは残しています",
     "archivedTree_other": "「{{title}}」と {{count}} 件のタスクをアーカイブしました",
-    "archivedTreeKept_other": "「{{title}}」と {{count}} 件のタスクをアーカイブしました（ローカルファイル保護のため worktree を保持）",
+    "archivedTreeKept_other": "「{{title}}」と {{count}} 件のタスクをアーカイブしました。ローカルファイルは残しています",
     "unarchived": "「{{title}}」のアーカイブを解除しました",
     "her": "Her",
     "overview": "概要",
@@ -88,7 +88,11 @@
     "linkOffline": "未接続",
     "localMode": "ローカルモード",
     "pinDrop": "ここにドロップしてピン留め",
+    "here": "この Mac",
+    "here_win": "この PC",
+    "here_linux": "このコンピュータ",
     "otherMachine": "別の環境",
+    "machineMenu": "{{machine}} の操作",
     "expand": "展開",
     "collapse": "折りたたむ",
     "herSection": "Her"
@@ -116,10 +120,16 @@
     "color7": "グレー"
   },
   "accountMenu": {
+    "usage": "使用量と利用枠",
+    "usageLow": "{{agent}} 残り {{left}}%",
     "settings": "設定…"
   },
   "sessionMenu": {
     "open": "開く",
+    "openBeside": "右側に分割して開く",
+    "openInWindow": "新規ウインドウで開く",
+    "openInMain": "メインウインドウで開く",
+    "modClick": "{{key}} クリック",
     "remoteDesktop": "リモートデスクトップ",
     "pin": "ピン留め",
     "unpin": "ピン留めを外す",
@@ -130,6 +140,7 @@
     "archiveWithChildrenHint_other": "アーカイブ（{{count}} 件のサブタスクを含む）…",
     "archiveTreeTitle_other": "「{{title}}」と {{count}} 件のタスクをアーカイブしますか？",
     "archiveTreeMessage_other": "このタスクが依頼した {{count}} 件のタスクもアーカイブされ、変更をブランチに残したまま worktree を解放します。あとからアーカイブを解除できます。",
+    "archiveTreeUncommitted_other": "うち {{count}} 件に未コミットの変更があり、あわせて保存されます。",
     "archiveTreeButton": "すべてアーカイブ",
     "unarchive": "アーカイブを解除",
     "copyId": "タスク ID をコピー",
@@ -149,6 +160,23 @@
     "addRepoIdle": "リポジトリはセッションが待機中のときに追加できます",
     "addedRepo": "{{name}} を追加しました。エージェントには次のターンで伝わります"
   },
+  "sessionDrag": {
+    "openLeft": "左側に分割して開く",
+    "openRight": "右側に分割して開く",
+    "openTop": "上側に分割して開く",
+    "openBottom": "下側に分割して開く",
+    "moveLeft": "左側へ移動",
+    "moveRight": "右側へ移動",
+    "moveTop": "上側へ移動",
+    "moveBottom": "下側へ移動",
+    "openInPane": "このペインで開く",
+    "openHere": "ここで開く",
+    "swap": "このペインと入れ替え",
+    "full": "最大 {{max}} ペインです。ウインドウの外へドラッグすると開けます",
+    "narrow": "ウインドウの幅が足りず、列を追加できません",
+    "rows": "1 列に並べられるのは上下 2 ペインまでです",
+    "short": "ウインドウの高さが足りず、上下に分割できません"
+  },
   "filter": {
     "grant": "エージェント",
     "project": "プロジェクト",
@@ -166,6 +194,7 @@
     "byAgent": "エージェント別",
     "byMachine": "環境別",
     "defaultSort": "デフォルト（進行中は作成順）",
+    "defaultSortActive": "デフォルト（最終アクティブ順）",
     "created": "作成日時",
     "lastActive": "最終アクティブ",
     "resetOrder": "カスタム順をリセット",
@@ -396,6 +425,7 @@
   "quoting": {
     "reply": "返信",
     "mark": "マーク",
+    "side": "サイドで質問",
     "notePlaceholder": "質問やコメントを入力（任意）",
     "done": "完了",
     "cancel": "キャンセル",

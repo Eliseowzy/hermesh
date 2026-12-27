@@ -379,7 +379,7 @@ func (c quicCloser) Close() error { return c.q.CloseWithError(0, "closed") }
 
 func (n *Machine) handler() http.Handler {
 	mux := http.NewServeMux()
-	opts := connect.WithHandlerOptions(connect.WithInterceptors(n.authInterceptor(), hideSeenFrom{hide: notOwner}), transport.NoCompression)
+	opts := connect.WithHandlerOptions(connect.WithInterceptors(n.authInterceptor(), hideSeenFrom{hide: notOwner, visitor: isVisitor}), transport.NoCompression)
 	mux.Handle(sessionv1connect.NewSessionServiceHandler(newMachineSessionService(n), opts))
 	mux.Handle(machinev1connect.NewMachineServiceHandler(&machineService{n: n}, opts))
 	mux.Handle(machinev1connect.NewMachineAdminServiceHandler(&adminService{n: n}, opts))
@@ -393,6 +393,12 @@ func (n *Machine) handler() http.Handler {
 func notOwner(ctx context.Context) bool {
 	p := principalFrom(ctx)
 	return p == nil || p.Kind != PrincipalOwner
+}
+
+// isVisitor says whether the caller is a person a session is shared with.
+func isVisitor(ctx context.Context) bool {
+	p := principalFrom(ctx)
+	return p != nil && p.Kind == PrincipalVisitor
 }
 
 var errUnauthenticated = errors.New("unauthenticated")

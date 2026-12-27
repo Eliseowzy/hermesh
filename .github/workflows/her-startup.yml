@@ -28,7 +28,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The PPT and Word engines are a private repository (her/Cargo.toml): cargo fetches it with this token.
       - name: Read access to the BetterOffice fork
         env:
@@ -44,7 +46,7 @@ jobs:
           sudo apt-get install -y hyperfine musl-tools
           rustup target add x86_64-unknown-linux-musl
       - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: her -> target
           key: her-startup-${{ hashFiles('her/rust-toolchain.toml', 'her/.cargo/config.toml') }}
@@ -78,7 +80,7 @@ jobs:
             --json target/simulation-results/protocol-startup.json
       - name: Upload measurements including failures
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: her-startup
           path: her/target/simulation-results/*.json

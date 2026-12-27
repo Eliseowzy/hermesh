@@ -147,6 +147,14 @@ func (s *Server) ownerUpdate(t *tenant, device string, sent *relayv1.OwnerUpdate
 			sent.SharedWithMe, u.SharedWithMe = with, with
 		}
 	}
+	if s.cfg.Publish != nil {
+		// The devices do without this list rather than without the others.
+		if p, err := s.publishedSessions(t.ownerID); err != nil {
+			s.log.Warn("listing published sessions", "owner", t.ownerID, "err", err)
+		} else if sent.PublishedSessions == nil || !proto.Equal(p, sent.PublishedSessions) {
+			sent.PublishedSessions, u.PublishedSessions = p, p
+		}
+	}
 	if a := s.activity(t, device); a != nil && !proto.Equal(a, sent.Activity) {
 		sent.Activity, u.Activity = a, a
 	}
@@ -169,7 +177,7 @@ func (s *Server) ownerUpdate(t *tenant, device string, sent *relayv1.OwnerUpdate
 	}
 	slices.Sort(changedStreams)
 	u.DeltaStreams = changedStreams
-	if u.Machines == nil && u.Clients == nil && u.Pairings == nil && u.Shares == nil && u.SharedWithMe == nil && u.Activity == nil && len(u.DeltaStreams) == 0 {
+	if u.Machines == nil && u.Clients == nil && u.Pairings == nil && u.Shares == nil && u.SharedWithMe == nil && u.PublishedSessions == nil && u.Activity == nil && len(u.DeltaStreams) == 0 {
 		return nil, nil
 	}
 	return u, nil

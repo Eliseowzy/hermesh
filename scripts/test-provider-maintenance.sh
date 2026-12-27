@@ -9,7 +9,7 @@ python3 scripts/build-provider-fixture.py "$fixture" --arch "$arch"
 docker run --rm --init --user node --cap-drop=ALL --security-opt=no-new-privileges \
   --platform "linux/$arch" -v "$fixture:/fixture:ro" \
   -e HERMESH_PROVIDER_ACCEPTANCE=1 -e HERMESH_PROVIDER_FIXTURE_BIN=/fixture \
-  -e HERMESH_PROVIDER_ACCOUNT_TESTS -e HERMESH_PROVIDER_PREVIOUS=/fixture/previous \
+  -e HERMESH_PROVIDER_ACCOUNT_TESTS \
   -i node:24-bookworm bash -se <<'CONTAINER'
 set -euo pipefail
 cd "$HOME"

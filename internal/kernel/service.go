@@ -157,8 +157,16 @@ func (s *Service) RefreshGitStatus(ctx context.Context, req *sessionv1.RefreshGi
 	return s.engine.RefreshGitStatusWithOptions(ctx, s.principal(ctx), req)
 }
 
+func (s *Service) CheckArchive(ctx context.Context, req *sessionv1.CheckArchiveRequest) (*sessionv1.CheckArchiveResponse, error) {
+	return s.engine.CheckArchive(ctx, s.principal(ctx), req)
+}
+
 func (s *Service) ResolvePullRequests(ctx context.Context, req *sessionv1.ResolvePullRequestsRequest) (*sessionv1.ResolvePullRequestsResponse, error) {
 	return s.engine.ResolvePullRequests(ctx, s.principal(ctx), req)
+}
+
+func (s *Service) OpenSideChat(ctx context.Context, req *sessionv1.OpenSideChatRequest) (*sessionv1.OpenSideChatResponse, error) {
+	return s.engine.OpenSideChat(ctx, s.principal(ctx), req)
 }
 
 func (s *Service) ForkSession(ctx context.Context, req *sessionv1.ForkSessionRequest) (*sessionv1.ForkSessionResponse, error) {
@@ -280,6 +288,10 @@ func (s *Service) GitReceivePack(ctx context.Context, stream *connect.ClientStre
 
 func (s *Service) ExportSessionRecords(ctx context.Context, req *sessionv1.ExportSessionRecordsRequest, stream *connect.ServerStream[sessionv1.SessionRecordChunk]) error {
 	return s.engine.ExportSessionRecords(ctx, s.principal(ctx), req, stream.Send)
+}
+
+func (s *Service) ExportPublishedSession(ctx context.Context, req *sessionv1.ExportPublishedSessionRequest, stream *connect.ServerStream[sessionv1.ExportPublishedSessionResponse]) error {
+	return s.engine.ExportPublishedSession(ctx, s.principal(ctx), req, stream.Send)
 }
 
 func (s *Service) CommitSessionMigration(ctx context.Context, stream *connect.ClientStream[sessionv1.SessionRecordChunk]) (*sessionv1.CommitSessionMigrationResponse, error) {

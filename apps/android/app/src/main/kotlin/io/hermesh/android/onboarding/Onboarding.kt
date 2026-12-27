@@ -1,6 +1,8 @@
 package io.hermesh.android.onboarding
 
 import android.Manifest
+import android.app.admin.DevicePolicyManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -67,6 +69,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import hermesh.local.v1.Local
 import io.hermesh.android.AppLink
 import io.hermesh.android.AppModel
@@ -77,6 +80,7 @@ import io.hermesh.android.Guide
 import io.hermesh.android.Haptic
 import io.hermesh.android.InviteLink
 import io.hermesh.android.LocalModel
+import io.hermesh.android.RootKey
 import io.hermesh.android.ShareLinks
 import io.hermesh.android.addProfile
 import io.hermesh.android.addressHost
@@ -951,6 +955,29 @@ private fun KeyRow(symbol: String, title: String, detail: String) {
     }
 }
 
+/** The button that makes this phone's key. The key needs a screen lock: without one, the button sets one up first. */
+@Composable
+private fun KeyButton(title: String, id: String, enabled: Boolean, action: () -> Unit) {
+    val context = LocalContext.current
+    var secure by remember { mutableStateOf(RootKey.deviceSecure()) }
+    LifecycleResumeEffect(Unit) {
+        secure = RootKey.deviceSecure()
+        onPauseOrDispose {}
+    }
+    if (secure) return GuideButton(title, "faceid", id, enabled, action)
+    T(
+        L("Set a screen lock on this phone first: Hermesh keeps its key behind it."),
+        Modifier.fillMaxWidth(), style = Type.footnote, color = colors.secondaryLabel, align = TextAlign.Center,
+    )
+    GuideButton(L("Set Up Screen Lock"), "lock", "set-screen-lock") {
+        try {
+            context.startActivity(Intent(DevicePolicyManager.ACTION_SET_NEW_PASSWORD))
+        } catch (_: ActivityNotFoundException) {
+            context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+        }
+    }
+}
+
 /**
  * Joining: one line on what it gives and the computer scanned; how it works on request. Once the request is signed,
  * the computer approves (by its QR there is nothing to compare; by the account, the code shown here).
@@ -979,7 +1006,7 @@ private fun JoinPage(
                 GuideWaiting(L("Waiting for approval…"))
             } else {
                 if (error != null) T(error, Modifier.fillMaxWidth(), style = Type.footnote, color = colors.red, align = TextAlign.Center)
-                GuideButton(L("Join with Face ID"), "faceid", "send-join", !busy, join)
+                KeyButton(L("Join with Face ID"), "send-join", !busy, join)
                 GuideLink(if (learn) L("Show Less") else L("How Joining Works"), id = "learn-join", action = toggleLearn)
             }
             if (!scanned) GuideLink(L("No other device?"), id = "no-other-device", action = lost)
@@ -1104,7 +1131,7 @@ private fun KeyPage(server: String, learn: Boolean, error: String?, busy: Boolea
         lede = L("From now on, computers, agents and devices that want to connect need your approval here, with Face ID."),
         footer = {
             if (error != null) T(error, Modifier.fillMaxWidth(), style = Type.footnote, color = colors.red, align = TextAlign.Center)
-            GuideButton(L("Continue with Face ID"), "faceid", "create-key", !busy, create)
+            KeyButton(L("Continue with Face ID"), "create-key", !busy, create)
             GuideLink(if (learn) L("Show Less") else L("About the Management Key"), id = "learn-key", action = toggleLearn)
         },
     ) {

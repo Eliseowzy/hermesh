@@ -48,6 +48,8 @@ export interface Platform {
   signer(language: string): { bin: string; args: string[] } | undefined;
   /** Before hermeshd asks for a new root key: the signer is there (Windows sets it up, with one UAC prompt). */
   readySigner(): Promise<void>;
+  /** Starts the signer when it is set up as an OS task of its own (Windows) and not watching hermeshd; never prompts. */
+  startSigner(): void;
   /** The installed signer's version, when the app carries a newer one (Windows: the signer is a copy in Program Files). */
   signerUpdate(): Promise<string | undefined>;
   /** Sets the app's signer up over the installed one (Windows: one UAC prompt). */

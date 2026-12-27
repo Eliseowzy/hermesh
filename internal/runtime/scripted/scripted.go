@@ -41,6 +41,8 @@ type Driver struct {
 	DisableHotSwitch bool
 	DisableSteer     bool
 	DisableResume    bool
+	NoSideChat       bool
+	NoNativeFork     bool
 	EnableTitleGen   bool
 	TitleFunc        func(ctx context.Context, req runtime.TitleGenRequest) (runtime.TitleGenResult, error)
 	DiagnoseFunc     func(sessionID string) runtime.Diagnosis
@@ -93,11 +95,12 @@ func (d *Driver) Capabilities(_ string) *sessionv1.ProviderCapabilities {
 		LiveApproval:          true,
 		LiveUserInput:         true,
 		NativeResume:          !d.DisableResume,
-		NativeFork:            true,
+		NativeFork:            !d.NoNativeFork,
 		ConversationRollback:  true,
 		SupportsImages:        true,
 		SupportsFiles:         true,
 		ReportsContextWindow:  true,
+		SideChat:              !d.NoSideChat,
 		SupportedRuntimeModes: []identityv1.RuntimeMode{
 			identityv1.RuntimeMode_RUNTIME_MODE_SUPERVISED,
 			identityv1.RuntimeMode_RUNTIME_MODE_AUTO_EDITS,
@@ -115,6 +118,13 @@ func (d *Driver) Probe(_ context.Context, _ *sessionv1.ProviderInstanceConfig, _
 		Version:       "2.0.0",
 		Compatibility: sessionv1.CompatibilityStatus_COMPATIBILITY_STATUS_SUPPORTED,
 	}
+}
+
+// StartSpecs is what each agent so far was started with.
+func (d *Driver) StartSpecs() []runtime.StartSpec {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.startSpecs)
 }
 
 func (d *Driver) StartCount() int {

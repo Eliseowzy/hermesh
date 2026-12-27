@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { usePanelWidth } from "../../session/files/panelWidth";
 import { useHer } from "../context";
 import { Icon } from "../../icons";
 import { usePdf } from "../../PdfChat";
@@ -9,11 +10,16 @@ import { useReading, scrolledAt, END } from "../reading";
 import { isMarkdown, isPdf, isText, TextBody } from "./FilePreview";
 import { PdfView } from "./PdfView";
 
+/** The widths of reading beside Her's conversation: what the conversation keeps, the panel's own (a line of prose and its margins), and the least it narrows to before it takes the window. */
+export const readingRoom = { conversation: 400, panel: 720, least: 480 };
+
 // The files Her's conversation opens beside it (docs/her-reading.md §2): PDFs, Markdown and text, a tab each. It is
 // put away and brought back as it was (the top bar's panel button); Enlarge leaves the window to the file alone.
 // Share is macOS's share menu, with Save to Downloads beside it; elsewhere Save alone.
 
 export function ReadingPanel({ bot, max, takesPage, onMax, close }: { bot: string; max: boolean; takesPage: boolean; onMax: (max: boolean) => void; close: () => void }) {
+  const whole = max || takesPage;
+  const { panel, style, grip, resizing } = usePanelWidth("hermesh.herReadingWidth", () => readingRoom.conversation, readingRoom.least);
   const chat = usePdf()!;
   const { machine, tabs, front, setFront, setTabs } = chat;
   const source = tabs.find((t) => pdfKey(t) === front) ?? tabs[0];
@@ -49,7 +55,9 @@ export function ReadingPanel({ bot, max, takesPage, onMax, close }: { bot: strin
   const mac = document.documentElement.dataset.platform === "mac";
   return (
     <aside
-      className="her-panel pdf-panel"
+      ref={panel}
+      style={style(whole)}
+      className={`her-panel pdf-panel${resizing ? " resizing" : ""}`}
       aria-label={name}
       data-testid="her-reading"
       onKeyDown={(e) => {
@@ -58,6 +66,7 @@ export function ReadingPanel({ bot, max, takesPage, onMax, close }: { bot: strin
         else close();
       }}
     >
+      {!whole && <div className="sfp-grip no-drag" role="separator" aria-orientation="vertical" aria-label={t("files.resize", { ns: "session" })} tabIndex={0} {...grip} />}
       <div className="fpv-head drag">
         <div role="tablist" className="pdf-tabs no-drag">
           {tabs.map((tab, i) => {

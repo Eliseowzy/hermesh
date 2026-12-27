@@ -33,13 +33,41 @@ test("TeX delimiters and display math work without treating prices as formulas",
   assert.ok(html.includes("$100 and $200"));
   assert.ok(html.includes("<math"));
 });
+test("a \\[ … \\] formula across lines renders as one display formula, wherever its delimiters sit", () => {
+  const display = (text: string) => (render(text).match(/class="katex-display"/g) ?? []).length;
+  for (const source of [
+    "\\[\n\\rho = \\frac{m}{V}\n\\]",
+    "\\[\r\nx\r\n\\]",
+    "\\[\nx\\]",
+    "\\[x\n\\]",
+    "\\[x\n= y\\]",
+    "see \\[\nx\n\\] end",
+    "where\n\\[\nx\n\\]\nholds",
+    "- a\n\n  \\[\n  x\n  \\]\n- b",
+    "> \\[\n> x\n> \\]",
+    "\\[\na\n\nb\n\\]",
+    "\\[\na\n- b\n+ c\n\\]",
+    "\\[\na\n=\nb\n\\]",
+    "\\[\na \\\\[2pt]\nb \\\\\n\\]",
+  ]) assert.equal(display(source), 1, source);
+  assert.ok(!render("\\[\n\\]").includes("katex-error"));
+});
+test("a block formula ends at its \\], and the text after it stays Markdown", () => {
+  const html = render("\\[\nx\n\\], where **y** holds\n\nNext *one*");
+  assert.equal((html.match(/class="katex-display"/g) ?? []).length, 1);
+  assert.ok(html.includes("<p>, where <strong>y</strong> holds</p>"), html);
+  assert.ok(html.includes("<p>Next <em>one</em></p>"), html);
+  const quoted = render("> \\[\n> x\n\nAfter the quote");
+  assert.ok(quoted.includes("<p>After the quote</p>"), quoted);
+  assert.ok(!render("\\[ unclosed\nline").includes("katex"));
+});
 test("math syntax stays literal inside code and escaped backslashes", () => {
   const html = render('`\\(x\\)`\n\n```text\n\\[x\\]\n```\n\n\\\\(literal\\\\)');
   assert.ok(!html.includes('class="katex"'));
   assert.ok(html.includes('\\(x\\)'));
 });
 test("large formulas fall back to code before KaTeX", () => {
-  for (const source of ['$$\n' + 'x'.repeat(5001) + '\n$$', '```math\n' + 'x'.repeat(5001) + '\n```']) assert.ok(!render(source).includes('class="katex"'));
+  for (const source of ['$$\n' + 'x'.repeat(5001) + '\n$$', '\\[\n' + 'x'.repeat(5001) + '\n\\]', '```math\n' + 'x'.repeat(5001) + '\n```']) assert.ok(!render(source).includes('class="katex"'));
 });
 test("callouts and fixed disclosure directives preserve content", () => {
   const html = render('> [!WARNING]\n> Check inputs.\n\n> [!NOTE] Inline callout body.\n\n:::details{title="More"}\nDetails\n:::');

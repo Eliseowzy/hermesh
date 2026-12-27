@@ -1,0 +1,22 @@
+12-26 08:59:50.632  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: WANT cmd=huks seq=1
+12-26 08:59:50.697  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: LIFE onForeground
+12-26 08:59:51.266  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: READY EntryAbility window loaded
+12-26 08:59:51.907  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: HUKS_FILEKEY aes256_gcm_ms=56 sealed_len=48 roundtrip_ok=true el2_dir=/data/storage/el2/base/haps/entry/files
+12-26 08:59:51.945  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: HUKS_P256 create_ms=15 spki_len=91 batch20_ms=22 spki_b64=MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE158yCSWLWD0krF8UYs0c7KimyBSGuwp2P5FlbjvvbrrH//g0lY6oypsg2CyMMM7lBfraa7vVZ4iZtQu3WTSZJQ== sig0_b64=MEQCICodICyLxHDZoN6Q3y/rZKD19ngZHOoBxuMRxdSW+wZgAiBdS//glrwI6JdCQ4nPU2m6Q8udLqIiKtt+0MN2AhMKDg==
+12-26 08:59:51.949  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: HUKS_AUTH_GATE pin=err:{"code":12500010} auth_key_create_refused_without_pin={"code":12000013,"message":["The credential does not exist."],"data":null}
+12-26 08:59:51.949  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: DID huks
+12-26 08:59:52.292  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: WEB_READY highlighter
+12-26 08:59:52.490  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: [a92ab111886e491 7d3f7e 27300dc]MD c={"bytes":590,"nodes":62,"buf_bytes":1967,"c_parse_p50_us":12.125,"c_parse_p95_us":19.584,"c_ser_p50_us":16.5,"c_ser_p95_us":26.25} arkts_nodes=62 n=200 full_arkts_mean_us=105.0
+12-26 08:59:52.710  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: [a92ab111886e491 7d3f7e 27300dc]MD c={"bytes":4720,"nodes":489,"buf_bytes":15568,"c_parse_p50_us":100.625,"c_parse_p95_us":126.667,"c_ser_p50_us":135.584,"c_ser_p95_us":169.5} arkts_nodes=489 n=200 full_arkts_mean_us=815.0
+12-26 08:59:53.316  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: [a92ab111886e491 7d3f7e 27300dc]MD c={"bytes":71060,"nodes":7321,"buf_bytes":233444,"c_parse_p50_us":1541.67,"c_parse_p95_us":1691.42,"c_ser_p50_us":2137.21,"c_ser_p95_us":2332.71} arkts_nodes=7321 n=30 full_arkts_mean_us=12466.7
+12-26 08:59:53.343  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: [a92ab111886e491 7d3f7e 27300dc]MD_STREAM bytes=2912 parses=72 total_ms=27 mean_us=375.0
+12-26 08:59:53.343  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: [a92ab111886e491 7d3f7e 27300dc]WANT cmd=md seq=2
+12-26 08:59:53.343  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: [a92ab111886e491 2b7d4ce 7d3f7e]DID md
+12-26 08:59:53.353  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: WEB_READY diagram
+12-26 08:59:53.582  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: [a92ab11189846e8 2c34e1b 1df20f]OFFICE {"docx_ms":21.6969,"docx_bytes":84596,"docx_ok":true,"pptx_ms":6.31846,"pptx_bytes":39136,"pptx_ok":true,"xlsx_ms":2.2455,"xlsx_bytes":1371,"xlsx_ok":true}
+12-26 08:59:53.583  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: [a92ab11189846e8 2c34e1b 1df20f]WANT cmd=office seq=3
+12-26 08:59:53.583  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: [a92ab11189846e8 a23c70 2c34e1b]DID office
+12-26 08:59:54.634  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: [a92ab1118a98be6 7d1780 1422d37]WANT cmd=core seq=4
+12-26 08:59:54.651  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: [a92ab1118a98be6 1d56e50 22fe96c]HUKS_FILEKEY aes256_gcm_ms=17 sealed_len=48 roundtrip_ok=true el2_dir=/data/storage/el2/base/haps/entry/files
+12-26 08:59:54.662  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: [a92ab1118a98be6 1cb6ee1 1d56e50]CORE_START {"error":"dlopen: Error relocating /data/storage/el1/bundle/libs/arm64/libhermeshcore.so: : initial-exec TLS resolves to dynamic definition in /data/storage/el1/bundle/libs/arm64/libhermeshcore.so"}
+12-26 08:59:54.662  3100  3100 I A01234/io.hermesh.harmonylab/HARMONYLAB: [a92ab1118a98be6 2dd9207 1cb6ee1]DID core

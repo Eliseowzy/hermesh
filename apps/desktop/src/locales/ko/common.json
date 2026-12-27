@@ -67,9 +67,9 @@
     "account": "계정 및 설정",
     "disconnectedGrant": "연결 해제된 에이전트",
     "archived": "\"{{title}}\" 작업을 보관했습니다",
-    "archivedKept": "‘{{title}}’ 작업을 보관했습니다 · 로컬 파일 보호를 위해 worktree 유지됨",
+    "archivedKept": "\"{{title}}\" 작업을 보관했습니다. 로컬 파일은 유지됩니다",
     "archivedTree_other": "\"{{title}}\" 및 하위 작업 {{count}}개를 보관했습니다",
-    "archivedTreeKept_other": "‘{{title}}’ 및 하위 작업 {{count}}개를 보관했습니다 · 로컬 파일 보호를 위해 worktree 유지됨",
+    "archivedTreeKept_other": "\"{{title}}\" 및 하위 작업 {{count}}개를 보관했습니다. 로컬 파일은 유지됩니다",
     "unarchived": "\"{{title}}\" 작업의 보관을 해제했습니다",
     "her": "Her",
     "overview": "개요",
@@ -88,7 +88,11 @@
     "linkOffline": "연결 안 됨",
     "localMode": "로컬 모드",
     "pinDrop": "여기에 놓아 고정",
+    "here": "이 Mac",
+    "here_win": "이 PC",
+    "here_linux": "이 컴퓨터",
     "otherMachine": "다른 환경",
+    "machineMenu": "{{machine}} 작업",
     "expand": "펼치기",
     "collapse": "접기",
     "herSection": "Her"
@@ -116,10 +120,16 @@
     "color7": "회색"
   },
   "accountMenu": {
+    "usage": "사용량 및 한도",
+    "usageLow": "{{agent}} {{left}}% 남음",
     "settings": "설정…"
   },
   "sessionMenu": {
     "open": "열기",
+    "openBeside": "오른쪽에 분할하여 열기",
+    "openInWindow": "새 창에서 열기",
+    "openInMain": "메인 창에서 열기",
+    "modClick": "{{key}} 클릭",
     "remoteDesktop": "원격 데스크톱",
     "pin": "고정",
     "unpin": "고정 해제",
@@ -130,6 +140,7 @@
     "archiveWithChildrenHint_other": "보관 (하위 작업 {{count}}개 포함)…",
     "archiveTreeTitle_other": "\"{{title}}\" 및 하위 작업 {{count}}개를 보관할까요?",
     "archiveTreeMessage_other": "이 작업이 보낸 하위 작업 {{count}}개도 함께 보관되며, 변경 사항은 브랜치에 남긴 채 worktree를 해제합니다. 나중에 언제든 보관을 해제할 수 있습니다.",
+    "archiveTreeUncommitted_other": " 이 중 {{count}}개 작업에 커밋하지 않은 변경 사항이 있으며 함께 저장됩니다.",
     "archiveTreeButton": "모두 보관",
     "unarchive": "보관 해제",
     "copyId": "작업 ID 복사",
@@ -149,6 +160,23 @@
     "addRepoIdle": "저장소는 세션이 유휴 상태일 때 추가할 수 있습니다",
     "addedRepo": "{{name}}을(를) 추가했습니다. 에이전트는 다음 턴에 안내를 받습니다"
   },
+  "sessionDrag": {
+    "openLeft": "왼쪽에 분할하여 열기",
+    "openRight": "오른쪽에 분할하여 열기",
+    "openTop": "위쪽에 분할하여 열기",
+    "openBottom": "아래쪽에 분할하여 열기",
+    "moveLeft": "왼쪽으로 이동",
+    "moveRight": "오른쪽으로 이동",
+    "moveTop": "위쪽으로 이동",
+    "moveBottom": "아래쪽으로 이동",
+    "openInPane": "이 창 영역에서 열기",
+    "openHere": "여기에서 열기",
+    "swap": "이 창 영역과 바꾸기",
+    "full": "최대 {{max}}개까지 나눌 수 있습니다. 창 밖으로 드래그하면 열 수 있습니다",
+    "narrow": "창 너비가 부족하여 열을 추가할 수 없습니다",
+    "rows": "한 열에는 위아래로 두 개까지만 나눌 수 있습니다",
+    "short": "창 높이가 부족하여 위아래로 분할할 수 없습니다"
+  },
   "filter": {
     "grant": "에이전트",
     "project": "프로젝트",
@@ -166,6 +194,7 @@
     "byAgent": "에이전트별",
     "byMachine": "환경별",
     "defaultSort": "기본 (진행 중은 생성순)",
+    "defaultSortActive": "기본 (최근 활동순)",
     "created": "생성일",
     "lastActive": "최근 활동",
     "resetOrder": "사용자 지정 순서 초기화",
@@ -396,6 +425,7 @@
   "quoting": {
     "reply": "답장",
     "mark": "표시",
+    "side": "따로 질문",
     "notePlaceholder": "질문하거나 메모 남기기 (선택 사항)",
     "done": "완료",
     "cancel": "취소",

@@ -102,3 +102,6 @@ fun L(key: String, vararg args: Any?): String = Strings.get(key, args)
 
 /** The same, worded as the HermeshKit module words it (`bundle: .module` there). */
 internal fun kitL(key: String, vararg args: Any?): String = Strings.get(key, args, Strings.KIT)
+
+/** Sentences one after another: with a space between them, but for Chinese and Japanese. */
+fun joinSentences(parts: List<String>): String = parts.joinToString(if (Strings.language == "zh-Hans" || Strings.language == "ja") "" else " ")

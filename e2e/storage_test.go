@@ -159,6 +159,21 @@ func TestStorage(t *testing.T) {
 	// (e.g. apps/ios/build/ or .env) still archives without failing, keeps the files, stays listed in
 	// Storage, and releases once those local files are removed.
 	write(filepath.Join(rows[ids[1]].Path, "apps", "ios", "build", "HermeshCore.xcframework", "Info.plist"), "<plist/>")
+	check := func(ids ...string) map[string]*sessionv1.ArchiveCheck {
+		t.Helper()
+		res, err := w.app.sessions.CheckArchive(ctx, &sessionv1.CheckArchiveRequest{SessionIds: ids})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := map[string]*sessionv1.ArchiveCheck{}
+		for _, c := range res.Checks {
+			m[c.SessionId] = c
+		}
+		return m
+	}
+	if c := check(ids...); len(c) != 2 || len(c[ids[0]].LocalFiles) != 0 || !slices.Equal(c[ids[1]].LocalFiles, []string{".env", "apps/ios/build/"}) {
+		t.Fatalf("archive check: %v", c)
+	}
 	archClean, err := w.app.sessions.UpdateSession(ctx, &sessionv1.UpdateSessionRequest{
 		SessionId: ids[0], HasArchived: true, Archived: true,
 	})
@@ -194,6 +209,39 @@ func TestStorage(t *testing.T) {
 		t.Fatalf("released archived checkout still on disk: %v", err)
 	}
 
+	// The owner agreed to delete the .env, seen in the check: once the undo window is over the
+	// worktree goes with it, and unarchiving brings back the edit that was not committed.
+	archive := func(archived bool, grace uint32, files ...string) {
+		t.Helper()
+		if _, err := w.app.sessions.UpdateSession(ctx, &sessionv1.UpdateSessionRequest{
+			SessionId: ids[1], HasArchived: true, Archived: archived, ArchiveGraceSeconds: grace, ArchiveDeleteFiles: files,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	archive(false, 0)
+	write(filepath.Join(rows[ids[1]].Path, ".env"), "TOKEN=throw away")
+	write(filepath.Join(rows[ids[1]].Path, "draft.md"), "not committed")
+	c := check(ids[1])[ids[1]]
+	if c.GetUncommittedFiles() != 1 || !slices.Equal(c.GetLocalFiles(), []string{".env"}) {
+		t.Fatalf("archive check: %v", c)
+	}
+	archive(true, 1, c.LocalFiles...)
+	eventually(t, 15*time.Second, "the worktree deleted with what was agreed to", func() bool {
+		got, err := w.app.sessions.GetSession(ctx, &sessionv1.GetSessionRequest{SessionId: ids[1]})
+		ws := got.GetProjection().GetSession().GetWorkspaceStrategy()
+		_, statErr := os.Stat(rows[ids[1]].Path)
+		return err == nil && !ws.GetArchiveCleanupPending() && !ws.GetWorktreeKept() && ws.GetArchivedUncommittedFiles() == 1 && os.IsNotExist(statErr)
+	})
+	archive(false, 0)
+	if b, err := os.ReadFile(filepath.Join(rows[ids[1]].Path, "draft.md")); err != nil || string(b) != "not committed" {
+		t.Fatalf("draft.md after unarchiving: %q %v", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(rows[ids[1]].Path, ".env")); !os.IsNotExist(err) {
+		t.Fatalf(".env after unarchiving: %v", err)
+	}
+	archive(true, 0)
+
 	// Offline archive & reconnect replay: start a 3rd remote session with ignored build files, kill vps-1,
 	// archive while vps-1 is offline (optimistically archived at once), then restart vps-1 and verify
 	// outbox replay archives it on vps-1 while preserving its local build files.
@@ -228,6 +276,9 @@ func TestStorage(t *testing.T) {
 		return false
 	})
 
+	if c := check(offlineSess.SessionID); len(c) != 0 {
+		t.Fatalf("a check of a device that is offline: %v", c)
+	}
 	archOff, err := w.app.sessions.UpdateSession(ctx, &sessionv1.UpdateSessionRequest{
 		SessionId: offlineSess.SessionID, HasArchived: true, Archived: true,
 	})

@@ -6,6 +6,8 @@ import { useSidebarVibrant } from "./appearance";
 import { useWatchPendingAgents } from "./agents";
 import { EnvironmentBadge, Icon } from "./icons";
 import { ToastView } from "./MainWindow";
+import { remoteDesktopItem } from "./machineMenu";
+import { openRemoteDesktop } from "./screen/ScreenPanel";
 import { openPairing } from "./sheets/Pairing";
 import { SheetHost } from "./Sheets";
 import { localEnvItem, localPages, settingsRoute, settingsUp, type SettingsPage } from "./settingsRoute";
@@ -174,7 +176,7 @@ export function SettingsWindow() {
             </div>
           )}
           {envs.map((m) => (
-            <button key={m.machineId} className={`nav-i ${shown === "env" && envId === m.machineId ? "sel" : ""}`} aria-current={shown === "env" && envId === m.machineId ? "page" : undefined} onClick={() => open("env", m.machineId)}>
+            <button key={m.machineId} className={`nav-i ${shown === "env" && envId === m.machineId ? "sel" : ""}`} aria-current={shown === "env" && envId === m.machineId ? "page" : undefined} onClick={() => open("env", m.machineId)} onContextMenu={(e) => (e.preventDefault(), void envMenu(st, m))}>
               <EnvironmentBadge machine={m} size="sm" />
               <span className="nav-n">{m.machineName}</span>
             </button>
@@ -215,3 +217,8 @@ export function SettingsWindow() {
   );
 }
 
+/** An environment's context menu here: Remote Desktop (a click on it opens its settings). */
+async function envMenu(st: Store, m: Machine) {
+  const remote = remoteDesktopItem(st, m);
+  if (remote && (await window.hermesh?.popupMenu([remote])) === remote.id) openRemoteDesktop(st, m.machineId);
+}

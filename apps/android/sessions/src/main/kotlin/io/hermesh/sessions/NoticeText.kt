@@ -201,6 +201,13 @@ object NoticeText {
                 }.copy(subtitle = "", threadId = "share")
                 if (n.offerId.isNotEmpty()) info["shareOffer"] = n.offerId
             }
+            "publish_request" -> {
+                info["publish"] = n.sessionId
+                c = c.copy(
+                    title = L("%@ asks to view what you shared", n.person.ifEmpty { L("Someone") }), subtitle = "",
+                    body = L("Once you allow it, they can open the page."), interruption = NoticeInterruption.TimeSensitive, threadId = "share",
+                )
+            }
         }
         return c.copy(info = info)
     }

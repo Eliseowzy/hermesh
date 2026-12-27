@@ -376,7 +376,7 @@ message UpdateMachine {
 message MaintainProvider {
   string request_id = 1;
   string provider = 2;
-  string action = 3; // install, update, verify, enable_auto, disable_auto
+  string action = 3; // install, update, verify, cancel
   string expected_version = 4;
   string target_version = 5;
 }

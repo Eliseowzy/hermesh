@@ -92,7 +92,7 @@ func (e *Engine) SessionOfNative(driver, ref string) string {
 	if ref == "" {
 		return ""
 	}
-	sessions, err := e.st.ListSessions("", true, 0)
+	sessions, err := e.st.QuerySessions(store.SessionFilter{IncludeArchived: true, IncludeSide: true})
 	if err != nil {
 		return ""
 	}

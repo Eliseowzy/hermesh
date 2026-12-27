@@ -1,13 +1,13 @@
-/// Whether `target` is an approved semver upgrade over `current` on the same
-/// major release line (matches `newerProviderVersion` in
+/// Whether `target` is a newer stable release than `current` (matches `newerProviderVersion` in
 /// `internal/machine/provider_maintenance.go`).
 public func hasProviderUpdate(current: String?, target: String?) -> Bool {
     guard let current, let target,
           let a = parseStableSemver(current),
-          let b = parseStableSemver(target),
-          a.major == b.major else {
+          let b = parseStableSemver(target) else {
         return false
     }
+    let major = compareDecimal(b.major, a.major)
+    if major != 0 { return major > 0 }
     let minor = compareDecimal(b.minor, a.minor)
     if minor != 0 { return minor > 0 }
     return compareDecimal(b.patch, a.patch) > 0

@@ -1,17 +1,21 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { SessionStatus, type Session } from "@hermesh/proto/session";
+import { SessionStatus, type ArchiveCheck, type Session } from "@hermesh/proto/session";
 import {
-  bucketTitle, childrenOf, clockText, HER_AGENT, HER_SECTION, herChildren, isHerConversation, isQueuePaused, isTreeArchivable, sliceChildren, treeMark, treeStatus, elapsedSeconds, codingAgentTitle, createdDate, dateOf, displayTitle, hasGitDeliveryBox, isActive, isArchivable, isFailed, listTime, naturalSectionKey, needsAttention,
+  bucketTitle, childrenOf, clockText, HER_AGENT, HER_SECTION, herChildren, isHerConversation, isQueuePaused, isTreeArchivable, sliceChildren, treeMark, treeStatus, elapsedSeconds, agentLimits, codingAgentShort, codingAgentTitle, lowLimits, createdDate, dateOf, displayTitle, hasGitDeliveryBox, isActive, isArchivable, isFailed, listTime, naturalSectionKey, needsAttention,
   SECTION_EXPAND_STEP, SECTION_INITIAL_LIMIT, sectionNewTarget, sessionGitMark, sessionSections, sliceSectionSessions, statusTitle, teamState, updatedDate, type SessionBucket, type SessionSection, type SessionView,
   SCRATCH_PROJECT,
+  canPublish,
+  pageOf,
 } from "@hermesh/core";
 import { i18n } from "../../shared/i18n";
 import { GitDeliveryBox } from "./GitDeliveryBox";
+import { AgentLogo } from "@hermesh/ui";
 import { SessionLogo } from "./her/ChannelMark";
 import { createHoverController, type HoverCardState, type HoverController, type Rect } from "./hoverIntent";
 import { buildSessionExcerpt } from "./searchModel";
+import { MachineIconButton, machineMenu } from "./machineMenu";
 import { ProjectIconButton } from "./ProjectMark";
 import { lastProjects, remembered } from "./session/choices";
 import { UpdateReminder } from "./update";
@@ -25,14 +29,16 @@ import { setSidebar } from "./layout";
 import { syncRunningAnimations, TitleShine } from "./runningMotion";
 import { unreadCount } from "./her/environments";
 import { expiringClients } from "./overview/Attention";
-import { keys, ownKeys } from "./platform";
+import { keys, ownKeys, platform } from "./platform";
 import { openRemoteDesktop } from "./screen/ScreenPanel";
 import { canShowRemoteDesktopInMenu } from "./screenModel";
 import { continueOnMenuEntry, continueOnNativeMenuItem, isMigrationActivePhase, migrationDropBadgeText, preflightForDesktop, type MigrationJob } from "./migration";
-import { useNow, useStore, type Store } from "./store";
+import { openBeside, overSidebar, sessionDrag, swallowClick } from "./split/dragSession";
+import { panesOf } from "./split/model";
+import { showsPanes, useNow, useStore, type Store } from "./store";
 import { SharedWithMe } from "./share/SharedList";
-import { canShare, sharedWithCount } from "./share/model";
-import { openSharePanel } from "./commands";
+import { offersShare, sharedWithCount } from "./share/model";
+import { openPublishPanel, openSharePanel } from "./commands";
 import { forgetSessionDraft } from "./session/draftMemory";
 import { usePilot } from "./settings/Explore";
 import { accountFootModel, type AccountFootModel } from "./accountFoot";
@@ -66,19 +72,23 @@ export function machineName(st: Store, id: string): string {
  * first ("飞书 · 群", docs/her-channels.md §4.6).
  */
 export function placeLine(st: Pick<Store, "machines">, s: Session): string {
-  const machine = st.machines.find((m) => m.machineId === s.machineId)?.machineName ?? s.machineId;
+  const m = st.machines.find((x) => x.machineId === s.machineId);
+  const machine = m?.local ? i18n.t("common:sidebar.here") : (m?.machineName ?? s.machineId);
   const src = s.herSource;
   if (src) return `${i18n.t(`her:ch.kind.${src.channel}`, { defaultValue: src.channel })} · ${i18n.t(src.placeKind === "group" ? "her:ch.group" : "her:ch.dm")} · ${machine}`;
   return isHerConversation(s) ? machine : `${s.projectId} · ${machine}`;
 }
 
 const ARCHIVE_UNDO_GRACE_SECONDS = 6;
-const setSessionArchived = (id: string, archived: boolean, graceSeconds = 0) =>
-  sessionApi.updateSession({ sessionId: id, hasArchived: true, archived, archiveGraceSeconds: archived ? graceSeconds : 0 });
+/** How long archiving waits to hear what is in the worktree. Without an answer it goes on: the machine then keeps what may matter. */
+const ARCHIVE_CHECK_MS = 3000;
+const setSessionArchived = (id: string, archived: boolean, graceSeconds = 0, archiveDeleteFiles: string[] = []) =>
+  sessionApi.updateSession({ sessionId: id, hasArchived: true, archived, archiveGraceSeconds: archived ? graceSeconds : 0, archiveDeleteFiles });
 const setSessionPinned = (id: string, pinned: boolean) => sessionApi.updateSession({ sessionId: id, hasPinned: true, pinned });
 
 let archiveChain: Promise<void> = Promise.resolve();
 const archiveOps = new Map<string, number>();
+const archiveChecks = new Set<string>();
 
 function insertAt(otherIds: readonly string[], movedId: string, slot: number): string[] {
   const next = otherIds.filter((x) => x !== movedId);
@@ -114,7 +124,10 @@ export function canArchive(st: Pick<Store, "sessions">, s: Session): boolean {
   return isTreeArchivable(s, sentFrom(st, s));
 }
 
-function runTreeArchive(st: Store, tree: Session[], archived: boolean, toastText?: string, undo?: () => void) {
+/** The local files the owner was asked about before archiving, and whether they are to be deleted. */
+type AskedFiles = { files: string[]; remove: boolean };
+
+function runTreeArchive(st: Store, tree: Session[], archived: boolean, toastText?: string, undo?: () => void, asked?: AskedFiles) {
   if (tree.length === 0) return Promise.resolve(true);
   const ids = tree.map((x) => x.sessionId);
   const ops = new Map<string, number>();
@@ -127,14 +140,15 @@ function runTreeArchive(st: Store, tree: Session[], archived: boolean, toastText
   const title = displayTitle(root);
   const childCount = tree.length - 1;
   st.setPendingArchived(ids, archived);
-  st.noteArchiveCleanup(root.sessionId, archived ? title : null);
+  // Files the owner chose to keep are said to be kept at once, not again after the cleanup.
+  st.noteArchiveCleanup(root.sessionId, archived && !(asked && !asked.remove) ? title : null);
   if (toastText) st.show(toastText, undo);
 
   const grace = archived ? ARCHIVE_UNDO_GRACE_SECONDS : 0;
   const runNext = archiveChain.then(async () => {
     let kept = false;
     const ok = await st.run(async () => {
-      const res = await Promise.all(tree.map((x) => setSessionArchived(x.sessionId, archived, grace)));
+      const res = await Promise.all(tree.map((x) => setSessionArchived(x.sessionId, archived, grace, asked?.remove ? asked.files : [])));
       kept = res.some((r) => r?.transitionApplied === "workspace_kept");
     });
     if (!ok) {
@@ -158,32 +172,57 @@ function runTreeArchive(st: Store, tree: Session[], archived: boolean, toastText
   return runNext;
 }
 
-function archiveTreeNow(st: Store, s: Session, children: Session[]) {
+function archiveTreeNow(st: Store, s: Session, children: Session[], asked?: AskedFiles) {
   const tree = [s, ...children];
   const title = displayTitle(s);
   const toastText = children.length > 0
     ? i18n.t("common:sidebar.archivedTree", { title, count: children.length })
-    : i18n.t("common:sidebar.archived", { title });
+    : i18n.t(asked && !asked.remove ? "common:sidebar.archivedKept" : "common:sidebar.archived", { title });
   noteStarArchive();
   void runTreeArchive(st, tree, true, toastText, () => {
     clearStarArchive();
     void unarchiveAll(st, tree);
-  });
+  }, asked);
 }
 
+/**
+ * Archives a session and what it sent, asking first when its worktree has changes not committed or files that may not
+ * be temporary: only build output and caches go without a word.
+ */
 export function archive(st: Store, s: Session) {
+  if (archiveChecks.has(s.sessionId)) return;
+  archiveChecks.add(s.sessionId);
   const children = sentFrom(st, s);
+  void sessionApi
+    .checkArchive({ sessionIds: [s, ...children].map((x) => x.sessionId) }, { timeoutMs: ARCHIVE_CHECK_MS })
+    .then((res) => res.checks, () => [])
+    .then((checks) => {
+      archiveChecks.delete(s.sessionId);
+      askToArchive(st, s, children, checks);
+    });
+}
+
+function askToArchive(st: Store, s: Session, children: Session[], checks: ArchiveCheck[]) {
+  const title = displayTitle(s);
   if (children.length === 0) {
-    archiveTreeNow(st, s, []);
+    const files = checks[0]?.localFiles ?? [];
+    const uncommitted = checks[0]?.uncommittedFiles ?? 0;
+    if (files.length === 0 && uncommitted === 0) {
+      archiveTreeNow(st, s, []);
+      return;
+    }
+    st.set({
+      sheet: { kind: "archive", title, uncommitted, files, run: (remove) => archiveTreeNow(st, s, [], files.length > 0 ? { files, remove } : undefined) },
+    });
     return;
   }
-  const title = displayTitle(s);
+  const changed = checks.filter((c) => c.uncommittedFiles > 0).length;
   const count = children.length;
   st.set({
     sheet: {
       kind: "confirm",
       title: i18n.t("common:sessionMenu.archiveTreeTitle", { title, count }),
-      message: i18n.t("common:sessionMenu.archiveTreeMessage", { count }),
+      message: i18n.t("common:sessionMenu.archiveTreeMessage", { count }) + (changed > 0 ? i18n.t("common:sessionMenu.archiveTreeUncommitted", { count: changed }) : ""),
       button: i18n.t("common:sessionMenu.archiveTreeButton"),
       safe: true,
       run: async () => {
@@ -216,7 +255,7 @@ export function confirmDelete(st: Store, s: Session) {
         button: i18n.t("her:ch.clear"),
         run: () => sessionApi.deleteSession({ sessionId: s.sessionId }).then(() => {
           forgetSessionDraft(s.sessionId);
-          if (st.selection.kind === "session" && st.selection.id === s.sessionId) st.set({ selection: { kind: "overview" } });
+          st.leaveSession(s.sessionId);
         }),
         done: i18n.t("her:ch.cleared"),
       },
@@ -229,6 +268,7 @@ export function confirmDelete(st: Store, s: Session) {
     isActive(s) ? i18n.t("common:sessionMenu.deleteRunning") : "",
     sentFrom(st, s).length > 0 ? i18n.t("common:sessionMenu.deleteKeepsChildren") : "",
     people > 0 ? i18n.t("common:sessionMenu.deleteEndsSharing", { count: people }) : "",
+    pageOf(st.published, s.sessionId) ? i18n.t("share:web.deleteEnds") : "",
   ].filter(Boolean).join(" ");
   st.set({
     sheet: {
@@ -238,9 +278,7 @@ export function confirmDelete(st: Store, s: Session) {
       button: i18n.t("common:sessionMenu.deleteButton"),
       run: () => sessionApi.deleteSession({ sessionId: s.sessionId }).then(() => {
         forgetSessionDraft(s.sessionId);
-        if (st.selection.kind === "session" && st.selection.id === s.sessionId) {
-          st.set({ selection: { kind: "overview" } });
-        }
+        st.leaveSession(s.sessionId);
       }),
       done: i18n.t("common:sessionMenu.deleted", { title }),
     },
@@ -418,6 +456,8 @@ function Sessions({ now }: { now: Date }) {
   const limits = expanded.group === view.group ? expanded.limits : {};
   const sel = st.selection;
   const selectedId = sel.kind === "session" ? sel.id : null;
+  // What the panes show; the focused one's is the selected row.
+  const inPanes = new Set(showsPanes(sel) ? panesOf(st.split).flatMap((p) => (p.show.kind === "session" ? [p.show.id] : [])) : []);
   // All non-archived work sent from each conversation with Her, and the subset nested in the list.
   const allTrees = useMemo(() => herChildren(archived ? sessions : sessions.filter((x) => x.status !== SessionStatus.ARCHIVED)), [sessions, archived]);
   const trees = useMemo(() => (view.nest ? allTrees : new Map<string, Session[]>()), [allTrees, view.nest]);
@@ -446,6 +486,7 @@ function Sessions({ now }: { now: Date }) {
         key={s.sessionId}
         s={s}
         sel={sel.kind === "session" && sel.id === s.sessionId}
+        shown={inPanes.has(s.sessionId)}
         unread={st.unreadSessions.has(s.sessionId)}
         place={placeLine(st, s)}
         remote={!st.machines.find((m) => m.machineId === s.machineId)?.local}
@@ -613,7 +654,9 @@ function Sessions({ now }: { now: Date }) {
     const rowEl = (e.target as Element).closest<HTMLElement>(".srow[data-session-id]");
     const listEl = list.current;
     const container = rowEl?.closest<HTMLElement>(".side-sessions");
-    if (!rowEl || !listEl || !container || rowEl.classList.contains("arch") || rowEl.classList.contains("renaming") || rowEl.dataset.child) return;
+    if (!rowEl || !listEl || !container || rowEl.classList.contains("renaming")) return;
+    // An archived row, and work under a conversation with Her, have no other place in the list: they are only dragged out of it.
+    const placed = !rowEl.classList.contains("arch") && !rowEl.dataset.child;
     // A conversation with Her is dragged with the work under it (docs/her-conversations.md §3.7).
     const dragEl = rowEl.parentElement?.classList.contains("stree") ? rowEl.parentElement : rowEl;
     const id = rowEl.dataset.sessionId!;
@@ -628,6 +671,9 @@ function Sessions({ now }: { now: Date }) {
     let scrollRaf = 0;
     let ghost: HTMLElement | null = null;
     let ghostBadge: HTMLElement | null = null;
+    // Over the session area or outside the window, the drag is dragSession.ts's.
+    let outer: ReturnType<typeof sessionDrag> | null = null;
+    let away = false;
     let dropLine: HTMLElement | null = null;
     let pinDropEl: HTMLElement | null = null;
     let envHoverEl: HTMLElement | null = null;
@@ -800,7 +846,7 @@ function Sessions({ now }: { now: Date }) {
 
     const tickAutoScroll = () => {
       scrollRaf = 0;
-      if (!started) return;
+      if (!started || away || !placed) return;
       const lr = listEl.getBoundingClientRect();
       const edge = 34;
       let delta = 0;
@@ -819,13 +865,14 @@ function Sessions({ now }: { now: Date }) {
 
     const onMove = (ev: PointerEvent) => {
       lastClientY = ev.clientY;
+      away = !overSidebar(ev.clientX, ev.clientY);
       if (!started) {
-        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return;
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5 || (!placed && !away)) return;
         started = true;
         hoverCtrl.current.dismiss();
         document.body.classList.add("is-dragging");
         dragEl.classList.add("dragging-src");
-        if (!sObj.pinned && !container.querySelector('[data-sec-id="pinned:pinned"]')) {
+        if (placed && !sObj.pinned && !container.querySelector('[data-sec-id="pinned:pinned"]')) {
           pinDropEl = document.createElement("div");
           pinDropEl.className = "pin-dropzone";
           pinDropEl.style.top = `${listEl.scrollTop + 2}px`;
@@ -833,7 +880,7 @@ function Sessions({ now }: { now: Date }) {
           listEl.appendChild(pinDropEl);
         }
         ghost = dragEl.cloneNode(true) as HTMLElement;
-        ghost.classList.remove("dragging-src", "menu-open", "sel");
+        ghost.classList.remove("dragging-src", "menu-open", "sel", "shown");
         ghost.querySelectorAll(".rowacts").forEach((el) => el.remove());
         ghost.classList.add("drag-ghost");
         ghost.style.width = `${rect.width}px`;
@@ -849,8 +896,19 @@ function Sessions({ now }: { now: Date }) {
         dropLine.className = "drop-line";
         dropLine.style.display = "none";
         listEl.appendChild(dropLine);
+        outer = sessionDrag(latest, sObj, ghost, ghostBadge);
       }
 
+      if (away || !placed) {
+        hideIndicators();
+        ghost!.style.left = `${rect.left + (ev.clientX - startX)}px`;
+        ghost!.style.top = `${rect.top + (ev.clientY - startY)}px`;
+        if (away) outer!.over(ev.clientX, ev.clientY);
+        else outer!.rest();
+        return;
+      }
+      outer!.rest();
+      ghost!.style.left = `${rect.left}px`;
       updateTarget(ev.clientY);
       if (!scrollRaf) scrollRaf = requestAnimationFrame(tickAutoScroll);
     };
@@ -859,6 +917,7 @@ function Sessions({ now }: { now: Date }) {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", finish);
       window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("blur", cancel);
       window.removeEventListener("keydown", onKeyDown, true);
       if (scrollRaf) cancelAnimationFrame(scrollRaf);
       scrollRaf = 0;
@@ -869,6 +928,7 @@ function Sessions({ now }: { now: Date }) {
       ghost?.remove();
       dropLine?.remove();
       pinDropEl?.remove();
+      outer?.end();
     };
 
     const cancel = () => {
@@ -895,14 +955,10 @@ function Sessions({ now }: { now: Date }) {
         flyBackGhost.style.left = `${rect.left}px`;
         setTimeout(() => flyBackGhost.remove(), 220);
       }
+      if (wasStarted && away) outer?.drop();
       cleanup();
       if (!wasStarted) return;
-      const swallowClick = (ce: MouseEvent) => {
-        ce.stopPropagation();
-        ce.preventDefault();
-      };
-      window.addEventListener("click", swallowClick, true);
-      setTimeout(() => window.removeEventListener("click", swallowClick, true), 0);
+      swallowClick();
 
       const curSt = latest.current;
       const curSess = curSt.sessions.find((x) => x.sessionId === id);
@@ -952,11 +1008,13 @@ function Sessions({ now }: { now: Date }) {
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", finish);
     window.addEventListener("pointercancel", cancel);
+    window.addEventListener("blur", cancel);
     window.addEventListener("keydown", onKeyDown, true);
   };
+  const iconed = view.group === "project" || view.group === "agent" || view.group === "machine";
   return (
     <div className="side-list" ref={list} onScroll={() => hoverCtrl.current.dismiss()}>
-      <div className="side-sessions" role="list" aria-label={t("sidebar.sessions")} onPointerDown={onRowPointerDown}>
+      <div className={`side-sessions ${iconed ? "iconed" : ""}`} role="list" aria-label={t("sidebar.sessions")} onPointerDown={onRowPointerDown}>
         {rendered.map(({ sec, id, open, limit, slice }) => {
           const groupMachine = sec.grouping === "machine" ? machines.find((m) => m.machineId === sec.key) : undefined;
           // A shut group keeps its most pressing mark in sight, as a shut tree does; a ring while any of it runs.
@@ -966,13 +1024,21 @@ function Sessions({ now }: { now: Date }) {
           <div key={id} role="group" aria-label={sectionTitle(st, sec)} data-sec-id={id}>
             <div className="grp-hrow">
               {sec.grouping === "project" && sec.key !== HER_SECTION && <ProjectIconButton name={sec.key} />}
+              {groupMachine && <MachineIconButton m={groupMachine} store={st} />}
               <button
                 className={`grp-h ${open ? "" : "shut"}`}
                 aria-expanded={open}
                 onClick={() => toggleGroup(id, open)}
+                onContextMenu={groupMachine && ((e) => (e.preventDefault(), void machineMenu(st, groupMachine)))}
               >
-                {sec.grouping === "machine" && (
-                  <EnvironmentBadge machine={groupMachine} size="sm" className="grp-dev" />
+                {sec.grouping === "machine" && !groupMachine && (
+                  <EnvironmentBadge size="sm" className="grp-dev" />
+                )}
+                {(sec.grouping === "agent" || (sec.grouping === "project" && sec.key === HER_SECTION)) && (
+                  <span className="slogo grp-logo" aria-hidden="true"><AgentLogo agent={sec.grouping === "agent" ? sec.key : HER_AGENT} size={16} /></span>
+                )}
+                {iconed && (sec.grouping === "pinned" || sec.grouping === "archived") && (
+                  <Icon name={sec.grouping === "pinned" ? "pin" : "archive"} className="grp-dev" />
                 )}
                 <span className="grp-t">{sectionTitle(st, sec)}</span>
                 <span className="grp-tail">
@@ -1113,6 +1179,8 @@ export function AccountMenu() {
   const menu = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLButtonElement>(null);
   const model = useMemo(() => accountFootModel(st.status, window.hermesh?.userName), [st.status]);
+  // The agent with the least left, while a window of it runs low.
+  const low = open ? lowLimits(agentLimits(st.machines, new Date()))[0] : undefined;
   const avatarBroken = !!model.avatarUrl && brokenAvatar === model.avatarUrl;
   useEffect(() => {
     if (!open) return;
@@ -1181,6 +1249,20 @@ export function AccountMenu() {
             <Icon name="chevR" className="sm" />
           </button>
           <div className="msep" role="separator" />
+          <button
+            className="mi"
+            role="menuitem"
+            tabIndex={-1}
+            onMouseEnter={(e) => e.currentTarget.focus()}
+            onClick={() => {
+              setOpen(false);
+              st.set({ sheet: { kind: "usageLimits" } });
+            }}
+          >
+            <Icon name="gauge" />
+            <span className="acct-usage">{t("accountMenu.usage")}</span>
+            {low && <span className="acct-low">{t("accountMenu.usageLow", { agent: codingAgentShort(low.card.agent), left: low.window.left })}</span>}
+          </button>
           <button className="mi" role="menuitem" tabIndex={-1} onMouseEnter={(e) => e.currentTarget.focus()} onClick={() => choose()}>
             <Icon name="gear" />
             <span>{t("accountMenu.settings")}</span>
@@ -1286,8 +1368,8 @@ function sideListTrackerFor(scroller: Element): SideListRunTracker {
  * not this one, and the time. Quick archive/unarchive (when applicable) and ⋯ in the mark's place on hover;
  * right-click for the native menu.
  */
-export const SessionRow = memo(function SessionRow({ s, sel, unread, place, remote, meta, renaming, store, hover, child, twist, treeRunning, treeMark, onTwist, migration }: {
-  s: Session; sel: boolean; unread?: boolean; place: string; remote: boolean; meta: boolean; renaming: boolean; store: RefObject<Store>; hover?: RefObject<RowHoverController>;
+export const SessionRow = memo(function SessionRow({ s, sel, shown, unread, place, remote, meta, renaming, store, hover, child, twist, treeRunning, treeMark, onTwist, migration }: {
+  s: Session; sel: boolean; /** In a pane, the focused one or another. */ shown?: boolean; unread?: boolean; place: string; remote: boolean; meta: boolean; renaming: boolean; store: RefObject<Store>; hover?: RefObject<RowHoverController>;
   /** Work under a conversation with Her: no pin of its own, and it goes where the conversation goes. */
   child?: boolean;
   /** A conversation with work under it: open or shut, with the tree's most urgent mark while shut (D12). */
@@ -1330,7 +1412,7 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, place, remo
   return (
     <div
       ref={rowElRef}
-      className={`srow ${renaming ? "renaming" : "has-act"} ${sel ? "sel" : ""} ${menu ? "menu-open" : ""} ${archived ? "arch" : ""} ${twist ? "tree" : ""} ${migActive ? "migrating" : ""} ${migFailed ? "mig-failed" : ""}`}
+      className={`srow ${renaming ? "renaming" : "has-act"} ${sel ? "sel" : ""} ${shown ? "shown" : ""} ${menu ? "menu-open" : ""} ${archived ? "arch" : ""} ${twist ? "tree" : ""} ${migActive ? "migrating" : ""} ${migFailed ? "mig-failed" : ""}`}
       role="listitem"
       data-session-id={s.sessionId}
       data-child={child || undefined}
@@ -1339,13 +1421,15 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, place, remo
       onMouseEnter={(e) => !renaming && !menu && hover?.current.enter(s.sessionId, e.currentTarget, { x: e.clientX, y: e.clientY })}
       onMouseMove={(e) => !renaming && !menu && hover?.current.move(s.sessionId, e.currentTarget, { x: e.clientX, y: e.clientY })}
       onMouseLeave={(e) => hover?.current.leave(s.sessionId, { x: e.clientX, y: e.clientY })}
-      onClick={() => {
+      onClick={(e) => {
         hover?.current.dismiss();
-        if (!renaming) store.current.select(s.sessionId);
+        if (renaming) return;
+        if (toNewWindow(e)) window.hermesh?.openSessionWindow(s.sessionId);
+        else store.current.select(s.sessionId);
       }}
-      onDoubleClick={() => {
+      onDoubleClick={(e) => {
         hover?.current.dismiss();
-        if (!renaming) store.current.set({ renaming: s.sessionId });
+        if (!renaming && !toNewWindow(e)) store.current.set({ renaming: s.sessionId });
       }}
       onKeyDown={(e) => !renaming && e.key === "Enter" && store.current.select(s.sessionId)}
       onContextMenu={(e) => {
@@ -1461,12 +1545,12 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, place, remo
                   ? t("migration.rowFailed")
                   : place}
             </span>
+            {meta && !migActive && !migFailed && <RowTime s={s} />}
             {meta && !migActive && !migFailed && remote && (
               <span className="sremote" role="img" aria-label={t("sidebar.otherMachine")} title={t("sidebar.otherMachine")}>
                 <Icon name="cloud" />
               </span>
             )}
-            {meta && !migActive && !migFailed && <RowTime s={s} />}
           </div>
         )}
       </div>
@@ -1474,20 +1558,29 @@ export const SessionRow = memo(function SessionRow({ s, sel, unread, place, remo
   );
 });
 
-/** The session's context menu (native): open; invite, continue on, Remote Desktop; pin, rename, archive; copy its id; delete. */
+/** ⌘-click (Ctrl elsewhere) opens a session in a window of its own. */
+const toNewWindow = (e: { metaKey: boolean; ctrlKey: boolean }) => (platform === "mac" ? e.metaKey : e.ctrlKey);
+
+/** The session's context menu (native): open, here, beside or in its own window; invite, continue on, Remote Desktop; pin, rename, archive; copy its id; delete. */
 async function sessionMenu(st: Store, s: Session) {
   const archived = s.status === SessionStatus.ARCHIVED;
   const child = !!st.view.nest && [...childrenOf(st.sessions, st.view).values()].some((kids) => kids.includes(s));
   const m = st.machines.find((x) => x.machineId === s.machineId);
   const canRemote = canShowRemoteDesktopInMenu(m, Boolean(st.status?.initialized) && !st.status?.machineOnly);
   const continueOn = !archived && !child ? continueOnNativeMenuItem(s, st.machines, st.projects) : null;
+  const beside = showsPanes(st.selection) && openBeside(st, s.sessionId);
   // The order of the ⋯ menus (RowMenu, the session page's), with Open first and the id to copy before delete.
   const id = await window.hermesh?.popupMenu(
     menuGroups<NativeMenuItem>(
       [
-        [{ id: "open", label: i18n.t("common:sessionMenu.open") }],
         [
-          canShare(st.sharing) && !isHerConversation(s) && { id: "share", label: i18n.t("share:menu.share") },
+          { id: "open", label: i18n.t("common:sessionMenu.open") },
+          beside && { id: "openBeside", label: i18n.t("common:sessionMenu.openBeside"), enabled: beside.can },
+          { id: "openInWindow", label: i18n.t("common:sessionMenu.openInWindow") },
+        ],
+        [
+          offersShare(st.sharing, st.status) && !isHerConversation(s) && { id: "share", label: i18n.t("share:menu.share") },
+          canPublish(st.published, s, st.status?.selfHosted) && { id: "publish", label: i18n.t("share:web.menu") },
           continueOn,
           canRemote && { id: "remoteDesktop", label: i18n.t("common:sessionMenu.remoteDesktop") },
         ],
@@ -1505,6 +1598,10 @@ async function sessionMenu(st: Store, s: Session) {
   switch (id) {
     case "open":
       return st.select(s.sessionId);
+    case "openBeside":
+      return st.dropInPane(s.sessionId, st.split.focus, "right");
+    case "openInWindow":
+      return window.hermesh?.openSessionWindow(s.sessionId);
     case "remoteDesktop":
       return openRemoteDesktop(st, s.machineId);
     case "pin":
@@ -1512,6 +1609,8 @@ async function sessionMenu(st: Store, s: Session) {
       return togglePin(st, s);
     case "share":
       return openSharePanel(st, s.sessionId);
+    case "publish":
+      return openPublishPanel(st, s.sessionId);
     case "rename":
       return st.set({ renaming: s.sessionId });
     case "archive":
@@ -1530,7 +1629,7 @@ async function sessionMenu(st: Store, s: Session) {
 }
 
 /**
- * A row's ⋯ menu: invite, continue on, Remote Desktop; pin, rename, archive
+ * A row's ⋯ menu: open beside or in its own window; invite, continue on, Remote Desktop; pin, rename, archive
  * (or unarchive); and delete after a separator. Drawn like the view menu, right-aligned under its button;
  * clicks stay in the menu, not the row.
  */
@@ -1546,11 +1645,17 @@ function RowMenu({ s, at, store, onClose }: { s: Session; at: { anchor: HTMLElem
   const continueOn = !archived && !child
     ? continueOnMenuEntry(s, st.machines, st.projects, (targetId) => store.current.requestMigrateSession(s, targetId))
     : null;
-  // What moves the session on, then what tidies the list, then delete (the session page's ⋯ in the same order).
+  const beside = showsPanes(st.selection) && openBeside(st, s.sessionId);
+  // Where else to open it, what moves the session on, then what tidies the list, then delete (the session page's ⋯ in the same order).
   const items = menuGroups<MenuEntry | null>(
     [
       [
-        canShare(st.sharing) && !isHerConversation(s) && { id: "share", label: i18n.t("share:menu.share"), icon: "persons", run: () => openSharePanel(store.current, s.sessionId) },
+        beside && { id: "openBeside", label: t("sessionMenu.openBeside"), icon: "panelRight", disabled: !beside.can, title: beside.why, run: () => store.current.dropInPane(s.sessionId, store.current.split.focus, "right") },
+        { id: "openInWindow", label: t("sessionMenu.openInWindow"), icon: "ext", hint: t("sessionMenu.modClick", { key: platform === "mac" ? "⌘" : "Ctrl" }), run: () => window.hermesh?.openSessionWindow(s.sessionId) },
+      ],
+      [
+        offersShare(st.sharing, st.status) && !isHerConversation(s) && { id: "share", label: i18n.t("share:menu.share"), icon: "persons", run: () => openSharePanel(store.current, s.sessionId) },
+        canPublish(st.published, s, st.status?.selfHosted) && { id: "publish", label: i18n.t("share:web.menu"), icon: "globe", run: () => openPublishPanel(store.current, s.sessionId) },
         continueOn,
         canRemote && { id: "remoteDesktop", label: t("sessionMenu.remoteDesktop"), icon: "display", run: () => openRemoteDesktop(store.current, s.machineId) },
       ],
@@ -1866,7 +1971,7 @@ export function ListViewMenu() {
   const choices: Record<ViewPane, ViewChoice[]> = {
     group: (Object.keys(groups) as SessionView["group"][]).map((g) => ({ label: groups[g], on: v.group === g, role: "menuitemradio", patch: { group: g } })),
     sort: [
-      { label: t("listView.defaultSort"), on: v.sort === "default", role: "menuitemradio", patch: { sort: "default" } },
+      { label: t(v.group === "status" ? "listView.defaultSort" : "listView.defaultSortActive"), on: v.sort === "default", role: "menuitemradio", patch: { sort: "default" } },
       { label: t("listView.created"), on: v.sort === "created", role: "menuitemradio", patch: { sort: "created" } },
       { label: t("listView.lastActive"), on: v.sort === "updated", role: "menuitemradio", patch: { sort: "updated" } },
       null,

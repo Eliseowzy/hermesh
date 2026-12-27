@@ -125,6 +125,19 @@ compat = { thinking_format = "openrouter" }
 [[providers.openrouter.models]]
 id = "anthropic/claude-sonnet-5.5"
 
+# Takes the documented top-level `reasoning_effort`, which it translates for each model.
+[providers.trustedrouter]
+name = "TrustedRouter"
+api = "openai-chat"
+base_url = "https://api.trustedrouter.com/v1"
+api_key_env = "TRUSTEDROUTER_API_KEY"
+catalog_id = "trustedrouter"
+headers = { "X-Title" = "Hermesh" }
+compat = { thinking_format = "openai" }
+
+[[providers.trustedrouter.models]]
+id = "anthropic/claude-sonnet-5.5"
+
 [providers.ollama]
 name = "Ollama (local)"
 api = "openai-chat"

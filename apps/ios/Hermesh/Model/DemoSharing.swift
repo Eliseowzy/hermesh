@@ -23,6 +23,13 @@ extension DemoService {
     /// Lin's on the demo owner's session, one waiting; and the demo owner's on Alex's session.
     static var collabDemo: Bool { ProcessInfo.processInfo.arguments.contains("-DemoCollab") }
 
+    /// -DemoPublish: the center serves web pages of sessions (docs/session-web-share.md); once one is shared,
+    /// someone asks to see it.
+    static var publishDemo: Bool { ProcessInfo.processInfo.arguments.contains("-DemoPublish") }
+
+    /// -DemoOwnServer: the relay is the owner's own, which has neither sharing nor web pages.
+    static var ownServerDemo: Bool { ProcessInfo.processInfo.arguments.contains("-DemoOwnServer") }
+
     /// -DemoShareNotice <offer id>: as if a share notice about it was tapped.
     static var shareNoticeOffer: String? { UserDefaults.standard.string(forKey: "DemoShareNotice") }
 
@@ -103,6 +110,62 @@ extension DemoService {
                     ]
                 },
             ]
+        }
+    }
+
+    /// The calls about web pages, against the scenario's state.
+    func publishDemo(_ rpc: String, _ data: Data) throws -> Data? {
+        func done(_ m: some SwiftProtobuf.Message) throws -> Data {
+            publish()
+            return try m.jsonUTF8Data()
+        }
+        func change(_ id: String, _ edit: (inout PublishedSession) -> Void) {
+            guard let i = world.publishedSessions.sessions.firstIndex(where: { $0.publishID == id }) else { return }
+            edit(&world.publishedSessions.sessions[i])
+        }
+        switch rpc {
+        case "PublishSession":
+            let req = try Hermesh_Local_V1_PublishSessionRequest(jsonUTF8Data: data)
+            let turns = world.sessions.first { $0.sessionID == req.sessionID }?.finishedTurns ?? 0
+            if world.publishedSessions.page(of: req.sessionID) == nil {
+                world.publishedSessions.sessions.append(.with {
+                    $0.publishID = "demoPublishedSession01"; $0.sessionID = req.sessionID; $0.mode = req.mode
+                    $0.url = "https://hermesh.io/share/demoPublishedSession01"
+                    $0.viewers = [.with { $0.viewerID = "viewer-kai"; $0.state = .asked; $0.name = "Kai Wu"; $0.provider = "Google"; $0.accountHint = "k***@example.com" }]
+                })
+            }
+            change("demoPublishedSession01") { $0.turnCount = turns; $0.capturedAt = .init(date: .now) }
+            let page = world.publishedSessions.page(of: req.sessionID)
+            return try done(Hermesh_Local_V1_PublishSessionResponse.with { if let page { $0.session = page } })
+        case "UnpublishSession":
+            let req = try Hermesh_Publish_V1_UnpublishSessionRequest(jsonUTF8Data: data)
+            world.publishedSessions.sessions.removeAll { $0.publishID == req.publishID }
+            return try done(Hermesh_Publish_V1_UnpublishSessionResponse())
+        case "SetPublishedSessionMode":
+            let req = try Hermesh_Publish_V1_SetPublishedSessionModeRequest(jsonUTF8Data: data)
+            change(req.publishID) { p in
+                p.mode = req.mode
+                if req.mode == .public { p.viewers.removeAll { $0.state == .asked } }
+            }
+            return try done(Hermesh_Publish_V1_SetPublishedSessionModeResponse())
+        case "AddPublishedSessionViewer":
+            let req = try Hermesh_Publish_V1_AddPublishedSessionViewerRequest(jsonUTF8Data: data)
+            guard req.email != "demo@example.com" else { throw APIError(code: "invalid_argument", message: "this is your own address") }
+            change(req.publishID) { $0.viewers.append(.with { $0.viewerID = "viewer-\(req.email)"; $0.state = .added; $0.email = req.email }) }
+            return try done(Hermesh_Publish_V1_AddPublishedSessionViewerResponse())
+        case "RemovePublishedSessionViewer":
+            let req = try Hermesh_Publish_V1_RemovePublishedSessionViewerRequest(jsonUTF8Data: data)
+            change(req.publishID) { $0.viewers.removeAll { $0.viewerID == req.viewerID } }
+            return try done(Hermesh_Publish_V1_RemovePublishedSessionViewerResponse())
+        case "AnswerPublishedSessionRequest":
+            let req = try Hermesh_Publish_V1_AnswerPublishedSessionRequestRequest(jsonUTF8Data: data)
+            change(req.publishID) { p in
+                guard let i = p.viewers.firstIndex(where: { $0.viewerID == req.viewerID }) else { return }
+                p.viewers[i].state = req.allow ? .added : .declined
+            }
+            return try done(Hermesh_Publish_V1_AnswerPublishedSessionRequestResponse())
+        default:
+            return nil
         }
     }
 

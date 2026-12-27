@@ -30,6 +30,13 @@ final class ScreenSurfaceView: UIView {
     var onViewChanged: ((Bool) -> Void)?
     var onStateUpdated: (() -> Void)?
     var panning = false
+    /// The machine sends what is looked at first: it is told what that is.
+    var tellsView = false { didSet { looked = nil; tellView() } }
+    private var looked: CGRect?
+    /// The letters typed that the machine's picture does not have yet.
+    private var typing = ScreenTyping()
+    private var typedCount: UInt32 = 0
+    private var looking: DispatchWorkItem?
 
     /// The picture's size in its own pixels.
     var contentSize: CGSize {
@@ -193,6 +200,53 @@ final class ScreenSurfaceView: UIView {
         picture.frame = viewport.pictureFrame
         pointer.position = viewport.onScreen(loc)
         CATransaction.commit()
+        tellView()
+    }
+
+    /// Counts what is typed, and shows letters at once where the machine is known to have them soon.
+    func typed(_ input: inout Hermesh_Screen_V1_Input) {
+        typedCount += 1
+        input.number = typedCount
+        if case .text(let t) = input.event { typing.typed(t.text, number: typedCount, now: CACurrentMediaTime()) } else { typing.end(typedCount) }
+        picture.show(typing: typing, on: contentSize)
+    }
+
+    func take(_ caret: ScreenCaret) {
+        typing.take(caret, now: CACurrentMediaTime())
+        picture.show(typing: typing, on: contentSize)
+    }
+
+    /// The picture changed: times is when each of its parts was so.
+    func seen(_ times: [UInt64]) {
+        let size = contentSize
+        if typing.seen({ x, y in ScreenCanvas.part(x, y, Int(size.width), Int(size.height)).map { times[$0] } ?? 0 }, now: CACurrentMediaTime()) { picture.show(typing: typing, on: size) }
+    }
+
+    func forgetTyped() {
+        typing = ScreenTyping()
+        typedCount = 0
+        picture.show(typing: typing, on: contentSize)
+    }
+
+    /// Says what part of the picture is on this screen, once it has stayed so for a moment.
+    private func tellView() {
+        guard tellsView else { return }
+        looking?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            let r = viewport.pictureFrame, seen = r.intersection(bounds)
+            guard r.width > 0, r.height > 0, !seen.isNull else { return }
+            let part = CGRect(x: (seen.minX - r.minX) / r.width, y: (seen.minY - r.minY) / r.height, width: seen.width / r.width, height: seen.height / r.height)
+            guard part != looked else { return }
+            looked = part
+            var v = Hermesh_Screen_V1_View()
+            v.x = part.minX; v.y = part.minY; v.width = part.width; v.height = part.height
+            var input = Hermesh_Screen_V1_Input()
+            input.view = v
+            send?(input)
+        }
+        looking = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
     }
 
     /// Where on the machine an initiated gesture at `p` lands, or nil when it should not fire.
@@ -223,6 +277,8 @@ final class ScreenSurfaceView: UIView {
         var input = Hermesh_Screen_V1_Input()
         input.button = b
         send?(input)
+        typing.end(typedCount)
+        picture.show(typing: typing, on: contentSize)
     }
 
     private func click(_ c: CGPoint, right: Bool = false, clicks: UInt32 = 1) {

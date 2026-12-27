@@ -183,7 +183,11 @@ func TestInPlaceBranchTrackingAndRecovery(t *testing.T) {
 	defer eng.Close()
 	owner := OwnerPrincipal("dev_owner", "Owner")
 
-	repo := initGitProject(t)
+	// The number in the path must not read as an HTTP status when a failure names the folder.
+	repo := filepath.Join(t.TempDir(), "app_503_x")
+	if err := os.Rename(initGitProject(t), repo); err != nil {
+		t.Fatal(err)
+	}
 	git := func(dir string, args ...string) string {
 		t.Helper()
 		cmd := exec.Command("git", args...)
@@ -393,7 +397,11 @@ func TestInPlaceConcurrentBranchSwitchAndRetryPromptReplay(t *testing.T) {
 	defer eng.Close()
 	owner := OwnerPrincipal("dev_owner", "Owner")
 
-	repo := initGitProject(t)
+	// The number in the path must not read as an HTTP status when a failure names the folder.
+	repo := filepath.Join(t.TempDir(), "app_503_x")
+	if err := os.Rename(initGitProject(t), repo); err != nil {
+		t.Fatal(err)
+	}
 	git := func(dir string, args ...string) string {
 		t.Helper()
 		cmd := exec.Command("git", args...)

@@ -70,6 +70,7 @@ struct MachineAgentView: View {
         }
         .navigationTitle(agentTitle(agent))
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: model.releasesStamp(machine: machineID)) { await model.lookUpReleases(machine: machineID) }
         .sheet(isPresented: $showInstallSheet) {
             ProviderInstallSheet(machineID: machineID, provider: agent)
         }

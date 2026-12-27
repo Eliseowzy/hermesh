@@ -15,12 +15,14 @@ import (
 	"connectrpc.com/connect"
 	"github.com/pion/ice/v4"
 	"github.com/pion/rtcp"
+	"github.com/pion/transport/v5"
 	"github.com/pion/webrtc/v4"
 	"github.com/wlynxg/anet"
 	"google.golang.org/protobuf/proto"
 
 	relayv1 "github.com/hermeshai/hermesh/gen/go/hermesh/relay/v1"
 	screenv1 "github.com/hermeshai/hermesh/gen/go/hermesh/screen/v1"
+	"github.com/hermeshai/hermesh/internal/screen/flow"
 )
 
 // ViewerConfig is what a device's side needs.
@@ -50,10 +52,20 @@ type ViewerConfig struct {
 	// Frame gets each frame, whole and in order, as Annex B; and, while the
 	// machine measures the picture's path, when it passed each stage.
 	Frame func(key bool, data []byte, trace *Trace)
+	// Message, when not nil, gets the picture as the flow's messages from a
+	// machine that sends them (flow.go), whole and in order; from any other
+	// Frame gets it, as without it.
+	Message func([]byte)
 	// Event gets what the machine reports: the picture's size, its state.
 	Event func(*screenv1.ScreenEvent)
 	// Status gets the connection's state as it changes, and every few seconds.
 	Status func(Status)
+
+	// For the tests: the network of the first route; whether this device has
+	// another than the one an address is on, and that network.
+	net   transport.Net
+	other func(used string) string
+	on    func(name string) (transport.Net, error)
 }
 
 // Status is the connection as the viewer sees it.
@@ -84,6 +96,7 @@ type Viewer struct {
 	pc      *webrtc.PeerConnection
 	input   *webrtc.DataChannel
 	pointer *webrtc.DataChannel
+	newest  *webrtc.DataChannel // nil without Message
 	session string
 	started time.Time
 
@@ -95,6 +108,20 @@ type Viewer struct {
 	mu   sync.Mutex
 	err  error
 	ssrc uint32 // the picture's track, once it came
+	flow bool   // it comes by the flow
+	ack  func([]byte)
+	acks *webrtc.RTPSender // under omu
+	view []byte            // an Input's, told before the channel was open
+	recv *flow.Receiver    // nil without Message
+	// The second route (routes.go).
+	second       *viewerRoute
+	imu          sync.Mutex // an input at a time
+	inputs       [][]byte   // the latest
+	order, moves uint32
+	events       inOrder
+	scrolled     *screenv1.Scrolled // how far in all
+	latest       [2][]byte          // the last move and scrolling, while they wait for room
+	tells        bool               // they are tried again shortly
 	// offers counts the offers sent: what was found for an earlier one is
 	// not used once another went.
 	offers int
@@ -118,7 +145,13 @@ type viewerOffer struct {
 // Dial opens a session: it returns once the machine has answered, and the
 // picture follows when a path between the two is found (Status).
 func Dial(ctx context.Context, cfg ViewerConfig) (*Viewer, error) {
-	network := blockedNet(cfg.Servers)
+	if cfg.other == nil {
+		cfg.other, cfg.on = otherNetwork, onInterface
+	}
+	network := cfg.net
+	if network == nil {
+		network = blockedNet(cfg.Servers)
+	}
 	if network == nil {
 		var err error
 		network, err = newSystemNet()
@@ -131,7 +164,11 @@ func Dial(ctx context.Context, cfg ViewerConfig) (*Viewer, error) {
 			cfg.Log.Info("screen: NAT punch", "detail", message)
 		}
 	}}
-	api, err := newAPI(nil, punch, nil)
+	takes := videoOnly
+	if cfg.Message != nil {
+		takes = videoOrFlow
+	}
+	api, err := newAPI(nil, punch, nil, takes)
 	if err != nil {
 		return nil, err
 	}
@@ -151,6 +188,17 @@ func Dial(ctx context.Context, cfg ViewerConfig) (*Viewer, error) {
 	if _, err := pc.AddTransceiverFromKind(webrtc.RTPCodecTypeVideo, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionRecvonly}); err != nil {
 		return fail(err)
 	}
+	if cfg.Message != nil {
+		track, ack, err := newFlowTrack()
+		if err != nil {
+			return fail(err)
+		}
+		v.ack = ack
+		v.recv = v.newReceiver()
+		if v.acks, err = pc.AddTrack(track); err != nil { // the machine's comes back beside it
+			return fail(err)
+		}
+	}
 	if v.input, err = pc.CreateDataChannel(inputChannel, nil); err != nil {
 		return fail(err)
 	}
@@ -158,36 +206,58 @@ func Dial(ctx context.Context, cfg ViewerConfig) (*Viewer, error) {
 	if v.pointer, err = pc.CreateDataChannel(pointerChannel, &webrtc.DataChannelInit{Ordered: &unordered, MaxRetransmits: &none}); err != nil {
 		return fail(err)
 	}
-	v.input.OnMessage(func(m webrtc.DataChannelMessage) {
-		var ev screenv1.ScreenEvent
-		if proto.Unmarshal(m.Data, &ev) != nil {
-			return
+	if cfg.Message != nil {
+		if v.newest, err = pc.CreateDataChannel(latestChannel, &webrtc.DataChannelInit{Ordered: &unordered}); err != nil {
+			return fail(err)
 		}
-		if cfg.Event != nil {
-			cfg.Event(&ev)
-		}
-		switch ev.GetState().GetError() {
-		case "ended":
-			go v.close(errors.New("the machine ended the session"))
-		case "locked":
-			go v.close(errors.New(ErrLocked))
+	}
+	v.input.OnOpen(func() {
+		v.mu.Lock()
+		view := v.view
+		v.mu.Unlock()
+		if view != nil {
+			v.input.Send(view)
 		}
 	})
-	pc.OnTrack(func(t *webrtc.TrackRemote, _ *webrtc.RTPReceiver) { go v.receive(t) })
+	v.input.OnMessage(func(m webrtc.DataChannelMessage) { v.onEvent(m.Data) })
+	pc.OnTrack(func(t *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
+		if t.Kind() == webrtc.RTPCodecTypeAudio {
+			go v.receiveFlow(t)
+		} else {
+			go v.receive(t)
+		}
+	})
 	// The path can change while connected (newAPI): say so as it does.
 	pc.SCTP().Transport().ICETransport().OnSelectedCandidatePairChange(func(*webrtc.ICECandidatePair) {
 		if pc.ConnectionState() == webrtc.PeerConnectionStateConnected {
 			go v.status("connected")
-			go v.RequestKeyframe()
+			go v.refresh()
 		}
 	})
+	var greeted sync.Once
 	pc.OnConnectionStateChange(func(st webrtc.PeerConnectionState) {
 		switch st {
 		case webrtc.PeerConnectionStateConnected:
 			v.status("connected")
+			greeted.Do(func() {
+				v.mu.Lock()
+				by := v.flow
+				v.mu.Unlock()
+				if by {
+					go v.greet()
+					go v.routes()
+				}
+			})
 		case webrtc.PeerConnectionStateDisconnected:
 			v.status("reconnecting")
 		case webrtc.PeerConnectionStateFailed:
+			v.mu.Lock()
+			second := v.second
+			v.mu.Unlock()
+			if second != nil && live(second.pc) {
+				v.status("reconnecting")
+				return // routes looks for this one again
+			}
 			go v.close(errors.New("the connection to the machine was lost"))
 		case webrtc.PeerConnectionStateClosed:
 			go v.close(nil)
@@ -199,6 +269,25 @@ func Dial(ctx context.Context, cfg ViewerConfig) (*Viewer, error) {
 	}
 	go v.watch()
 	return v, nil
+}
+
+// onEvent takes what the machine reports, by either route.
+func (v *Viewer) onEvent(b []byte) {
+	var ev screenv1.ScreenEvent
+	if proto.Unmarshal(b, &ev) != nil {
+		return
+	}
+	v.events.take(ev.Order, func() {
+		if v.cfg.Event != nil {
+			v.cfg.Event(&ev)
+		}
+		switch ev.GetState().GetError() {
+		case "ended":
+			go v.close(errors.New("the machine ended the session"))
+		case "locked":
+			go v.close(errors.New(ErrLocked))
+		}
+	})
 }
 
 // offer sends an offer and takes the machine's answer: the first, or one
@@ -242,7 +331,7 @@ func (v *Viewer) offer(ctx context.Context, restart bool) error {
 	g.wait(later)
 	sdp := v.pc.LocalDescription().SDP
 	v.pending = &viewerOffer{g: g, n: n, request: &screenv1.ConnectRequest{
-		Offer: sdp, SessionId: v.session, Viewer: v.cfg.Name, Pointer: v.cfg.Pointer, CandidatesLater: later,
+		Offer: sdp, SessionId: v.session, Viewer: v.cfg.Name, Pointer: v.cfg.Pointer, CandidatesLater: later, Flow: v.takes(),
 	}}
 	return v.finishOffer(ctx)
 }
@@ -258,6 +347,13 @@ func (v *Viewer) finishOffer(ctx context.Context) error {
 		return err
 	}
 	v.session = res.SessionId
+	v.mu.Lock()
+	v.flow = res.Flow > 0
+	v.mu.Unlock()
+	if res.Flow == 0 && v.acks != nil { // the machine rejects its track, which pion takes for a failure
+		v.pc.RemoveTrack(v.acks)
+		v.acks = nil
+	}
 	if err := v.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: res.Answer}); err != nil {
 		return err
 	}
@@ -438,7 +534,7 @@ func (v *Viewer) Restart(ctx context.Context) error {
 		return err
 	}
 	if v.Connected() {
-		go v.RequestKeyframe()
+		go v.refresh()
 		// Emit a settled connected update quickly in case ICE keeps the same
 		// candidate pair instead of triggering OnSelectedCandidatePairChange.
 		go func() {
@@ -538,16 +634,23 @@ func (v *Viewer) status(phase string) {
 		return
 	}
 	st := Status{Phase: phase}
-	if phase == "connected" {
-		v.path(&st)
+	v.mu.Lock()
+	second := v.second
+	v.mu.Unlock()
+	switch {
+	case phase == "connected":
+		v.path(v.pc, &st)
+	case phase == "reconnecting" && second != nil && live(second.pc): // the owner misses nothing
+		st.Phase = "connected"
+		v.path(second.pc, &st)
 	}
 	v.cfg.Status(st)
 }
 
 // path fills in how the packets travel now, and the round trip that way.
 // The path can change while connected (newAPI): this is the one in use.
-func (v *Viewer) path(st *Status) {
-	ice := v.pc.SCTP().Transport().ICETransport()
+func (v *Viewer) path(pc *webrtc.PeerConnection, st *Status) {
+	ice := pc.SCTP().Transport().ICETransport()
 	pair, err := ice.GetSelectedCandidatePair()
 	if err != nil || pair == nil {
 		return
@@ -564,8 +667,8 @@ func (v *Viewer) path(st *Status) {
 		v.mu.Lock()
 		theirs := v.theirs
 		v.mu.Unlock()
-		remote := v.pc.RemoteDescription()
-		st.Nearby = sameAddress(addresses("srflx", v.pc.LocalDescription(), nil), addresses("srflx", remote, theirs)) ||
+		remote := pc.RemoteDescription()
+		st.Nearby = sameAddress(addresses("srflx", pc.LocalDescription(), nil), addresses("srflx", remote, theirs)) ||
 			onNetworks(localNetworks(), addresses("host", remote, theirs))
 	}
 }
@@ -652,14 +755,47 @@ func (v *Viewer) watch() {
 // on the way, since the next one replaces it; everything else arrives, in
 // order.
 func (v *Viewer) Send(move bool, input []byte) error {
+	v.mu.Lock()
+	by := v.flow
+	v.mu.Unlock()
+	if by && v.sendBoth(move, input) == nil {
+		return nil
+	}
 	dc := v.input
 	if move {
 		dc = v.pointer
 	}
 	if dc.ReadyState() != webrtc.DataChannelStateOpen {
+		// The picture can be there first. What is looked at then is told as
+		// soon as it can be.
+		var in screenv1.Input
+		if proto.Unmarshal(input, &in) == nil && in.GetView() != nil {
+			v.mu.Lock()
+			v.view = input
+			v.mu.Unlock()
+		}
 		return errors.New("not connected")
 	}
 	return dc.Send(input)
+}
+
+// takes is the newest flow this viewer takes.
+func (v *Viewer) takes() uint32 {
+	if v.cfg.Message == nil {
+		return 0
+	}
+	return FlowVersion
+}
+
+// refresh asks for a keyframe where the path changed: frames were lost.
+// What goes by the flow is not.
+func (v *Viewer) refresh() {
+	v.mu.Lock()
+	by := v.flow
+	v.mu.Unlock()
+	if !by {
+		v.RequestKeyframe()
+	}
 }
 
 // RequestKeyframe asks the machine for a frame that needs none before it:

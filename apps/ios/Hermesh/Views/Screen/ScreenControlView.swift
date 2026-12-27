@@ -56,6 +56,9 @@ final class ScreenSession: Identifiable {
     var testLogJSON = "[]"
     @ObservationIgnored private var testEvents: [[String: Any]] = []
 
+    /// The setting: the picture made for slow and distant networks, from a computer that can send it.
+    static let slowNetworks = "screen-slow-networks"
+
     var mode: ScreenMode {
         didSet {
             guard mode != oldValue else { return }
@@ -122,7 +125,12 @@ final class ScreenSession: Identifiable {
                 self.connection?.send(input)
             }
         }
-        surface.keys.send = { [weak self] in self?.connection?.send($0) }
+        surface.keys.send = { [weak self] input in
+            guard let self else { return }
+            var input = input
+            self.surface.typed(&input)
+            self.connection?.send(input)
+        }
         surface.keys.onDismiss = { [weak self] in self?.keyboard = false }
         surface.keys.onPasteTooLong = { [weak self] in self?.flash(String(localized: "Too much text to paste"), id: "screen-clipboard-too-long") }
         if linux { surface.keys.useLinux() }
@@ -228,6 +236,21 @@ final class ScreenSession: Identifiable {
         connection = c
         let picture = surface.picture
         c.onFrame = { key, data in picture.show(key: key, annexB: data) }
+        surface.tellsView = false
+        surface.forgetTyped()
+        c.onMessage = { [weak self, weak c] message in
+            let caret = ScreenCaret(message: message)
+            let times = caret == nil ? picture.show(message: message) : nil
+            guard caret != nil || times != nil else { return }
+            Task { @MainActor in
+                guard let self, self.connection === c else { return }
+                if let caret { self.surface.take(caret) }
+                if let times {
+                    if !self.surface.tellsView { self.surface.tellsView = true }
+                    self.surface.seen(times)
+                }
+            }
+        }
         picture.onNeedsKeyframe = { [weak c] in c?.requestKeyframe() }
         c.onEvent = { [weak self, weak c] ev in
             Task { @MainActor in
@@ -269,7 +292,9 @@ final class ScreenSession: Identifiable {
                 }
             }
         }
-        c.start(port: endpoint.port, token: endpoint.token, machineID: machineID, name: UIDevice.current.name, pointer: mode == .direct)
+        let flow = UserDefaults.standard.bool(forKey: ScreenSession.slowNetworks)
+        if flow { DispatchQueue.global(qos: .userInitiated).async { ScreenCanvas.wakeDecoder() } }
+        c.start(port: endpoint.port, token: endpoint.token, machineID: machineID, name: UIDevice.current.name, pointer: mode == .direct, flow: flow)
     }
 
     /// Ends the session; reconnect opens it again.

@@ -1,0 +1,15 @@
+12-26 09:17:12.578  6002  6002 I A01234/io.hermesh.harmonylab/HARMONYLAB: WANT cmd=core seq=1
+12-26 09:17:12.617  6002  6002 I A01234/io.hermesh.harmonylab/HARMONYLAB: LIFE onForeground core.resume_ms=0.00
+12-26 09:17:12.676  6002  6002 I A01234/io.hermesh.harmonylab/HARMONYLAB: READY EntryAbility window loaded
+12-26 09:17:13.140  6002  6002 I A01234/io.hermesh.harmonylab/HARMONYLAB: HUKS_FILEKEY aes256_gcm_ms=38 sealed_len=48 roundtrip_ok=true el2_dir=/data/storage/el2/base/haps/entry/files
+12-26 09:17:13.175  6002  6002 I A01234/io.hermesh.harmonylab/HARMONYLAB: CORE_START {"load_ms":4.06475,"start_ms":16.6852,"file_key_rc":0,"core":{"port":46113,"token":"…"}}
+12-26 09:17:13.188  6002  6002 I A01234/io.hermesh.harmonylab/HARMONYLAB: CORE_UNARY c_status={"method":"GetStatus","n":200,"bytes":61,"c_p50_us":7.209,"c_p95_us":13.625} c_machines={"method":"ListMachines","n":200,"bytes":0,"c_p50_us":6.416,"c_p95_us":17.542} arkts_1000_mean_us=7.0 bytes=61
+12-26 09:17:13.405  6002  6002 I A01234/io.hermesh.harmonylab/HARMONYLAB: WEB_READY highlighter
+12-26 09:17:13.621  6002  6002 I A01234/io.hermesh.harmonylab/HARMONYLAB: WEB_READY diagram
+12-26 09:17:14.893  6002  6002 I A01234/io.hermesh.harmonylab/HARMONYLAB: CORE_STREAMS {"n":1,"frames":1,"threads_before":85,"threads_during":88,"threads_after":87,"close_ms":1.11646} js_cb_frames=1
+12-26 09:17:16.620  6002  6002 I A01234/io.hermesh.harmonylab/HARMONYLAB: CORE_STREAMS {"n":20,"frames":20,"threads_before":87,"threads_during":106,"threads_after":86,"close_ms":12.5281} js_cb_frames=20
+12-26 09:17:18.357  6002  6002 I A01234/io.hermesh.harmonylab/HARMONYLAB: CORE_STREAMS {"n":100,"frames":100,"threads_before":86,"threads_during":186,"threads_after":86,"close_ms":7.615} js_cb_frames=100
+12-26 09:17:22.479  6002  6002 I A01234/io.hermesh.harmonylab/HARMONYLAB: SYNTH_N7 {"streams":20,"fps":30,"frames":2298,"p50_us":72.708,"p95_us":351.459,"cpu_ms_per_sec":27.3527,"threads_before":86,"threads_during":106,"threads_after":86} arkts_received=2298
+12-26 09:17:26.588  6002  6002 I A01234/io.hermesh.harmonylab/HARMONYLAB: SYNTH_N7 {"streams":20,"fps":200,"frames":13773,"p50_us":38.458,"p95_us":165.958,"cpu_ms_per_sec":59.9188,"threads_before":86,"threads_during":106,"threads_after":86} arkts_received=13773
+12-26 09:17:26.598  6002  6002 I A01234/io.hermesh.harmonylab/HARMONYLAB: CORE_PROC {"threads":85,"rss_kb":404296,"pss_kb":229165}
+12-26 09:17:26.598  6002  6002 I A01234/io.hermesh.harmonylab/HARMONYLAB: DID core

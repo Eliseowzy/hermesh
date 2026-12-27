@@ -8,13 +8,14 @@ import fs from "node:fs";
 import { world, worldListeners } from "./notify";
 import { dataDir, socketPath } from "./paths";
 import { platform } from "./platform";
+import { followExternalSigner } from "./signerWatch";
 
 let busy = false;
 let signer: ChildProcess | undefined;
 let wake: (() => void) | undefined;
 export const signerListeners = new Set<() => void>();
 export const signerBusy = () => busy;
-/** Starts the Mac child signer immediately if it exited and is waiting on its restart backoff. */
+/** Starts the child signer (macOS) or installed signer task (Windows) immediately if waiting on restart backoff. */
 export const wakeSigner = () => wake?.();
 
 /** Whether a signer watches hermeshd's requests, within wait ms. */
@@ -50,16 +51,24 @@ export function keepSignerRunning(socket: string): () => void {
   if (platform.token !== "mac") {
     // Not the app's child (docs/windows.md §7.3, docs/linux.md §7.3): hermeshd tells whether it waits on the owner.
     // On Linux the signer asks the app's own process, a new one at each start: once there is an owner, it is told.
-    let told = false;
-    const follow = () => {
-      setBusy(!!world.status?.signer?.busy);
-      if (platform.token === "linux" && !told && world.status?.initialized) {
-        told = true;
+    // On Windows its scheduled task runs from logon; should it stop, the app starts the task again.
+    const external = followExternalSigner({
+      token: platform.token,
+      getStatus: () => world.status,
+      setBusy,
+      readyLinuxSigner: () => {
         platform.readySigner().catch((e) => console.warn("the signer:", e));
-      }
+      },
+      startWindowsSigner: () => platform.startSigner(),
+    });
+    wake = external.wake;
+    worldListeners.add(external.update);
+    external.update();
+    return () => {
+      wake = undefined;
+      external.stop();
+      worldListeners.delete(external.update);
     };
-    worldListeners.add(follow);
-    return () => worldListeners.delete(follow);
   }
   const program = platform.signer(language());
   if (!program || !fs.existsSync(program.bin)) {

@@ -10,10 +10,11 @@
 /* Over the header's left end, so that the header's own highlight runs under it. */
 .grp-hrow:has(.grp-ico) .grp-h{padding-left:32px}
 html.vibrant .grp-hrow:has(.grp-ico){position:relative}
-.grp-ico{position:absolute;left:6px;bottom:1px;width:24px;height:23px;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:6px;background:none;z-index:3}
+.grp-ico{position:absolute;left:6px;bottom:1px;width:24px;height:24px;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:6px;background:none;z-index:3}
 span.grp-ico{pointer-events:none}
 button.grp-ico:hover,button.grp-ico:focus-visible,.grp-ico.open{background:var(--fill2)}
 .grp-ico.off .picon{opacity:.48}
+.grp-ico .grp-dev{color:var(--l2)}
 
 .ipanel{width:222px}
 .ipanel .mgh{padding:6px 9px 3px;font-size:11.5px;color:var(--l3)}

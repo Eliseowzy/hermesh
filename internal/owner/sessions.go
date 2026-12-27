@@ -27,6 +27,7 @@ import (
 	"github.com/hermeshai/hermesh/gen/go/hermesh/session/v1/sessionv1connect"
 	"github.com/hermeshai/hermesh/internal/kernel"
 	"github.com/hermeshai/hermesh/internal/kernel/policy"
+	kstore "github.com/hermeshai/hermesh/internal/kernel/store"
 	"github.com/hermeshai/hermesh/internal/machine"
 	"github.com/hermeshai/hermesh/internal/peer"
 	"github.com/hermeshai/hermesh/internal/runtime"
@@ -632,7 +633,7 @@ func (o *Owner) flushDirtyProjections(closing bool) {
 }
 
 func (o *Owner) cacheSessionAsync(sess *sessionv1.Session, proj *sessionv1.SessionProjection) {
-	if sess == nil || sess.SessionId == "" {
+	if sess == nil || sess.SessionId == "" || kstore.SideOf(sess) != "" {
 		return
 	}
 	// Persist the small session header synchronously so sessions_cache metadata and
@@ -757,7 +758,7 @@ func (o *Owner) cacheListedSessions(sessions []*sessionv1.Session) {
 }
 
 func (o *Owner) cacheSession(sess *sessionv1.Session, proj *sessionv1.SessionProjection) {
-	if sess == nil || sess.SessionId == "" {
+	if sess == nil || sess.SessionId == "" || kstore.SideOf(sess) != "" {
 		return
 	}
 	sb, err := proto.Marshal(sess)
@@ -2181,7 +2182,7 @@ func (o *Owner) cacheWatchedEvent(sessionID string, proj *sessionv1.SessionProje
 		return nil
 	}
 	proj = foldSessionEventIntoProjection(proj, ev)
-	if proj.GetSession() != nil {
+	if proj.GetSession() != nil && kstore.SideOf(proj.Session) == "" {
 		if isDeltaOnlySessionEvent(ev) {
 			o.cacheDeltaOnlyEvent(sessionID, proj, ev)
 			return proj
@@ -2416,6 +2417,9 @@ func (s *ownerSessionService) DispatchMessage(ctx context.Context, req *sessionv
 			}
 		}
 	}
+	if o.isSideChat(req.SessionId) {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("machine is offline; a side chat cannot be asked right now"))
+	}
 	if err := o.enqueueOutbox(req.CommandId, machineID, req.SessionId, "DispatchMessage", req.Text, req); err != nil {
 		return nil, err
 	}
@@ -2611,6 +2615,9 @@ func (s *ownerSessionService) ManageQueue(ctx context.Context, req *sessionv1.Ma
 	}
 	if req.Operation == sessionv1.QueueOperation_QUEUE_OPERATION_PROMOTE_TO_STEER {
 		return nil, connect.NewError(connect.CodeUnavailable, errors.New("machine is offline; cannot steer right now"))
+	}
+	if o.isSideChat(req.SessionId) {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("machine is offline; a side chat cannot be asked right now"))
 	}
 	if err := o.enqueueOutbox(req.CommandId, machineID, req.SessionId, "ManageQueue", req.Operation.String(), req); err != nil {
 		return nil, err
@@ -3024,6 +3031,31 @@ func (s *ownerSessionService) ForkSession(ctx context.Context, req *sessionv1.Fo
 	return res, err
 }
 
+func (s *ownerSessionService) OpenSideChat(ctx context.Context, req *sessionv1.OpenSideChatRequest) (*sessionv1.OpenSideChatResponse, error) {
+	o := s.o()
+	eng, machineID, err := o.resolveMachineForSession(ctx, req.ParentSessionId)
+	if err != nil {
+		return nil, err
+	}
+	if eng != nil {
+		return eng.OpenSideChat(ctx, o.ownerPrincipal(), req)
+	}
+	pm, err := o.dialRemoteSessionMachine(ctx, machineID)
+	if err != nil {
+		return nil, err
+	}
+	return pm.Session.OpenSideChat(ctx, req)
+}
+
+// isSideChat: a session kept here says sessionID is its side chat. Side chats themselves are
+// not kept (cacheSession): no list of the owner's sessions has them, and nothing is asked in
+// one with its machine away.
+func (o *Owner) isSideChat(sessionID string) bool {
+	return slices.ContainsFunc(o.cachedSessions(true), func(s *sessionv1.Session) bool {
+		return s.GetSideChat().GetSessionId() == sessionID
+	})
+}
+
 func (s *ownerSessionService) ListImportableSessions(ctx context.Context, req *sessionv1.ListImportableSessionsRequest) (*sessionv1.ListImportableSessionsResponse, error) {
 	o := s.o()
 	if eng, _ := o.localEngineFor(req.MachineId); eng != nil {
@@ -3181,6 +3213,12 @@ func (s *ownerSessionService) DeleteSession(ctx context.Context, req *sessionv1.
 	eng, machineID, err := o.resolveMachineForSession(ctx, req.SessionId)
 	if err != nil {
 		return nil, err
+	}
+	if !o.shr.wasShared(machineID) || o.isOwnMachine(machineID) {
+		// First: a page left behind would have nowhere to be ended from.
+		if err := o.unpublishSession(ctx, req.SessionId); err != nil {
+			return nil, connect.NewError(connect.CodeOf(err), fmt.Errorf("the session was not deleted, as sharing it could not be stopped: %s", connectMessage(err)))
+		}
 	}
 	if eng != nil {
 		if err := eng.DeleteSession(ctx, o.ownerPrincipal(), req.SessionId); err != nil {
@@ -3399,6 +3437,46 @@ func (s *ownerSessionService) RunCommand(ctx context.Context, req *sessionv1.Run
 		}
 	}
 	return rStream.Err()
+}
+
+// CheckArchive asks each session's machine. A session whose machine does not answer, or is of
+// an older version, is left out: its worktree is kept unless it proves safe to remove.
+func (s *ownerSessionService) CheckArchive(ctx context.Context, req *sessionv1.CheckArchiveRequest) (*sessionv1.CheckArchiveResponse, error) {
+	o := s.o()
+	var local *kernel.Engine
+	byMachine := map[string]*sessionv1.CheckArchiveRequest{}
+	for _, id := range req.SessionIds {
+		eng, machineID, err := o.resolveMachineForSession(ctx, id)
+		if err != nil {
+			continue
+		}
+		if eng != nil {
+			local, machineID = eng, ""
+		}
+		if byMachine[machineID] == nil {
+			byMachine[machineID] = &sessionv1.CheckArchiveRequest{MachineId: machineID}
+		}
+		byMachine[machineID].SessionIds = append(byMachine[machineID].SessionIds, id)
+	}
+	res := &sessionv1.CheckArchiveResponse{}
+	for machineID, r := range byMachine {
+		var part *sessionv1.CheckArchiveResponse
+		var err error
+		if machineID == "" {
+			part, err = local.CheckArchive(ctx, o.ownerPrincipal(), r)
+		} else {
+			rCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			var pm *peer.Machine
+			if pm, err = o.dialRemoteSessionMachine(rCtx, machineID); err == nil {
+				part, err = pm.Session.CheckArchive(rCtx, r)
+			}
+			cancel()
+		}
+		if err == nil {
+			res.Checks = append(res.Checks, part.Checks...)
+		}
+	}
+	return res, nil
 }
 
 func (s *ownerSessionService) RefreshGitStatus(ctx context.Context, req *sessionv1.RefreshGitStatusRequest) (*sessionv1.RefreshGitStatusResponse, error) {

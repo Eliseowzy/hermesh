@@ -762,11 +762,17 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await waiting.getByRole("button", { name: "丢弃" }).click();
   await expect(waiting).toBeHidden();
 
-  // The app restarts while work-mac is away: what was said there still shows, as this Mac's hermeshd
-  // keeps it, with the same capsule.
+  // The app restarts while work-mac is away: Her's page falls back to the reachable environment (this Mac)
+  // rather than holding on the offline one; picking work-mac explicitly still shows what was read there,
+  // with the same offline capsule.
   await app.close();
   ({ app, page } = await launch(fixture.socket, { profile }));
   await page.locator(".side-nav").getByRole("button", { name: /^Her/ }).click();
+  const envBtn = page.getByTestId("her-env");
+  await expect(envBtn).toBeVisible({ timeout: 30_000 });
+  await expect(envBtn).not.toContainText("work-mac", { timeout: 30_000 });
+  await expect(page.getByTestId("her-cap")).not.toHaveText(/^离线( · .+在线)?$/);
+  await (await environments(page)).filter({ hasText: "work-mac" }).click();
   await expect(page.getByTestId("her-cap")).toHaveText(/^离线( · .+在线)?$/, { timeout: 30_000 });
   await expect(page.getByRole("log", { name: "对话" })).toContainText("来自 work-mac");
   await snap(page, "her-offline-restarted");
@@ -793,9 +799,13 @@ test("Her: the first run, a chat, a secure card, the console, a second environme
   await off.getByRole("button", { name: "关闭 Her" }).click();
   await expect(off).toBeHidden({ timeout: 30_000 });
   await expect(page.locator(".toast")).toHaveText(/^已在「.+」上关闭 Her$/);
-  // Her runs on work-mac alone now: the page is its, and no menu of environments shows.
+  // Her runs on work-mac alone now and it is offline: the page is its, and the environments menu stays
+  // visible so the owner still sees it is offline and can add another environment.
   await expect(page.getByTestId("her-cap")).toHaveText(/^离线( · .+在线)?$/, { timeout: 30_000 });
-  expect(await environmentNames(page)).toEqual([]);
+  const onlyOffline = await environmentNames(page);
+  expect(onlyOffline).toHaveLength(1);
+  expect(onlyOffline[0]).toContain("work-mac");
+  expect(onlyOffline[0]).toContain("离线");
 
   const [win] = await Promise.all([app.waitForEvent("window"), page.evaluate(() => window.hermesh?.openSettings("env/this/her"))]);
   await win.waitForLoadState();

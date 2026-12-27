@@ -11,6 +11,8 @@ final class Input {
     private let log: FileHandle?
     /// Where the viewer's clipboard goes; nil when tests leave the Mac's alone.
     private let clipboard: Clipboard?
+    /// Told what is typed, when the viewer shows letters by itself.
+    var caret: Caret?
 
     init(logPath: String?, clipboard: Clipboard?) {
         self.clipboard = clipboard
@@ -65,11 +67,11 @@ final class Input {
         }
         guard let m = try? JSONDecoder().decode(InputMessage.self, from: raw) else { return }
         if let v = m.move { move(to: point(v.x, v.y)) }
-        if let v = m.button { button(v) }
+        if let v = m.button { button(v); caret?.moved() }
         if let v = m.wheel { wheel(v) }
-        if let v = m.key { key(v) }
-        if let v = m.text, let t = v.text { type(t) }
-        if let v = m.clipboard { paste(v) }
+        if let v = m.key { key(v); caret?.moved() }
+        if let v = m.text, let t = v.text { type(t); caret?.typed(t, number: m.number ?? 0) }
+        if let v = m.clipboard { paste(v); caret?.moved() }
     }
 
     /// paste gives the clipboard the viewer's text, then pastes it as asked:

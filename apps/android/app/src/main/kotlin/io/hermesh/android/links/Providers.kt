@@ -58,7 +58,6 @@ import io.hermesh.android.ui.Section
 import io.hermesh.android.ui.SmallButton
 import io.hermesh.android.ui.SwipeAction
 import io.hermesh.android.ui.SwipeRow
-import io.hermesh.android.ui.Switch
 import io.hermesh.android.ui.Sym
 import io.hermesh.android.ui.T
 import io.hermesh.android.ui.ToggleRow
@@ -79,6 +78,7 @@ import io.hermesh.sessions.HerProviderInstallPhase
 import io.hermesh.sessions.agentTitle
 import io.hermesh.sessions.canAskHerToInstall
 import io.hermesh.sessions.hasProviderUpdate
+import io.hermesh.sessions.isInterruptible
 import io.hermesh.sessions.modelTitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -96,8 +96,6 @@ enum class MaintenanceAction(val raw: String, val title: String) {
     UPDATE("update", "Update"),
     VERIFY("verify", "Check Again"),
     CANCEL("cancel", "Cancel"),
-    ENABLE_AUTO("enable_auto", "Enable Automatic Updates"),
-    DISABLE_AUTO("disable_auto", "Disable Automatic Updates"),
     ;
 
     companion object {
@@ -135,6 +133,9 @@ fun effortName(e: String): String = when (e) {
 fun speedName(s: AgentSpeed): String = if (s == AgentSpeed.AGENT_SPEED_FAST) L("Fast") else L("Standard")
 
 /** The operation to send, with the request id of the same one asked before, or a new one. */
+/** The npm package Hermesh installs, with its latest version once that is looked up. */
+private fun packageSpec(cap: ProviderMaintenance) = if (cap.targetVersion.isEmpty()) cap.`package` else "${cap.`package`}@${cap.targetVersion}"
+
 private fun withRequestID(op: Identity.MaintainProvider.Builder, pending: Identity.MaintainProvider?, latestID: String?): Identity.MaintainProvider {
     var built = op.setRequestId(pending?.requestId ?: "").build()
     if (built != pending || built.requestId == latestID || built.requestId.isEmpty()) built = built.toBuilder().setRequestId(UUID.randomUUID().toString().uppercase()).build()
@@ -189,6 +190,7 @@ fun ProvidersView(id: String) {
         if (finished.isNotEmpty() && m?.online == true) model.recheck(id)
     }
     val online = m?.online == true
+    LaunchedEffect(model.releasesStamp(id)) { model.lookUpReleases(id) }
     fun startHer(mm: Local.Machine, a: String, kind: HerProviderInstallKind, packageSpec: String? = null, failure: String? = null) {
         startingHerAgent = a
         scope.launch {
@@ -304,7 +306,7 @@ fun ProvidersView(id: String) {
                                     failed && !job?.detail.isNullOrEmpty() -> T(job!!.detail, style = Type.caption, color = colors.orange)
                                     linked?.second == HerProviderInstallPhase.Failed -> T(L("Her conversation ran into an issue"), style = Type.caption, color = colors.orange)
                                     linked?.second == HerProviderInstallPhase.Done -> T(L("Her conversation ended · CLI not detected yet"), style = Type.caption, color = colors.secondaryLabel)
-                                    cap != null && canManage -> T("npm · ${cap.`package`}@${cap.targetVersion}", style = Type.caption.monospaced, color = colors.secondaryLabel)
+                                    cap != null && canManage -> T("npm · ${packageSpec(cap)}", style = Type.caption.monospaced, color = colors.secondaryLabel)
                                     canAskHerExternal -> T(L("Her can install this from the official guide"), style = Type.caption, color = colors.secondaryLabel)
                                     else -> T(L("Not installed"), style = Type.subheadline, color = colors.secondaryLabel)
                                 }
@@ -339,7 +341,7 @@ fun ProvidersView(id: String) {
                                         if (linked != null) SmallButton(L("View Chat")) { viewChat() }
                                         if (failed && herReady && m != null) {
                                             SmallButton(L("Ask Her to Fix"), enabled = startingHerAgent == null, id = "her-fix-$a") {
-                                                startHer(m, a, HerProviderInstallKind.FixManaged, cap?.let { "${it.`package`}@${it.targetVersion}" }, job?.detail)
+                                                startHer(m, a, HerProviderInstallKind.FixManaged, cap?.let(::packageSpec), job?.detail)
                                             }
                                         }
                                         SmallButton(if (failed) L("Retry") else L("Install…"), enabled = online, id = "install-$a") { installTarget = a }
@@ -417,7 +419,7 @@ fun ProviderInstallSheet(machineID: String, provider: String, close: () -> Unit)
         section("facts", footer = L("Requires Face ID approval. After installation completes, sign in to %@ to start tasks.", agentTitle(provider))) {
             LabeledRow(L("Environment"), m.machineName)
             if (cap.account.isNotEmpty()) LabeledRow(L("Account"), cap.account)
-            LabeledRow(L("Package"), "npm · ${cap.`package`}@${cap.targetVersion}")
+            LabeledRow(L("Package"), "npm · ${packageSpec(cap)}")
         }
         section("install") {
             ListRow(
@@ -461,6 +463,7 @@ private fun ProviderMaintenanceSection(machine: Local.Machine, agent: String, in
     val active = providerOperationActive(latest?.phase ?: "")
     val managed = cap?.managedVersion?.isNotEmpty() == true
     val hasUpdate = managed && hasProviderUpdate(cap?.managedVersion, cap?.targetVersion)
+    val busy = model.sessions.any { it.machineId == machine.machineId && it.agent == agent && it.isInterruptible }
     val disabled = !machine.online || sending || active
     val title = agentTitle(agent)
     fun submit(action: MaintenanceAction, cap: ProviderMaintenance) {
@@ -488,10 +491,11 @@ private fun ProviderMaintenanceSection(machine: Local.Machine, agent: String, in
             ListRow {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     T(L("Installed Version"))
-                    T("${info.version} · npm (${cap.`package`})", style = Type.caption.monospaced, color = colors.secondaryLabel)
+                    T("${info.version} · ${if (cap.native) L("Official Installer") else "npm (${cap.`package`})"}", style = Type.caption.monospaced, color = colors.secondaryLabel)
                     if (hasUpdate) {
                         T(L("Update %@ available", cap.targetVersion), style = Type.caption, color = colors.accent)
-                    } else if (latest?.phase == "failed" && latest.request.action != "update" && latest.detail.isNotEmpty()) {
+                    }
+                    if (latest?.phase == "failed" && (hasUpdate || latest.request.action != "update") && latest.detail.isNotEmpty()) {
                         T(latest.detail, style = Type.caption, color = colors.orange)
                     }
                 }
@@ -505,17 +509,10 @@ private fun ProviderMaintenanceSection(machine: Local.Machine, agent: String, in
                     }
                     latest?.phase == "interrupted" -> SmallButton(L("Check Again"), enabled = !disabled, id = "maintenance-verify") { submit(MaintenanceAction.VERIFY, cap) }
                     hasUpdate -> SmallButton(
-                        if (machine.status.runningSessions > 0) L("Update When Idle") else L("Update"), enabled = !disabled, id = "maintenance-update",
+                        if (busy) L("Update When Idle") else L("Update"), enabled = !disabled, id = "maintenance-update",
                     ) { submit(MaintenanceAction.UPDATE, cap) }
-                    else -> T(L("Up to date"), color = colors.secondaryLabel)
+                    cap.targetVersion.isNotEmpty() -> T(L("Up to date"), color = colors.secondaryLabel)
                 }
-            }
-            ListRow(id = "maintenance-auto", enabled = !disabled, onClick = { submit(if (cap.autoUpdate) MaintenanceAction.DISABLE_AUTO else MaintenanceAction.ENABLE_AUTO, cap) }) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    T(L("Update Automatically When Idle"), color = if (disabled) colors.tertiaryLabel else colors.label)
-                    T(L("Upgrades when no tasks are running on %@", machine.machineName), style = Type.caption, color = colors.secondaryLabel)
-                }
-                Switch(cap.autoUpdate, !disabled)
             }
         } else {
             LabeledRow(L("Installation Source"), L("External"))
@@ -588,6 +585,7 @@ fun MachineAgentView(machineID: String, agent: String) {
         it.name == agent && (it.available || it.disabled || (it.problem != AgentProblem.AGENT_PROBLEM_UNSPECIFIED && it.problem != AgentProblem.AGENT_PROBLEM_NOT_FOUND))
     }
     val title = agentTitle(agent)
+    LaunchedEffect(model.releasesStamp(machineID)) { model.lookUpReleases(machineID) }
     Box {
         Page(title, onRefresh = { model.recheck(machineID) }) {
             if (m == null || a == null) {

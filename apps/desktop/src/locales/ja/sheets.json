@@ -350,6 +350,16 @@
     "erased": "「{{name}}」上の Her をオフにし、データを消去しました",
     "offline": "「{{name}}」はオフラインのため、Her のデータはそのまま残ります。"
   },
+  "archive": {
+    "title": "「{{title}}」をアーカイブしますか？",
+    "uncommitted_other": "{{count}} 個のファイルが未コミットです。変更はアーカイブ時に保存され、アーカイブを解除すると元に戻ります。",
+    "files_other": "一時ファイルではない可能性がある項目：{{count}} 件",
+    "more_other": "ほか {{count}} 件",
+    "delete": "これらのファイルも削除",
+    "deleteDesc": "削除すると元に戻せません",
+    "button": "アーカイブ",
+    "buttonDelete": "アーカイブして削除"
+  },
   "needSignIn": {
     "newGrant": "エージェントの接続にはサインインが必要です",
     "addMachine": "環境の追加にはサインインが必要です",

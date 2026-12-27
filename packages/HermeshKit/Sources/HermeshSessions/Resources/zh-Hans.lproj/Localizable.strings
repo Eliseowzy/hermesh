@@ -200,6 +200,8 @@
 
 /* Share notices (docs/collaboration.md §3.1) */
 "Someone" = "有人";
+"%@ asks to view what you shared" = "%@ 申请查看你的分享";
+"Once you allow it, they can open the page." = "允许后，对方就能打开这个页面。";
 "%@ accepted your invite" = "%@ 接受了你的邀请";
 "They see the session only after you confirm." = "确认后对方才能看到这个会话。";
 "%@ invited you to collaborate on a session" = "%@ 邀请你协作一个会话";

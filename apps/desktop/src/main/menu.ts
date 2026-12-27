@@ -4,11 +4,11 @@ import { editContextItems, type EditContextAction } from "../shared/editMenu";
 import { i18n } from "../shared/i18n";
 import { keys, platformKeys } from "../shared/keys";
 import { daemonControlAvailable, daemonListeners, daemonState, quitStoppingDaemon, startBackgroundService, stopBackgroundService } from "./daemon";
-import { command, currentMenuState, menuStateListeners } from "./ipc";
+import { currentMenuState, menuCommand, menuStateListeners } from "./ipc";
 import { world, worldListeners } from "./notify";
 import { platform } from "./platform";
 import { install, openUpdates, updateInfo, updateListeners } from "./updater";
-import { mainWindow, settingsVisible, showMain, showSettings, showAbout, showWhatsNew } from "./windows";
+import { bringForward, mainWindow, menuWindow, openSessionWindows, settingsVisible, showMain, showSettings, showAbout, showWhatsNew } from "./windows";
 
 // The app menu. Its items are the page's commands (handled by
 // renderer/src/commands.ts); what they enable and check follows what the
@@ -60,6 +60,10 @@ export function setAppMenu() {
     w.on("show", rebuild);
     w.on("hide", rebuild);
     w.on("closed", rebuild);
+    // The menu is for the window in front, and lists sessions' own windows by title.
+    w.on("focus", rebuild);
+    w.on("blur", rebuild);
+    w.on("page-title-updated", rebuild);
     rebuild();
   });
 }
@@ -68,6 +72,9 @@ let lastMenuSig = "";
 let appMenuBuilds = 0;
 let appMenuBuildMs = 0;
 export const menuPerfStats = () => ({ appMenuBuilds, appMenuBuildMs: Math.round(appMenuBuildMs * 100) / 100 });
+
+/** ⌘W closes the current pane of the window in front while it has more than one. */
+const closesPane = () => currentMenuState().panes > 1 && BrowserWindow.getFocusedWindow() === menuWindow();
 
 function menuSignature(): string {
   const st = currentMenuState();
@@ -83,6 +90,8 @@ function menuSignature(): string {
     st.her ? 1 : 0,
     st.sidebar ? 1 : 0,
     st.undo ? 1 : 0,
+    closesPane() ? 1 : 0,
+    JSON.stringify(openSessionWindows().map((w) => [w.id, w.getTitle()])),
     s ? `${s.inspector ? 1 : 0}:${s.answerable ? 1 : 0}:${s.interruptible ? 1 : 0}:${s.archivable ? 1 : 0}:${s.archived ? 1 : 0}` : "-",
     daemonControlAvailable() ? daemonState() : "unmanaged",
     mainWindow()?.isVisible() ? 1 : 0,
@@ -101,7 +110,7 @@ function build(force = false) {
   appMenuBuildMs += performance.now() - t0;
 }
 
-/** Past the first run: the main window's commands work (opening it when it is closed). */
+/** Past the first run: the commands work (opening the main window when it is closed). */
 function ready(): boolean {
   return currentMenuState().main || world.status?.initialized === true || world.status?.machineOnly === true;
 }
@@ -143,7 +152,7 @@ function template(): MenuItemConstructorOptions[] {
     label,
     enabled,
     click: () => {
-      command(c);
+      menuCommand(c);
       setImmediate(() => build(true));
     },
     ...more,
@@ -191,7 +200,7 @@ function template(): MenuItemConstructorOptions[] {
         item("enterCode", t("file.enterCode"), "enterCode", owner, { accelerator: "Shift+CmdOrCtrl+P" }),
         sep,
         ...(mac ? [] : [settings, sep]),
-        { role: "close", label: t("file.close") },
+        closesPane() ? item("closePane", t("file.closePane"), "closePane", true, { accelerator: "CmdOrCtrl+W" }) : { role: "close", label: t("file.close") },
       ],
     },
     {
@@ -201,10 +210,10 @@ function template(): MenuItemConstructorOptions[] {
           id: "undo",
           label: t("edit.undo"),
           accelerator: "CmdOrCtrl+Z",
-          // What the main window's toast offers to undo (an archive), unless typing there; otherwise the text field's own undo.
+          // What the window's toast offers to undo (an archive), unless typing there; otherwise the text field's own undo.
           click: () => {
             const w = BrowserWindow.getFocusedWindow();
-            if (currentMenuState().undo && (!w || w === mainWindow())) command("undo");
+            if (currentMenuState().undo && (!w || w === menuWindow())) menuCommand("undo");
             else w?.webContents.undo();
           },
         },
@@ -253,6 +262,8 @@ function template(): MenuItemConstructorOptions[] {
         sep,
         { id: "mainWindow", label: "Hermesh", type: "checkbox", checked: !!mainWindow()?.isVisible(), click: () => (showMain(), setImmediate(() => build(true))) },
         { id: "settingsWindow", label: t("window.settings"), type: "checkbox", checked: settingsOpen, enabled: main || settingsOpen, click: () => (showSettings(), setImmediate(() => build(true))) },
+        ...(openSessionWindows().length ? [sep] : []),
+        ...openSessionWindows().map((w) => ({ id: `sessionWindow:${w.id}`, label: w.getTitle(), click: () => bringForward(w) })),
       ],
     },
     {

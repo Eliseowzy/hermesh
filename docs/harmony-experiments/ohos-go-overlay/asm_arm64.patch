@@ -1,0 +1,22 @@
+--- a/asm_arm64.s
++++ b/asm_arm64.s
+@@ -124,6 +124,11 @@
+ 	MOVD	_cgo_init(SB), R12
+ 	CBZ	R12, nocgo
+ 
++#ifdef TLS_ohos_musl
++	MRS_TPIDR_R0			// load TLS base pointer
++	MOVD	R0, R3			// arg 3: TLS base pointer
++	MOVD	$runtime·ohos_tls_g(SB), R2 // arg 2: &ohos_tls_g
++#else
+ #ifdef GOOS_android
+ 	MRS_TPIDR_R0			// load TLS base pointer
+ 	MOVD	R0, R3			// arg 3: TLS base pointer
+@@ -131,6 +136,7 @@
+ #else
+ 	MOVD	$0, R2		        // arg 2: not used when using platform's TLS
+ #endif
++#endif
+ 	MOVD	$setg_gcc<>(SB), R1	// arg 1: setg
+ 	MOVD	g, R0			// arg 0: G
+ 	SUB	$16, RSP		// reserve 16 bytes for sp-8 where fp may be saved.

@@ -977,4 +977,57 @@ mod tests {
             .await;
         assert!(matches!(events.last(), Some(StreamEvent::Done(_))));
     }
+
+    #[tokio::test]
+    async fn trustedrouter_lists_and_answers_with_the_app_title() {
+        use wiremock::matchers::{body_partial_json, header, method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/v1/models"))
+            .and(header("X-Title", "Hermesh"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"data": [{
+                "id": "vendor/brand-new", "name": "Vendor: Brand New", "context_length": 1000000,
+                "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
+                "pricing": {"prompt": "0.000002", "completion": "0.00001"},
+                "top_provider": {"max_completion_tokens": 128000},
+                "supported_parameters": ["tools", "reasoning", "reasoning_effort"],
+                "reasoning": {"supported_efforts": ["high", "medium", "low"]}
+            }]})))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let sse = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+        Mock::given(method("POST"))
+            .and(path("/v1/chat/completions"))
+            .and(header("X-Title", "Hermesh"))
+            .and(header("authorization", "Bearer test-key"))
+            .and(body_partial_json(serde_json::json!({"model": "vendor/brand-new", "reasoning_effort": "high"})))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(sse, "text/event-stream"))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let mut catalog = Catalog::default();
+        let mut p = Catalog::builtin().unwrap().providers["trustedrouter"].clone();
+        p.base_url = format!("{}/v1", server.uri());
+        p.auth = crate::AuthConfig::ApiKey { env: vec![], value: Some("test-key".into()) };
+        catalog.providers.insert("trustedrouter".into(), p);
+        let dir = tempfile::tempdir().unwrap();
+        let registry = ModelRegistry::new(catalog, RegistryOptions { models_dir: Some(dir.path().to_path_buf()), ..Default::default() });
+        registry.refresh_list("trustedrouter", None).await.unwrap();
+
+        let resolved = registry.resolve("trustedrouter/vendor/brand-new").unwrap();
+        assert!(!resolved.ad_hoc);
+        assert_eq!((resolved.model.context_window, resolved.model.max_output_tokens), (1_000_000, Some(128_000)));
+        let ctx = Context {
+            system: String::new(),
+            messages: vec![Message::User(UserMessage::text("hi").into())],
+            tools: vec![],
+        };
+        let options = RequestOptions { thinking: crate::ThinkingLevel::High, ..Default::default() };
+        let events: Vec<_> = registry.stream(resolved.model, ctx, options).collect().await;
+        assert!(matches!(events.last(), Some(StreamEvent::Done(_))));
+    }
 }

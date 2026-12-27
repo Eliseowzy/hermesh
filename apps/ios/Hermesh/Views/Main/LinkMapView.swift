@@ -142,7 +142,7 @@ struct LinkMapView: View {
                 }
             }
         case .environment:
-            let machine = model.machines.first { $0.machineID == n.id }
+            let machine = model.machines.first { LinkMap.environment($0.machineID) == n.id }
             let st = model.environmentState(machine)
             box(n) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -165,6 +165,7 @@ struct LinkMapView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .contextMenu { if let machine { MachineMenuItems(machine: machine) } }
             .accessibilityLabel(Text(verbatim: ([n.title] + n.agents.map(agentTitle)).joined(separator: ", ")))
         case .more(let count):
             Text("\(count) more").font(.caption).foregroundStyle(.secondary)

@@ -295,15 +295,35 @@ func (e *Engine) rollbackTarget(ctx context.Context, rec *store.MigrationRecord)
 	_, _ = e.st.Mutate(func(tx *store.Tx) error { return tx.DeleteMigration(rec.MigrationID, store.MigrationTarget) })
 }
 
-// sweepOrphanMigrationFiles removes leftover files in <DataDir>/migrations/ (such as
-// .bundle, .in.bundle, or blob-* files from a previous crash) that are not referenced
-// by any live migration record.
-func (e *Engine) sweepOrphanMigrationFiles(live []*store.MigrationRecord) {
-	dir := filepath.Join(e.cfg.DataDir, "migrations")
-	entries, err := os.ReadDir(dir)
+// unusedMigrationFiles lists the files in <DataDir>/migrations/ (such as .bundle,
+// .in.bundle, or blob-*) that no transfer in this process is using. The files are read
+// before the transfers, so that one starting meanwhile is not missed.
+func (e *Engine) unusedMigrationFiles() []string {
+	entries, err := os.ReadDir(filepath.Join(e.cfg.DataDir, "migrations"))
 	if err != nil {
-		return
+		return nil
 	}
+	activeTarget := e.hasActiveTargetMigration()
+	var activePrefixes []string
+	for _, id := range e.activeMigrationIDs() {
+		activePrefixes = append(activePrefixes, migrationFileName(id, "."))
+	}
+	var names []string
+	for _, ent := range entries {
+		name := ent.Name()
+		if activeTarget && strings.HasPrefix(name, "blob-") {
+			continue
+		}
+		if !slices.ContainsFunc(activePrefixes, func(pfx string) bool { return strings.HasPrefix(name, pfx) }) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// sweepOrphanMigrationFiles removes those of files, left over from a previous crash,
+// that are not referenced by any live migration record.
+func (e *Engine) sweepOrphanMigrationFiles(files []string, live []*store.MigrationRecord) {
 	keep := map[string]bool{}
 	for _, rec := range live {
 		if rec.BundlePath != "" {
@@ -313,30 +333,10 @@ func (e *Engine) sweepOrphanMigrationFiles(live []*store.MigrationRecord) {
 			keep[migrationFileName(rec.MigrationID, ".in.bundle")] = true
 		}
 	}
-	activeTarget := e.hasActiveTargetMigration()
-	var activePrefixes []string
-	for _, id := range e.activeMigrationIDs() {
-		activePrefixes = append(activePrefixes, migrationFileName(id, "."))
-	}
-	for _, ent := range entries {
-		name := ent.Name()
-		if keep[name] {
-			continue
+	for _, name := range files {
+		if !keep[name] {
+			_ = os.Remove(filepath.Join(e.cfg.DataDir, "migrations", name))
 		}
-		if activeTarget && strings.HasPrefix(name, "blob-") {
-			continue
-		}
-		inUse := false
-		for _, pfx := range activePrefixes {
-			if strings.HasPrefix(name, pfx) {
-				inUse = true
-				break
-			}
-		}
-		if inUse {
-			continue
-		}
-		_ = os.Remove(filepath.Join(dir, name))
 	}
 }
 
@@ -347,6 +347,9 @@ func (e *Engine) sweepOrphanMigrationFiles(live []*store.MigrationRecord) {
 // target may have committed so the source is marked outcome-unknown and stays frozen
 // until the owner reconciles (Finalize or Abort).
 func (e *Engine) sweepMigrations(now time.Time) {
+	// Before the records: a transfer that ends in between has written its record by
+	// then, so its file is either in use here or referenced there.
+	files := e.unusedMigrationFiles()
 	recs, err := e.st.Migrations()
 	if err != nil {
 		return
@@ -379,7 +382,7 @@ func (e *Engine) sweepMigrations(now time.Time) {
 		e.log.Info("rolling back expired session migration target", "migration_id", rec.MigrationID, "session_id", rec.SessionID)
 		e.rollbackTarget(e.bgCtx, rec)
 	}
-	e.sweepOrphanMigrationFiles(surviving)
+	e.sweepOrphanMigrationFiles(files, surviving)
 }
 
 func (e *Engine) migrationSweepLoop() {

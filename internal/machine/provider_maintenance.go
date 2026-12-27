@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -18,17 +21,22 @@ import (
 	"connectrpc.com/connect"
 	iv "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	mv "github.com/hermeshai/hermesh/gen/go/hermesh/machine/v1"
+	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
+	"github.com/hermeshai/hermesh/internal/kernel/store"
 	rt "github.com/hermeshai/hermesh/internal/runtime"
 	"github.com/hermeshai/hermesh/internal/runtime/acp"
 	"github.com/hermeshai/hermesh/internal/shellenv"
 	"golang.org/x/mod/semver"
+	"golang.org/x/net/http/httpproxy"
 	"google.golang.org/protobuf/proto"
 )
 
-// These are release-tested targets, deliberately independent of npm's latest tag.
+// providerRecipe is how Hermesh installs and updates a provider's CLI: from npm, or,
+// when its executable resolves into native (where the provider's own installer puts
+// it), with the CLI's own update command.
 type providerRecipe struct {
-	pkg, version, bin string
-	npmArgs           []string
+	pkg, bin, native string
+	npmArgs          []string
 }
 
 func (r providerRecipe) command(id string) string {
@@ -39,18 +47,18 @@ func (r providerRecipe) command(id string) string {
 }
 
 var providerRecipes = map[string]providerRecipe{
-	"claude":    {pkg: "@anthropic-ai/claude-code", version: "2.1.332"},
-	"codex":     {pkg: "@openai/codex", version: "0.172.0"},
-	"copilot":   {pkg: "@github/copilot", version: "1.0.117"},
-	"opencode":  {pkg: "@opencode/cli", version: "2.4.2"},
-	"qwen":      {pkg: "@qwen-code/qwen-code", version: "0.28.7"},
-	"auggie":    {pkg: "@augmentcode/auggie", version: "1.2.3"},
-	"kimi":      {pkg: "@moonshot-ai/kimi-code", version: "2.8.1"},
-	"qoder":     {pkg: "@qoder-ai/qodercli", version: "1.1.100", bin: "qodercli"},
-	"qoder-cn":  {pkg: "@qodercn-ai/qoderclicn", version: "1.1.104", bin: "qoderclicn"},
-	"codebuddy": {pkg: "@tencent-ai/codebuddy-code", version: "2.187.0"},
-	"minimax":   {pkg: "@minimax-ai/code", version: "0.8.2", bin: "mcode", npmArgs: []string{"--ignore-scripts=false", "--include=optional", "--allow-scripts=@minimax-ai/code,better-sqlite3"}},
-	"grok":      {pkg: "@xai-official/grok", version: "1.0.92"},
+	"claude":    {pkg: "@anthropic-ai/claude-code", native: "/claude/versions/"},
+	"codex":     {pkg: "@openai/codex", native: "/packages/standalone/releases/"},
+	"copilot":   {pkg: "@github/copilot"},
+	"opencode":  {pkg: "@opencode/cli"},
+	"qwen":      {pkg: "@qwen-code/qwen-code"},
+	"auggie":    {pkg: "@augmentcode/auggie"},
+	"kimi":      {pkg: "@moonshot-ai/kimi-code"},
+	"qoder":     {pkg: "@qoder-ai/qodercli", bin: "qodercli", native: "/.qoder/bin/qodercli/"},
+	"qoder-cn":  {pkg: "@qodercn-ai/qoderclicn", bin: "qoderclicn", native: "/.qoder-cn/bin/qoderclicn/"},
+	"codebuddy": {pkg: "@tencent-ai/codebuddy-code"},
+	"minimax":   {pkg: "@minimax-ai/code", bin: "mcode", npmArgs: []string{"--ignore-scripts=false", "--include=optional", "--allow-scripts=@minimax-ai/code,better-sqlite3"}},
+	"grok":      {pkg: "@xai-official/grok"},
 }
 
 func npmConfigPrefix(shell []string) string {
@@ -179,6 +187,15 @@ func npmPackagePrefix(binPath, pkg string) string {
 	return filepath.Clean(prefix)
 }
 
+// nativeInstall is whether binPath resolves to where r's own installer puts the CLI.
+func nativeInstall(binPath string, r providerRecipe) bool {
+	if binPath == "" || r.native == "" {
+		return false
+	}
+	real, err := filepath.EvalSymlinks(binPath)
+	return err == nil && strings.Contains(filepath.ToSlash(real), r.native)
+}
+
 func resolveInstallPrefix(ctx context.Context, npm string, env []string) (string, error) {
 	if out, _, err := rt.RunCommand(ctx, npm, []string{"prefix", "-g"}, os.TempDir(), env); err == nil {
 		if def := strings.TrimSpace(string(out)); prefixProbeWritable(def) {
@@ -203,7 +220,6 @@ func resolveInstallPrefix(ctx context.Context, npm string, env []string) (string
 
 type providerState struct {
 	Managed map[string]string
-	Auto    map[string]bool
 	Paths   map[string]string
 	Pending map[string]string
 	Jobs    []*mv.ProviderOperation
@@ -213,6 +229,13 @@ type cachedPrefix struct {
 	version string
 	prior   string
 	prefix  string
+	native  bool
+	at      time.Time
+}
+
+// release is a provider's latest release and when it was looked up.
+type release struct {
+	version string
 	at      time.Time
 }
 
@@ -226,6 +249,8 @@ type providerManager struct {
 	writable  bool
 	cancelJob map[string]context.CancelFunc
 	prefixes  map[string]cachedPrefix
+	latest    map[string]release
+	lookup    sync.Mutex // one lookup of the latest releases at a time
 }
 
 func providerPlatform() bool {
@@ -250,13 +275,14 @@ func (n *Machine) openProviderManager() error {
 	m.writable = providerPlatform() && providerLocalDisk(n.cfg.DataDir)
 	m.cancelJob = make(map[string]context.CancelFunc)
 	m.prefixes = make(map[string]cachedPrefix)
+	m.latest = make(map[string]release)
 	if u, err := user.Current(); err == nil {
 		m.account = u.Username
 		m.writable = m.writable && u.Uid != "0"
 	} else {
 		m.writable = false
 	}
-	m.state = providerState{Managed: map[string]string{}, Auto: map[string]bool{}}
+	m.state = providerState{Managed: map[string]string{}}
 	data, err := n.st.Get("provider_maintenance")
 	if err != nil {
 		return err
@@ -291,24 +317,8 @@ func (n *Machine) openProviderManager() error {
 		}
 	}
 	if len(data) > 0 {
-		if err = n.saveProviders(); err != nil {
-			return err
-		}
+		return n.saveProviders()
 	}
-	m.wg.Add(1)
-	go func() {
-		defer m.wg.Done()
-		t := time.NewTicker(time.Hour)
-		defer t.Stop()
-		for {
-			n.scheduleProviderUpdates()
-			select {
-			case <-m.ctx.Done():
-				return
-			case <-t.C:
-			}
-		}
-	}()
 	return nil
 }
 
@@ -333,13 +343,13 @@ func (n *Machine) saveProviders() error {
 
 const providerPrefixCacheTTL = 30 * time.Second
 
-// managedInstall resolves the active npm-managed version and prefix for id,
-// recognizing both Hermesh-installed packages and user-writable npm global installs.
+// managedInstall is the version of id's CLI when Hermesh can update it: a Hermesh
+// install, a user-writable npm global install, or (native) one by its own installer.
 // Caller must hold m.mu.
-func (n *Machine) managedInstall(id string, infos map[string]rt.Info) (version, prefix string) {
+func (n *Machine) managedInstall(id string, infos map[string]rt.Info) (version string, native bool) {
 	r, ok := providerRecipes[id]
 	if !ok {
-		return "", ""
+		return "", false
 	}
 	m := &n.maintenance
 	info, hasInfo := infos[id]
@@ -351,13 +361,17 @@ func (n *Machine) managedInstall(id string, infos map[string]rt.Info) (version, 
 			c.version == info.Version &&
 			c.prior == prior &&
 			now.Sub(c.at) < providerPrefixCacheTTL {
-			if c.prefix == "" {
-				return "", ""
+			if c.prefix == "" && !c.native {
+				return "", false
 			}
-			return info.Version, c.prefix
+			return info.Version, c.native
 		}
-		resolved := npmPackagePrefix(info.Binary, r.pkg)
-		if resolved == "" && prior != "" && sameExecutable(info.Binary, prior) {
+		native := nativeInstall(info.Binary, r)
+		resolved := ""
+		if !native {
+			resolved = npmPackagePrefix(info.Binary, r.pkg)
+		}
+		if !native && resolved == "" && prior != "" && sameExecutable(info.Binary, prior) {
 			p := filepath.Dir(filepath.Dir(prior))
 			if prefixAccessWritable(p) {
 				resolved = p
@@ -369,24 +383,19 @@ func (n *Machine) managedInstall(id string, infos map[string]rt.Info) (version, 
 				version: info.Version,
 				prior:   prior,
 				prefix:  resolved,
+				native:  native,
 				at:      now,
 			}
 		}
-		if resolved != "" {
-			return info.Version, resolved
+		if native || resolved != "" {
+			return info.Version, native
 		}
-		return "", ""
+		return "", false
 	}
 	if !hasInfo {
-		if v := m.state.Managed[id]; v != "" {
-			var p string
-			if prior := m.state.Paths[id]; prior != "" {
-				p = filepath.Dir(filepath.Dir(prior))
-			}
-			return v, p
-		}
+		return m.state.Managed[id], false
 	}
-	return "", ""
+	return "", false
 }
 
 func (n *Machine) snapshotInfos() map[string]rt.Info {
@@ -411,15 +420,87 @@ func (n *Machine) providerStatus(st *mv.MachineStatus) {
 		item := &mv.ProviderMaintenance{Provider: id, Account: m.account}
 		if r, ok := providerRecipes[id]; ok && m.writable && !hasCachedBinaryOverride(id) {
 			item.Package = r.pkg
-			item.TargetVersion = r.version
-			item.ManagedVersion, _ = n.managedInstall(id, infos)
+			item.TargetVersion = m.latest[id].version
+			item.ManagedVersion, item.Native = n.managedInstall(id, infos)
 		}
-		item.AutoUpdate = m.state.Auto[id]
 		st.ProviderMaintenance = append(st.ProviderMaintenance, item)
 	}
 	for _, j := range m.state.Jobs {
 		st.ProviderOperations = append(st.ProviderOperations, proto.CloneOf(j))
 	}
+}
+
+// latestReleaseTTL is how long a looked-up release is shown before opening the
+// Agent Providers page looks it up again.
+const latestReleaseTTL = time.Hour
+
+// npmDistTags is where a package's latest release is looked up; tests set their own.
+func npmDistTags() string {
+	if v := os.Getenv("HERMESH_NPM_DIST_TAGS"); v != "" {
+		return v
+	}
+	return "https://registry.npmjs.org/-/package/"
+}
+
+// LookUpReleases asks npm for the latest release of each provider whose last lookup is
+// old. It runs only when the owner opens the Agent Providers page, never on its own.
+func (n *Machine) LookUpReleases(ctx context.Context) {
+	m := &n.maintenance
+	m.lookup.Lock()
+	defer m.lookup.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	for id, r := range providerRecipes {
+		m.mu.Lock()
+		fresh := !m.writable || n.cfg.Discoverers[id] == nil || hasCachedBinaryOverride(id) || time.Since(m.latest[id].at) < latestReleaseTTL
+		m.mu.Unlock()
+		if fresh {
+			continue
+		}
+		wg.Go(func() {
+			v, err := latestRelease(ctx, r.pkg, n.providerInstallEnvFor(id))
+			if err != nil {
+				n.log.Warn("look up provider release", "provider", id, "error", err)
+				return
+			}
+			m.mu.Lock()
+			m.latest[id] = release{version: v, at: time.Now()}
+			m.mu.Unlock()
+		})
+	}
+	wg.Wait()
+	n.kickStatus()
+	n.notifyStateChanged()
+}
+
+// latestRelease is pkg's latest version on npm, looked up through env's proxy.
+func latestRelease(ctx context.Context, pkg string, env []string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, npmDistTags()+url.PathEscape(pkg)+"/dist-tags", nil)
+	if err != nil {
+		return "", err
+	}
+	proxy := httpproxy.Config{HTTPProxy: rt.EnvValueFold(env, "HTTP_PROXY"), HTTPSProxy: rt.EnvValueFold(env, "HTTPS_PROXY"), NoProxy: rt.EnvValueFold(env, "NO_PROXY")}
+	client := http.Client{Transport: &http.Transport{
+		Proxy:             func(r *http.Request) (*url.URL, error) { return proxy.ProxyFunc()(r.URL) },
+		DisableKeepAlives: true,
+	}}
+	res, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("npm registry answered %s", res.Status)
+	}
+	var tags struct{ Latest string }
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&tags); err != nil {
+		return "", err
+	}
+	if tags.Latest == "" || providerVersion.FindString(tags.Latest) != tags.Latest {
+		return "", fmt.Errorf("npm registry gave no usable latest version of %s", pkg)
+	}
+	return tags.Latest, nil
 }
 
 var providerVersion = regexp.MustCompile(`\d+\.\d+\.\d+(?:[-+][0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?`)
@@ -479,14 +560,19 @@ func (n *Machine) startProviderOperation(op *iv.MaintainProvider) error {
 	}
 	switch op.Action {
 	case "verify":
-	case "install", "update", "enable_auto", "disable_auto":
-		r, ok := providerRecipes[op.Provider]
-		if !ok || !m.writable || r.version != op.TargetVersion || rt.BinaryOverride(op.Provider, shellenv.Environ()) != "" {
+	case "install", "update":
+		_, ok := providerRecipes[op.Provider]
+		target := m.latest[op.Provider].version
+		// A device that doesn't look releases up (an older app) installs without a target: the latest.
+		if op.TargetVersion != target && (op.Action != "install" || op.TargetVersion != "") {
+			return cerr(connect.CodeFailedPrecondition, "a different version is now the latest; check again")
+		}
+		if !ok || !m.writable || rt.BinaryOverride(op.Provider, shellenv.Environ()) != "" {
 			return cerr(connect.CodeFailedPrecondition, "unsupported target or explicit binary override")
 		}
 		managed, _ := n.managedInstall(op.Provider, infos)
-		if op.Action == "update" && !newerProviderVersion(managed, r.version) {
-			return cerr(connect.CodeFailedPrecondition, "no approved upgrade on this release line")
+		if op.Action == "update" && !newerProviderVersion(managed, target) {
+			return cerr(connect.CodeFailedPrecondition, "no newer version")
 		}
 		if managed != op.ExpectedVersion || (op.Action == "install") != (managed == "") {
 			return cerr(connect.CodeFailedPrecondition, "installation ownership or version has changed")
@@ -553,28 +639,30 @@ func (n *Machine) providerPhase(j *mv.ProviderOperation, phase, detail string) e
 
 func newerProviderVersion(current, target string) bool {
 	a, b := "v"+current, "v"+target
-	return semver.IsValid(a) && semver.IsValid(b) && semver.Major(a) == semver.Major(b) && semver.Prerelease(a) == "" && semver.Prerelease(b) == "" && semver.Compare(b, a) > 0
+	return semver.IsValid(a) && semver.IsValid(b) && semver.Prerelease(a) == "" && semver.Prerelease(b) == "" && semver.Compare(b, a) > 0
 }
 
-func (n *Machine) scheduleProviderUpdates() {
-	infos := n.snapshotInfos()
-	m := &n.maintenance
-	m.mu.Lock()
-	var pending []*iv.MaintainProvider
-	for id, on := range m.state.Auto {
-		if n.isAgentDisabled(id) {
-			continue
-		}
-		r := providerRecipes[id]
-		v, _ := n.managedInstall(id, infos)
-		if on && v != "" && r.version != "" && newerProviderVersion(v, r.version) {
-			pending = append(pending, &iv.MaintainProvider{RequestId: "auto-" + id + "-" + strings.ReplaceAll(r.version, ".", "_"), Provider: id, Action: "update", ExpectedVersion: v, TargetVersion: r.version})
-		}
+// providerInUse is whether a session on this machine is running id's CLI now.
+func (n *Machine) providerInUse(id string) bool {
+	if n.sessions == nil || n.sessions.SessionSummary().Running == 0 {
+		return false
 	}
-	m.mu.Unlock()
-	for _, op := range pending {
-		_ = n.startProviderOperation(op)
+	all, err := n.sessions.Store().QuerySessions(store.SessionFilter{IncludeSide: true})
+	if err != nil {
+		return true
 	}
+	return slices.ContainsFunc(all, func(s *sessionv1.Session) bool {
+		switch s.Status {
+		case sessionv1.SessionStatus_SESSION_STATUS_PREPARING, sessionv1.SessionStatus_SESSION_STATUS_RUNNING, sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT:
+		default:
+			return false
+		}
+		if s.Agent == id {
+			return true
+		}
+		cfg, _, err := n.sessions.ResolveDriver(s.Agent)
+		return err == nil && (cfg.Driver == id || cfg.AcpFlavor == id)
+	})
 }
 
 func (n *Machine) runProviderOperation(parent context.Context, job *mv.ProviderOperation) error {
@@ -585,20 +673,11 @@ func (n *Machine) runProviderOperation(parent context.Context, job *mv.ProviderO
 	if probe == nil {
 		return errors.New("provider driver unavailable")
 	}
-	if op.Action == "enable_auto" || op.Action == "disable_auto" {
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		if parent.Err() != nil {
-			return parent.Err()
-		}
-		m.state.Auto[id] = op.Action == "enable_auto"
-		return n.saveProviders()
-	}
-	if op.Action == "update" && n.sessions != nil && n.sessions.SessionSummary().Running > 0 {
+	if op.Action == "update" && n.providerInUse(id) {
 		if err := n.providerPhase(job, "waiting", ""); err != nil {
 			return err
 		}
-		for n.sessions.SessionSummary().Running > 0 {
+		for n.providerInUse(id) {
 			select {
 			case <-parent.Done():
 				return parent.Err()
@@ -619,7 +698,8 @@ func (n *Machine) runProviderOperation(parent context.Context, job *mv.ProviderO
 			return errors.New("custom provider launch configuration; manage this CLI at its configured source and use the model test to verify the session")
 		}
 	}
-	ctx, cancel := context.WithTimeout(parent, 10*time.Minute)
+	// The official installers download up to a few hundred MB: minutes on a slow network.
+	ctx, cancel := context.WithTimeout(parent, 30*time.Minute)
 	defer cancel()
 	info := probe.Discover(ctx)
 	if op.Action == "verify" {
@@ -636,6 +716,20 @@ func (n *Machine) runProviderOperation(parent context.Context, job *mv.ProviderO
 		n.kickStatus()
 		return nil
 	}
+	r := providerRecipes[id]
+	if op.Action == "update" && nativeInstall(info.Binary, r) {
+		return n.updateNative(ctx, job, info)
+	}
+	target := op.TargetVersion
+	if target == "" {
+		n.LookUpReleases(ctx)
+		m.mu.Lock()
+		target = m.latest[id].version
+		m.mu.Unlock()
+		if target == "" {
+			return errors.New("cannot reach the npm registry")
+		}
+	}
 	npm := rt.LookPath("npm", shellenv.Path())
 	if npm == "" {
 		return errors.New("install Node.js and npm on the target machine")
@@ -644,7 +738,6 @@ func (n *Machine) runProviderOperation(parent context.Context, job *mv.ProviderO
 		return errors.New("target disk is full")
 	}
 	env := n.providerInstallEnvFor(id)
-	r := providerRecipes[id]
 	cmdName := r.command(id)
 	var prefix string
 	if op.Action == "install" {
@@ -687,10 +780,10 @@ func (n *Machine) runProviderOperation(parent context.Context, job *mv.ProviderO
 	if err != nil {
 		return err
 	}
-	installArgs := []string{"install", "--global", "--prefix", prefix, "--registry=https://registry.npmjs.org", "--" + strings.SplitN(r.pkg, "/", 2)[0] + ":registry=https://registry.npmjs.org"}
-	installArgs = append(installArgs, r.npmArgs...)
-	installArgs = append(installArgs, "--no-audit", "--no-fund", "--engine-strict", r.pkg+"@"+r.version)
-	_, diagnostic, err := rt.RunCommand(ctx, npm, installArgs, os.TempDir(), env)
+	err = n.npmInstall(ctx, npm, prefix, r, target, env)
+	if err == nil {
+		err = n.verifyInstalled(ctx, job, bin, target, env)
+	}
 	if err != nil {
 		m.mu.Lock()
 		delete(m.state.Pending, id)
@@ -699,28 +792,23 @@ func (n *Machine) runProviderOperation(parent context.Context, job *mv.ProviderO
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		for _, code := range []string{"ENOSPC", "EACCES", "EPERM", "EBADENGINE", "ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "ECONNRESET", "EINTEGRITY", "E404"} {
-			if strings.Contains(string(diagnostic), code) {
-				return fmt.Errorf("npm install failed: %s", code)
-			}
+		if op.Action != "update" {
+			return err
 		}
-		return fmt.Errorf("npm install failed (%v); check Node version, disk space and registry connectivity", err)
-	}
-	b, _, err := rt.RunCommand(ctx, bin, []string{"--version"}, os.TempDir(), env)
-	if err != nil || providerVersion.FindString(string(b)) != r.version {
-		return errors.New("installed binary did not report the requested version")
-	}
-	if err := n.providerPhase(job, "verifying", ""); err != nil {
-		return err
-	}
-	if err := n.verifyProvider(ctx, id, bin, providerPath(n.cfg.DataDir), true); err != nil {
-		return err
-	}
-	if err := ctx.Err(); err != nil {
-		return err
+		// The update may have used up its own time.
+		ctx, cancel := context.WithTimeout(parent, 10*time.Minute)
+		defer cancel()
+		if b, _, vErr := rt.RunCommand(ctx, bin, []string{"--version"}, os.TempDir(), env); vErr == nil && providerVersion.FindString(string(b)) == op.ExpectedVersion {
+			return err // The old version is still in place.
+		}
+		if back := n.npmInstall(ctx, npm, prefix, r, op.ExpectedVersion, env); back != nil {
+			return fmt.Errorf("%w; version %s could not be restored: %w", err, op.ExpectedVersion, back)
+		}
+		n.reloadProvider(ctx, id)
+		return fmt.Errorf("%w; version %s was restored", err, op.ExpectedVersion)
 	}
 	m.mu.Lock()
-	m.state.Managed[id] = r.version
+	m.state.Managed[id] = target
 	m.state.Paths[id] = bin
 	delete(m.state.Pending, id)
 	clear(m.prefixes)
@@ -729,7 +817,17 @@ func (n *Machine) runProviderOperation(parent context.Context, job *mv.ProviderO
 	if err != nil {
 		return err
 	}
-	// A pre-write scan of this provider must finish before the post-write result is published.
+	info = n.reloadProvider(ctx, id)
+	if !info.Available || info.Version != target || !sameExecutable(info.Binary, bin) {
+		return errors.New("activated; target driver did not confirm the expected binary and version")
+	}
+	return nil
+}
+
+// reloadProvider checks id's CLI again once it was installed or updated, and publishes
+// what the new version offers (its models too) to every screen, agent and Her.
+func (n *Machine) reloadProvider(ctx context.Context, id string) rt.Info {
+	// A check from before must not publish the old version after this one.
 	n.mu.Lock()
 	scan := n.pending[id]
 	n.mu.Unlock()
@@ -737,16 +835,80 @@ func (n *Machine) runProviderOperation(parent context.Context, job *mv.ProviderO
 		select {
 		case <-scan:
 		case <-ctx.Done():
-			return ctx.Err()
 		}
 	}
-	info = probe.Discover(ctx)
+	// Sessions waiting for a message keep their process, still the old version: the
+	// next message starts the new one.
+	if n.sessions != nil {
+		n.sessions.Supervisor().ReapIdleMatching(func(e *rt.LeaseEntry) bool { return e.InstanceID == id || e.DriverKind == id })
+	}
+	probe := n.cfg.Discoverers[id]
+	if rc, ok := probe.(interface{ ResetCache() }); ok {
+		rc.ResetCache()
+	}
+	info := probe.Discover(ctx)
 	n.setAgentInfo(id, info)
 	n.kickStatus()
-	if !info.Available || info.Version != r.version || !sameExecutable(info.Binary, bin) {
-		return errors.New("activated; target driver did not confirm the expected binary and version")
+	if n.her != nil {
+		go n.her.MeshChanged()
 	}
-	return nil
+	return info
+}
+
+// npmInstall installs a version of r's package into prefix.
+func (n *Machine) npmInstall(ctx context.Context, npm, prefix string, r providerRecipe, version string, env []string) error {
+	args := []string{"install", "--global", "--prefix", prefix, "--registry=https://registry.npmjs.org", "--" + strings.SplitN(r.pkg, "/", 2)[0] + ":registry=https://registry.npmjs.org"}
+	args = append(args, r.npmArgs...)
+	args = append(args, "--no-audit", "--no-fund", "--engine-strict", r.pkg+"@"+version)
+	_, diagnostic, err := rt.RunCommand(ctx, npm, args, os.TempDir(), env)
+	if err == nil {
+		return nil
+	}
+	for _, code := range []string{"ENOSPC", "EACCES", "EPERM", "EBADENGINE", "ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "ECONNRESET", "EINTEGRITY", "E404"} {
+		if strings.Contains(string(diagnostic), code) {
+			return fmt.Errorf("npm install failed: %s", code)
+		}
+	}
+	return fmt.Errorf("npm install failed (%w); check Node version, disk space and registry connectivity", err)
+}
+
+// verifyInstalled checks that bin is the wanted version and speaks its protocol.
+func (n *Machine) verifyInstalled(ctx context.Context, job *mv.ProviderOperation, bin, version string, env []string) error {
+	b, _, err := rt.RunCommand(ctx, bin, []string{"--version"}, os.TempDir(), env)
+	if err != nil || providerVersion.FindString(string(b)) != version {
+		return errors.New("installed binary did not report the requested version")
+	}
+	if err := n.providerPhase(job, "verifying", ""); err != nil {
+		return err
+	}
+	return n.verifyProvider(ctx, job.Request.Provider, bin, providerPath(n.cfg.DataDir), true)
+}
+
+// updateNative updates a CLI from its provider's own installer with the CLI's own
+// update command, which picks the version: its channel may be behind npm.
+func (n *Machine) updateNative(ctx context.Context, job *mv.ProviderOperation, info rt.Info) error {
+	op := job.Request
+	if !info.Available || info.Version != op.ExpectedVersion {
+		return errors.New("current executable or version differs from the expected installation")
+	}
+	if err := n.providerPhase(job, "installing", ""); err != nil {
+		return err
+	}
+	_, _, runErr := rt.RunCommand(ctx, info.Binary, []string{"update"}, os.TempDir(), n.probeEnvFor(op.Provider))
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	after := n.reloadProvider(ctx, op.Provider)
+	if !newerProviderVersion(op.ExpectedVersion, after.Version) {
+		if runErr != nil {
+			return fmt.Errorf("the CLI's own update command failed (%w); run \"%s update\" in a terminal to see why", runErr, info.Binary)
+		}
+		return errors.New("the CLI's own update command found no newer version")
+	}
+	if err := n.providerPhase(job, "verifying", ""); err != nil {
+		return err
+	}
+	return n.verifyProvider(ctx, op.Provider, after.Binary, providerPath(n.cfg.DataDir), false)
 }
 
 func providerInstallEnv() []string {

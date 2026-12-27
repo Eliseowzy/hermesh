@@ -16,6 +16,8 @@ final class DemoService {
     #endif
     var world = Hermesh_Local_V1_WatchResponse()
     var projections: [String: Hermesh_Session_V1_SessionProjection] = [:]
+    /// The sessions' side chats, by their own ids: in no list.
+    var sides: [String: Session] = [:]
     var events: [String: [SessionEvent]] = [:]
     private var watchers: [UUID: AsyncThrowingStream<Data, Error>.Continuation] = [:]
     var followers: [UUID: (String, AsyncThrowingStream<Data, Error>.Continuation)] = [:]
@@ -134,6 +136,11 @@ final class DemoService {
 
         #if DEBUG
         if Self.sharingDemo { seedSharing(question: question) }
+        if Self.ownServerDemo { world.status.hosted = false; world.status.selfHosted = true; world.status.account = "" }
+        if Self.publishDemo {
+            world.publishedSessions.available = true
+            world.sharing.accountName = "Demo"
+        }
         #endif
         #if DEBUG || targetEnvironment(simulator)
         let extra = UserDefaults.standard.integer(forKey: "DemoSessions")
@@ -167,6 +174,15 @@ final class DemoService {
             var slow = machine("demo-slow", "Alpha Slow", "linux/amd64")
             slow.tunnel = .with { $0.phase = "ready"; $0.path = "relay"; $0.rttMs = 380 }
             world.machines.append(slow)
+        }
+        if ProcessInfo.processInfo.arguments.contains("-DemoLongProjectList") {
+            for machine in world.machines {
+                for i in 10 ... 33 {
+                    world.projects.append(.with {
+                        $0.machineID = machine.machineID; $0.projectID = "sample-\(i)"; $0.path = "/Demo/Projects/sample-\(i)"
+                    })
+                }
+            }
         }
         if UserDefaults.standard.bool(forKey: "DemoMultiProject") {
             world.projects.append(.with {
@@ -318,7 +334,7 @@ final class DemoService {
             $0.machineID = id; $0.machineName = name; $0.online = true; $0.version = "Demo"
             $0.status = .with {
                 $0.name = name; $0.platform = platform; $0.maxSessions = 4
-                $0.abilities = ["session_quotes", "session_migration", "git"]
+                $0.abilities = ["session_quotes", "session_migration", "git", "side_chat"]
                 $0.diskFreeBytes = 50 * 1024 * 1024 * 1024
                 $0.her = .init()
                 $0.screen = .with {
@@ -357,12 +373,15 @@ final class DemoService {
         if let i = world.sessions.firstIndex(where: { $0.sessionID == id }) {
             world.sessions[i].progress.lastEventSeq = seq
             projections[id, default: .init()].session = world.sessions[i]
+        } else if sides[id] != nil {
+            sides[id]!.progress.lastEventSeq = seq
+            projections[id, default: .init()].session = sides[id]!
         }
         var ev = SessionEvent()
         ev.seq = seq
         ev.sessionID = id
         ev.occurredAt = .init(date: .now)
-        if let s = world.sessions.first(where: { $0.sessionID == id }) { ev.session = s }
+        if let s = world.sessions.first(where: { $0.sessionID == id }) ?? sides[id] { ev.session = s }
         build(&ev)
         events[id, default: []].append(ev)
         if let data = try? ev.jsonUTF8Data() {
@@ -896,6 +915,7 @@ final class DemoService {
         let id = string("sessionId")
         #if DEBUG
         if Self.herDemoOn, let answer = try herDemo(rpc, r) { return answer }
+        if Self.publishDemo, let answer = try publishDemo(rpc, data) { return answer }
         if Self.sharingDemo, let answer = try sharingDemo(rpc, r) { return answer }
         if UserDefaults.standard.bool(forKey: "DemoEmptyMachine") || ProcessInfo.processInfo.arguments.contains("-DemoEmptyMachine") {
             let cloud = machine("demo-cloud", "Cloud Dev", "linux/amd64")
@@ -954,17 +974,19 @@ final class DemoService {
                     .with {
                         $0.instanceID = pid; $0.driver = pid; $0.displayName = pid == "claude" ? "Claude Code" : "Codex"
                         $0.enabled = true; $0.installed = true; $0.authenticated = true
-                        if pid == "claude" { $0.capabilities = .with { $0.midTurnSteer = true } }
+                        $0.capabilities = .with { $0.midTurnSteer = pid == "claude"; $0.sideChat = true }
                         $0.models = [.with { $0.slug = "demo-model"; $0.name = "Demo Model"; $0.shortName = "Demo Model"; $0.isDefault = true }]
                     }
                 }
             })
+        case "ListOutbox":
+            return try encoded(Hermesh_Session_V1_ListOutboxResponse())
         case "GetSession":
             let req = (try? Hermesh_Session_V1_GetSessionRequest(jsonUTF8Data: data, options: dec)) ?? .init()
             if req.cachedOnly {
                 return try encoded(Hermesh_Session_V1_GetSessionResponse())
             }
-            guard let s = world.sessions.first(where: { $0.sessionID == id }) ?? sharedDemoSession(id) else {
+            guard let s = world.sessions.first(where: { $0.sessionID == id }) ?? sharedDemoSession(id) ?? sides[id] else {
                 throw APIError(code: "not_found", message: "session not found")
             }
             #if targetEnvironment(simulator)
@@ -977,6 +999,17 @@ final class DemoService {
             #endif
             var p = projections[id] ?? .init()
             p.session = s
+            #if targetEnvironment(simulator)
+            if Self.sessionDetailRegression, id == "demo-queue-steer" {
+                // Local placeholder left behind after the machine started r12.
+                p.runs.append(.with {
+                    $0.runID = "offline_replayed"
+                    $0.queueOrder = 2000
+                    $0.status = .queued
+                    $0.prompt = p.items.first { $0.runID == "r12" && $0.kind == .userMessage }?.text ?? ""
+                })
+            }
+            #endif
             var hasEarlier = p.hasEarlierItems
             if req.itemLimit > 0 {
                 (p, hasEarlier) = paginateSessionProjection(p, itemLimit: req.itemLimit, beforeItemSeq: req.beforeItemSeq)
@@ -1023,6 +1056,7 @@ final class DemoService {
             return try encoded(Hermesh_Session_V1_StartSessionResponse.with { $0.session = world.sessions[0] })
         case "DispatchMessage":
             let req = try Hermesh_Session_V1_DispatchMessageRequest(jsonUTF8Data: data, options: dec)
+            if sides[req.sessionID] != nil { return try encoded(sideAsked(req)) }
             guard let i = world.sessions.firstIndex(where: { $0.sessionID == req.sessionID }) else { throw CancellationError() }
             if req.intent == .queue, [.preparing, .running, .waitingInput].contains(world.sessions[i].status), !world.sessions[i].activeRunID.isEmpty {
                 var p = projections[req.sessionID, default: .init()]
@@ -1226,6 +1260,22 @@ final class DemoService {
                 }
             }
             return try encoded(Hermesh_Session_V1_RespondRuntimeRequestResponse.with { $0.session = world.sessions[i] })
+        case "OpenSideChat":
+            let req = try Hermesh_Session_V1_OpenSideChatRequest(jsonUTF8Data: data, options: dec)
+            return try encoded(Hermesh_Session_V1_OpenSideChatResponse.with { $0.session = openSide(req.parentSessionID) })
+        case "ForkSession" where sides[id] != nil || (try? Hermesh_Session_V1_ForkSessionRequest(jsonUTF8Data: data, options: dec)).map({ sides[$0.sourceSessionID] != nil }) == true:
+            let req = try Hermesh_Session_V1_ForkSessionRequest(jsonUTF8Data: data, options: dec)
+            return try encoded(Hermesh_Session_V1_ForkSessionResponse.with { $0.session = promoteSide(req.sourceSessionID) })
+        case "MarkSessionsSeen":
+            let req = try Hermesh_Session_V1_MarkSessionsSeenRequest(jsonUTF8Data: data, options: dec)
+            for s in req.sessions where sides[s.sessionID] != nil {
+                sides[s.sessionID]!.seenTurns = s.turns
+                sideChanged(s.sessionID)
+            }
+            return try encoded(Hermesh_Session_V1_MarkSessionsSeenResponse())
+        case "InterruptSession" where sides[id] != nil:
+            endSide(id, answer: String(localized: "The simulated task was stopped."))
+            return try encoded(Hermesh_Session_V1_InterruptSessionResponse.with { $0.session = sides[id]! })
         case "InterruptSession":
             guard let i = world.sessions.firstIndex(where: { $0.sessionID == id }) else { throw CancellationError() }
             stopTask(id)
@@ -1266,6 +1316,10 @@ final class DemoService {
         case "DeleteSession":
             if id == HerReviewDemo.codingID { herReview.interrupt() }
             tasks.removeValue(forKey: id)?.cancel()
+            if let side = sides.removeValue(forKey: id), let i = world.sessions.firstIndex(where: { $0.sessionID == side.lineage.parentSessionID }) {
+                world.sessions[i].clearSideChat()
+                emitEvent(side.lineage.parentSessionID) { $0.type = "session.updated" }
+            }
             world.sessions.removeAll { $0.sessionID == id }
             projections[id] = nil
             events[id] = nil

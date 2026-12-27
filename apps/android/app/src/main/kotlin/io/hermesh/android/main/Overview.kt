@@ -31,7 +31,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,13 +42,12 @@ import io.hermesh.android.LocalModel
 import io.hermesh.android.Notifications
 import io.hermesh.android.Root
 import io.hermesh.android.Route
-import io.hermesh.android.StatsModel
+import io.hermesh.android.pageAsks
 import io.hermesh.android.shareRequestsHere
 import io.hermesh.android.ui.Capsule
 import io.hermesh.android.ui.Page
 import io.hermesh.android.ui.PageLoader
 import io.hermesh.android.ui.Rounded
-import io.hermesh.android.ui.Segmented
 import io.hermesh.android.ui.Sym
 import io.hermesh.android.ui.T
 import io.hermesh.android.ui.Type
@@ -64,17 +62,14 @@ import io.hermesh.android.ui.weight
 import io.hermesh.her.herEnvironments
 import io.hermesh.kit.L
 import io.hermesh.sessions.LinkMap
-import io.hermesh.sessions.MachineAgents
 import io.hermesh.sessions.MapEnvironment
 import io.hermesh.sessions.MapSender
 import io.hermesh.sessions.Need
 import io.hermesh.sessions.Session
 import io.hermesh.sessions.TeamState
-import io.hermesh.sessions.agentLimits
 import io.hermesh.sessions.arrived
 import io.hermesh.sessions.deckFront
 import io.hermesh.sessions.displayTitle
-import io.hermesh.sessions.hasUnseenLowLimits
 import io.hermesh.sessions.linkMap
 import io.hermesh.sessions.needs
 import io.hermesh.sessions.sessionsThrough
@@ -82,16 +77,14 @@ import io.hermesh.sessions.teamState
 import io.hermesh.sessions.turnStartedDate
 
 /**
- * The overview (docs/overview-usage.md §4), in three views picked at its top (OverviewView.swift). Live is only now:
- * what needs the owner, as a deck with the most pressing in front; the link map of who may use which environment, with
- * a line for each session that has not finished; then what runs, as live tiles, and the sessions that ended last. A
- * node of the map picked shows the sessions through it instead. Usage (what was used over a range, under its filters)
- * and Limits (what is left of each coding agent's account) are the numbers.
+ * The overview (docs/overview-usage.md §4), only now (OverviewView.swift): what needs the owner, as a deck with the most
+ * pressing in front; what runs, as live tiles; the link map of who may use which environment, with a line for each
+ * session that has not finished; and the sessions that ended last, or, a node of the map picked, those through it. The
+ * numbers are in the account menu (UsageLimitsSheet).
  */
 @Composable
 fun OverviewView() {
     val model = LocalModel.current
-    val stats = model.stats
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val resumed = lifecycle.currentStateFlow.collectAsState().value.isAtLeast(Lifecycle.State.RESUMED)
     var notificationsOff by remember { mutableStateOf(false) }
@@ -104,7 +97,6 @@ fun OverviewView() {
         onScreen = true
         onDispose {
             onScreen = false
-            stats.shown = false
         }
     }
     val liveAwake = onScreen && resumed && model.path.isEmpty() && model.sheet == null && !model.accountPresented && !model.drawerOpen
@@ -112,14 +104,12 @@ fun OverviewView() {
     val guide = AppPrefs.string(Guide.KEY)
     val team = teamState(model.sessions, requests = 0)
     val step = if (guide == Guide.LATER) GuideStep.next(model) else null
-    val limitCards = agentLimits(model.machines.map { MachineAgents(it.machineId, it.status.agentsList) }, model.now)
-    val hasUnseenLow = hasUnseenLowLimits(limitCards, stats.seenLowLimits, model.now)
-    val showLimitDot = stats.segment != StatsModel.Segment.LIMITS && hasUnseenLow
     val onlyDevice = !model.isDemo && !AppPrefs.bool("hideSecondDevice") && model.machines.isNotEmpty() && model.devices.size == 1 && model.devices[0].thisDevice
     val list = needs(
         team, model.pairings.map { it.code }, model.expiringClients.map { it.grantId }, guide = step != null,
         herOff = herEnvironments(model.machines).isEmpty(), notificationsOff = notificationsOff, secondDevice = onlyDevice,
         shareRequests = model.shareRequestsHere.map { it.offerId }, shareInvites = model.sharing.invitesForMeList.map { it.offerId },
+        pageAsks = model.pageAsks.map { it.viewer.viewerId },
     )
     val map = linkMap(
         model.clients.filter { !it.revoked }.map { MapSender(it.clientId, model.senderName(it.clientId)) },
@@ -130,11 +120,6 @@ fun OverviewView() {
     )
     val about = about(list.firstOrNull { it.id == front } ?: list.firstOrNull(), team, model)
 
-    // Usage asks only while it shows, again for each state, and when the counts move.
-    LaunchedEffect(model.now.epochSecond / 86400, stats.segment, stats.period, stats.filter, stats.group) {
-        stats.shown = stats.segment == StatsModel.Segment.USAGE
-        if (stats.shown) stats.load(model.api, java.time.Instant.now())
-    }
     LaunchedEffect(resumed) { if (resumed && !model.isDemo) notificationsOff = !Notifications.allowed() }
     // The deck keeps its place as what needs the owner comes and goes. What just came to wait on the owner goes in front.
     val ids = list.map { it.id }
@@ -163,37 +148,20 @@ fun OverviewView() {
     LaunchedEffect(nodeIds) { if (picked != null && picked !in nodeIds) picked = null }
     // The guide's steps were done elsewhere: it is gone for good.
     LaunchedEffect(guide == Guide.LATER && step == null) { if (guide == Guide.LATER && step == null) AppPrefs.set(Guide.KEY, Guide.DONE) }
-    // Opening Limits (or a new low limit while it shows) clears the dot until the window resets.
-    LaunchedEffect(stats.segment == StatsModel.Segment.LIMITS && hasUnseenLow) {
-        if (stats.segment == StatsModel.Segment.LIMITS && hasUnseenLow) stats.markLowLimitsSeen(limitCards, model.now)
-    }
 
     Page(L("Overview"), leading = { MenuButton() }, trailing = { NewMenu() }, principal = RootPrincipal()) {
         item("overview") {
             Column(Modifier.padding(top = 8.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-                Segmented(
-                    listOf(StatsModel.Segment.LIVE to L("Live"), StatsModel.Segment.USAGE to L("Usage"), StatsModel.Segment.LIMITS to L("Limits")),
-                    stats.segment, Modifier.padding(horizontal = 16.dp), id = "overview-views",
-                    overlay = { v ->
-                        if (v == StatsModel.Segment.LIMITS && showLimitDot) {
-                            Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-                                T(L("Limits"), Modifier.padding(end = 4.dp), style = Type.subheadline.weight(FontWeight.Medium), color = androidx.compose.ui.graphics.Color.Transparent)
-                                Box(Modifier.size(7.dp).background(colors.orange, androidx.compose.foundation.shape.CircleShape).testTag("limits-low-dot").semantics { contentDescription = L("Limits") })
-                            }
-                        }
-                    },
-                ) { stats.segment = it }
-                when (stats.segment) {
-                    StatsModel.Segment.USAGE -> Box(Modifier.padding(horizontal = 16.dp)) { UsagePage() }
-                    StatsModel.Segment.LIMITS -> Box(Modifier.padding(horizontal = 16.dp)) { LimitsPage() }
-                    StatsModel.Segment.LIVE -> Live(list, team, step, map, about, picked, { picked = it }, front, { front = it }, spot, liveAwake)
-                }
+                Live(list, team, step, map, about, picked, { picked = it }, front, { front = it }, spot, liveAwake)
             }
         }
     }
 }
 
-/** Live: what needs the owner, the map, what runs and what finished (or, a node picked, what goes through it). */
+/**
+ * What needs the owner, what runs, the map, and what finished (or, a node picked, what goes through it: under the map,
+ * which stays where it was tapped).
+ */
 @Composable
 private fun Live(
     list: List<Need>,
@@ -216,6 +184,8 @@ private fun Live(
     }
     if (model.isDemo) Demo()
     if (list.isNotEmpty()) NeedsDeck(list, team, step, front, setFront)
+    RunningTiles(team.running, paused = !awake)
+    if (team.running.isEmpty() && team.finished.isEmpty() && team.waiting.isEmpty() && team.failed.isEmpty() && model.machines.isNotEmpty()) First()
     Box(Modifier.padding(horizontal = 16.dp)) {
         LinkMapView(
             map, picked?.let { map.touched(it, team.waiting + team.failed + team.running + team.finished) },
@@ -223,13 +193,7 @@ private fun Live(
         )
     }
     val node = picked?.let { p -> (map.senders + map.environments).firstOrNull { it.id == p } }
-    if (node != null) {
-        Through(node, team) { setPicked(null) }
-    } else {
-        RunningTiles(team.running, paused = !awake)
-        Finished(team)
-        if (team.running.isEmpty() && team.finished.isEmpty() && team.waiting.isEmpty() && team.failed.isEmpty() && model.machines.isNotEmpty()) First()
-    }
+    if (node != null) Through(node, team) { setPicked(null) } else Finished(team)
 }
 
 /** The nodes of the map a need is about, and its session's line. */
@@ -293,7 +257,7 @@ private fun Finished(team: TeamState) {
     }
 }
 
-/** Every session through the node picked, in place of what runs and what finished. */
+/** Every session through the node picked, in place of what finished. */
 @Composable
 private fun Through(node: LinkMap.Node, team: TeamState, showAll: () -> Unit) {
     val model = LocalModel.current

@@ -4,6 +4,7 @@ package hermesh.relay.v1;
 
 import "google/protobuf/timestamp.proto";
 import "hermesh/identity/v1/identity.proto";
+import "hermesh/publish/v1/publish.proto";
 
 // ---------------------------------------------------------------------------
 // Connection setup (WSS /v1/connect), exchanged as length-prefixed frames
@@ -113,6 +114,9 @@ message GetInfoResponse {
   // Invites to share can also go by email (InviteShareByEmail): the hosted
   // center sends them.
   bool share_by_email = 11;
+  // The owner's sessions can be published on a web page (PublishService,
+  // docs/session-web-share.md): only a hosted center has the page.
+  bool publish_sessions = 12;
 }
 
 message AckEraseRequest {
@@ -669,6 +673,8 @@ message OwnerUpdate {
   ListSharedWithMeResponse shared_with_me = 6;
   // Unset where the relay sends no notifications.
   Activity activity = 7;
+  // Unset where the relay publishes no sessions.
+  hermesh.publish.v1.ListPublishedSessionsResponse published_sessions = 8;
 }
 
 // Person is how the relay's operator knows another owner: by the account

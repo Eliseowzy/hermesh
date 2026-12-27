@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>分享 · Hermesh Demo</title>
+<style>
+@font-face{font-family:"Google Sans Flex";src:url("../apps/desktop/src/renderer/src/assets/fonts/google-sans-flex.ttf") format("truetype");font-weight:100 1000;font-stretch:25% 151%;font-display:swap}
+/* Values from apps/desktop/src/renderer/src/styles/app.css and share/share.css, as docs/share-panel-refine-demo.html has them. */
+:root{--ease:cubic-bezier(.2,0,0,1);--font:"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,monospace}
+[data-theme=dark]{
+  color-scheme:dark;
+  --page:#0d0e12;--page-fg:#ececf1;--page-fg2:#9a9ca8;--page-card:#16171b;--page-bd:rgba(255,255,255,.08);
+  --win:#1e1e21;--web:#111113;--l1:rgba(255,255,255,.88);--l2:rgba(255,255,255,.58);--l3:rgba(255,255,255,.38);--l4:rgba(255,255,255,.14);
+  --sep:rgba(255,255,255,.09);--fill:rgba(255,255,255,.05);--fill2:rgba(255,255,255,.085);
+  --accent:#4a66ff;--accent-t:#8fa2ff;--accent-bg:rgba(91,121,255,.16);--green:#3fcf86;--orange:#ffab3d;--red:#ff6670;
+  --btn:rgba(255,255,255,.12);--btn-sh:0 0 0 .5px rgba(255,255,255,.08);--field:rgba(255,255,255,.035);--field-bd:rgba(255,255,255,.15);
+  --menu:#2c2c30;--menu-bd:rgba(255,255,255,.12);--scrim:rgba(0,0,0,.44);
+  --bub:linear-gradient(160deg,#27304d,#242a43);--bub-fg:#eef1fa;--code:#161619;--add:rgba(63,207,134,.12);--add-fg:#5fe0a0;--del:rgba(255,102,112,.11);--del-fg:#ff8c94;
+  --a0:#22e1c9;--a1:#3e7bff;--a2:#7b61ff;--beam:.6;--blend:plus-lighter;
+}
+[data-theme=light]{
+  color-scheme:light;
+  --page:#e8eaf0;--page-fg:#1b1c22;--page-fg2:#5d5f6a;--page-card:#fff;--page-bd:rgba(0,0,0,.08);
+  --win:#fff;--web:#fff;--l1:rgba(0,0,0,.86);--l2:rgba(0,0,0,.56);--l3:rgba(0,0,0,.42);--l4:rgba(0,0,0,.14);
+  --sep:rgba(0,0,0,.075);--fill:rgba(0,0,0,.04);--fill2:rgba(0,0,0,.075);
+  --accent:#3d5bff;--accent-t:#2d4ae6;--accent-bg:rgba(61,91,255,.10);--green:#17924f;--orange:#b86208;--red:#d7333f;
+  --btn:#fff;--btn-sh:0 0 0 .5px rgba(0,0,0,.14),0 1px 1.5px rgba(0,0,0,.08);--field:#fff;--field-bd:rgba(0,0,0,.18);
+  --menu:#f8f8fa;--menu-bd:rgba(0,0,0,.10);--scrim:rgba(0,0,0,.24);
+  --bub:linear-gradient(160deg,#e7edff,#e4e8ff);--bub-fg:#182038;--code:#f3f4f7;--add:rgba(23,146,79,.10);--add-fg:#127443;--del:rgba(215,51,63,.08);--del-fg:#b0232f;
+  --a0:#0891b2;--a1:#2f6bf0;--a2:#6d3cf0;--beam:.72;--blend:multiply;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--page-fg);font:14px/1.5 var(--font);-webkit-font-smoothing:antialiased;padding:26px 24px 60px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2,h3,p{margin:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ic.sm{width:14px;height:14px}
+
+/* The demo's own page */
+.wrap{max-width:1320px;margin:0 auto}
+.top{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;margin-bottom:20px}
+.top h1{font-size:18px;font-weight:650;margin-right:auto}
+.pick{display:flex;gap:2px;flex-wrap:wrap;background:var(--page-card);border:1px solid var(--page-bd);border-radius:9px;padding:2px}
+.pick button{border:0;background:none;padding:4px 11px;border-radius:7px;font-size:12.5px;color:var(--page-fg2);white-space:nowrap}
+.pick button.on{background:var(--fill2);color:var(--page-fg)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+@media (max-width:1000px){.two{grid-template-columns:minmax(0,1fr)}}
+.cap{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;min-height:32px;font-size:12.5px;color:var(--page-fg2);margin-bottom:8px}
+.cap b{color:var(--page-fg);font-weight:600}
+.frame{position:relative;height:760px;border-radius:12px;background:var(--win);color:var(--l1);box-shadow:0 0 0 .5px var(--menu-bd),0 14px 44px rgba(0,0,0,.16);overflow:hidden;display:flex;flex-direction:column;font-size:13px;line-height:1.38}
+.dots{display:flex;gap:7px;flex:none}
+.dots i{width:11px;height:11px;border-radius:50%;background:var(--l4)}
+
+/* The app */
+.bar{height:46px;flex:none;display:flex;align-items:center;gap:12px;padding:0 10px 0 14px;border-bottom:.5px solid var(--sep)}
+.bar .tt{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb{height:26px;min-width:26px;padding:0;border:0;border-radius:8px;background:none;color:var(--l2);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.tb:hover,.tb[aria-expanded=true]{background:var(--fill2);color:var(--l1)}
+.chip{height:26px;padding:0 9px;border:0;border-radius:999px;background:none;font-size:12px;color:var(--l2);display:inline-flex;align-items:center;gap:5px;flex:none}
+.chip:hover{background:var(--fill2);color:var(--l1)}
+.cnt{min-width:16px;height:16px;padding:0 5px;border-radius:8px;background:color-mix(in srgb,var(--orange) 16%,transparent);color:var(--orange);font-size:10.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
+.scroll{flex:1;min-height:0;overflow-y:auto}
+.talk{padding:18px 22px 24px}
+.composer{flex:none;margin:0 16px 14px;display:flex;align-items:center;gap:8px;border-radius:13px;background:var(--field);box-shadow:inset 0 0 0 .5px var(--field-bd);padding:7px 7px 7px 14px}
+.composer input{all:unset;flex:1;min-width:0;font-size:13.5px}
+.composer input::placeholder,.in input::placeholder{color:var(--l3)}
+.composer:focus-within{box-shadow:inset 0 0 0 1px var(--accent),0 0 0 3px var(--accent-bg)}
+
+/* A conversation, in the app and on the page */
+.um{margin:0 0 14px auto;width:fit-content;max-width:82%;background:var(--bub);color:var(--bub-fg);border-radius:16px;padding:9px 15px;font-size:14px;line-height:1.6}
+.am{font-size:14px;line-height:1.68;margin:0 0 26px}
+.am p+p,.am p+figure,.am figure+p{margin-top:10px}
+.am code{font-family:var(--mono);font-size:.88em;background:var(--fill2);border-radius:4px;padding:1px 5px}
+.am figure{margin-left:0;margin-right:0;border-radius:12px;background:var(--fill);padding:14px 16px}
+.am figcaption{font-size:12px;color:var(--l2);margin-bottom:10px}
+.brow{display:grid;grid-template-columns:64px 1fr 44px;align-items:center;gap:10px;font-size:12px;line-height:22px}
+.brow i{display:block;height:10px;border-radius:3px;background:var(--accent)}
+.brow span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--l2)}
+.work{margin:0 0 12px;font-size:12.5px;color:var(--l2)}
+.work>summary,.work.flat{display:flex;align-items:center;gap:6px;line-height:20px}
+.work>summary{list-style:none;cursor:pointer;width:fit-content;border-radius:6px}
+.work>summary::-webkit-details-marker{display:none}
+.work>summary:hover{color:var(--l1)}
+.work>summary .ic:last-child{transition:transform .15s}
+.work[open]>summary .ic:last-child{transform:rotate(90deg)}
+.cmd,.dif{margin-top:8px;border-radius:9px;background:var(--code);box-shadow:inset 0 0 0 .5px var(--sep);font:12px/1.6 var(--mono);color:var(--l1);overflow:hidden}
+.cmd pre,.dif pre{margin:0;padding:9px 12px;overflow-x:auto;font:inherit;white-space:pre}
+.cmd pre span{color:var(--l2)}
+.dif h4{margin:0;padding:7px 12px;font:500 12px/1.5 var(--mono);border-bottom:.5px solid var(--sep)}
+.dif pre{padding:6px 0}
+.dif pre div{padding:0 12px}
+.dif .a{background:var(--add);color:var(--add-fg)}
+.dif .d{background:var(--del);color:var(--del-fg)}
+
+/* The app's sheet, button, menu and toast */
+.scrim{position:absolute;inset:0;z-index:4;background:var(--scrim);display:flex;align-items:flex-start;justify-content:center;padding:54px 16px 16px}
+/* Only what was not there before fades in: every click draws the window again. */
+.in-now{animation:fade .14s var(--ease)}
+.sheet{width:100%;max-width:480px;max-height:100%;overflow-y:auto;background:var(--win);border-radius:18px;box-shadow:0 0 0 .5px var(--menu-bd),0 20px 60px rgba(0,0,0,.35);padding:22px 24px 18px}
+.hd{display:flex;align-items:flex-start;gap:12px}
+.hd>div{flex:1;min-width:0}
+.sheet h3{font-size:15px;line-height:20px;font-weight:600}
+.ses{font-size:12px;line-height:17px;color:var(--l2);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd .tb{margin:-3px -6px 0 0;color:var(--l3)}
+.sub{margin-top:6px;font-size:13px;line-height:1.6;color:var(--l2)}
+.foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:16px}
+.foot .left{margin-right:auto;margin-left:-8px}
+.btn{height:26px;padding:0 13px;border-radius:999px;border:0;background:var(--btn);box-shadow:var(--btn-sh);font-size:13px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;color:var(--l1);flex:none}
+.btn:hover{filter:brightness(1.06)}
+.btn.primary{background:var(--accent);color:#fff;box-shadow:none}
+.btn.destructive{background:var(--red);color:#fff;box-shadow:none}
+.btn.s{font-size:12px;font-weight:500}
+.btn:disabled{opacity:.42;pointer-events:none}
+.quiet{height:24px;padding:0 8px;border:0;border-radius:7px;background:none;font-size:12px;color:var(--l2);flex:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.quiet:hover{background:var(--fill2);color:var(--l1)}
+.quiet.red{color:var(--red)}
+.lab{font-size:12px;color:var(--l2);margin:16px 0 7px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--fill2);border-radius:9px;padding:2px;gap:2px}
+.seg button{height:28px;border:0;border-radius:7px;background:none;font-size:13px;color:var(--l2);display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.seg button[aria-checked=true]{background:var(--btn);box-shadow:var(--btn-sh);color:var(--l1);font-weight:500}
+.hint{font-size:12px;line-height:17px;color:var(--l2);margin-top:7px}
+.say{margin-top:12px;border-radius:12px;background:var(--fill);padding:11px 13px;font-size:12px;line-height:1.6;color:var(--l2)}
+.say b{display:block;font-size:13px;color:var(--l1);font-weight:600}
+.card{display:flow-root;margin-top:16px;border-radius:12px;background:var(--field);box-shadow:inset 0 0 0 .5px var(--field-bd)}
+.in{display:flex;align-items:center;gap:8px;height:42px;padding:0 8px 0 13px}
+.in+.in{border-top:.5px solid var(--sep)}
+.in input{all:unset;flex:1;min-width:0;font-size:13px}
+.url{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:all}
+.ok{color:var(--green)}
+.go{color:var(--accent-t)}
+.go:hover{color:var(--accent-t)}
+.list{margin-top:8px}
+.p{display:flex;align-items:center;gap:12px;min-height:50px}
+.p .t{flex:1;min-width:0;line-height:17px;padding:5px 0}
+.p .n{display:flex;align-items:baseline;gap:7px;font-weight:500}
+.p .n span{flex:none;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p .n small{min-width:0;font-size:12px;font-weight:400;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p .d{font-size:12px;color:var(--l2);margin-top:1px}
+.p.wait .n{font-weight:400}
+.p .end{font-size:12px;color:var(--l2);padding-right:8px}
+.p .acts{display:flex;gap:4px;align-items:center}
+.av{width:32px;height:32px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-size:13px;font-weight:500;flex:none}
+.av.sm{width:24px;height:24px;font-size:11px}
+.av.lg{width:44px;height:44px;font-size:18px}
+.av.mail{background:none;color:var(--l3);box-shadow:inset 0 0 0 1px var(--l4)}
+.snap{display:flex;align-items:center;gap:4px;margin-top:10px;padding-top:12px;border-top:.5px solid var(--sep)}
+.snap .t{flex:1;min-width:0;line-height:17px}
+.snap .t small{display:block;font-size:12px;color:var(--l2)}
+.snap .new{color:var(--orange)}
+.menu{position:absolute;z-index:3;top:42px;right:10px;width:200px;background:var(--menu);border-radius:10px;box-shadow:0 0 0 .5px var(--menu-bd),0 12px 36px rgba(0,0,0,.3);padding:5px}
+.menu button{display:flex;align-items:center;gap:8px;width:100%;height:28px;border:0;background:none;text-align:left;padding:0 8px;border-radius:6px;font-size:13px}
+.menu button:hover,.menu button:focus-visible{background:var(--accent);color:#fff;outline:0}
+.menu hr{border:0;border-top:.5px solid var(--sep);margin:5px 8px}
+.toast{position:absolute;z-index:9;left:50%;bottom:22px;transform:translateX(-50%);max-width:calc(100% - 32px);background:var(--menu);box-shadow:0 0 0 .5px var(--menu-bd),0 10px 30px rgba(0,0,0,.25);border-radius:12px;padding:9px 14px;font-size:13px;line-height:1.45}
+
+/* The browser and the page */
+.chrome{height:46px;flex:none;display:flex;align-items:center;gap:14px;padding:0 14px;border-bottom:.5px solid var(--sep);background:var(--win)}
+.addr{flex:1;min-width:0;height:28px;border-radius:999px;background:var(--fill);display:flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;font-size:12px;color:var(--l2)}
+.addr span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#web{background:var(--web)}
+#web.phone{width:390px;max-width:100%;margin:0 auto;border-radius:26px}
+.site{display:flex;align-items:center;gap:8px;height:52px;padding:0 22px;border-bottom:.5px solid var(--sep)}
+.site b{font-size:14px;font-weight:600}
+.site .r{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--l2)}
+.doc{max-width:680px;margin:0 auto;padding:30px 22px 34px}
+.doc h2{font-size:22px;line-height:1.35;font-weight:650;text-wrap:balance}
+.by{display:flex;align-items:center;gap:8px;margin:10px 0 28px;font-size:12.5px;color:var(--l2)}
+.mid{min-height:calc(100% - 52px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px 26px 70px}
+.mid .big{width:30px;height:30px;color:var(--l3);margin-bottom:14px}
+.mid h2{font-size:18px;font-weight:600}
+.mid p{max-width:330px;margin:8px 0 18px;font-size:13px;line-height:1.65;color:var(--l2)}
+.mid .btn{height:34px;padding:0 20px;font-size:13.5px}
+.asme{display:flex;align-items:center;gap:8px;margin-top:22px;font-size:12px;color:var(--l2)}
+.mark{width:20px;height:20px;overflow:visible;isolation:isolate}
+.mark path{stroke-width:12;stroke-linecap:round;fill:none;opacity:var(--beam);mix-blend-mode:var(--blend)}
+
+/* Notes under the demo */
+.notes{margin-top:34px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:26px 40px}
+.notes h2{font-size:14px;font-weight:650;margin-bottom:8px}
+.notes dl,.notes ol{margin:0;font-size:13px;line-height:1.65;color:var(--page-fg2)}
+.notes dt{color:var(--page-fg);font-weight:550}
+.notes dd{margin:0 0 9px}
+.notes ol{padding-left:20px}
+.notes li{margin-bottom:6px}
+@keyframes fade{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>分享</h1>
+    <div class="pick" id="states" role="group" aria-label="跳到一个状态">
+      <button data-s="none">还没分享</button><button data-s="people">指定的人</button><button data-s="ask">有人申请</button><button data-s="stale">有新对话</button><button data-s="public">所有人</button><button data-s="stopped">已停止</button>
+    </div>
+    <div class="pick" id="theme" role="group" aria-label="外观"><button data-t="light">浅色</button><button data-t="dark">深色</button></div>
+  </div>
+  <div class="two">
+    <section>
+      <div class="cap"><span><b>周然的 Hermesh</b>　可以点 ⋯，也可以继续发消息</span></div>
+      <div class="frame" id="app"></div>
+    </section>
+    <section>
+      <div class="cap">
+        <span class="pick" id="viewer" role="group" aria-label="谁在看"><button data-v="">未登录</button><button data-v="lin">林夏</button><button data-v="wang">王磊</button><button data-v="chen">陈默</button></span>
+        <span class="pick" id="size" role="group" aria-label="网页大小"><button data-z="">电脑</button><button data-z="phone">手机</button></span>
+      </div>
+      <div class="frame" id="web"></div>
+    </section>
+  </div>
+  <div class="notes">
+    <section>
+      <h2>可以这样走一遍</h2>
+      <ol>
+        <li>左边点 ⋯ 里的「分享…」，再点「创建链接」。</li>
+        <li>右边切到「王磊」，点「申请查看」；左边会出现申请，点「允许」。</li>
+        <li>在左边输入 chenmo@example.com 并添加，右边切到「陈默」，不用申请就能看。</li>
+        <li>左边切到「所有人」，右边切到「未登录」，也能打开。</li>
+        <li>左边再发一条消息，右边的页面不变；点「更新」后才有。</li>
+      </ol>
+    </section>
+    <section>
+      <h2>细节规则</h2>
+      <dl>
+        <dt>内容固定，所有人看到的一样</dt><dd>对话和回复里的图片。命令只写运行了几条，代码只写改了几个文件，都不带内容。</dd>
+        <dt>默认只给指定的人看</dt><dd>名单为空时只有自己能打开。切到「所有人」要再确认一次，切回来不用。</dd>
+        <dt>名单在切换时保留</dt><dd>切到「所有人」后名单不生效，也不丢；切回来继续有效。</dd>
+        <dt>没有权限时不透露内容</dt><dd>页面和链接预览都不显示标题，也不显示是谁分享的。</dd>
+        <dt>只填了邮箱的人，不显示昵称</dt><dd>对方打开过才显示昵称和头像，否则能用来试探某个邮箱是否注册。</dd>
+        <dt>移除和停止</dt><dd>对方已经打开的页面，回到那个标签页或刷新时失效；看过和保存过的内容收不回。</dd>
+        <dt>停止后再分享</dt><dd>生成新的链接，旧链接不会恢复。</dd>
+      </dl>
+    </section>
+  </div>
+</div>
+<script>
+const I={
+  more:'<circle cx="3.6" cy="8" r="1.15" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.15" fill="currentColor" stroke="none"/><circle cx="12.4" cy="8" r="1.15" fill="currentColor" stroke="none"/>',
+  x:'<path d="M4.3 4.3l7.4 7.4M11.7 4.3l-7.4 7.4"/>',check:'<path d="M3.4 8.4l3 3 6.2-6.8"/>',chevR:'<path d="M6.3 4.5L9.8 8l-3.5 3.5"/>',
+  persons:'<circle cx="6" cy="5.6" r="2.3"/><path d="M1.8 13.4c.5-2.2 2.2-3.4 4.2-3.4s3.7 1.2 4.2 3.4"/><circle cx="11.2" cy="6.2" r="1.9"/><path d="M11.4 10c1.6.1 2.6 1.1 3 3"/>',
+  globe:'<circle cx="8" cy="8" r="5.8"/><path d="M2.2 8h11.6M8 2.2c1.7 1.6 2.5 3.6 2.5 5.8S9.700 12.200 8 13.800C6.300 12.200 5.500 10.200 5.500 8S6.300 3.800 8 2.200z"/>',
+  mail:'<rect x="2" y="3.4" width="12" height="9.2" rx="1.6"/><path d="M2.6 4.4L8 8.6l5.4-4.2"/>',
+  lock:'<rect x="3.2" y="7" width="9.600" height="6.800" rx="1.600"/><path d="M5.300 7V5.200a2.700 2.700 0 0 1 5.400 0V7"/>',
+  link:'<path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.8.8M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.8-.8"/>',
+  branch:'<circle cx="4.8" cy="3.8" r="1.5"/><circle cx="4.8" cy="12.2" r="1.5"/><circle cx="11.2" cy="5.4" r="1.5"/><path d="M4.8 5.3v5.4M11.2 6.9c0 2.4-2.2 3-6.4 3.7"/>',
+  pin:'<path d="M6 2.4h4l-.6 3.4 2 2v1H3.6v-1l2-2z"/><path d="M8 8.8v4.8"/>',edit:'<path d="M10.6 2.7l2.7 2.7-7.6 7.6-3.2.5.5-3.2z"/>',
+  terminal:'<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M4.6 6.3l2 1.7-2 1.7M8.2 10h3.2"/>',
+  up:'<path d="M8 13V3.400M4 7.300l4-4 4 4"/>'};
+const ic=(n,c="")=>`<svg class="ic ${c}" viewBox="0 0 16 16" aria-hidden="true">${I[n]}</svg>`;
+const esc=(s)=>String(s).replace(/[&<>"]/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+const $=(s,r=document)=>r.querySelector(s);
+const mailOk=(s)=>/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(s.trim());
+
+// The mark (packages/ui/src/mark.tsx): three beams, each 10 off the centre.
+const MARK=(()=>{
+  const b=[0,1,2].map((i)=>{const a=i*Math.PI/3,x=Math.cos(a),y=Math.sin(a),mx=-y*10,my=x*10;return `<path stroke="var(--a${i})" d="M${mx-x*37} ${my-y*37}L${mx+x*37} ${my+y*37}"/>`;});
+  return `<svg class="mark" viewBox="-54 -44 100 100" aria-hidden="true">${b.join("")}</svg>`;
+})();
+
+// ---- The conversation ----
+const TITLE="登录页在手机上打开慢";
+const ME={name:"周然",color:"#6f7f9e"};
+const V={
+  lin:{name:"林夏",color:"#7b9384",email:"linxia@example.com",by:"GitHub · l***@example.com",collab:true},
+  wang:{name:"王磊",color:"#8a7fa0",email:"wanglei@example.com",by:"Apple · 隐藏邮箱"},
+  chen:{name:"陈默",color:"#a08e74",email:"chenmo@example.com",by:"Google · c***@example.com"}};
+const ROUNDS=[
+  {q:"登录页在手机上要等三秒多才出来，帮我看看慢在哪里。",
+   cmds:[["pnpm build --profile","login    412 kB\nvendor   238 kB\n✓ built in 6.1s"],["node scripts/trace-login.mjs --device phone","字体    1.4 s\n脚本    1.1 s\n渲染    0.4 s\n接口    0.3 s"]],
+   a:`<p>从打开到能看见内容要 3.2 秒，其中 2.5 秒花在字体和脚本上，接口不是瓶颈。</p><figure><figcaption>打开登录页的耗时（手机，4G）</figcaption>${[["字体",1.4],["脚本",1.1],["渲染",.4],["接口",.3]].map(([n,v])=>`<div class="brow"><span>${n}</span><i style="width:${v/1.4*100}%"></i><span>${v} s</span></div>`).join("")}</figure><p>建议先改两处：字体加载完之前先用系统字体显示；把只有注册才用到的代码拆出去。</p>`},
+  {q:"先改这两处，别动登录逻辑。",
+   cmds:[["pnpm test login","✓ 18 passed (2.3s)"],["node scripts/trace-login.mjs --device phone","脚本    0.5 s\n渲染    0.4 s\n接口    0.3 s"]],
+   files:[["web/login/fonts.css",["d|  font-display: block;","a|  font-display: swap;"]],["web/login/index.ts",["d|import { SignUp } from \"./signup\";","a|const SignUp = lazy(() => import(\"./signup\"));"]]],
+   a:`<p>改好了，登录逻辑没有动，18 个登录测试都通过。</p><p>打开时间从 3.2 秒降到 1.2 秒。字体改用 <code>font-display: swap</code>，注册页的代码改成用到时才加载。</p>`}];
+const LATER=`<p>加好了。登录页的脚本超过 200 kB 时，构建会失败并列出是哪个文件变大了。</p>`;
+
+// In the app the commands and changes open; on the page they are only counted.
+const work=(r,full)=>{
+  const bits=[];
+  if(r.cmds) bits.push(`运行了 ${r.cmds.length} 条命令`);
+  if(r.files) bits.push(`改了 ${r.files.length} 个文件`);
+  if(!bits.length) return "";
+  const inside=(full&&r.cmds?r.cmds.map(([c,o])=>`<div class="cmd"><pre>$ ${esc(c)}\n<span>${esc(o)}</span></pre></div>`).join(""):"")
+    +(full&&r.files?r.files.map(([f,ls])=>`<div class="dif"><h4>${f}</h4><pre>${ls.map((l)=>`<div class="${l[0]}">${l[0]==="a"?"+":"-"} ${esc(l.slice(2))}</div>`).join("")}</pre></div>`).join(""):"");
+  const line=`${ic("terminal","sm")}${bits.join("，")}`;
+  return inside?`<details class="work"><summary>${line}${ic("chevR","sm")}</summary>${inside}</details>`:`<div class="work flat">${line}</div>`;
+};
+const talk=(rounds,full)=>rounds.map((r)=>`<div class="um">${esc(r.q)}</div>${work(r,full)}<div class="am">${r.a}</div>`).join("");
+
+// ---- State ----
+let S,theme="light",viewer="",size="",toastT;
+const clock=()=>new Date().toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit",hour12:false});
+const newId=()=>{const a="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";return Array.from(crypto.getRandomValues(new Uint8Array(22)),(b)=>a[b%a.length]).join("");};
+const fresh=()=>({rounds:[...ROUNDS],mode:"people",pub:null,url:"",sheet:"",menu:false,copied:false,email:"",toast:""});
+const share=(o={})=>({mode:"people",count:2,at:"14:32",id:newId(),people:[{email:V.lin.email,who:"lin",seen:"10 分钟前"}],asks:[],declined:[],...o});
+const more=()=>({q:"加一条检查，防止以后又变慢。",cmds:[["pnpm build","✓ login 174 kB / 200 kB"]],a:LATER});
+const presets={
+  none:()=>{viewer="";},
+  people:()=>{S.pub=share();S.sheet="main";viewer="lin";},
+  ask:()=>{S.pub=share({asks:["wang"]});S.sheet="main";viewer="wang";},
+  stale:()=>{S.pub=share();S.rounds.push(more());S.sheet="main";viewer="lin";},
+  public:()=>{S.pub=share({mode:"public"});S.sheet="main";viewer="";},
+  stopped:()=>{S.url=newId();viewer="lin";}};
+function go(k){
+  S=fresh();presets[k]();
+  if(S.pub) S.url=S.pub.id;
+  document.querySelectorAll("#states button").forEach((b)=>b.classList.toggle("on",b.dataset.s===k));
+  draw();
+}
+const say=(t)=>{S.toast=t;clearTimeout(toastT);toastT=setTimeout(()=>{S.toast="";$(".toast")?.remove();},3600);};
+
+// ---- The page, as its reader has it ----
+const av=(p,c="")=>`<span class="av ${c}" style="background:${p.color}">${esc(p.name[0])}</span>`;
+const page=(o)=>`<div class="doc"><h2>${TITLE}</h2><div class="by">${av(ME,"sm")}<span>${ME.name} 分享 · 内容截至今天 ${o.at}</span></div>
+  ${talk(S.rounds.slice(0,o.count))}</div>`;
+const site=(who)=>`<div class="site">${MARK}<b>Hermesh</b><div class="r">${who?`${esc(who.name)}${av(who,"sm")}`:`<button class="quiet" data-w="login">登录</button>`}</div></div>`;
+const mid=(icon,h,p,rest="")=>`<div class="mid">${icon?`<svg class="ic big" viewBox="0 0 16 16" aria-hidden="true">${I[icon]}</svg>`:""}<h2>${h}</h2><p>${p}</p>${rest}</div>`;
+const canSee=(id)=>S.pub&&(S.pub.mode==="public"||S.pub.people.some((p)=>p.who===id&&id));
+function webBody(){
+  const me=V[viewer],pub=S.pub&&S.pub.id===S.url?S.pub:null;
+  if(!S.url) return mid("globe","还没有链接","左边创建分享后，这里会打开对方看到的页面。");
+  if(!pub) return site(me)+mid("link","这个链接已失效","分享已停止，或者链接不完整。需要的话，请让对方重新分享。");
+  if(canSee(viewer)) return site(me)+page(pub);
+  if(!me) return site()+mid("lock","登录后查看","这个页面只对指定的人开放。",`<button class="btn primary" data-w="login">登录</button>`);
+  const as=`<div class="asme">${av(me,"sm")}<span>当前账号：${esc(me.name)}</span><button class="quiet" data-w="logout">换一个账号</button></div>`;
+  if(pub.asks.includes(viewer)) return site(me)+mid("mail","已申请，等待对方同意","同意后，这个页面会自动打开，你也会收到一封邮件。",as);
+  if(pub.declined.includes(viewer)) return site(me)+mid("lock","申请没有通过","如果需要查看，请直接联系给你链接的人。",as);
+  return site(me)+mid("lock","你还没有查看权限","可以向分享的人申请。对方会看到你的昵称、头像和登录方式。",`<button class="btn primary" data-w="ask">申请查看</button>${as}`);
+}
+
+// ---- The panel ----
+const head=(t,close=true)=>`<div class="hd"><div><h3 id="sheet-t">${t}</h3><div class="ses">${TITLE}</div></div>${close?`<button class="tb" data-a="close" aria-label="关闭">${ic("x")}</button>`:""}</div>`;
+const seg=(m)=>`<div class="seg" role="radiogroup" aria-label="谁可以看"><button role="radio" aria-checked="${m==="people"}" data-a="mode" data-m="people">${ic("lock","sm")}指定的人</button><button role="radio" aria-checked="${m==="public"}" data-a="mode" data-m="public">${ic("globe","sm")}所有人</button></div>
+  <div class="hint">${m==="people"?"对方需要登录，并且在你的名单里。":"有链接就能打开，不用登录。"}</div>`;
+const notice=(m)=>`<div class="say"><b>会话内容会保存到 Hermesh 服务器</b>${m==="public"?"有链接的任何人都能查看":"名单里的人能查看"}，Hermesh 服务器也能读取。之后的新对话不会自动加入，你可以随时停止分享。</div>`;
+function people(){
+  const p=S.pub;
+  if(p.mode==="public") return p.people.length?`<div class="hint" style="margin-top:12px">名单里的 ${p.people.length} 人已保留，切回「指定的人」后继续有效。</div>`:"";
+  return `<div class="list">
+  ${p.asks.map((id)=>`<div class="p">${av(V[id])}<div class="t"><div class="n"><span>${V[id].name}</span><small>${V[id].by}</small></div><div class="d">申请查看</div></div><div class="acts"><button class="quiet" data-a="decline" data-id="${id}">拒绝</button><button class="btn primary s" data-a="allow" data-id="${id}">允许</button></div></div>`).join("")}
+  <div class="p">${av(ME)}<div class="t"><div class="n"><span>${ME.name}（你）</span></div></div><span class="end">拥有者</span></div>
+  ${p.people.map((x,i)=>x.who&&x.seen?`<div class="p">${av(V[x.who])}<div class="t"><div class="n"><span>${V[x.who].name}</span></div><div class="d">${x.seen==="now"?"刚刚看过":"上次查看："+x.seen}</div></div><button class="quiet" data-a="remove" data-i="${i}">移除</button></div>`
+    :`<div class="p wait"><span class="av mail">${ic("mail","sm")}</span><div class="t"><div class="n"><span>${esc(x.email)}</span></div><div class="d">邮件已发送，还没有打开过</div></div><button class="quiet" data-a="remove" data-i="${i}">移除</button></div>`).join("")}</div>`;
+}
+function sheet(){
+  const p=S.pub,n=p?S.rounds.length-p.count:0;
+  if(S.sheet==="new") return `${head("分享")}<div class="lab">谁可以看</div>${seg(S.mode)}${notice(S.mode)}
+    <div class="foot"><button class="btn" data-a="close">取消</button><button class="btn primary" data-a="create">创建链接</button></div>`;
+  if(S.sheet==="public") return `<h3 id="sheet-t">让所有人都能查看？</h3><p class="sub">有链接的任何人都能打开，不用登录，链接也可能被转发。${p.asks.length?`正在等待的 ${p.asks.length} 个申请会一并关闭。`:""}</p>
+    <div class="foot"><button class="btn" data-a="back">取消</button><button class="btn primary" data-a="publicGo">所有人可见</button></div>`;
+  if(S.sheet==="stop") return `<h3 id="sheet-t">停止分享？</h3><p class="sub">链接会失效，服务器上的副本会删除。别人已经看过或保存的内容收不回。再次分享会生成新的链接。</p>
+    <div class="foot"><button class="btn" data-a="back">取消</button><button class="btn destructive" data-a="stopGo">停止分享</button></div>`;
+  return `${head("分享")}
+    <div class="card"><div class="in"><span class="url">hermesh.io/share/${p.id}</span><button class="quiet go" data-a="copy">${S.copied?`<span class="ok">${ic("check","sm")}</span>已拷贝`:`${ic("link","sm")}拷贝链接`}</button></div></div>
+    <div class="lab">谁可以看</div>${seg(p.mode)}
+    ${p.mode==="people"?`<form class="card" style="margin-top:12px" data-f="add"><div class="in"><input type="email" id="mail" placeholder="对方的邮箱" aria-label="对方的邮箱" value="${esc(S.email)}" autocomplete="off"><button class="btn s ${mailOk(S.email)?"primary":""}" id="add" ${mailOk(S.email)?"":"disabled"}>添加</button></div></form>`:""}
+    ${people()}
+    <div class="snap"><div class="t">内容截至今天 ${p.at}${n>0?`<small class="new">之后有 ${n} 轮新对话</small>`:""}</div>${n>0?`<button class="quiet go" data-a="update">更新</button>`:""}<button class="quiet red" data-a="stop">停止分享…</button></div>`;
+}
+function drawApp(){
+  const asks=S.pub?.mode==="people"?S.pub.asks.length:0;
+  const had=[".scrim",".menu",".toast"].filter((c)=>$("#app "+c));
+  const keep=$("#app .scroll")?.scrollTop??0,panel=$("#app .sheet")?.scrollTop??0;
+  $("#app").innerHTML=`
+    <div class="bar"><div class="dots"><i></i><i></i><i></i></div><div class="tt">${TITLE}</div>
+      ${S.pub?`<button class="chip" data-a="open" title="分享">${ic(S.pub.mode==="public"?"globe":"lock","sm")}已分享${asks?`<span class="cnt" aria-label="${asks} 个申请">${asks}</span>`:""}</button>`:""}
+      <button class="tb" data-a="menu" aria-label="更多" aria-expanded="${S.menu}">${ic("more")}</button></div>
+    ${S.menu?`<div class="menu" role="menu"><button role="menuitem" data-a="na">${ic("persons")}邀请协作…</button><button role="menuitem" data-a="open">${ic("globe")}分享…</button><button role="menuitem" data-a="na">${ic("branch")}分叉会话</button><hr><button role="menuitem" data-a="na">${ic("pin")}置顶</button><button role="menuitem" data-a="na">${ic("edit")}重命名</button></div>`:""}
+    <div class="scroll" tabindex="0" aria-label="会话"><div class="talk">${talk(S.rounds,true)}</div></div>
+    <form class="composer" data-f="send"><input placeholder="继续对话" aria-label="继续对话"><button class="tb" aria-label="发送">${ic("up")}</button></form>
+    ${S.sheet?`<div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t">${sheet()}</div></div>`:""}
+    ${S.toast?`<div class="toast" role="status">${esc(S.toast)}</div>`:""}`;
+  for(const c of [".scrim",".menu",".toast"]) if(!had.includes(c)) $("#app "+c)?.classList.add("in-now");
+  $("#app .scroll").scrollTop=keep;
+  if($("#app .sheet")) $("#app .sheet").scrollTop=panel;
+}
+function draw(){
+  // Whoever opens the page while listed has seen it.
+  const seen=S.pub&&S.pub.id===S.url&&S.pub.mode==="people"&&S.pub.people.find((p)=>p.who===viewer);
+  if(seen) seen.seen="now";
+  drawApp();
+  $("#web").className=`frame ${size}`;
+  const at=$("#web .scroll")?.scrollTop??0;
+  $("#web").innerHTML=`<div class="chrome">${size?"":'<div class="dots"><i></i><i></i><i></i></div>'}<div class="addr">${ic("lock","sm")}<span>${S.url?"hermesh.io/share/"+S.url:"hermesh.io"}</span></div></div><div class="scroll" tabindex="0" aria-label="网页">${webBody()}</div>`;
+  $("#web .scroll").scrollTop=at;
+  document.querySelectorAll("#theme button").forEach((b)=>b.classList.toggle("on",b.dataset.t===theme));
+  document.querySelectorAll("#viewer button").forEach((b)=>b.classList.toggle("on",b.dataset.v===viewer));
+  document.querySelectorAll("#size button").forEach((b)=>b.classList.toggle("on",b.dataset.z===size));
+}
+
+// ---- What the buttons do ----
+const copy=()=>{S.copied=true;navigator.clipboard?.writeText("https://hermesh.io/share/"+S.pub.id).catch(()=>{});};
+const act={
+  menu(){S.menu=!S.menu;},
+  na(){S.menu=false;say("这一项不在这个原型里");},
+  open(){S.menu=false;S.copied=false;S.sheet=S.pub?"main":"new";if(!S.pub)S.mode="people";},
+  close(){S.sheet="";S.email="";},
+  back(){S.sheet="main";},
+  mode(b){
+    const m=b.dataset.m;
+    if(S.sheet==="new"){S.mode=m;return;}
+    if(m===S.pub.mode) return;
+    if(m==="public") S.sheet="public";
+    else{S.pub.mode="people";say("现在只有名单里的人能查看");}
+  },
+  publicGo(){S.pub.mode="public";S.pub.asks=[];S.sheet="main";say("有链接的人都能查看了");},
+  create(){S.pub=share({mode:S.mode,count:S.rounds.length,at:clock(),people:[]});S.url=S.pub.id;copy();S.sheet="main";say("链接已创建并拷贝");},
+  copy(){copy();},
+  update(){S.pub.count=S.rounds.length;S.pub.at=clock();say("已更新到最新内容");},
+  stop(){S.sheet="stop";},
+  stopGo(){S.pub=null;S.sheet="";say("已停止分享");},
+  allow(b){const id=b.dataset.id;S.pub.asks=S.pub.asks.filter((x)=>x!==id);S.pub.people.push({email:V[id].email,who:id,seen:"now"});say(`${V[id].name} 可以查看了`);},
+  decline(b){const id=b.dataset.id;S.pub.asks=S.pub.asks.filter((x)=>x!==id);S.pub.declined.push(id);say(`已拒绝 ${V[id].name} 的申请`);},
+  remove(b){
+    const [x]=S.pub.people.splice(+b.dataset.i,1),v=x.seen&&V[x.who];
+    say(v?.collab?`已移除 ${v.name}。对方仍是协作者，可以在 Hermesh 里查看这个会话`:`已移除 ${v?v.name:x.email}`);
+  }};
+$("#app").addEventListener("click",(e)=>{
+  const b=e.target.closest("[data-a]");
+  if(b){act[b.dataset.a](b);draw();return;}
+  if(S.menu&&!e.target.closest(".menu")){S.menu=false;draw();}
+});
+$("#app").addEventListener("input",(e)=>{
+  if(e.target.id!=="mail") return;
+  S.email=e.target.value;
+  const ok=mailOk(S.email),b=$("#add");
+  b.disabled=!ok;b.classList.toggle("primary",ok);
+});
+$("#app").addEventListener("submit",(e)=>{
+  e.preventDefault();
+  if(e.target.dataset.f==="send"){
+    const i=$("input",e.target),q=i.value.trim();
+    if(!q) return;
+    S.rounds.push({...more(),q});draw();
+    $("#app .scroll").scrollTop=1e6;$(".composer input").focus();
+    return;
+  }
+  const email=S.email.trim().toLowerCase();
+  if(!mailOk(email)) return;
+  // A hidden Apple address never matches the one typed: Wang Lei has to ask.
+  const who=Object.keys(V).find((k)=>V[k].email===email&&k!=="wang");
+  if(S.pub.people.some((p)=>p.email===email)) say("名单里已经有这个邮箱");
+  else{S.pub.people.push({email,who,seen:""});if(who){S.pub.asks=S.pub.asks.filter((x)=>x!==who);S.pub.declined=S.pub.declined.filter((x)=>x!==who);}say(`已添加，并发送邮件到 ${email}`);}
+  S.email="";draw();$("#mail").focus();
+});
+$("#web").addEventListener("click",(e)=>{
+  const w=e.target.closest("[data-w]")?.dataset.w;
+  if(!w) return;
+  if(w==="login") viewer="wang";
+  if(w==="logout") viewer="";
+  if(w==="ask"){S.pub.asks.push(viewer);say(`${V[viewer].name} 申请查看你的分享`);}
+  draw();
+});
+document.addEventListener("keydown",(e)=>{
+  if(e.key!=="Escape") return;
+  if(S.menu) S.menu=false;else if(["public","stop"].includes(S.sheet)) S.sheet="main";else S.sheet="";
+  draw();
+});
+$("#states").addEventListener("click",(e)=>e.target.dataset.s&&go(e.target.dataset.s));
+$("#theme").addEventListener("click",(e)=>{if(e.target.dataset.t){theme=e.target.dataset.t;document.documentElement.dataset.theme=theme;draw();}});
+$("#viewer").addEventListener("click",(e)=>{if(e.target.dataset.v!==undefined){viewer=e.target.dataset.v;draw();}});
+$("#size").addEventListener("click",(e)=>{if(e.target.dataset.z!==undefined){size=e.target.dataset.z;draw();}});
+go("none");
+</script>
+</body>
+</html>

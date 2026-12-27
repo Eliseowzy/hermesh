@@ -72,6 +72,7 @@ func (d *Driver) Capabilities(_ string) *sessionv1.ProviderCapabilities {
 		SupportsImages:        true,
 		SupportsFiles:         true,
 		ReportsContextWindow:  true,
+		SideChat:              true,
 		SupportedRuntimeModes: []identityv1.RuntimeMode{
 			identityv1.RuntimeMode_RUNTIME_MODE_SUPERVISED,
 			identityv1.RuntimeMode_RUNTIME_MODE_AUTO_EDITS,
@@ -485,7 +486,10 @@ func (d *Driver) Probe(ctx context.Context, cfg *sessionv1.ProviderInstanceConfi
 	return res
 }
 
-func mapSandboxAndPolicy(rm identityv1.RuntimeMode, im sessionv1.InteractionMode) (sandbox, approvalPolicy string) {
+func mapSandboxAndPolicy(readOnly bool, rm identityv1.RuntimeMode, im sessionv1.InteractionMode) (sandbox, approvalPolicy string) {
+	if readOnly {
+		return "read-only", "never"
+	}
 	if im == sessionv1.InteractionMode_INTERACTION_MODE_PLAN {
 		return "read-only", "on-request"
 	}
@@ -545,10 +549,11 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 	startCtx := cmp.Or(spec.StartCtx, ctx)
 	// thread/backgroundTerminals/list and terminate are experimental: without
 	// experimentalApi Codex refuses them.
-	if _, err := s.call(startCtx, "initialize", map[string]any{
+	hello, err := s.call(startCtx, "initialize", map[string]any{
 		"clientInfo":   map[string]any{"name": "hermesh", "version": "2.0.0"},
 		"capabilities": map[string]any{"experimentalApi": true},
-	}); err != nil {
+	})
+	if err != nil {
 		proc.Stop(time.Second)
 		return nil, fmt.Errorf("codex initialize: %w", err)
 	}
@@ -562,7 +567,7 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 		spec.Timeline.Mark("workspace_wait")
 	}
 
-	sandbox, approval := mapSandboxAndPolicy(spec.EffectiveMode, spec.InteractionMode)
+	sandbox, approval := mapSandboxAndPolicy(spec.ReadOnly, spec.EffectiveMode, spec.InteractionMode)
 	params := map[string]any{
 		"cwd":            spec.Workdir,
 		"sandbox":        sandbox,
@@ -572,6 +577,20 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 		params["developerInstructions"] = sys
 	}
 	applyThreadSelectionParams(params, spec.Selection, spec.MCPServers, sandbox, spec.ExtraEnv)
+	if spec.ReadOnly {
+		var h struct {
+			UserAgent string `json:"userAgent"` // "hermesh/0.180.0 (…"
+		}
+		_ = json.Unmarshal(hello, &h)
+		err := runtime.CheckSideChatVersion("Codex", readOnlyMinVersion, versionRE.FindString(h.UserAgent))
+		if err == nil {
+			err = s.applyReadOnlyParams(startCtx, params, env)
+		}
+		if err != nil {
+			proc.Stop(time.Second)
+			return nil, err
+		}
+	}
 
 	method := "thread/start"
 	if spec.ResumeCursor != "" {
@@ -626,7 +645,9 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 		proc.Stop(time.Second)
 		return nil, errors.New("codex returned empty thread id")
 	}
+	s.mu.Lock() // readLoop reads it to tell the thread's notifications from its subagents'
 	s.codexThreadID = tr.Thread.ID
+	s.mu.Unlock()
 	s.sandbox = sandbox
 	if len(tr.Sandbox) > 0 && string(tr.Sandbox) != "null" {
 		s.sandboxes[sandbox] = tr.Sandbox
@@ -656,6 +677,55 @@ func (d *Driver) StartSession(ctx context.Context, spec runtime.StartSpec) (runt
 	s.proc.SnapshotBaseline()
 	spec.Timeline.Mark("proc_baseline")
 	return s, nil
+}
+
+// readOnlyMinVersion is the first Codex whose permission profiles extend another and deny a path.
+const readOnlyMinVersion = "0.133.0"
+
+// applyReadOnlyParams leaves a read-only thread nothing that acts outside the sandbox: no MCP servers, connectors,
+// plugins or web search of the owner's. The sandbox itself, which its sub-agents have too, is a profile that denies
+// reading a file: Codex runs a command the owner has always allowed (~/.codex/rules) outside any other, and this one
+// also keeps its own credentials from the agent.
+func (s *session) applyReadOnlyParams(ctx context.Context, params map[string]any, env []string) error {
+	raw, err := s.call(ctx, "config/read", map[string]any{"cwd": s.spec.Workdir})
+	var cfg struct {
+		Config struct {
+			MCPServers map[string]json.RawMessage `json:"mcp_servers"`
+		} `json:"config"`
+	}
+	if err == nil {
+		err = json.Unmarshal(raw, &cfg)
+	}
+	if err != nil {
+		return fmt.Errorf("codex config/read: %w", err)
+	}
+	config, _ := params["config"].(map[string]any)
+	if config == nil {
+		config = map[string]any{}
+		params["config"] = config
+	}
+	servers := map[string]any{}
+	for name := range cfg.Config.MCPServers {
+		servers[name] = map[string]any{"enabled": false}
+	}
+	config["mcp_servers"] = servers
+	config["web_search"] = "disabled"
+	config["features"] = map[string]any{"apps": false, "plugins": false}
+	home := runtime.EnvValue(env, "CODEX_HOME")
+	if home == "" {
+		dir, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		home = filepath.Join(dir, ".codex")
+	}
+	delete(params, "sandbox") // it would set the profile aside
+	config["default_permissions"] = "hermesh"
+	config["permissions"] = map[string]any{"hermesh": map[string]any{
+		"extends":    ":read-only",
+		"filesystem": map[string]any{filepath.Join(home, "auth.json"): "deny"},
+	}}
+	return nil
 }
 
 func applyThreadSelectionParams(params map[string]any, sel *sessionv1.ModelSelection, mcpServers []runtime.MCPServer, sandbox string, extraEnv map[string]string) {
@@ -767,6 +837,8 @@ type codexSubagentState struct {
 	itemID   string
 	title    string
 	running  bool
+	// lastText is its latest message: its final reply, once its turn ends.
+	lastText string
 }
 
 func tailUTF8(s string, maxBytes int) string {
@@ -797,28 +869,35 @@ type session struct {
 	pendingInitTitle string
 	initTitleDone    chan struct{}
 
-	mu              sync.Mutex
-	pending         map[int64]chan rpcRes
-	sessionCtx      context.Context
-	sessionCancel   context.CancelFunc
-	turnCtx         context.Context
-	turnID          string
-	turnCompleted   bool
-	msgItemID       string
-	msgUsed         bool
-	lastTurnErr     string
-	retryNotice     atomic.Value                   // string
-	runningCmds     map[string]*codexCmdState      // itemId -> running command state
-	bgCmds          map[string]*codexCmdState      // taskId (itemId or processId) -> background terminal state
-	bgSubagents     map[string]*codexSubagentState // child threadId -> background subagent state
-	selection       *sessionv1.ModelSelection
-	effectiveMode   identityv1.RuntimeMode
-	interactionMode sessionv1.InteractionMode
-	sandbox         string                        // the sandbox mode the thread runs with
-	sandboxes       map[string]json.RawMessage    // sandbox mode -> the policy Codex answered for it
-	fileChanges     map[string][]fileChange       // fileChange itemId -> its changes, for its approval
-	serverReqs      map[string]context.CancelFunc // Codex's pending requests to us, by id
-	usage, turnBase tokenCounts                   // the thread's token totals: now, and when this turn started
+	mu                      sync.Mutex
+	pending                 map[int64]chan rpcRes
+	sessionCtx              context.Context
+	sessionCancel           context.CancelFunc
+	turnCtx                 context.Context
+	turnID                  string
+	startingTurn            bool
+	compacting              bool
+	compactCanceled         bool
+	compactTurnID           string
+	compactDone             chan error
+	compactCancelGrace      time.Duration
+	abandonedCompactTurnIDs map[string]struct{}
+	turnCompleted           bool
+	msgItemID               string
+	msgUsed                 bool
+	lastTurnErr             string
+	retryNotice             atomic.Value                   // string
+	runningCmds             map[string]*codexCmdState      // itemId -> running command state
+	bgCmds                  map[string]*codexCmdState      // taskId (itemId or processId) -> background terminal state
+	bgSubagents             map[string]*codexSubagentState // child threadId -> background subagent state
+	selection               *sessionv1.ModelSelection
+	effectiveMode           identityv1.RuntimeMode
+	interactionMode         sessionv1.InteractionMode
+	sandbox                 string                        // the sandbox mode the thread runs with
+	sandboxes               map[string]json.RawMessage    // sandbox mode -> the policy Codex answered for it
+	fileChanges             map[string][]fileChange       // fileChange itemId -> its changes, for its approval
+	serverReqs              map[string]context.CancelFunc // Codex's pending requests to us, by id
+	usage, turnBase         tokenCounts                   // the thread's token totals: now, and when this turn started
 }
 
 type fileChange struct {
@@ -958,7 +1037,7 @@ func (s *session) notify(method string, params any) error {
 	return s.writeJSON(m)
 }
 
-func (s *session) call(ctx context.Context, method string, params any) (json.RawMessage, error) {
+func (s *session) sendRPC(method string, params any) (int64, chan rpcRes, error) {
 	id := s.nextID.Add(1)
 	ch := make(chan rpcRes, 1)
 	s.mu.Lock()
@@ -968,14 +1047,28 @@ func (s *session) call(ctx context.Context, method string, params any) (json.Raw
 		s.mu.Lock()
 		delete(s.pending, id)
 		s.mu.Unlock()
+		return 0, nil, err
+	}
+	return id, ch, nil
+}
+
+func (s *session) call(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	id, ch, err := s.sendRPC(method, params)
+	if err != nil {
 		return nil, err
 	}
 	select {
 	case r := <-ch:
 		return r.result, r.err
 	case <-ctx.Done():
+		s.mu.Lock()
+		delete(s.pending, id)
+		s.mu.Unlock()
 		return nil, ctx.Err()
 	case <-s.proc.Done():
+		s.mu.Lock()
+		delete(s.pending, id)
+		s.mu.Unlock()
 		return nil, fmt.Errorf("codex exited: %v", s.proc.Err())
 	}
 }
@@ -997,6 +1090,11 @@ func (s *session) StartTurn(ctx context.Context, in runtime.TurnInput) error {
 		return runtime.ErrSessionClosed
 	}
 	s.mu.Lock()
+	if s.compacting {
+		s.mu.Unlock()
+		return errors.New("context compaction is in progress")
+	}
+	s.startingTurn = true
 	s.turnCtx = ctx
 	s.retryNotice.Store("")
 	if in.Selection != nil {
@@ -1017,8 +1115,13 @@ func (s *session) StartTurn(ctx context.Context, in runtime.TurnInput) error {
 	s.turnBase = s.usage
 	curSandbox := s.sandbox
 	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.startingTurn = false
+		s.mu.Unlock()
+	}()
 
-	sandbox, approval := mapSandboxAndPolicy(rm, im)
+	sandbox, approval := mapSandboxAndPolicy(s.spec.ReadOnly, rm, im)
 	params := map[string]any{
 		"threadId":       s.codexThreadID,
 		"input":          buildTurnInput(in.Prompt, in.Attachments),
@@ -1138,6 +1241,209 @@ func (s *session) Interrupt(ctx context.Context) error {
 	defer cancel()
 	_, err := s.call(cctx, "turn/interrupt", map[string]any{"threadId": s.codexThreadID, "turnId": tid})
 	return err
+}
+
+const defaultCompactCancelGrace = 5 * time.Second
+
+func (s *session) compactGrace() time.Duration {
+	s.mu.Lock()
+	d := s.compactCancelGrace
+	s.mu.Unlock()
+	if d > 0 {
+		return d
+	}
+	return defaultCompactCancelGrace
+}
+
+func (s *session) clearCompactLocked() chan error {
+	done := s.compactDone
+	s.compacting = false
+	s.compactCanceled = false
+	s.compactTurnID = ""
+	s.compactDone = nil
+	return done
+}
+
+func (s *session) finishCompact(err error) {
+	s.mu.Lock()
+	done := s.clearCompactLocked()
+	if done != nil {
+		select {
+		case done <- err:
+		default:
+		}
+	}
+	s.mu.Unlock()
+}
+
+func (s *session) finishCompactIf(target chan error, err error) {
+	s.mu.Lock()
+	if s.compactDone != target {
+		s.mu.Unlock()
+		return
+	}
+	done := s.clearCompactLocked()
+	if done != nil {
+		select {
+		case done <- err:
+		default:
+		}
+	}
+	s.mu.Unlock()
+}
+
+func (s *session) abandonCompactIf(target chan error, err error) {
+	s.mu.Lock()
+	if s.compactDone != target {
+		s.mu.Unlock()
+		return
+	}
+	if s.compactTurnID != "" {
+		if s.abandonedCompactTurnIDs == nil {
+			s.abandonedCompactTurnIDs = map[string]struct{}{}
+		}
+		s.abandonedCompactTurnIDs[s.compactTurnID] = struct{}{}
+	}
+	done := s.clearCompactLocked()
+	if done != nil {
+		select {
+		case done <- err:
+		default:
+		}
+	}
+	s.mu.Unlock()
+}
+
+func (s *session) interruptCompactTurn(tid string) {
+	if tid == "" || !s.Alive() {
+		return
+	}
+	ictx, icancel := context.WithTimeout(context.Background(), s.compactGrace())
+	defer icancel()
+	_, _ = s.call(ictx, "turn/interrupt", map[string]any{
+		"threadId": s.codexThreadID,
+		"turnId":   tid,
+	})
+}
+
+func (s *session) cancelCompact(done chan error, rpcID int64, rpcCh chan rpcRes, cancelErr error) error {
+	defer func() {
+		if rpcID != 0 {
+			s.mu.Lock()
+			delete(s.pending, rpcID)
+			s.mu.Unlock()
+		}
+	}()
+	s.mu.Lock()
+	if !s.compacting || s.compactDone != done {
+		s.mu.Unlock()
+		select {
+		case err := <-done:
+			return err
+		default:
+			return cancelErr
+		}
+	}
+	s.compactCanceled = true
+	tid := s.compactTurnID
+	s.mu.Unlock()
+
+	if tid != "" {
+		go s.interruptCompactTurn(tid)
+	}
+
+	timer := time.NewTimer(s.compactGrace())
+	defer timer.Stop()
+	for {
+		select {
+		case <-done:
+			return cancelErr
+		case r := <-rpcCh:
+			rpcCh = nil
+			if r.err != nil {
+				// In-flight thread/compact/start was rejected by Codex; no turn will start.
+				s.finishCompactIf(done, cancelErr)
+				return cancelErr
+			}
+		case <-s.proc.Done():
+			s.finishCompactIf(done, runtime.ErrSessionClosed)
+			return cancelErr
+		case <-timer.C:
+			s.abandonCompactIf(done, cancelErr)
+			return cancelErr
+		}
+	}
+}
+
+// Compact compacts the thread's context on request (runtime.Compacter): Codex summarizes the
+// conversation so far in a turn of its own, and reports the contextCompaction item when it is done.
+// Compaction runs isolated from user turns: its turn/started and turn/completed notifications do
+// not touch user turn state or emit EventTurnCompleted.
+func (s *session) Compact(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !s.Alive() {
+		return runtime.ErrSessionClosed
+	}
+	if s.codexThreadID == "" {
+		return errors.New("codex thread not initialized")
+	}
+	done := make(chan error, 1)
+	s.mu.Lock()
+	if s.turnID != "" || s.startingTurn || s.compacting {
+		s.mu.Unlock()
+		return errors.New("the agent is working; compact after its turn ends")
+	}
+	s.compacting = true
+	s.compactCanceled = false
+	s.compactTurnID = ""
+	s.compactDone = done
+	s.lastTurnErr = ""
+	s.mu.Unlock()
+
+	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	rpcID, rpcCh, err := s.sendRPC("thread/compact/start", map[string]any{"threadId": s.codexThreadID})
+	if err != nil {
+		s.finishCompactIf(done, err)
+		return err
+	}
+	select {
+	case r := <-rpcCh:
+		if r.err != nil {
+			// Codex rejected thread/compact/start via JSON-RPC error; no turn will start.
+			s.finishCompactIf(done, r.err)
+			return r.err
+		}
+	case err := <-done:
+		s.mu.Lock()
+		delete(s.pending, rpcID)
+		s.mu.Unlock()
+		return err
+	case <-cctx.Done():
+		cancelErr := cctx.Err()
+		if ctx.Err() != nil {
+			cancelErr = ctx.Err()
+		}
+		return s.cancelCompact(done, rpcID, rpcCh, cancelErr)
+	case <-s.proc.Done():
+		s.mu.Lock()
+		delete(s.pending, rpcID)
+		s.mu.Unlock()
+		s.finishCompactIf(done, runtime.ErrSessionClosed)
+		return runtime.ErrSessionClosed
+	}
+
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return s.cancelCompact(done, 0, nil, ctx.Err())
+	case <-s.proc.Done():
+		s.finishCompactIf(done, runtime.ErrSessionClosed)
+		return runtime.ErrSessionClosed
+	}
 }
 
 func (s *session) RewindConversation(ctx context.Context, targetUserItemID, _ string) (bool, error) {
@@ -1358,6 +1664,7 @@ func (s *session) closeEvents() {
 
 func (s *session) readLoop() {
 	defer func() {
+		s.finishCompact(runtime.ErrSessionClosed)
 		s.alive.Store(false)
 		s.closeEvents()
 	}()
@@ -1654,7 +1961,112 @@ func (r rateLimits) limits() (runtime.Limits, bool) {
 	return out, len(out.Windows) > 0
 }
 
+// handleNotification tells the session's own thread from its subagents': Codex
+// sends the notifications of every thread a subagent runs in down the same
+// pipe, and a subagent's turn, messages and token usage are not the session's.
 func (s *session) handleNotification(method string, params json.RawMessage) {
+	var p struct {
+		ThreadID string `json:"threadId"`
+	}
+	_ = json.Unmarshal(params, &p)
+	s.mu.Lock()
+	own := p.ThreadID == "" || s.codexThreadID == "" || p.ThreadID == s.codexThreadID
+	s.mu.Unlock()
+	if own {
+		s.handleThreadNotification(method, params)
+	} else {
+		s.handleSubagentNotification(p.ThreadID, method, params)
+	}
+}
+
+// handleSubagentNotification follows a subagent's thread for its background
+// row. The turn's end settles it, waited on or not: Codex reports nothing on
+// the parent thread for a subagent the parent never waits on.
+func (s *session) handleSubagentNotification(threadID, method string, params json.RawMessage) {
+	switch method {
+	case "serverRequest/resolved": // the subagent's approvals are asked here too
+		s.handleThreadNotification(method, params)
+
+	case "item/started", "item/completed":
+		var p struct {
+			Item struct {
+				ID      string       `json:"id"`
+				Type    string       `json:"type"`
+				Text    string       `json:"text"`
+				Changes []fileChange `json:"changes"`
+			} `json:"item"`
+		}
+		if json.Unmarshal(params, &p) != nil {
+			return
+		}
+		done := method == "item/completed"
+		switch p.Item.Type {
+		case "subAgentActivity": // its own subagents have rows too
+			s.handleThreadNotification(method, params)
+		case "fileChange": // for its approval, which names no file
+			s.mu.Lock()
+			if done {
+				delete(s.fileChanges, p.Item.ID)
+			} else {
+				s.fileChanges[p.Item.ID] = p.Item.Changes
+			}
+			s.mu.Unlock()
+		case "agentMessage":
+			if text := strings.TrimSpace(p.Item.Text); done && text != "" {
+				s.mu.Lock()
+				if sub := s.bgSubagents[threadID]; sub != nil {
+					sub.lastText = text
+				}
+				s.mu.Unlock()
+			}
+		}
+
+	case "turn/started", "turn/completed":
+		var p struct {
+			Turn struct {
+				Status      string `json:"status"`
+				CompletedAt int64  `json:"completedAt"`
+				Error       struct {
+					Message string `json:"message"`
+				} `json:"error"`
+			} `json:"turn"`
+		}
+		if json.Unmarshal(params, &p) != nil {
+			return
+		}
+		st, exit, hasExit, settled := codexCollabStateOutcome(p.Turn.Status)
+		s.mu.Lock()
+		sub := s.bgSubagents[threadID]
+		// A settled subagent runs again when it is sent more work.
+		if sub == nil || sub.running != settled {
+			s.mu.Unlock()
+			return
+		}
+		sub.running = !settled
+		ev := runtime.Event{
+			Kind:                runtime.EventBackgroundTask,
+			TaskID:              threadID,
+			ItemID:              sub.itemID,
+			ToolName:            sub.title,
+			BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT,
+			BackgroundStatus:    st,
+			BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SESSION,
+			HasExitCode:         hasExit,
+			ExitCode:            exit,
+		}
+		if settled {
+			ev.Text, _ = runtime.KeepOutput(cmp.Or(sub.lastText, p.Turn.Error.Message))
+			if p.Turn.CompletedAt > 0 {
+				ev.BackgroundCompletedAt = time.Unix(p.Turn.CompletedAt, 0)
+			}
+		}
+		sub.lastText = ""
+		s.mu.Unlock()
+		s.emit(ev)
+	}
+}
+
+func (s *session) handleThreadNotification(method string, params json.RawMessage) {
 	switch method {
 	case "serverRequest/resolved":
 		var p struct {
@@ -1680,18 +2092,33 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 		}
 
 	case "turn/started":
-		s.spec.Timeline.Event("turn_accepted")
-		go s.flushInitialTitleAsync()
 		var p struct {
 			Turn struct {
 				ID string `json:"id"`
 			} `json:"turn"`
 		}
-		if json.Unmarshal(params, &p) == nil && p.Turn.ID != "" {
-			s.mu.Lock()
-			s.turnID = p.Turn.ID
+		_ = json.Unmarshal(params, &p)
+		s.mu.Lock()
+		if s.compacting {
+			var interruptTID string
+			if p.Turn.ID != "" {
+				s.compactTurnID = p.Turn.ID
+				if s.compactCanceled {
+					interruptTID = p.Turn.ID
+				}
+			}
 			s.mu.Unlock()
+			if interruptTID != "" {
+				go s.interruptCompactTurn(interruptTID)
+			}
+			return
 		}
+		if p.Turn.ID != "" {
+			s.turnID = p.Turn.ID
+		}
+		s.mu.Unlock()
+		s.spec.Timeline.Event("turn_accepted")
+		go s.flushInitialTitleAsync()
 
 	case "turn/plan/updated":
 		var p struct {
@@ -1970,6 +2397,16 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 			s.spec.Timeline.Event("model_stream")
 		}
 		switch p.Item.Type {
+		case "contextCompaction":
+			// Codex replaced the context so far with a summary (on its own near the window's limit, or
+			// after Compact): the owner should know the agent no longer has the earlier words.
+			if done {
+				s.emit(runtime.Event{
+					Kind:      runtime.EventNotice,
+					Text:      "Context compacted: the agent summarized the conversation so far and works from the summary now.",
+					ErrorCode: "context_compacted",
+				})
+			}
 		case "reasoning":
 			if !done {
 				s.promoteYieldedRunningCmds()
@@ -2325,11 +2762,13 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 			case "completed":
 				if sub := s.bgSubagents[cid]; sub != nil && sub.running {
 					sub.running = false
+					text, _ := runtime.KeepOutput(sub.lastText)
 					subEv = &runtime.Event{
 						Kind:                runtime.EventBackgroundTask,
 						TaskID:              cid,
 						ItemID:              sub.itemID,
 						ToolName:            sub.title,
+						Text:                text,
 						BackgroundKind:      sessionv1.BackgroundTaskKind_BACKGROUND_TASK_KIND_SUBAGENT,
 						BackgroundStatus:    sessionv1.BackgroundTaskStatus_BACKGROUND_TASK_STATUS_COMPLETED,
 						BackgroundStopScope: sessionv1.BackgroundTaskStopScope_BACKGROUND_TASK_STOP_SCOPE_SESSION,
@@ -2451,7 +2890,7 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 		}
 		if json.Unmarshal(params, &p) == nil {
 			s.mu.Lock()
-			sameTurn := p.TurnID == "" || p.TurnID == s.turnID
+			sameTurn := !s.compacting && (p.TurnID == "" || p.TurnID == s.turnID)
 			if !sameTurn {
 				s.turnBase = p.TokenUsage.Total // another turn's, as a resumed thread's: spent before this one
 			}
@@ -2475,9 +2914,9 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 		}
 
 	case "turn/completed":
-		go s.flushInitialTitleAsync()
 		var p struct {
 			Turn struct {
+				ID     string `json:"id"`
 				Status string `json:"status"`
 				Error  *struct {
 					Message string `json:"message"`
@@ -2486,6 +2925,44 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 		}
 		_ = json.Unmarshal(params, &p)
 		s.mu.Lock()
+		if s.compacting && (p.Turn.ID == "" || s.compactTurnID == "" || p.Turn.ID == s.compactTurnID) {
+			lastErr := s.lastTurnErr
+			s.lastTurnErr = ""
+			var err error
+			switch p.Turn.Status {
+			case "completed", "":
+			case "interrupted", "cancelled":
+				err = errors.New("context compaction interrupted")
+			default:
+				msg := "codex compaction " + p.Turn.Status
+				if p.Turn.Error != nil && p.Turn.Error.Message != "" {
+					msg = p.Turn.Error.Message
+				} else if lastErr != "" {
+					msg = lastErr
+				}
+				err = errors.New(msg)
+			}
+			done := s.clearCompactLocked()
+			if done != nil {
+				select {
+				case done <- err:
+				default:
+				}
+			}
+			s.mu.Unlock()
+			return
+		}
+		if p.Turn.ID != "" {
+			if _, abandoned := s.abandonedCompactTurnIDs[p.Turn.ID]; abandoned {
+				delete(s.abandonedCompactTurnIDs, p.Turn.ID)
+				s.mu.Unlock()
+				return
+			}
+			if s.turnID != "" && p.Turn.ID != s.turnID {
+				s.mu.Unlock()
+				return
+			}
+		}
 		s.turnID = ""
 		s.turnCompleted = true
 		lastErr := s.lastTurnErr
@@ -2497,6 +2974,7 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 		}
 		s.runningCmds = nil
 		s.mu.Unlock()
+		go s.flushInitialTitleAsync()
 		if len(promoted) > 0 {
 			s.proc.SnapshotDaemonBaseline()
 		}

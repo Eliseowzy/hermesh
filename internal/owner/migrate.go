@@ -206,6 +206,9 @@ func (o *Owner) reconcilePendingMigrations(sessions []*sessionv1.Session) {
 				return
 			}
 			if committedID := ab.GetCommittedSessionId(); committedID != "" {
+				if o.movePublished(ctx, srcSessionID, committedID, dstMachineID) != nil {
+					return // the center is not reached; retry on next ListSessions
+				}
 				if err := srcEp.FinalizeSessionMigration(ctx, &sessionv1.FinalizeSessionMigrationRequest{
 					MigrationId:         migID,
 					SessionId:           srcSessionID,
@@ -956,6 +959,8 @@ func (o *Owner) MigrateSession(ctx context.Context, req *localv1.MigrateSessionR
 		o.cacheSession(newSess, nil)
 	}
 
+	moveErr := o.movePublished(context.WithoutCancel(ctx), req.SourceSessionId, newSessionID, dstMachineID)
+
 	// Stage 3: Finalize source (with persistent outbox fallback if source went unreachable).
 	_ = emit(&localv1.MigrateSessionProgress{
 		Phase:               localv1.MigrationPhase_MIGRATION_PHASE_FINALIZING,
@@ -986,6 +991,9 @@ func (o *Owner) MigrateSession(ctx context.Context, req *localv1.MigrateSessionR
 		o.removeCachedSession(req.SourceSessionId) // hidden until the outbox finalizes it
 	}
 	finCancel()
+	if moveErr != nil {
+		warnings = append(warnings, "its shared link stays with the session on "+srcMachineName+": "+connectMessage(moveErr))
+	}
 	if finErr != nil {
 		_ = o.enqueueOutbox("fin_mig_"+migrationID, srcMachineID, req.SourceSessionId, "FinalizeSessionMigration", "finalize session migration", finReq)
 	}
@@ -1307,6 +1315,9 @@ func (o *Owner) AbortSessionMigration(ctx context.Context, req *sessionv1.AbortS
 			ab, abErr := dstEp.AbortSessionMigration(abCtx, &sessionv1.AbortSessionMigrationRequest{MigrationId: migID})
 			abCancel()
 			if abErr == nil && ab.GetCommittedSessionId() != "" {
+				if err := o.movePublished(ctx, sessID, ab.GetCommittedSessionId(), dstMachineID); err != nil {
+					return nil, err
+				}
 				if fErr := srcEp.FinalizeSessionMigration(ctx, &sessionv1.FinalizeSessionMigrationRequest{
 					MigrationId:         migID,
 					SessionId:           sessID,

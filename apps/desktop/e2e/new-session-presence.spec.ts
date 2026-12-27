@@ -339,6 +339,8 @@ test("new session presence: dynamic provider logos (1, 5+N, active reorder), aut
 
       // Switch model to Cursor -> Cursor becomes hero (first in data-providers).
       await page.getByTestId("model-picker-trigger").click();
+      await page.getByTestId("model-agent-switcher").click();
+      await page.getByTestId("model-tab-cursor").click();
       await page.getByTestId("picker-model-cursor-default").click();
       await expect(tiles).toHaveAttribute("data-providers", /^cursor,/);
     } finally {
@@ -740,6 +742,8 @@ test("new session choice memory: click-to-remember before sending, per-project w
 
     const bar = page.getByTestId("composer-bar");
     await bar.getByRole("button", { name: "模型" }).click();
+    await page.getByTestId("model-agent-switcher").click();
+    await page.getByTestId("model-tab-codex").click();
     await page.getByTestId("picker-model-codex-default").click();
     await bar.getByRole("button", { name: "模型" }).click();
     await page.getByTestId("picker-level-high").click();
@@ -773,6 +777,8 @@ test("new session choice memory: click-to-remember before sending, per-project w
     await expect(plus.getByRole("menuitemradio", { checked: true })).toContainText("受控审批");
     await plus.getByRole("menuitemradio", { name: /自动接受编辑/ }).click();
     await bar.getByRole("button", { name: "模型" }).click();
+    await page.getByTestId("model-agent-switcher").click();
+    await page.getByTestId("model-tab-claude").click();
     await page.getByTestId("picker-model-claude-default").click();
     await bar.getByRole("button", { name: "模型" }).click();
     await page.getByTestId("picker-level-low").click();

@@ -29,12 +29,14 @@ import io.hermesh.android.sheets.HostedSheet
 import io.hermesh.android.sheets.MatchCard
 import io.hermesh.android.sheets.SigningSheet
 import io.hermesh.android.ui.Alert
+import io.hermesh.android.ui.AlertButton
 import io.hermesh.android.ui.Ink
 import io.hermesh.android.ui.MovingMark
 import io.hermesh.android.ui.Unavailable
 import io.hermesh.android.ui.colors
 import io.hermesh.kit.L
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Onboarding until this phone belongs to an owner, then the app (RootView.swift). */
 @Composable
@@ -83,7 +85,15 @@ fun RootView() {
         HostedSheet(signer.match != null, { signer.match = null }) {
             (signer.match ?: match)?.let { m -> MatchCard(m.label, m.digits) { signer.match = null } }
         }
-        val problem = model.problem ?: model.signer.failure
+        // The devices say whether another one can let this phone join again: until they are known, nothing is said.
+        val keyLost = signer.keyLost && model.phase == AppModel.Phase.Ready && model.devices.isNotEmpty()
+        if (keyLost) {
+            KeyLostAlert(alone = model.devices.size == 1, join = { model.scope.launch { model.leave() } }) {
+                signer.keyLost = false
+                model.problem = null // what needed the key failed for want of it
+            }
+        }
+        val problem = if (keyLost) null else model.problem ?: model.signer.failure
         LaunchedEffect(problem != null) { if (problem != null) Haptic.ERROR.play() }
         if (problem != null) {
             Alert(L("Something went wrong"), problem, dismiss = {
@@ -92,4 +102,17 @@ fun RootView() {
             })
         }
     }
+}
+
+/** This phone's owner key is gone. Another trusted device can let it join again; without one, nothing can approve. */
+@Composable
+private fun KeyLostAlert(alone: Boolean, join: () -> Unit, dismiss: () -> Unit) {
+    val later = AlertButton(if (alone) L("OK") else L("Not Now"), AlertButton.Role.CANCEL)
+    Alert(
+        L("This phone no longer has its owner key"),
+        if (alone) L("Android deletes it when the screen lock is removed. This phone was your only trusted device, so nothing new can be approved. What is already connected keeps working.")
+        else L("Android deletes it when the screen lock is removed. Sessions keep working, but to approve anything this phone has to join again from another of your devices."),
+        dismiss = dismiss,
+        buttons = if (alone) listOf(later) else listOf(later, AlertButton(L("Join Again"), action = join)),
+    )
 }

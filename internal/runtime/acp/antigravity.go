@@ -526,6 +526,9 @@ func (s *session) resolveAgyLogPath() string {
 	if root == "" || s.proc == nil || s.proc.Pgid() <= 0 {
 		return ""
 	}
+	if s.spec.ReadOnly {
+		root = filepath.Join(root, sideAgent)
+	}
 	logDir := filepath.Join(root, "log")
 	suffix := fmt.Sprintf("-%d.log", s.proc.Pgid())
 	entries, err := os.ReadDir(logDir)

@@ -5,11 +5,11 @@ import { AgentProblem } from "@hermesh/proto/machine";
 import { codingAgentTitle, hasProviderUpdate } from "@hermesh/core";
 import { AgentLogo, AgentTile, Mark } from "@hermesh/ui";
 import { BrokenState, Defaults, broken, installUrls, logins, sortAgents, whyBroken } from "../AgentList";
-import { noteLoginStarted, useCheckAgents, useLoginPending } from "../agents";
+import { noteLoginStarted, useCheckAgents, useLoginPending, useLookUpReleases } from "../agents";
 import { local, sessions as sessionApi } from "../api";
 import { agentOf, dismissImport, importAgent, resumeImport, stopImport, summaryOf, useImportable, useImportables, useImporters, useImportJob, waiting } from "../importJobs";
 import { Cat } from "../her/Cat";
-import { ProviderMaintenance, providerActive, providerPhaseKey, useHerProviderInstall, useProviderOperationRunner } from "./ProviderMaintenance";
+import { packageSpec, ProviderMaintenance, providerActive, providerPhaseKey, useHerProviderInstall, useProviderOperationRunner } from "./ProviderMaintenance";
 import { ProviderNetworkSection } from "./Network";
 import { networkEntrySummary, providerOverrideBadge } from "./networkModel";
 import { machineAnswers } from "../skew";
@@ -41,6 +41,7 @@ export function Providers({ m, open, openNetwork }: { m: Machine; open: (agent: 
     m.status.providerMaintenance.some((c) => c.account === "root") &&
     m.status.providerMaintenance.every((c) => !c.package);
   useCheckAgents(m.local || m.online, m.local ? undefined : m.machineId, m.local || !known);
+  useLookUpReleases(live, m);
 
   const capOf = (name: string) => m.status?.providerMaintenance.find((c) => c.provider === name);
   const latestOf = (name: string) => m.status?.providerOperations.findLast((j) => j.request?.provider === name);
@@ -208,7 +209,7 @@ export function Providers({ m, open, openNetwork }: { m: Machine; open: (agent: 
               const startHerFixManaged = () =>
                 void herInstall.askHer(name, {
                   kind: "fix_managed",
-                  packageSpec: cap?.package ? `${cap.package}@${cap.targetVersion}` : undefined,
+                  packageSpec: cap?.package ? packageSpec(cap) : undefined,
                   failureDetail: job?.detail,
                   docUrl: url,
                   loginCmd: logins[name]?.text,
@@ -230,7 +231,7 @@ export function Providers({ m, open, openNetwork }: { m: Machine; open: (agent: 
               } else if (linked?.phase === "done") {
                 desc = t("maintenance.herDoneMissing");
               } else if (canManage) {
-                desc = t("maintenance.installableRow", { pkg: cap.package, version: cap.targetVersion });
+                desc = t("maintenance.installableRow", { pkg: packageSpec(cap) });
               } else if (canAskHerExternal) {
                 desc = t("maintenance.askHerRow");
               } else {
@@ -363,6 +364,7 @@ export function Provider({ m, agent }: { m: Machine; agent: string }) {
   const isEnabled = pendingEnabled ?? !a?.disabled;
   const waitingLogin = useLoginPending(m.local ? agent : "") && !a?.loggedIn;
   useCheckAgents(m.local || m.online, m.local ? undefined : m.machineId, m.local);
+  useLookUpReleases(live, m);
   const recheck = async () => {
     setRechecking(true);
     try {

@@ -1,0 +1,11 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "Hermesh HarmonyOS main entry module",
+  "main": "",
+  "author": "Hermesh",
+  "license": "Proprietary",
+  "dependencies": {
+    "libhermesh_napi.so": "file:./src/main/cpp/types/libhermesh_napi"
+  }
+}

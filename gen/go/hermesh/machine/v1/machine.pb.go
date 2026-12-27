@@ -1260,7 +1260,11 @@ type GetInfoRequest struct {
 	Recheck bool `protobuf:"varint,1,opt,name=recheck,proto3" json:"recheck,omitempty"`
 	// With recheck, also refresh out-of-band account rate limits (e.g.
 	// Antigravity's `agy -p /usage`), subject to cooldown.
-	Limits        bool `protobuf:"varint,2,opt,name=limits,proto3" json:"limits,omitempty"`
+	Limits bool `protobuf:"varint,2,opt,name=limits,proto3" json:"limits,omitempty"`
+	// An owner's device shows the Agent Providers page: the machine looks up the
+	// providers' latest releases, and waits for it. Without recheck, the coding
+	// agents are checked only if the last check is old.
+	Updates       bool `protobuf:"varint,3,opt,name=updates,proto3" json:"updates,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1305,6 +1309,13 @@ func (x *GetInfoRequest) GetRecheck() bool {
 func (x *GetInfoRequest) GetLimits() bool {
 	if x != nil {
 		return x.Limits
+	}
+	return false
+}
+
+func (x *GetInfoRequest) GetUpdates() bool {
+	if x != nil {
+		return x.Updates
 	}
 	return false
 }
@@ -2167,15 +2178,23 @@ func (x *MachineProblem) GetDetail() string {
 }
 
 type ProviderMaintenance struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Provider       string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
-	Package        string                 `protobuf:"bytes,2,opt,name=package,proto3" json:"package,omitempty"`
-	TargetVersion  string                 `protobuf:"bytes,3,opt,name=target_version,json=targetVersion,proto3" json:"target_version,omitempty"`
-	ManagedVersion string                 `protobuf:"bytes,4,opt,name=managed_version,json=managedVersion,proto3" json:"managed_version,omitempty"`
-	AutoUpdate     bool                   `protobuf:"varint,5,opt,name=auto_update,json=autoUpdate,proto3" json:"auto_update,omitempty"`
-	Account        string                 `protobuf:"bytes,6,opt,name=account,proto3" json:"account,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Provider string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	Package  string                 `protobuf:"bytes,2,opt,name=package,proto3" json:"package,omitempty"`
+	// The provider's latest release; empty until an owner's device opens the
+	// Agent Providers page (GetInfoRequest.updates).
+	TargetVersion string `protobuf:"bytes,3,opt,name=target_version,json=targetVersion,proto3" json:"target_version,omitempty"`
+	// The installed version, when Hermesh can update it; empty otherwise.
+	ManagedVersion string `protobuf:"bytes,4,opt,name=managed_version,json=managedVersion,proto3" json:"managed_version,omitempty"`
+	// No longer sent: updates happen only when the owner asks.
+	//
+	// Deprecated: Marked as deprecated in hermesh/machine/v1/machine.proto.
+	AutoUpdate bool   `protobuf:"varint,5,opt,name=auto_update,json=autoUpdate,proto3" json:"auto_update,omitempty"`
+	Account    string `protobuf:"bytes,6,opt,name=account,proto3" json:"account,omitempty"`
+	// Installed by the provider's own installer: its own update command updates it.
+	Native        bool `protobuf:"varint,7,opt,name=native,proto3" json:"native,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ProviderMaintenance) Reset() {
@@ -2236,6 +2255,7 @@ func (x *ProviderMaintenance) GetManagedVersion() string {
 	return ""
 }
 
+// Deprecated: Marked as deprecated in hermesh/machine/v1/machine.proto.
 func (x *ProviderMaintenance) GetAutoUpdate() bool {
 	if x != nil {
 		return x.AutoUpdate
@@ -2248,6 +2268,13 @@ func (x *ProviderMaintenance) GetAccount() string {
 		return x.Account
 	}
 	return ""
+}
+
+func (x *ProviderMaintenance) GetNative() bool {
+	if x != nil {
+		return x.Native
+	}
+	return false
 }
 
 type ProviderOperation struct {
@@ -5675,10 +5702,11 @@ const file_hermesh_machine_v1_machine_proto_rawDesc = "" +
 	"\ffailed_turns\x18\x04 \x01(\rR\vfailedTurns\x12!\n" +
 	"\finput_tokens\x18\x05 \x01(\x04R\vinputTokens\x12#\n" +
 	"\routput_tokens\x18\x06 \x01(\x04R\foutputTokens\x12!\n" +
-	"\fbusy_seconds\x18\a \x01(\rR\vbusySeconds\"B\n" +
+	"\fbusy_seconds\x18\a \x01(\rR\vbusySeconds\"\\\n" +
 	"\x0eGetInfoRequest\x12\x18\n" +
 	"\arecheck\x18\x01 \x01(\bR\arecheck\x12\x16\n" +
-	"\x06limits\x18\x02 \x01(\bR\x06limits\"\x8e\x01\n" +
+	"\x06limits\x18\x02 \x01(\bR\x06limits\x12\x18\n" +
+	"\aupdates\x18\x03 \x01(\bR\aupdates\"\x8e\x01\n" +
 	"\x0fGetInfoResponse\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12!\n" +
@@ -5762,15 +5790,16 @@ const file_hermesh_machine_v1_machine_proto_rawDesc = "" +
 	"\x05limit\x18\x03 \x01(\x04R\x05limit\x12\x18\n" +
 	"\aculprit\x18\x04 \x01(\tR\aculprit\x12#\n" +
 	"\rculprit_count\x18\x05 \x01(\rR\fculpritCount\x12\x16\n" +
-	"\x06detail\x18\x06 \x01(\tR\x06detail\"\xd6\x01\n" +
+	"\x06detail\x18\x06 \x01(\tR\x06detail\"\xf2\x01\n" +
 	"\x13ProviderMaintenance\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x18\n" +
 	"\apackage\x18\x02 \x01(\tR\apackage\x12%\n" +
 	"\x0etarget_version\x18\x03 \x01(\tR\rtargetVersion\x12'\n" +
-	"\x0fmanaged_version\x18\x04 \x01(\tR\x0emanagedVersion\x12\x1f\n" +
-	"\vauto_update\x18\x05 \x01(\bR\n" +
+	"\x0fmanaged_version\x18\x04 \x01(\tR\x0emanagedVersion\x12#\n" +
+	"\vauto_update\x18\x05 \x01(\bB\x02\x18\x01R\n" +
 	"autoUpdate\x12\x18\n" +
-	"\aaccount\x18\x06 \x01(\tR\aaccount\"\xaa\x01\n" +
+	"\aaccount\x18\x06 \x01(\tR\aaccount\x12\x16\n" +
+	"\x06native\x18\a \x01(\bR\x06native\"\xaa\x01\n" +
 	"\x11ProviderOperation\x12?\n" +
 	"\arequest\x18\x01 \x01(\v2%.hermesh.identity.v1.MaintainProviderR\arequest\x12\x14\n" +
 	"\x05phase\x18\x02 \x01(\tR\x05phase\x12\x16\n" +

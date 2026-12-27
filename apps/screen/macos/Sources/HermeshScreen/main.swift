@@ -27,6 +27,7 @@ while let a = args.next() {
             "can_control": acc,
             "screen_recording": rec,
             "accessibility": acc,
+            "flow": 1, // Parts.swift
         ]
         FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: status))
         exit(0)
@@ -53,7 +54,7 @@ while let a = args.next() {
 signal(SIGPIPE, SIG_IGN)
 
 let out = Output()
-var encoder: Encoder?
+var encoder: PictureSink?
 var capture: Capture?
 var source: TestSource?
 var awake: IOPMAssertionID = 0
@@ -67,7 +68,9 @@ func canControl() -> Bool { inputLog != nil || Input.canControl }
 func start(_ m: StartMessage) {
     guard encoder == nil else { return }
     let fps = m.fps ?? 30
-    let enc = Encoder(out: out, fps: fps, bitrate: m.bitrate ?? 3_000_000)
+    let pull = (m.flow ?? 0) > 0 ? Pull(out: out) : nil
+    if let pull, inputLog == nil { input.caret = Caret { pull.tell($0, near: $1) } }
+    let enc: PictureSink = pull ?? Encoder(out: out, fps: fps, bitrate: m.bitrate ?? 3_000_000)
     encoder = enc
     clipboard?.watch()
     if testSource {
@@ -121,6 +124,10 @@ let reader = Thread {
                 if let capture { capture.keyframe() } else { encoder?.requestKeyframe() }
             case .pointer:
                 if let m = try? JSONDecoder().decode(PointerMessage.self, from: payload) { capture?.showPointer(m.shown) }
+            case .next:
+                if let m = try? JSONDecoder().decode(NextMessage.self, from: payload) { (encoder as? Pull)?.next(bps: m.bps) }
+            case .view:
+                if let m = try? JSONDecoder().decode(ViewMessage.self, from: payload) { (encoder as? Pull)?.look(at: CGRect(x: m.x, y: m.y, width: m.width, height: m.height)) }
             default:
                 break
             }

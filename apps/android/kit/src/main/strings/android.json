@@ -199,5 +199,40 @@
     "ja": "このスマートフォンにはそのオーナーキーがありません",
     "ko": "이 휴대폰에는 해당 소유자 키가 없습니다",
     "de": "Dieses Telefon hat diesen Eigentümerschlüssel nicht"
+  },
+  "Set Up Screen Lock": {
+    "en": "Set Up Screen Lock",
+    "zh-Hans": "设置锁屏密码",
+    "ja": "画面ロックを設定",
+    "ko": "화면 잠금 설정",
+    "de": "Displaysperre einrichten"
+  },
+  "Join Again": {
+    "en": "Join Again",
+    "zh-Hans": "重新加入",
+    "ja": "再参加",
+    "ko": "다시 참여",
+    "de": "Erneut beitreten"
+  },
+  "This phone no longer has its owner key": {
+    "en": "This phone no longer has its owner key",
+    "zh-Hans": "这部手机的所有者密钥已丢失",
+    "ja": "このスマートフォンのオーナーキーは失われました",
+    "ko": "이 휴대폰의 소유자 키가 없어졌습니다",
+    "de": "Dieses Telefon hat seinen Eigentümerschlüssel nicht mehr"
+  },
+  "Android deletes it when the screen lock is removed. Sessions keep working, but to approve anything this phone has to join again from another of your devices.": {
+    "en": "Android deletes it when the screen lock is removed. Sessions keep working, but to approve anything this phone has to join again from another of your devices.",
+    "zh-Hans": "移除锁屏密码时，系统会删除它。会话仍可使用，但要批准操作，需要通过你的另一台设备让这部手机重新加入。",
+    "ja": "画面ロックを解除すると、Android がこの鍵を削除します。セッションは引き続き使えますが、承認するには、別のデバイスからこのスマートフォンを再参加させる必要があります。",
+    "ko": "화면 잠금을 해제하면 Android가 이 키를 삭제합니다. 세션은 계속 사용할 수 있지만, 승인하려면 다른 기기를 통해 이 휴대폰을 다시 참여시켜야 합니다.",
+    "de": "Android löscht ihn, wenn die Displaysperre entfernt wird. Sitzungen funktionieren weiter, aber um etwas zu genehmigen, muss dieses Telefon über ein anderes deiner Geräte erneut beitreten."
+  },
+  "Android deletes it when the screen lock is removed. This phone was your only trusted device, so nothing new can be approved. What is already connected keeps working.": {
+    "en": "Android deletes it when the screen lock is removed. This phone was your only trusted device, so nothing new can be approved. What is already connected keeps working.",
+    "zh-Hans": "移除锁屏密码时，系统会删除它。这部手机是你唯一的可信设备，因此无法再批准新的连接和操作，已连接的内容仍可使用。",
+    "ja": "画面ロックを解除すると、Android がこの鍵を削除します。このスマートフォンは唯一の信頼済みデバイスだったため、新しい承認はできません。すでに接続済みのものは引き続き使えます。",
+    "ko": "화면 잠금을 해제하면 Android가 이 키를 삭제합니다. 이 휴대폰이 유일한 신뢰할 수 있는 기기였으므로 새로운 승인을 할 수 없습니다. 이미 연결된 항목은 계속 작동합니다.",
+    "de": "Android löscht ihn, wenn die Displaysperre entfernt wird. Dieses Telefon war dein einziges vertrauenswürdiges Gerät, daher kann nichts Neues genehmigt werden. Bereits Verbundenes funktioniert weiter."
   }
 }

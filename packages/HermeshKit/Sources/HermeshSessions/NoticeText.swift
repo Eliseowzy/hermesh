@@ -189,6 +189,14 @@ public enum NoticeText {
             c.subtitle = ""
             c.threadIdentifier = "share"
             if !n.offerID.isEmpty { info["shareOffer"] = n.offerID }
+        case "publish_request":
+            let person = n.person.isEmpty ? String(localized: "Someone", bundle: .module) : n.person
+            c.title = String(localized: "\(person) asks to view what you shared", bundle: .module)
+            c.subtitle = ""
+            c.body = String(localized: "Once you allow it, they can open the page.", bundle: .module)
+            c.interruptionLevel = .timeSensitive
+            c.threadIdentifier = "share"
+            info["publish"] = n.sessionID
         default:
             break
         }

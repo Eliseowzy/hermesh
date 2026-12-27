@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { isHerConversation, parseAppLink } from "@hermesh/core";
+import { parseAppLink } from "@hermesh/core";
 import { SessionStatus } from "@hermesh/proto/session";
 import { agentName } from "@hermesh/ui";
 import { local } from "./api";
@@ -10,28 +10,30 @@ import { takeDeferredMainLink } from "./FirstRun";
 import { Overview } from "./Overview";
 import { RequestCards } from "./RequestCards";
 import { StarPromptCard } from "./StarPrompt";
-import { ScreenPanel, openRemoteDesktop } from "./screen/ScreenPanel";
 import { SearchPalette } from "./Search";
 import { keepProjects } from "./session/choices";
-import { SessionPage } from "./SessionPage";
 import { ImageLightboxHost } from "./session/files/ImageLightbox";
 import { SheetHost } from "./Sheets";
 import { Sidebar } from "./Sidebar";
 import { useCommands } from "./commands";
+import { focusedPane, isSplit } from "./split/model";
+import { usePaneStore } from "./split/pane";
+import { SplitView } from "./split/SplitView";
+import { trackInput } from "./useReportSeen";
+import { useSide } from "./split/useSide";
+import { windowKind } from "./windowKind";
 import { useLeaving } from "./components";
 import { Icon } from "./icons";
 import { clampSidebarWidth, layoutOf, setSidebar, sidebarMax, sidebarMin, sidebarWidth as defaultSidebarWidth, usePeekEnd } from "./layout";
 import { keys, ownKeys, platform } from "./platform";
-import { errorText, useStore } from "./store";
+import { Ctx, errorText, showsPanes, useStore } from "./store";
 
 // Her's page and its client load when it is first shown.
 const HerPage = lazy(() => import("./her/HerPage"));
-const HerConversationPage = lazy(() => import("./her/HerPage").then((m) => ({ default: m.HerConversationPage })));
 
 export function MainWindow() {
   const st = useStore();
   useWatchPendingAgents(st.machines.find((m) => m.local));
-  useCommands();
   useSidebarVibrant();
   const { set } = st;
   const stRef = useRef(st);
@@ -41,7 +43,6 @@ export function MainWindow() {
       window.hermesh?.onCommand((c) => {
         if (c.startsWith("searchGrant:")) set({ searching: true, searchFor: { grant: c.slice("searchGrant:".length) } });
         if (c.startsWith("searchMachine:")) set({ searching: true, searchFor: { machine: c.slice("searchMachine:".length) } });
-        if (c.startsWith("screen:")) openRemoteDesktop(stRef.current, c.slice("screen:".length));
       }),
     [set],
   );
@@ -53,6 +54,8 @@ export function MainWindow() {
   sheetKind.current = st.sheet?.kind;
   const { show } = st;
   useEffect(() => {
+    // Links, as requests and pairings, are the main window's.
+    if (windowKind !== "main") return;
     const handleLink = (url: string, another: boolean) => {
       const l = parseAppLink(url);
       if (!l) return;
@@ -78,7 +81,7 @@ export function MainWindow() {
   }, [set, show]);
   usePeekEnd(st);
   useEffect(() => {
-    set({ peek: null, bgTask: null });
+    if (stRef.current.peek || stRef.current.bgTask) set({ peek: null, bgTask: null });
   }, [st.selection, set]);
   const peeking = st.peek !== null;
   useEffect(() => {
@@ -107,33 +110,14 @@ export function MainWindow() {
   const mainRef = useRef<HTMLDivElement>(null);
   const liveWidthRef = useRef<number | null>(null);
   const [resizing, setResizing] = useState(false);
-  // A conversation with Her opens her chat (docs/her-conversations.md §3.2).
-  const herTask = st.selection.kind === "session" ? st.sessions.find((x) => st.selection.kind === "session" && x.sessionId === st.selection.id && isHerConversation(x)) : undefined;
+  useEffect(trackInput, []);
+  const side = useSide(st);
   // Reopening during the exit animation starts a fresh palette, with its own selection and focus.
   const [searchOpening, setSearchOpening] = useState({ open: st.searching, id: 0 });
   if (st.searching !== searchOpening.open) {
     setSearchOpening({ open: st.searching, id: searchOpening.id + 1 });
   }
   const search = useLeaving(st.searching ? `${searchOpening.id}:${JSON.stringify(st.searchFor)}` : null);
-  const mainContent = (
-    <>
-      {herTask && !st.status?.machineOnly ? (
-        <Suspense fallback={<div className="ctool drag" />}>
-          <HerConversationPage session={herTask} />
-        </Suspense>
-      ) : st.selection.kind === "newSession" || st.selection.kind === "session" ? (
-        <SessionPage />
-      ) : (st.selection.kind === "her" || st.selection.kind === "progress") && !st.status?.machineOnly ? (
-        <Suspense fallback={<div className="ctool drag" />}>
-          <HerPage />
-        </Suspense>
-      ) : (
-        <Overview />
-      )}
-      <RequestCards />
-      <StarPromptCard />
-    </>
-  );
   return (
     <div
       ref={mainRef}
@@ -141,14 +125,22 @@ export function MainWindow() {
       style={{ "--side-w": `${liveWidthRef.current ?? st.sidebarWidth}px` } as CSSProperties}
     >
       {sidebar === "docked" && <Sidebar />}
-      <section className={`content ${st.screenMachineId ? "has-screen" : ""}`}>
-        {st.screenMachineId ? (
-          <>
-            <div className="content-col">{mainContent}</div>
-            <ScreenPanel key={st.screenMachineId} machineId={st.screenMachineId} onClose={() => set({ screenMachineId: null })} />
-          </>
+      <Commands />
+      <section className="content">
+        {showsPanes(st.selection) ? (
+          <SplitView side={side} />
+        ) : (st.selection.kind === "her" || st.selection.kind === "progress") && !st.status?.machineOnly ? (
+          <Suspense fallback={<div className="ctool drag" />}>
+            <HerPage />
+          </Suspense>
         ) : (
-          mainContent
+          <Overview />
+        )}
+        {windowKind === "main" && (
+          <>
+            <RequestCards />
+            <StarPromptCard />
+          </>
         )}
       </section>
       {/* Overlays come after .content in the DOM: Chromium evaluates -webkit-app-region in DOM order, not z-index, so their no-drag controls must follow .ctool.drag. */}
@@ -167,6 +159,20 @@ export function MainWindow() {
       <ToastView />
     </div>
   );
+}
+
+/** The menus' commands act on the current pane, as its own page would. */
+function Commands() {
+  const st = useStore();
+  return (
+    <Ctx.Provider value={usePaneStore(st, focusedPane(st.split), showsPanes(st.selection) && isSplit(st.split))}>
+      <CommandKeys />
+    </Ctx.Provider>
+  );
+}
+function CommandKeys() {
+  useCommands();
+  return null;
 }
 
 /**

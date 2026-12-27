@@ -70,6 +70,21 @@ func newFarOwnerMac(t *testing.T, oneWay time.Duration, daemonEnv []string, gran
 
 func newOwnerMacAt(t *testing.T, signer func(w *ownerMac) string, oneWay time.Duration, daemonEnv []string, grant *localv1.GrantSpec, daemonArgs ...string) *ownerMac {
 	t.Helper()
+	w := newOwnerMacAlone(t, signer, oneWay, daemonEnv, daemonArgs...)
+	w.cliEnv = []string{"HERMESH_HOME=" + filepath.Join(w.tmp, "agent")}
+	login := start(t, "login", w.cliEnv, filepath.Join(w.bin, "hermesh"), "auth", "login", w.addr, "--name", "bot")
+	if _, err := w.app.client.ApproveClientPairing(context.Background(), &localv1.ApproveClientPairingRequest{Code: login.pairingCode(t), Spec: grant}); err != nil {
+		t.Fatal(err)
+	}
+	if c := login.wait(t, 30*time.Second); c != 0 {
+		t.Fatalf("login: %s", login.output())
+	}
+	return w
+}
+
+// newOwnerMacAlone is newOwnerMacAt without the paired agent CLI.
+func newOwnerMacAlone(t *testing.T, signer func(w *ownerMac) string, oneWay time.Duration, daemonEnv []string, daemonArgs ...string) *ownerMac {
+	t.Helper()
 	w := &ownerMac{t: t, bin: binaries(t), tmp: t.TempDir(), daemonArgs: daemonArgs}
 	w.ownerDebug = fmt.Sprintf("127.0.0.1:%d", freePort(t))
 	w.daemonEnv = append(slices.Clone(daemonEnv), "HERMESH_DEBUG_ADDR="+w.ownerDebug)
@@ -133,15 +148,7 @@ func newOwnerMacAt(t *testing.T, signer func(w *ownerMac) string, oneWay time.Du
 	if _, err := w.app.client.AddProject(ctx, &localv1.AddProjectRequest{MachineId: localMachine.MachineId, ProjectId: "demo", Path: w.repo}); err != nil {
 		t.Fatal(err)
 	}
-	w.cliEnv = []string{"HERMESH_HOME=" + filepath.Join(w.tmp, "agent")}
 	w.addr = setup.ConnectAddress
-	login := start(t, "login", w.cliEnv, filepath.Join(w.bin, "hermesh"), "auth", "login", setup.ConnectAddress, "--name", "bot")
-	if _, err := w.app.client.ApproveClientPairing(ctx, &localv1.ApproveClientPairingRequest{Code: login.pairingCode(t), Spec: grant}); err != nil {
-		t.Fatal(err)
-	}
-	if c := login.wait(t, 30*time.Second); c != 0 {
-		t.Fatalf("login: %s", login.output())
-	}
 	return w
 }
 

@@ -122,11 +122,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/Overview.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/Search.tsx": {
     "hermesh/no-silent-promise-catch": {
       "count": 1

@@ -1,4 +1,4 @@
-import type { Activity, Client, Device, GetStatusResponse, Machine, PairingDetails, Project, Sharing, Unreachable, WatchResponse } from "@hermesh/proto/local";
+import type { Activity, Client, Device, GetStatusResponse, Machine, PairingDetails, Project, PublishedSessions, Sharing, Unreachable, WatchResponse } from "@hermesh/proto/local";
 import { SessionStatus, type Session, type SessionCursor } from "@hermesh/proto/session";
 import { mergeSessions, relistedCursor } from "./sessions";
 
@@ -24,6 +24,8 @@ export type World = {
   workVersion: number;
   /** What this owner shares and is shared (docs/collaboration.md), sent whole when it changes; undefined until it comes. */
   sharing?: Sharing;
+  /** The sessions this owner shares as web pages (docs/session-web-share.md), sent whole when they change; undefined until they come. */
+  published?: PublishedSessions;
   /** Notifying only the device in use (docs/notifications-presence.md), sent whole when it changes; undefined with a relay that cannot. */
   activity?: Activity;
 };
@@ -70,7 +72,7 @@ export function removedSharedSessionIds(
 
 /** The world with a Watch message applied (w itself when it changed nothing). */
 export function applyWatch(w: World, m: WatchResponse): World {
-  const base: World = m.reset ? { ...emptyWorld, sessions: w.sessions, next: w.next, loaded: w.loaded, status: w.status, workVersion: w.workVersion, sharing: w.sharing } : w;
+  const base: World = m.reset ? { ...emptyWorld, sessions: w.sessions, next: w.next, loaded: w.loaded, status: w.status, workVersion: w.workVersion, sharing: w.sharing, published: w.published } : w;
   const machines = upsert(base.machines, m.machines, m.removedMachineIds, (x) => x.machineId);
   const sharing = m.sharing ?? base.sharing;
   const evictedShared = m.sharing ? removedSharedSessionIds(w.sharing, sharing, machines) : [];
@@ -80,6 +82,7 @@ export function applyWatch(w: World, m: WatchResponse): World {
     status: m.status ?? base.status,
     workVersion: m.workVersion ? Number(m.workVersion) : base.workVersion,
     sharing,
+    published: m.publishedSessions ?? base.published,
     activity: m.activity ?? base.activity,
     machines,
     clients: upsert(base.clients, m.clients, m.removedGrantIds, (x) => x.grantId),

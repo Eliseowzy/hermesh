@@ -1,4 +1,4 @@
-import type { EmailInvite, SessionPresence, SessionViewer, Share, SharedSession, SharePerson, ShareRequest, Sharing } from "@hermesh/proto/local";
+import type { EmailInvite, GetStatusResponse, SessionPresence, SessionViewer, Share, SharedSession, SharePerson, ShareRequest, Sharing } from "@hermesh/proto/local";
 
 // What the session page, the sidebar and Settings read from the owner's
 // sharing state (LocalService.Watch's sharing, docs/collaboration.md §4.6).
@@ -6,6 +6,11 @@ import type { EmailInvite, SessionPresence, SessionViewer, Share, SharedSession,
 /** Whether this account can share at all: its relay lets it (a center of many owners). */
 export function canShare(sh: Sharing | undefined): boolean {
   return sh?.available === true;
+}
+
+/** Whether menus have “Invite to Collaborate…”: on an own server too, where the panel says what it needs (OfficialOnly.tsx). */
+export function offersShare(sh: Sharing | undefined, status: GetStatusResponse | null | undefined): boolean {
+  return canShare(sh) || status?.selfHosted === true;
 }
 
 /** Whether a machine of this owner's runs a Hermesh too old to be observed: its sessions are shared once it is updated (§4.7). */

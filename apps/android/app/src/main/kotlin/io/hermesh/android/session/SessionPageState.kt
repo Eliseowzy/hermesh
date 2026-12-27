@@ -71,6 +71,7 @@ import io.hermesh.sessions.isHerConversation
 import io.hermesh.sessions.liveReasoningText
 import io.hermesh.sessions.mergeSessionProjectionPage
 import io.hermesh.sessions.parseTransientRetry
+import io.hermesh.sessions.providerInstance
 import io.hermesh.sessions.providerUnusable
 import io.hermesh.sessions.providersForRole
 import io.hermesh.sessions.queuedRuns
@@ -78,6 +79,7 @@ import io.hermesh.sessions.sessionFailure
 import io.hermesh.sessions.sessionFocusText
 import io.hermesh.sessions.sessionWaitKind
 import io.hermesh.sessions.sessionWork
+import io.hermesh.sessions.sideCommand
 import io.hermesh.sessions.statusTitle
 import io.hermesh.sessions.transcriptItemSeq
 import io.hermesh.sessions.transcriptRowSeq
@@ -152,6 +154,7 @@ class SessionPageState(val model: AppModel, val sessionID: String, val isRoot: B
     var deleting by mutableStateOf(false)
     var showingBackgroundTasks by mutableStateOf(false)
     var backgroundFocus by mutableStateOf("")
+    var showingSide by mutableStateOf(false)
     var managingRuns by mutableStateOf(emptySet<String>())
     var batchManagingQueue by mutableStateOf(false)
     var questionTyping by mutableStateOf(false)
@@ -713,6 +716,21 @@ class SessionPageState(val model: AppModel, val sessionID: String, val isRoot: B
                 return
             }
         }
+        val aside = sideCommand(text)
+        if (aside != null && hasSide) {
+            if (!openSide()) return
+            model.drafts.clear(draftKey)
+            draft = ""
+            attached = emptyList()
+            if (aside.isNotEmpty() || files.isNotEmpty()) {
+                side.keyboard = false
+                side.ask(aside, files.map { it.ref }, api, model.scope) { e ->
+                    side.unsent = aside
+                    side.report(e, model)
+                }
+            }
+            return
+        }
         editingProposal?.let {
             saveProposal(it, text, files)
             return
@@ -1114,6 +1132,13 @@ class SessionPageState(val model: AppModel, val sessionID: String, val isRoot: B
         }
         if (quoting.name != agentLabel) quoting.name = agentLabel
         if (quoting.canQuote != can) quoting.canQuote = can
+        quoting.canAskAside = can && hasSide
+        quoting.aside = { q ->
+            if (openSide()) {
+                side.quotes = listOf(q)
+                side.keyboard = true
+            }
+        }
         if (quoting.marks.toMap() != marks) {
             quoting.marks.clear()
             quoting.marks.putAll(marks)
@@ -1135,6 +1160,10 @@ class SessionPageState(val model: AppModel, val sessionID: String, val isRoot: B
 
     /** The message a sent quote quotes, brought into view, its words washed a moment; one no longer here says so. */
     fun showQuoted(q: QuoteDraft) {
+        if (q.side) {
+            openSide()
+            return
+        }
         val rendered = SessionRenderCache.resolve(activeProjection, sessionID, running)
         val row = activeProjection?.itemsList?.firstOrNull { it.itemId == q.ref }?.let { transcriptRowSeq(it.seq) }
         if (row == null || rendered.steps.none { it.id == row }) {
@@ -1148,6 +1177,71 @@ class SessionPageState(val model: AppModel, val sessionID: String, val isRoot: B
             quoting.flash = SessionQuoteFlash(row, q.text)
             delay(1600)
             if (quoting.flash?.seq == row) quoting.flash = null
+        }
+    }
+
+    // The side chat (docs/side-chat.md)
+
+    val side: SideChatState get() = SideChatState.of(sessionID)
+    private val sideReady get() = machine?.status?.abilitiesList?.contains("side_chat") == true
+
+    /**
+     * The owner's only, beside an agent that can answer in one: until the machine's agents are read, it is taken to be
+     * one that can. A machine from before side chats says it needs an update.
+     */
+    val hasSide: Boolean
+        get() {
+            val s = currentSession ?: return false
+            if (isNew || sharer != null || model.sharedSession(sessionID) != null || s.isHerConversation || s.offlineQueued) return false
+            if (s.status == SessionStatus.SESSION_STATUS_ARCHIVED) return s.sideChat.turnCount > 0
+            val agent = providerInstance(providers, s.modelSelection.instanceId.ifEmpty { s.agent })
+            return !sideReady || agent == null || agent.capabilities.sideChat
+        }
+
+    fun openSide(): Boolean {
+        if (!sideReady) {
+            model.show(L("Hermesh on %@ needs an update before it can have side chats", model.machineName(effectiveMachineID)))
+            return false
+        }
+        focused = false
+        io.hermesh.android.hideKeyboard()
+        syncSide()
+        side.keyboard = currentSession?.sideChat?.turnCount == 0
+        side.covering = true
+        showingSide = true
+        return true
+    }
+
+    val projectAgents: List<String> get() = findProject(effectiveMachineID, effectiveProjectID)?.agentsList ?: emptyList()
+
+    /** What the side chat shows of this session: kept in step when it changes, not at each layout. */
+    val sideShows: List<Any?>
+        get() {
+            val s = currentSession ?: return emptyList()
+            return listOf(s.status, s.pendingRequestId, s.modelSelection, s.sideChat, providers, hasSide)
+        }
+
+    fun syncSide() {
+        val s = currentSession ?: return
+        if (!hasSide) showingSide = false
+        val side = side
+        side.beside(s)
+        side.providers = providers
+        side.projectAgents = projectAgents
+        side.close = { showingSide = false }
+        side.quoting.show = { q ->
+            showingSide = false
+            showQuoted(q)
+        }
+        // An answer goes back as a quote the owner adds to; a question of their own, as words to send.
+        side.quoting.bring = { row, own, text ->
+            showingSide = false
+            if (own) {
+                editDraft(if (draft.isEmpty()) text else "$draft\n$text")
+            } else {
+                quotes = adding(QuoteDraft(ref = side.quoting.itemID(row).orEmpty(), own = false, text = text, partial = false, side = true), quotes)
+            }
+            focusAsked += 1
         }
     }
 

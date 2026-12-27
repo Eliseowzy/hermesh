@@ -128,6 +128,7 @@
     "find": "モデルまたはエージェントを検索",
     "noMatch": "一致するモデルがありません",
     "none": "{{machine}} で利用できるモデルがまだありません",
+    "noneForAgent": "{{agent}} にはまだ利用できるモデルがありません",
     "thinking": "推論強度",
     "noThinking": "{{model}} には推論強度の設定がありません",
     "thinkingChanged": "{{model}} には「{{from}}」がないため、推論強度を「{{to}}」に変更しました",
@@ -151,10 +152,13 @@
     "continueSummary": "ワークスペースのファイル変更は保持されます。{{to}} はこの会話の要約を引き継いでタスクを続行します。",
     "continueBackground": "{{from}} で実行中のバックグラウンドタスクは停止します。",
     "continueTask": "中断されたタスクを続行してください。",
+    "switchedProvider": "{{to}} に切り替えました。次のメッセージで {{from}} の会話を要約して引き継ぎます",
     "switchProviderTitle": "{{to}} に切り替えますか？",
-    "switchProviderMessage": "ワークスペースのファイル変更は保持されます。次のメッセージ送信時、{{from}} とのこれまでの会話が要約されて {{to}} に引き継がれます（ツールの生出力全文は含まれません）。",
     "switchProviderBgMessage": "ワークスペースのファイル変更は保持されます。次のメッセージ送信時、{{from}} で実行中のバックグラウンドタスクは停止し、これまでの会話が要約されて {{to}} に引き継がれます。",
-    "switchProviderConfirm": "{{to}} に切り替え"
+    "switchProviderConfirm": "{{to}} に切り替え",
+    "switchAgent": "エージェントを切り替え（{{n}}）",
+    "currentAgent": "現在",
+    "modelCount_other": "{{count}} モデル"
   },
   "composer": {
     "placeholder": "返信、ターン途中の指示、または次のターンの予約を入力…",
@@ -186,6 +190,7 @@
     "held": "キューを一時停止中",
     "resume": "キューを再開",
     "steerNow": "今すぐ指示を送る",
+    "retrySteer": "挿入リクエスト済み・再試行",
     "moveUp": "上へ移動",
     "edit": "編集",
     "save": "保存",

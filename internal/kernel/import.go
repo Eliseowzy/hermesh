@@ -149,7 +149,7 @@ func importAgent(instCfg *sessionv1.ProviderInstanceConfig) string {
 func (e *Engine) importedSessions(instCfg *sessionv1.ProviderInstanceConfig) (bound, error) {
 	driver, agent := instCfg.GetDriver(), importAgent(instCfg)
 	b := bound{imported: map[string]string{}, own: map[string]bool{}}
-	sessions, err := e.st.ListSessions("", true, 0)
+	sessions, err := e.st.QuerySessions(store.SessionFilter{IncludeArchived: true, IncludeSide: true})
 	if err != nil {
 		return b, err
 	}

@@ -5,6 +5,9 @@ import type { Extension } from "mdast-util-from-markdown";
 declare module "micromark-util-types" {
   interface TokenTypeMap {
     texMath: "texMath";
+    texMathData: "texMathData";
+    texBlock: "texBlock";
+    texBlockData: "texBlockData";
     dollarMath: "dollarMath";
   }
 }
@@ -30,6 +33,7 @@ const texConstruct: Construct = {
     let size = 0;
     function start(code: Code): ReturnType<State> {
       effects.enter("texMath");
+      effects.enter("texMathData");
       effects.consume(code);
       return opening;
     }
@@ -41,6 +45,15 @@ const texConstruct: Construct = {
     };
     const content: State = (code) => {
       if (code === null || ++size > 5000 || (close === 41 && code < -2)) return nok(code);
+      if (code < -2) {
+        // micromark needs every line ending in a token of its own: inside a longer one it throws or never returns.
+        effects.exit("texMathData");
+        effects.enter("lineEnding");
+        effects.consume(code);
+        effects.exit("lineEnding");
+        effects.enter("texMathData");
+        return content;
+      }
       if (code === 92) {
         effects.consume(code);
         return escape;
@@ -51,10 +64,106 @@ const texConstruct: Construct = {
     const escape: State = (code) => {
       if (code === close) {
         effects.consume(code);
+        effects.exit("texMathData");
         effects.exit("texMath");
         return ok;
       }
       return content(code);
+    };
+    return start;
+  },
+};
+
+/** The next line of the same container, as fenced code continues: a lazy line after a quote or list ends the block. */
+const nextLine: Construct = {
+  partial: true,
+  tokenize(effects, ok, nok) {
+    return (code) => {
+      if (code === null) return nok(code);
+      effects.enter("lineEnding");
+      effects.consume(code);
+      effects.exit("lineEnding");
+      return (next) => (this.parser.lazy[this.now().line] ? nok(next) : ok(next));
+    };
+  },
+};
+
+/** `\[` alone on its line opens a block, as `$$` does, so blank lines, `- b` or `=` inside are never read as
+ * Markdown. It runs to `\]`, or while that is still being written to the end; text after `\]` is a paragraph. */
+const texBlockConstruct: Construct = {
+  name: "texBlock",
+  concrete: true,
+  tokenize(effects, ok, nok) {
+    const { interrupt } = this;
+    const start: State = (code) => {
+      effects.enter("texBlock");
+      effects.enter("texBlockData");
+      effects.consume(code);
+      return opening;
+    };
+    const opening: State = (code) => {
+      if (code !== 91) return nok(code);
+      effects.consume(code);
+      return openingEnd;
+    };
+    const openingEnd: State = (code) => {
+      if (code === null || code < -2) return interrupt ? ok(code) : content(code);
+      if (!isSpace(code)) return nok(code);
+      effects.consume(code);
+      return openingEnd;
+    };
+    const content: State = (code) => {
+      if (code === null || code < -2) {
+        effects.exit("texBlockData");
+        return effects.attempt(nextLine, lineStart, end)(code);
+      }
+      effects.consume(code);
+      return code === 92 ? escape : content;
+    };
+    const lineStart: State = (code) => {
+      effects.enter("texBlockData");
+      return content(code);
+    };
+    const escape: State = (code) => {
+      if (code === 93) {
+        effects.consume(code);
+        effects.exit("texBlockData");
+        return end;
+      }
+      if (code !== 92) return content(code);
+      effects.consume(code);
+      return content;
+    };
+    const end: State = (code) => {
+      effects.exit("texBlock");
+      return after(code);
+    };
+    const after: State = (code) => {
+      if (code === null || code < -2) return ok(code);
+      if (isSpace(code)) {
+        effects.enter("whitespace");
+        return space(code);
+      }
+      effects.enter("paragraph");
+      effects.enter("chunkText", { contentType: "text" });
+      return rest(code);
+    };
+    const space: State = (code) => {
+      if (isSpace(code)) {
+        effects.consume(code);
+        return space;
+      }
+      effects.exit("whitespace");
+      return after(code);
+    };
+    const rest: State = (code) => {
+      if (code === null || code < -2) {
+        effects.exit("chunkText");
+        effects.exit("paragraph");
+        return ok(code);
+      }
+      effects.consume(code);
+      return rest;
     };
     return start;
   },
@@ -124,6 +233,9 @@ const dollarConstruct: Construct = {
 
 const extension: Extension = {
   enter: {
+    texBlock(token) {
+      this.enter({ type: "math", value: "" }, token);
+    },
     texMath(token) {
       this.enter({ type: "inlineMath", value: "" }, token);
     },
@@ -132,6 +244,25 @@ const extension: Extension = {
     },
   },
   exit: {
+    texBlock(token) {
+      const value = this.sliceSerialize(token).slice(2).replace(/\\\]$/, "").trim();
+      const node = this.stack.at(-1);
+      if (node?.type === "math") {
+        node.value = value;
+        node.data = {
+          hName: "pre",
+          hChildren: [
+            {
+              type: "element",
+              tagName: "code",
+              properties: { className: ["language-math", "math-display"] },
+              children: [{ type: "text", value }],
+            },
+          ],
+        };
+      }
+      this.exit(token);
+    },
     texMath(token) {
       const raw = this.sliceSerialize(token);
       const display = raw.startsWith("\\[");
@@ -175,6 +306,9 @@ export function hasMathSyntax(text: string): boolean {
 
 export function texMath(this: Processor) {
   const data = this.data();
-  (data.micromarkExtensions ??= []).push({ text: { 36: dollarConstruct, 92: texConstruct } });
+  (data.micromarkExtensions ??= []).push({
+    flow: { 92: texBlockConstruct },
+    text: { 36: dollarConstruct, 92: texConstruct },
+  });
   (data.fromMarkdownExtensions ??= []).push(extension);
 }

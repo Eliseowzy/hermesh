@@ -20,6 +20,7 @@
       "addMachine": "添加环境…",
       "addProject": "添加项目…",
       "enterCode": "输入配对码…",
+      "closePane": "关闭这一格",
       "close": "关闭窗口"
     },
     "edit": {
@@ -100,6 +101,10 @@
     "notYours": "Hermesh 签名服务不能接管这个 Hermesh：它的接口不属于你。"
   },
   "herConsole": "Her 控制台 — {{name}}",
+  "dragSession": {
+    "open": "松开，在新窗口打开",
+    "move": "松开，把已打开的窗口移到这里"
+  },
   "screenWindow": "远程桌面 — {{name}}",
   "herConsoleBad": "控制台的地址不是 Hermesh 会打开的地址。",
   "daemon": {

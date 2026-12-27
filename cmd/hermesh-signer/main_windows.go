@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"golang.org/x/sys/windows"
 
@@ -89,9 +90,12 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	name, _ := windows.UTF16PtrFromString(`Local\Hermesh Signer ` + sid)
-	if _, err := windows.CreateMutex(nil, false, name); errors.Is(err, windows.ERROR_ALREADY_EXISTS) && *test == "" {
-		return nil
+	if *test == "" {
+		release, taken, err := takeMutex(`Local\Hermesh Signer `+sid, 5*time.Second)
+		if err != nil || !taken {
+			return err
+		}
+		defer release()
 	}
 	keys, owner, err := parts(sid, *test)
 	if err != nil {
@@ -132,4 +136,30 @@ func userSID() (string, error) {
 		return "", err
 	}
 	return u.User.Sid.String(), nil
+}
+
+// takeMutex claims mutexName for this process, waiting up to wait for an
+// ending instance to let it go. taken is false when another stays running.
+func takeMutex(mutexName string, wait time.Duration) (release func(), taken bool, err error) {
+	name, err := windows.UTF16PtrFromString(mutexName)
+	if err != nil {
+		return nil, false, err
+	}
+	deadline := time.Now().Add(wait)
+	for {
+		h, err := windows.CreateMutex(nil, false, name)
+		if err == nil {
+			return func() { windows.CloseHandle(h) }, true, nil
+		}
+		if h != 0 {
+			windows.CloseHandle(h)
+		}
+		if !errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
+			return nil, false, err
+		}
+		if !time.Now().Before(deadline) {
+			return nil, false, nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }

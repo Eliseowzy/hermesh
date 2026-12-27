@@ -248,6 +248,7 @@ impl Env {
             "MOONSHOT_API_KEY",
             "ZHIPUAI_API_KEY",
             "OPENROUTER_API_KEY",
+            "TRUSTEDROUTER_API_KEY",
         ] {
             c.env_remove(key);
         }

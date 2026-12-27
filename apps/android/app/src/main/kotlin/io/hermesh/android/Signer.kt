@@ -106,6 +106,9 @@ class Signer(private val scope: CoroutineScope) {
     var working by mutableStateOf(false)
     var failure by mutableStateOf<String?>(null)
 
+    /** The root key turned out to be gone where it was needed; an alert says what that means (RootView). */
+    var keyLost by mutableStateOf(false)
+
     private var api: LocalAPI? = null
     private var expected: Expectation? = null
 
@@ -123,6 +126,13 @@ class Signer(private val scope: CoroutineScope) {
         this.api = api
         watching?.cancel()
         watching = scope.launch { watch() }
+    }
+
+    /** Whether the root key keyID names is here; one that is gone is said to be. A Keystore that fails says nothing. */
+    suspend fun holds(keyID: String): Boolean {
+        if (keyID.isEmpty() || withContext(Dispatchers.Default) { runCatching { RootKey.has(keyID) }.getOrDefault(true) }) return true
+        keyLost = true
+        return false
     }
 
     /** The next batch was confirmed in the app already. */
@@ -239,6 +249,12 @@ class Signer(private val scope: CoroutineScope) {
     private suspend fun approve(c: Confirmation, quiet: Boolean = false) {
         working = true
         try {
+            val keyID = c.requests.firstOrNull()?.rootKeyId ?: ""
+            if (!holds(keyID)) {
+                reject(c)
+                shown = null
+                return finish()
+            }
             if (!Authentication.confirm(c.reason)) {
                 if (quiet) {
                     setupCancelled = true
@@ -250,7 +266,6 @@ class Signer(private val scope: CoroutineScope) {
                 return
             }
             try {
-                val keyID = c.requests.firstOrNull()?.rootKeyId ?: ""
                 val sigs = RootKey.sign(c.requests.map { it.message.toByteArray() }, keyID) { Authentication.confirm(c.reason) }
                 for ((r, sig) in c.requests.zip(sigs)) {
                     answered += r.requestId

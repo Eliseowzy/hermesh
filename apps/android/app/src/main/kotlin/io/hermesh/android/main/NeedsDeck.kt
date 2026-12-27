@@ -25,8 +25,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +52,7 @@ import io.hermesh.android.LocalModel
 import io.hermesh.android.Root
 import io.hermesh.android.SheetKind
 import io.hermesh.android.her.HerAvatar
+import io.hermesh.android.pageAsks
 import io.hermesh.android.shareRequestsHere
 import io.hermesh.android.sheets.PairingText
 import io.hermesh.android.ui.AgentLogo
@@ -87,10 +90,12 @@ fun NeedsDeck(needs: List<Need>, team: TeamState, step: GuideStep?, front: Strin
     val pager = rememberPagerState(index) { needs.size }
     val scope = rememberCoroutineScope()
     // The deck follows front; a swipe moves front.
-    LaunchedEffect(index, needs.size) { if (pager.currentPage != index && index < needs.size) pager.animateScrollToPage(index) }
-    LaunchedEffect(pager) {
-        snapshotFlow { pager.settledPage }.collect { p -> needs.getOrNull(p)?.let { if (it.id != front) setFront(it.id) } }
+    LaunchedEffect(index, needs.size) {
+        withFrameNanos {} // the pager stays on its card as others come before it: its page moves first
+        if (pager.currentPage != index && index < needs.size) pager.animateScrollToPage(index)
     }
+    val settled by rememberUpdatedState { needs.getOrNull(pager.settledPage)?.let { if (it.id != front) setFront(it.id) } }
+    LaunchedEffect(pager) { snapshotFlow { pager.isScrollInProgress }.collect { if (!it) settled() } }
     Column(Modifier.testTag("needs"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OverviewHeading(L("Needs You"), Modifier.padding(horizontal = 16.dp)) {
             if (needs.size > 1) T("${index + 1} / ${needs.size}", Modifier.testTag("needs-place"), style = Type.footnote.copy(fontFeatureSettings = "tnum"))
@@ -159,6 +164,19 @@ fun NeedCard(need: Need, team: TeamState, step: GuideStep?) {
                         icon = { io.hermesh.android.session.PersonAvatar(r.requester, 30.dp) },
                     ) {
                         Act(L("Review"), prominent = true, id = "share-request-review") { model.sheet = SheetKind.Share(r.sessionId) }
+                    }
+                }
+            }
+            is Need.PageAsk -> model.pageAsks.firstOrNull { it.viewer.viewerId == need.viewerId }?.let { a ->
+                val person = io.hermesh.android.viewerPerson(a.viewer)
+                Box(Modifier.testTag("need-page-ask")) {
+                    NeedParts(
+                        label = L("Share"),
+                        title = L("%@ asks to view “%@”", io.hermesh.android.personName(person), model.session(a.page.sessionId)?.displayTitle ?: ""),
+                        detail = L("Once you allow it, they can open the page."), lines = 2,
+                        icon = { io.hermesh.android.session.PersonAvatar(person, 30.dp) },
+                    ) {
+                        Act(L("Review"), prominent = true, id = "page-ask-review") { model.sheet = SheetKind.Publish(a.page.sessionId) }
                     }
                 }
             }

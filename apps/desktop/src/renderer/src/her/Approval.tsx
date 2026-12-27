@@ -9,6 +9,7 @@ import { useStore } from "../store";
 import { meshProject, summaryParts } from "./approvalWords";
 import { useHer } from "./context";
 import { herAnswers } from "../skew";
+import { usePane } from "../split/pane";
 import { toolDo } from "./format";
 import { LiveBrowserModal } from "./LiveBrowserModal";
 
@@ -59,8 +60,9 @@ export function Approval({ view, op }: { view: SessionView; op: SendOp }) {
   const grants = a.proposed_grants ?? [];
   const script = grants.find((g) => g.authority === "script");
   const site = grants.length > 0 && !script && !grants.some((g) => g.origin.startsWith(APP_ORIGIN));
+  const { active } = usePane();
   const keys = useRef({ give, denying, blocked: false, grants: false, site: false });
-  keys.current = { give, denying, blocked: st.sheet !== null || st.searching || her.sheet !== null || liveOpen, grants: grants.length > 0, site };
+  keys.current = { give, denying, blocked: !active || st.sheet !== null || st.searching || her.sheet !== null || liveOpen, grants: grants.length > 0, site };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = keys.current;

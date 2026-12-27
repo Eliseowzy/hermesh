@@ -2,7 +2,6 @@
   "title": "概要",
   "views": {
     "label": "表示",
-    "live": "ライブ",
     "usage": "使用量",
     "limits": "利用枠"
   },
@@ -73,7 +72,7 @@
     "crashed": "クラッシュ",
     "failed": "失敗",
     "nothingRuns": "実行中のタスクはありません",
-    "nothingRunsHint": "エージェントが作業を開始すると、ここにタスクが表示され、接続マップが点灯します。"
+    "nothingRunsHint": "エージェントが作業を開始すると、ここにタスクが表示されます。"
   },
   "usage": {
     "title": "使用量",

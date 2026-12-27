@@ -228,8 +228,8 @@ func main() {
 		}
 		os.Exit(2)
 	}
-	if agyMode == "acp" && !slices.Equal(os.Args[1:], []string{"acp"}) {
-		fmt.Fprintf(os.Stderr, "expected args [acp], got %v\n", os.Args[1:])
+	if agyMode == "acp" && !slices.Equal(os.Args[1:], []string{"acp"}) && !slices.Equal(os.Args[1:], []string{"acp", "--cli_dir_name", "hermesh-side"}) {
+		fmt.Fprintf(os.Stderr, "expected args [acp] or a side chat's, got %v\n", os.Args[1:])
 		os.Exit(2)
 	}
 	if stateDir == "" {
@@ -311,6 +311,9 @@ func handle(m msg) {
 		if os.Getenv("FAKE_ACP_LIST") == "1" {
 			sessionCaps["list"] = map[string]any{}
 		}
+		if os.Getenv("FAKE_ACP_FORK") == "1" {
+			sessionCaps["fork"] = map[string]any{}
+		}
 		caps["sessionCapabilities"] = sessionCaps
 		caps["promptCapabilities"] = map[string]any{"image": os.Getenv("FAKE_ACP_IMAGES") == "1"}
 		var auth []any
@@ -324,6 +327,9 @@ func handle(m msg) {
 			auth = []any{map[string]any{"id": "other", "name": "Other"}, map[string]any{"id": authID, "name": "Login"}}
 		}
 		initReply := map[string]any{"protocolVersion": 1, "agentCapabilities": caps, "authMethods": auth}
+		if v := os.Getenv("FAKE_ACP_AGENT_VERSION"); v != "" {
+			initReply["agentInfo"] = map[string]any{"name": "fakeacp", "version": v}
+		}
 		if os.Getenv("FAKE_ACP_STEERING_EXT") == "1" {
 			initReply["_meta"] = map[string]any{"steering": map[string]any{"supported": true}}
 		}
@@ -418,6 +424,16 @@ func handle(m msg) {
 			res["models"] = map[string]any{"availableModels": available, "currentModelId": curModel}
 		}
 		reply(m.ID, res)
+	case "session/fork":
+		h, err := load(p.SessionID)
+		if os.Getenv("FAKE_ACP_FORK") != "1" || err != nil {
+			replyErr(m.ID, -32002, "Resource not found: session "+p.SessionID)
+			return
+		}
+		cwd = p.Cwd
+		sid := fmt.Sprintf("fake-%d", time.Now().UnixNano())
+		save(sid, h)
+		reply(m.ID, map[string]any{"sessionId": sid})
 	case "session/list":
 		// The sessions kept, the most recently updated first, two a page; signed in only.
 		if needAuth {
@@ -617,7 +633,7 @@ var canElicit bool
 func isFakeDirective(line string) bool {
 	cmd, _, _ := strings.Cut(strings.TrimSpace(line), " ")
 	switch cmd {
-	case "settings", "model-options", "say", "stream", "images", "ask", "ask3", "history", "write", "read", "shell", "focus", "steps", "run-summary", "agy-subagent-launch", "agy-subagent-reply", "think", "stderr", "sleep", "crash", "fail", "fail-code", "echo-prompt":
+	case "mode", "settings", "model-options", "say", "stream", "images", "ask", "ask3", "history", "write", "read", "shell", "focus", "steps", "run-summary", "agy-subagent-launch", "agy-subagent-reply", "think", "stderr", "sleep", "crash", "fail", "fail-code", "echo-prompt":
 		return true
 	}
 	return false
@@ -712,6 +728,8 @@ func runPromptLines(sid, text string, images []string) bool {
 		case "echo-prompt":
 			spokeInTurn = true
 			update(sid, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "````text\n" + strings.TrimSpace(text) + "\n````"}})
+		case "mode":
+			update(sid, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "mode: " + mode}})
 		case "settings":
 			update(sid, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "settings: " + curModel + " " + curEffort}})
 		case "model-options":

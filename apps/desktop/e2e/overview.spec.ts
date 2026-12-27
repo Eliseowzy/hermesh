@@ -1,7 +1,7 @@
 import { create, toBinary } from "@bufbuild/protobuf";
 import { QueryWorkResponseSchema } from "@hermesh/proto/local";
 import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
-import { launch, mapHeight, snap, thisComputer, sessionList, navTo, pickFrom } from "./app";
+import { launch, mapHeight, openUsageLimits, snap, thisComputer, sessionList, navTo, pickFrom } from "./app";
 
 test("map height waits for the first resize delivery after navigation", async () => {
   const { app, page } = await launch();
@@ -41,12 +41,14 @@ test("map height waits for the first resize delivery after navigation", async ()
   }
 });
 
-// The overview's Live view: what needs the owner, the link map of grants,
-// machines and projects, what runs now and what finished last, from the
-// fixture's sessions. The numbers are its other views (docs/overview-usage.md).
-test("进行中 is a row per session at work: who sent it to whom, the tool in use and the time worked; what waits or failed is under 需要你处理", async () => {
+// The overview: what needs the owner, what runs now, the link map of grants,
+// machines and projects, and what finished last, from the fixture's sessions.
+// The numbers are in the account menu (docs/overview-usage.md).
+test("进行中 is a tile per session at work: who sent it to whom, the tool in use and the time worked; what waits or failed is under 需要你处理", async () => {
   const { app, page } = await launch();
-  await expect(page.getByRole("tab", { name: "实时" })).toHaveAttribute("aria-selected", "true");
+  // What waits, what runs, then the map; no views to switch.
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  await expect.poll(() => page.locator(".ov > section").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")))).toEqual(["需要你处理", "进行中", "链路", "最近完成"]);
   const work = page.getByRole("region", { name: "进行中" });
   const rows = work.getByRole("listitem");
   await expect(rows).toHaveCount(1);
@@ -105,7 +107,7 @@ test("pointers: what can be clicked shows the hand, the map's cards too; the hub
   await app.close();
 });
 
-test("a node clicked on the link map turns 进行中 into the sessions through it, whatever their state, and names the node", async () => {
+test("a node clicked on the link map shows the sessions through it under the map, whatever their state, and names the node", async () => {
   const { app, page } = await launch();
   const map = page.getByRole("region", { name: "链路" });
   // The map says who may use what and what goes between them now: no counts, and no line or legend by state.
@@ -120,9 +122,8 @@ test("a node clicked on the link map turns 进行中 into the sessions through i
   await page.mouse.move(0, 0);
   await expect(map.locator(".lm-edge.scope")).toHaveCount(0);
   const work = page.getByRole("region", { name: "进行中" });
-  const condition = work.getByRole("status");
-  const rows = work.getByRole("listitem");
-  await expect(rows).toHaveCount(1);
+  const condition = page.locator(".wcond");
+  const top = (await map.boundingBox())!.y;
 
   for (const [name, text] of [
     ["bot", "bot 发起的任务"],
@@ -134,9 +135,13 @@ test("a node clicked on the link map turns 进行中 into the sessions through i
     await expect(node).toHaveAttribute("aria-pressed", "true");
     await expect(condition).toContainText(text);
     await expect(condition).toContainText("5 个");
+    const rows = page.getByRole("region", { name: text }).getByRole("listitem");
     // Who waits, what failed, what runs, then what finished: each says how it stands.
     await expect(rows).toHaveText([/选颜色.*等你回答/, /出错|已崩溃/, /出错|已崩溃/, /跑很久.*\d+:\d\d/, /写 hello/]);
     await expect(page.getByRole("region", { name: "最近完成" })).toHaveCount(0);
+    // What runs stays above the map, which does not move.
+    await expect(work.getByRole("listitem")).toHaveCount(1);
+    expect((await map.boundingBox())!.y).toBe(top);
   }
   await page.mouse.move(0, 0);
   await snap(page, "overview-pick");
@@ -152,13 +157,13 @@ test("a node clicked on the link map turns 进行中 into the sessions through i
   await expect(condition).toHaveCount(0);
   await expect(bot).toHaveAttribute("aria-pressed", "false");
 
-  // A machine's settings are in its context menu now that a click drills down.
+  // What can be done with a machine is in its context menu, as a click drills down; this computer has no Remote Desktop.
   await app.evaluate(({ ipcMain }) => {
     ipcMain.removeHandler("popup-menu");
     ipcMain.handle("popup-menu", (_e, items: { label?: string }[]) => ((globalThis as unknown as { shown: unknown }).shown = items.map((i) => i.label), null));
   });
   await map.getByRole("button", { name: thisComputer }).click({ button: "right" });
-  await expect.poll(() => app.evaluate(() => (globalThis as unknown as { shown: unknown }).shown)).toEqual(["环境设置…"]);
+  await expect.poll(() => app.evaluate(() => (globalThis as unknown as { shown: unknown }).shown)).toEqual([`在 ${thisComputer} 上新建会话`, "环境设置…"]);
   await app.close();
 });
 
@@ -181,7 +186,7 @@ test("the same token usage follows the overview language", async () => {
           ? Promise.resolve(new Response(new Uint8Array(bytes), { headers: { "Content-Type": "application/proto" } }))
           : fetch(url, init);
       }, body);
-      await page.getByRole("tab", { name: tab }).click();
+      await (await openUsageLimits(page)).getByRole("tab", { name: tab }).click();
       const card = page.getByRole("group", { name: title, exact: true });
       await expect(card.locator(".us-big b")).toHaveText(total);
       await expect(card.locator(".us-facts")).toHaveText(facts);
@@ -234,15 +239,15 @@ async function menus(app: ElectronApplication) {
   };
 }
 
-// 用量, the overview's other view (docs/overview-usage.md §6): the fixture's turns, counted by the machine and read
+// 用量, in 用量与额度 of the account menu (docs/overview-usage.md §6): the fixture's turns, counted by the machine and read
 // by hermeshd (QueryWork) under the filters of the row at its top.
 test("用量 counts a range under its filters: a measure a row beside its chart, the menus' choices with their work, and a year of days", async () => {
   const { app, page } = await launch();
   try {
     const usage = page.getByRole("region", { name: "用量" });
-    await expect(usage).toHaveCount(0); // Live asks for no counts
-    await page.getByRole("tab", { name: "用量" }).click();
-    await expect(page.getByRole("region", { name: "链路" })).toHaveCount(0);
+    await expect(usage).toHaveCount(0); // the overview asks for no counts
+    const sheet = await openUsageLimits(page);
+    await sheet.getByRole("tab", { name: "用量" }).click();
     const menu = await menus(app);
 
     // Seven days ending today, everything: the tasks that worked and their tokens, each beside its chart.
@@ -345,15 +350,15 @@ test("用量 counts a range under its filters: a measure a row beside its chart,
       await expect(b).not.toHaveClass(/\bon\b/);
     }
 
-    // Today is by hour, up to now; the choice is kept while the overview shows its other view.
+    // Today is by hour, up to now; the choice is kept while the sheet shows its limits.
     shown = await menu.open(range, ["今天"]);
     expect(shown.map((i) => [i.label, i.checked])).toEqual([["今天", false], ["7 天", true], ["30 天", false]]);
     await expect(range).toHaveText("今天");
     await expect(tasks.locator(".us-slots i")).toHaveCount(24);
     await expect(tasks.locator(".us-x span.now")).toHaveText("现在");
     await expect(tasks.locator(".us-big b")).toHaveText(String(ran));
-    await page.getByRole("tab", { name: "实时" }).click();
-    await page.getByRole("tab", { name: "用量" }).click();
+    await sheet.getByRole("tab", { name: "额度" }).click();
+    await sheet.getByRole("tab", { name: "用量" }).click();
     await expect(range).toHaveText("今天");
     await expect(group.getByRole("radio", { name: "不分组" })).toHaveAttribute("aria-checked", "true");
 
@@ -370,9 +375,9 @@ test("用量 counts a range under its filters: a measure a row beside its chart,
     await expect(usage).toContainText("输入含各提供方的缓存读写。");
 
     // In a narrow window a chart goes under its number, and nothing runs off the side.
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(900, 900));
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(640, 900));
     await expect.poll(async () => (await tasks.locator(".us-plot").boundingBox())!.y - (await tasks.locator(".us-lead").boundingBox())!.y).toBeGreaterThan(100);
-    expect(await page.locator(".ov").evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await sheet.locator(".ul-b").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await snap(page, "overview-usage-narrow");
   } finally {
     await app.close();
@@ -450,11 +455,11 @@ async function deleteOwnerSessions(page: Page): Promise<void> {
   });
 }
 
-test("owner sessions add 你 to the link map, merge same-route lines by stroke weight, and filter 进行中 when clicked", async () => {
+test("owner sessions add 你 to the link map, merge same-route lines by stroke weight, and show their sessions when clicked", async () => {
   const { app, page } = await launch();
   try {
     const map = page.getByRole("region", { name: "链路" });
-    const work = page.getByRole("region", { name: "进行中" });
+    const through = page.getByRole("region", { name: "你发起的任务" });
     await expect(map.getByRole("button", { name: "你", exact: true })).toHaveCount(0);
     await expect(map.locator(".lm-flow")).toHaveCount(1);
 
@@ -480,17 +485,17 @@ test("owner sessions add 你 to the link map, merge same-route lines by stroke w
     expect(widths).toEqual(["2.4px", "1.85px"]);
     await expect(map.locator(".lm-comet")).toHaveCount(4);
 
-    // Clicking 你 narrows 进行中 to the owner's sessions.
+    // Clicking 你 shows the owner's sessions under the map.
     await you.click();
     await expect(you).toHaveAttribute("aria-pressed", "true");
-    const condition = work.getByRole("status");
+    const condition = through.getByRole("status");
     await expect(condition).toContainText("你发起的任务");
     await expect(condition).toContainText("2 个");
-    await expect(work.getByRole("listitem")).toHaveCount(2);
+    await expect(through.getByRole("listitem")).toHaveCount(2);
 
     // While 你 is picked, ending its sessions keeps the node pinned until unpicked, then removes it.
     await deleteOwnerSessions(page);
-    await expect(work.locator(".wnone")).toContainText("当前没有任务经过此节点");
+    await expect(through.locator(".wnone")).toContainText("当前没有任务经过此节点");
     await expect(you).toHaveAttribute("aria-pressed", "true");
     await condition.getByRole("button", { name: "显示全部" }).click();
     await expect(you).toHaveCount(0);

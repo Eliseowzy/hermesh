@@ -502,10 +502,6 @@ func admin(c *identityv1.AdminCommand, h Hints, typ string, w words) (Card, erro
 			title = w.f("Update %s on %s", agentTitle(op.Provider), target)
 		case "verify":
 			title = w.f("Verify %s on %s", agentTitle(op.Provider), target)
-		case "enable_auto":
-			title = w.f("Enable automatic updates for %s on %s", agentTitle(op.Provider), target)
-		case "disable_auto":
-			title = w.f("Disable automatic updates for %s on %s", agentTitle(op.Provider), target)
 		case "cancel":
 			title = w.f("Cancel maintenance of %s on %s", agentTitle(op.Provider), target)
 		default:

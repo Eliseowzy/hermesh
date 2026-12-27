@@ -582,6 +582,10 @@ func TestSecurityK10_EngineRejectsPersonOnAllOwnerOnlyMethods(t *testing.T) {
 				_, err := svc.RefreshGitStatus(ctx, &sessionv1.RefreshGitStatusRequest{SessionIds: []string{sid}})
 				return err
 			}},
+			{"CheckArchive", func() error {
+				_, err := svc.CheckArchive(ctx, &sessionv1.CheckArchiveRequest{SessionIds: []string{sid}})
+				return err
+			}},
 			{"ResolvePullRequests", func() error {
 				_, err := svc.ResolvePullRequests(ctx, &sessionv1.ResolvePullRequestsRequest{})
 				return err

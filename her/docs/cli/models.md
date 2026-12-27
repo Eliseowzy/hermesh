@@ -34,4 +34,4 @@ This makes real requests and costs a little: text, tools, parallel tools, thinki
 |---|---|
 | Bailian Token Plan | Tested with `her models check` and real tasks |
 | Exa, Parallel (web search) | Tested with real searches |
-| DeepSeek, OpenAI, Anthropic, Google Gemini, OpenRouter, Qwen, Kimi, Zhipu GLM, other Token Plans | Built in; not yet tested against the real service. `her models check` tells you in a minute |
+| DeepSeek, OpenAI, Anthropic, Google Gemini, OpenRouter, TrustedRouter, Qwen, Kimi, Zhipu GLM, other Token Plans | Built in; not yet tested against the real service. `her models check` tells you in a minute |

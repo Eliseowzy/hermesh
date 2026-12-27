@@ -36,8 +36,16 @@ final class SharingUITests: XCTestCase {
         XCTAssertEqual(element("share-email").frame.minY, y, accuracy: 0.5)
         shot("owner-direct")
 
+        // The last one waiting confirmed: the panel closes, and the page says who it is shared with now.
         tap("share-approve")
-        XCTAssertTrue(element("share-request").waitForNonExistence(timeout: 10))
+        approved("owner-approved")
+        XCTAssertFalse(element("need-share-request").exists, "nothing left to answer")
+
+        openMenu()
+        labelled("添加欢迎页面").tap()
+        tap("share-faces")
+        tap("share-manage")
+        XCTAssertTrue(element("share-panel").waitForExistence(timeout: 10))
         XCTAssertEqual(all("share-person").count, 2, "the one asking is now shared with")
 
         tap("share-invite")
@@ -58,7 +66,76 @@ final class SharingUITests: XCTestCase {
         XCTAssertTrue(waitCount("share-person", 1), "one stopped")
         tap("share-done")
         XCTAssertTrue(element("share-panel").waitForNonExistence(timeout: 10))
-        XCTAssertFalse(element("need-share-request").exists, "nothing left to answer")
+    }
+
+    /// A session shared as a web page (docs/session-web-share.md): what making a link means, someone asking to see it
+    /// from Needs You, the list, everyone, and stopping.
+    func testOwnerSharesAWebPage() {
+        app.launchArguments = ["-DemoPublish", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+        tap("try-demo")
+        openMenu()
+        labelled("添加欢迎页面").tap()
+        tap("session-more")
+        tap("session-publish")
+        XCTAssertTrue(waitLabel("publish-notice", "名单里的人能查看"))
+        shot("web-new")
+        app.segmentedControls.buttons["所有人"].tap()
+        XCTAssertTrue(waitLabel("publish-notice", "有链接的任何人都能查看"), "what making it means, for whom it is made")
+        app.segmentedControls.buttons["指定的人"].tap()
+        tap("publish-create")
+        XCTAssertTrue(waitLabel("publish-url", "hermesh.io/share/"))
+        XCTAssertTrue(element("publish-ask").waitForExistence(timeout: 10))
+        XCTAssertFalse(element("publish-update").exists, "just made: nothing newer")
+        shot("web-made")
+        tap("publish-done")
+
+        // Who asks is among what needs the owner, and answered in the panel.
+        openMenu()
+        tap("overview-place")
+        XCTAssertTrue(element("need-page-ask").waitForExistence(timeout: 10))
+        shot("web-needs")
+        tap("page-ask-review")
+        tap("publish-allow")
+        XCTAssertTrue(waitCount("publish-viewer", 1) && !element("publish-ask").exists)
+
+        // The owner's own address is refused, in the app's words; another is added.
+        tap("publish-email")
+        element("publish-email").typeText("demo@example.com")
+        tap("publish-add")
+        XCTAssertTrue(waitLabel("publish-error", "不能添加这个邮箱"))
+        tap("publish-email")
+        element("publish-email").typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "lin@example.com")
+        tap("publish-add")
+        XCTAssertTrue(waitCount("publish-viewer", 2))
+        shot("web-list")
+
+        app.segmentedControls.buttons["所有人"].tap()
+        tapAlert("所有人可见")
+        XCTAssertTrue(element("publish-email").waitForNonExistence(timeout: 10), "no list while everyone may see it")
+        shot("web-public")
+        tap("publish-stop")
+        tapAlert("停止分享")
+        XCTAssertTrue(element("publish-panel").waitForNonExistence(timeout: 10))
+        XCTAssertFalse(element("need-page-ask").exists)
+    }
+
+    /// On the owner's own server both entries stay, and say what they need.
+    func testOwnServerSaysWhatSharingNeeds() {
+        app.launchArguments = ["-DemoOwnServer", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+        tap("try-demo")
+        openMenu()
+        labelled("添加欢迎页面").tap()
+        for (entry, words) in [("session-publish", "服务器能读取"), ("session-share", "端到端加密")] {
+            tap("session-more")
+            tap(entry)
+            XCTAssertTrue(waitLabel("official-only", words))
+            XCTAssertTrue(element("official-learn").exists)
+            shot("own-server-\(entry)")
+            tap("official-done")
+            XCTAssertTrue(element("official-only").waitForNonExistence(timeout: 10))
+        }
     }
 
     /// The observer's side: an invite by email accepted, the shared session in the menu, watched only, who is here,
@@ -161,11 +238,30 @@ final class SharingUITests: XCTestCase {
         app.launch()
         tap("try-demo")
         XCTAssertTrue(element("share-approve").waitForExistence(timeout: 15), "the share panel with Sam's invite to confirm")
+        tap("share-approve")
+        approved("notice-approved")
         app.terminate()
         app.launchArguments = app.launchArguments.dropLast(2) + ["-DemoShareNotice", "offer-mo"]
         app.launch()
         tap("try-demo")
         XCTAssertTrue(element("share-accept").waitForExistence(timeout: 15), "the accept sheet for Mo's invite")
+    }
+
+    /// What the share panel did is said over the panel, not on the page it covers.
+    func testSharePanelSaysWhatItDid() {
+        app.launchArguments += ["-DemoShareNotice", "offer-sam"]
+        app.launch()
+        tap("try-demo")
+        XCTAssertTrue(element("share-email").waitForExistence(timeout: 15))
+        invite("kim@example.com")
+        XCTAssertTrue(said("已发送邀请到 kim@example.com"))
+        shot("said-invited")
+        invite("kim@example.com")
+        XCTAssertTrue(said("已经邀请过 kim@example.com，对方还没有接受"))
+        shot("said-already")
+        tap("share-decline")
+        XCTAssertTrue(said("已拒绝 Sam Lee 的请求"))
+        XCTAssertTrue(element("share-panel").exists, "declining leaves the panel open")
     }
 
     /// Settings › Sharing: the nickname, what this owner shares by person, and what is shared with it.
@@ -262,6 +358,32 @@ final class SharingUITests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.25))
         }
         return false
+    }
+
+    private func invite(_ email: String) {
+        tap("share-email")
+        app.typeText(email)
+        tap("share-email-go")
+        // Asked each time here: the launch argument keeps the nickname unsaid.
+        tap("share-nick-go")
+    }
+
+    /// A toast that can be seen: one under a sheet can't be touched.
+    private func said(_ text: String) -> Bool {
+        let toasts = app.staticTexts.matching(NSPredicate(format: "label == %@", text))
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline {
+            if toasts.allElementsBoundByIndex.contains(where: { $0.exists && $0.isHittable }) { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return false
+    }
+
+    /// Sam's request confirmed: the panel closes over what says so, which is there for two seconds, so looked for first.
+    private func approved(_ name: String) {
+        XCTAssertTrue(app.staticTexts["已共享给 Sam Lee"].waitForExistence(timeout: 10), "the page says who it is shared with")
+        shot(name)
+        XCTAssertTrue(element("share-panel").waitForNonExistence(timeout: 10), "nothing left to confirm")
     }
 
     private func menuItem(_ prefix: String) -> XCUIElement {

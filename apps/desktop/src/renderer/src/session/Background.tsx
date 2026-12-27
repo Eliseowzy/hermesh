@@ -9,6 +9,7 @@ import {
 import { dateOf } from "@hermesh/core";
 import { i18n } from "../../../shared/i18n";
 import { Icon } from "../icons";
+import { PanelOwner, usePane } from "../split/pane";
 import { useNow, useStore, type Store } from "../store";
 import { panelOf, setOpen as setPanelOpen } from "./files/panel";
 import { usePanelWidth } from "./files/panelWidth";
@@ -46,11 +47,11 @@ const conversationRoom = () => 320;
 
 /**
  * Opens the background tasks panel, at a task if given. It takes the session's right as the side
- * panel and Remote Desktop do, one of them at a time: they step aside (the side panel keeps its tabs).
+ * panel does, one of them at a time: it steps aside (and keeps its tabs).
  */
 export function openBackground(st: Store, taskId: string | null = null) {
   if (st.selection.kind === "session") setPanelOpen(panelOf(st.selection.id), false);
-  st.set({ background: true, bgTask: taskId, screenMachineId: null });
+  st.set({ background: true, bgTask: taskId });
 }
 
 /**
@@ -69,7 +70,8 @@ export function Background({
 }) {
   const { t } = useTranslation("thread");
   const st = useStore();
-  const { panel, width, resizing, style, grip } = usePanelWidth("hermesh.backgroundPanelWidth", conversationRoom, 252);
+  const pane = usePane();
+  const { panel, width, resizing, style, grip } = usePanelWidth("hermesh.backgroundPanelWidth", () => (pane.split ? pane.room : conversationRoom()), 252);
   const runningTasks = tasks.filter((x) => x.status === BackgroundTaskStatus.RUNNING);
   const finishedTasks = tasks.filter((x) => x.status !== BackgroundTaskStatus.RUNNING);
   const running = runningTasks.length;
@@ -99,9 +101,9 @@ export function Background({
       return next;
     });
     requestAnimationFrame(() => {
-      document.querySelector(`[data-testid="bg-task-${CSS.escape(target.taskId)}"]`)?.scrollIntoView({ block: "nearest" });
+      panel.current?.querySelector(`[data-testid="bg-task-${CSS.escape(target.taskId)}"]`)?.scrollIntoView({ block: "nearest" });
     });
-  }, [st.bgTask, tasks]);
+  }, [st.bgTask, tasks, panel]);
 
   const done = tasks.filter((x) => x.status === BackgroundTaskStatus.COMPLETED).length;
   const stopped = tasks.filter((x) => x.status === BackgroundTaskStatus.STOPPED).length;
@@ -148,6 +150,7 @@ export function Background({
       data-testid="background-panel"
     >
       <div className="bgc-h drag">
+        <PanelOwner session={st.selection.kind === "session" ? st.selection.id : ""} />
         <h3>{t("background.title")}</h3>
         <button
           type="button"

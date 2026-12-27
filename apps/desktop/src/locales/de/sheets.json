@@ -353,6 +353,19 @@
     "erased": "Her ist auf „{{name}}“ deaktiviert und ihre Daten wurden gelöscht",
     "offline": "„{{name}}“ ist offline, daher verbleiben Hers Daten dort."
   },
+  "archive": {
+    "title": "„{{title}}“ archivieren?",
+    "uncommitted_one": "{{count}} Datei ist nicht committet. Beim Archivieren wird die Änderung gesichert; aus dem Archiv holen stellt sie wieder her.",
+    "uncommitted_other": "{{count}} Dateien sind nicht committet. Beim Archivieren werden die Änderungen gesichert; aus dem Archiv holen stellt sie wieder her.",
+    "files_one": "{{count}} Objekt ist vielleicht nicht temporär",
+    "files_other": "{{count}} Objekte sind vielleicht nicht temporär",
+    "more_one": "{{count}} weiteres",
+    "more_other": "{{count}} weitere",
+    "delete": "Diese Dateien auch löschen",
+    "deleteDesc": "Das lässt sich nicht rückgängig machen",
+    "button": "Archivieren",
+    "buttonDelete": "Archivieren und löschen"
+  },
   "needSignIn": {
     "newGrant": "Zum Verbinden eines Agenten ist ein Konto erforderlich",
     "addMachine": "Zum Hinzufügen einer Umgebung ist ein Konto erforderlich",

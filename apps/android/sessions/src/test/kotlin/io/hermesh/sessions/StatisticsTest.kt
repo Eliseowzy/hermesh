@@ -6,7 +6,6 @@ import java.time.Instant
 import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -137,35 +136,6 @@ class StatisticsTest {
         assertTrue(cards[1].plan == "pro" && cards[1].windows.map { it.left } == listOf(39) && cards[1].windows[0].timeLeft == 25)
         assertTrue(cards[2].machineId == "" && cards[2].observedAt == null && cards[2].windows.isEmpty() && !cards[2].stale)
         assertEquals(listOf("claude"), lowLimits(cards).map { it.agent })
-        assertTrue(hasUnseenLowLimits(cards, emptyMap(), TODAY))
-        assertFalse(hasUnseenLowLimits(cards, markLowLimitsSeen(cards, emptyMap(), TODAY), TODAY))
-    }
-
-    @Test fun lowLimitSeenStaysQuietUntilResetOrAnotherLowWindow() {
-        fun mac(vararg agents: Machine.AgentStatus, now: Instant) = agentLimits(listOf(MachineAgents("mac", agents.toList())), now)
-        val initial = mac(
-            agent("claude", said = min(-2.0), windows = listOf(Triple(300, 86, min(140.0)), Triple(10080, 82, min(5000.0)))),
-            agent("codex", said = min(-2.0), windows = listOf(Triple(300, 30, min(120.0)))), now = TODAY,
-        )
-        val seen = markLowLimitsSeen(initial, emptyMap(), TODAY)
-        assertFalse(hasUnseenLowLimits(initial, seen, TODAY))
-        val lower = mac(
-            agent("claude", said = min(5.0), windows = listOf(Triple(300, 93, min(142.0)), Triple(10080, 85, min(5000.0)))),
-            agent("codex", said = min(-2.0), windows = listOf(Triple(300, 30, min(120.0)))), now = min(5.0),
-        )
-        assertFalse(hasUnseenLowLimits(lower, seen, min(5.0)))
-        val another = mac(
-            agent("claude", said = min(5.0), windows = listOf(Triple(300, 93, min(142.0)), Triple(10080, 85, min(5000.0)))),
-            agent("codex", said = min(6.0), windows = listOf(Triple(300, 88, min(120.0)))), now = min(6.0),
-        )
-        assertTrue(hasUnseenLowLimits(another, seen, min(6.0)))
-        val afterFiveReset = mac(agent("claude", said = min(150.0), windows = listOf(Triple(300, 20, min(450.0)), Triple(10080, 85, min(5000.0)))), now = min(150.0))
-        assertFalse(hasUnseenLowLimits(afterFiveReset, seen, min(150.0)))
-        val nextCycleLow = mac(agent("claude", said = min(200.0), windows = listOf(Triple(300, 90, min(450.0)), Triple(10080, 85, min(5000.0)))), now = min(200.0))
-        assertTrue(hasUnseenLowLimits(nextCycleLow, seen, min(200.0)))
-        val seenAgain = markLowLimitsSeen(nextCycleLow, seen, min(200.0))
-        assertFalse(hasUnseenLowLimits(nextCycleLow, seenAgain, min(200.0)))
-        assertEquals(min(450.0).epochSecond.toDouble(), seenAgain["claude//300"])
     }
 
     @Test fun anAgentThatCountsGroupsOfModelsApartKeepsThemInItsOrder() {

@@ -1,0 +1,24 @@
+/* The picture of a new window that follows a session dragged outside (DragPicture.tsx). Its place and size in its
+   window are main/dragPicture.ts's too: the pointer is on the title. */
+html.drag-picture,html.drag-picture body{background:transparent}
+.dp{position:absolute;left:46px;top:20px;width:288px;opacity:0;transform-origin:40% 0;transition:opacity .14s}
+.dp.out{opacity:1;animation:dp-in .18s var(--ease-out)}
+@keyframes dp-in{from{opacity:0;transform:scale(.82)}}
+/* A 720 × 800 window at 0.4. */
+.dp-win{position:relative;width:288px;height:320px;overflow:hidden;border-radius:8px;background:var(--win);box-shadow:0 0 0 .5px var(--menu-bd),0 6px 20px rgba(0,0,0,.26)}
+.dp-in{position:absolute;left:0;top:0;width:720px;height:800px;display:flex;flex-direction:column;transform:scale(.4);transform-origin:0 0}
+.dp-bar{height:44px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px}
+.dp-bar .ic{color:var(--l2)}
+.dp-bar b{min-width:0;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dp-where{flex:none;max-width:45%;font-size:12.5px;color:var(--l3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dp-lights{display:flex;gap:8px;margin-right:4px}
+.dp-lights i{width:12px;height:12px;border-radius:50%;background:rgb(255,95,87)}
+.dp-lights i:nth-child(2){background:rgb(254,188,46)}
+.dp-lights i:nth-child(3){background:rgb(40,200,64)}
+/* The end of the conversation, as the window opens at. */
+.dp-lines{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding:0 40px 18px}
+.dp-lines p{flex:none;margin:0;max-width:100%;font-size:14px;line-height:1.6;color:var(--msg);white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
+.dp-lines p.own{align-self:flex-end;max-width:80%;padding:9px 15px;border-radius:var(--r-xl);background:var(--bub);color:var(--bub-fg)}
+.dp-box{flex:none;height:92px;margin:0 28px 22px;border-radius:16px;background:var(--win);box-shadow:inset 0 0 0 1px var(--l4)}
+.dp-say{position:absolute;left:50%;top:332px;max-width:372px;transform:translateX(-50%);padding:5px 13px;border-radius:999px;background:var(--menu-solid);box-shadow:0 0 0 .5px var(--menu-bd),0 4px 14px rgba(0,0,0,.18);font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (prefers-reduced-motion:reduce){.dp.out{animation:none}}

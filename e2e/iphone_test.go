@@ -136,6 +136,10 @@ func TestIPhone(t *testing.T) {
 	if only == "testThreadComposer" || only == "testProjectGroups" {
 		otherMacThreads(t, desktopFixture{owner: w})
 	}
+	// testSideChat: side-mac, whose scripted agent can answer in a side chat, as the Mac's side-chat spec has it.
+	if only == "testSideChat" {
+		otherMacFake(t, desktopFixture{owner: w}, "side-mac", "上传失败重试", "say 只重试网络错误和 5xx，4xx 直接返回。")
+	}
 	// testMessageQuotes: a session whose reply, and the owner's message asking for it, are each taller than half the
 	// page, where touch and hold selects at once (docs/message-select-reply.md §3.3). In English: the Simulator has no
 	// Chinese font, so only Latin text is laid out here as on a phone, and the selecting is checked to move nothing.
@@ -208,6 +212,9 @@ func TestIPhone(t *testing.T) {
 	var counts struct{ PassedTests int }
 	if err := json.Unmarshal([]byte(summary.stdout), &counts); summary.code != 0 || err != nil || counts.PassedTests == 0 {
 		t.Fatalf("no iPhone UI test passed (result bundle %s):\n%s\n%s", results, summary.stdout, summary.stderr)
+	}
+	if only == "testComputerControlSlowNetworks" && !strings.Contains(w.owner.output(), "screen: flow") {
+		t.Fatal("the Mac sent its picture as video")
 	}
 	t.Log(tail(r.stdout, 30))
 	if screens := os.Getenv("HERMESH_SCREENS"); screens != "" {

@@ -66,7 +66,6 @@ export function StarPromptCard() {
     pairingsCount: st.pairings.length,
     hasSheet: st.sheet !== null,
     searching: st.searching,
-    hasScreenPanel: st.screenMachineId !== null,
     herWaits: st.herAgents?.waits ?? 0,
   });
 

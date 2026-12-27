@@ -15,9 +15,9 @@ private func failed(_ id: String, by: String = "c1", machine: String = "m1") -> 
     ask(&asked)
     ask(&askedEarlier)
     let team = teamState([session("r", .running), failed("f"), askedEarlier, asked, session("d", .idle)], requests: 1)
-    let all = needs(team: team, pairings: ["482913"], shareRequests: ["o1"], shareInvites: ["o2"], expiring: ["g1"], guide: true, herOff: true,
+    let all = needs(team: team, pairings: ["482913"], shareRequests: ["o1"], pageAsks: ["v1"], shareInvites: ["o2"], expiring: ["g1"], guide: true, herOff: true,
                     notificationsOff: true, onlyInUse: true, secondDevice: true)
-    #expect(all.map(\.id) == ["q:q1", "q:q0", "p:482913", "sr:o1", "si:o2", "f:f", "g:g1", "guide", "her", "notifications", "only-in-use", "device"])
+    #expect(all.map(\.id) == ["q:q1", "q:q0", "p:482913", "sr:o1", "pa:v1", "si:o2", "f:f", "g:g1", "guide", "her", "notifications", "only-in-use", "device"])
     #expect(needs(team: teamState([session("d", .idle)], requests: 0), pairings: [], expiring: [], guide: false, herOff: false, notificationsOff: false,
                   secondDevice: false).isEmpty)
 }

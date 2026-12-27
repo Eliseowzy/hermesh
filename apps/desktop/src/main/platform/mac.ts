@@ -228,6 +228,7 @@ export const mac: Platform = {
     const wait = bin && fs.existsSync(bin) ? 10_000 : 1_000;
     if (!(await signerWatching(wait))) throw new Error(i18n.t("main:signer.notRunning"));
   },
+  startSigner() {},
 
   // The signer comes and goes with the app.
   async signerUpdate() {

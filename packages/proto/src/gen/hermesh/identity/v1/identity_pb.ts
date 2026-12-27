@@ -973,7 +973,7 @@ export type MaintainProvider = Message<"hermesh.identity.v1.MaintainProvider"> &
   provider: string;
 
   /**
-   * install, update, verify, enable_auto, disable_auto
+   * install, update, verify, cancel
    *
    * @generated from field: string action = 3;
    */

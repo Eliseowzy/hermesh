@@ -182,8 +182,6 @@
 "Install %@ on %@" = "%1$@ auf %2$@ installieren";
 "Update %@ on %@" = "%1$@ auf %2$@ aktualisieren";
 "Verify %@ on %@" = "%1$@ auf %2$@ überprüfen";
-"Enable automatic updates for %@ on %@" = "Automatische Updates für %1$@ auf %2$@ aktivieren";
-"Disable automatic updates for %@ on %@" = "Automatische Updates für %1$@ auf %2$@ deaktivieren";
 "Cancel maintenance of %@ on %@" = "Wartung von %1$@ auf %2$@ abbrechen";
 "Hermesh runs this operation as the machine’s user." = "Hermesh führt diesen Vorgang unter dem Benutzerkonto der Umgebung aus.";
 "Enable %@ on %@" = "%1$@ auf %2$@ aktivieren";

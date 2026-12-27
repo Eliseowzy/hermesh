@@ -27,8 +27,10 @@ lint-go:
 lint-js:
 	pnpm install --frozen-lockfile
 	pnpm -r typecheck
+	./node_modules/.bin/tsc -p apps/harmony/tsconfig.json
 	pnpm lint
 	node --test apps/desktop/src/main/arch.test.ts apps/desktop/src/shared/locales.test.ts scripts/ci/eslint-rules.test.mjs
+	node --import ./apps/harmony/scripts/node-loader.mjs --test apps/harmony/sdk/sdk.test.ts
 
 # her's clippy.toml and [workspace.lints], as her-ci.yml runs them.
 lint-rust:
@@ -67,12 +69,14 @@ test:
 test-app-js:
 	pnpm install --frozen-lockfile
 	pnpm -r typecheck
+	./node_modules/.bin/tsc -p apps/harmony/tsconfig.json
 	pnpm lint
 	pnpm --filter @hermesh/core test
 	pnpm --filter @hermesh/her-protocol test
 	pnpm --filter @hermesh/her-client test
 	pnpm --filter @hermesh/desktop test
 	node --test scripts/ci/eslint-rules.test.mjs
+	node --import ./apps/harmony/scripts/node-loader.mjs --test apps/harmony/sdk/sdk.test.ts
 
 test-app: test-app-js
 	cd packages/HermeshKit && swift test

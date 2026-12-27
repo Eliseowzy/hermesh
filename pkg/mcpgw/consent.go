@@ -302,13 +302,15 @@ func (g *Gateway) device(ownerID, lang string) string {
 
 // deviceName names trusted devices by their platforms, as device does.
 func deviceName(platforms []string, lang string) string {
-	ios, android, mac, win, linux := false, false, false, false, false
+	ios, android, harmony, mac, win, linux := false, false, false, false, false, false
 	for _, p := range platforms {
 		switch p {
 		case "ios":
 			ios = true
 		case "android":
 			android = true
+		case "harmonyos":
+			harmony = true
 		case "macos", "":
 			mac = true
 		case "windows":
@@ -335,6 +337,20 @@ func deviceName(platforms []string, lang string) string {
 			names = append(names, "Android-Handy")
 		default:
 			names = append(names, "Android phone")
+		}
+	}
+	if harmony {
+		switch lang {
+		case "zh":
+			names = append(names, "鸿蒙手机")
+		case "ja":
+			names = append(names, "HarmonyOS スマートフォン")
+		case "ko":
+			names = append(names, "HarmonyOS 휴대폰")
+		case "de":
+			names = append(names, "HarmonyOS-Handy")
+		default:
+			names = append(names, "HarmonyOS phone")
 		}
 	}
 	if mac {

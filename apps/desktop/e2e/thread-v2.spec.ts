@@ -143,9 +143,12 @@ test("launches a supervised v2 thread, handles live tool approval, and shows it 
     await clickMenu(app, "toggleInspector");
     await expect(env).toBeVisible();
 
-    // Archive (⌘E): read-only, said at the top with Unarchive, and no box, as an archived session is.
+    // Archive (⌘E), confirmed as the file it wrote is not committed: read-only, said at the top with Unarchive, and no box, as an archived session is.
     await expect.poll(() => menuItem(app, "archive")).toMatchObject({ enabled: true });
     await clickMenu(app, "archive");
+    const confirm = page.getByRole("dialog");
+    await expect(confirm).toContainText("1 个文件还没提交");
+    await confirm.getByRole("button", { name: "归档" }).click();
     const note = page.locator(".anote");
     await expect(note).toContainText("已归档");
     await expect(page.getByTestId("thread-composer-input")).toHaveCount(0);

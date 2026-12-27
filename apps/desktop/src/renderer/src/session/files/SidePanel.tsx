@@ -1,11 +1,12 @@
 import { officeFormat } from "../../../../shared/office.ts";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { fileView, pageTabTitle } from "@hermesh/her-client";
 import type { Checkpoint } from "@hermesh/proto/session";
 import { FileIcon, Icon } from "../../icons";
 import { machineName } from "../../Sidebar";
 import { sideYieldFor, useSidebarYield } from "../../layout";
+import { PanelOwner, usePane } from "../../split/pane";
 import { useStore } from "../../store";
 import { ChangesBar, ChangesBody, useChangesState } from "./ChangesView";
 import { FilesHomeContext, FilesRunContext, sizeText, type FilesHome } from "./files";
@@ -27,8 +28,8 @@ const conversationRoom = () => 320;
 const panelOpening = 420;
 
 const isPageTab = (x: Tab) => x.kind === "page" || (x.kind === "attachment" && fileView(x.file.path) === "page");
-const tabLabel = (x: Tab, treeLabel: string, changesLabel: string) =>
-  x.kind === "changes" ? changesLabel : !x.file.path ? treeLabel : isPageTab(x) ? pageTabTitle(x.name, x.pageTitle) : x.name;
+const tabLabel = (x: Tab, treeLabel: string, changesLabel: string, sideLabel: string) =>
+  x.kind === "changes" ? changesLabel : x.kind === "side" ? sideLabel : !x.file.path ? treeLabel : isPageTab(x) ? pageTabTitle(x.name, x.pageTitle) : x.name;
 
 export function SidePanel({
   home,
@@ -36,6 +37,7 @@ export function SidePanel({
   ready = true,
   checkpoints,
   changesOnly = false,
+  side,
 }: {
   home: FilesHome;
   running: boolean;
@@ -43,16 +45,19 @@ export function SidePanel({
   checkpoints?: readonly Checkpoint[];
   /** Only the session's changes: someone observing another's session can't browse its files (docs/collaboration.md §3.2). */
   changesOnly?: boolean;
+  /** The session's side chat (docs/side-chat.md), where it can have one. */
+  side?: { open: () => void; asked: number; unread: boolean; page: ReactNode };
 }) {
   const { t } = useTranslation("session");
   const p = usePanel(home.session);
   const tab = p.tabs.find((x) => x.key === p.active) ?? null;
-  const { panel, width, resizing, style, grip } = usePanelWidth("hermesh.filePanelWidth", conversationRoom);
+  const pane = usePane();
+  const { panel, width, resizing, style, grip } = usePanelWidth("hermesh.filePanelWidth", () => (pane.split ? pane.room : conversationRoom()));
   const add = useRef<HTMLButtonElement>(null);
   const wasRunning = useRef(running);
   const st = useStore();
   // Enlarged, the window holds the panel alone; beside the conversation, the sidebar gives way where all three can't fit.
-  useSidebarYield(st, sideYieldFor(st, p.open, p.max, conversationRoom(), panelOpening));
+  useSidebarYield(st, sideYieldFor(st, p.open, p.max, conversationRoom(), panelOpening), !pane.split);
 
   // The folder read again when a turn ends, and when the window comes back (deferred while hidden or while a cold remote tunnel opens).
   useEffect(() => {
@@ -83,18 +88,21 @@ export function SidePanel({
   }, [p.open]);
 
   if (!p.open && p.tabs.length === 0) return null;
-  // A new tab, of a kind: 改动 or 项目文件.
+  // A new tab, of a kind there is one of: 改动, 项目文件 or 旁聊. One that is open is not offered again, as if there could be a second.
+  const kinds = [
+    !p.tabs.some((x) => x.kind === "changes") && { id: "changes", label: t("files.changes") },
+    !p.tabs.some((x) => x.kind === "files" && !x.file.path) && { id: "files", label: t("files.tree") },
+    side && !p.tabs.some((x) => x.kind === "side") && { id: "side", label: side.asked > 0 ? t("side.titleAsked", { count: side.asked }) : t("side.title"), accelerator: "CmdOrCtrl+;" },
+  ].filter((x) => !!x);
   const newTab = async () => {
     const r = add.current?.getBoundingClientRect();
     const id = await window.hermesh?.popupMenu(
-      [
-        { id: "changes", label: t("files.changes") },
-        { id: "files", label: t("files.tree") },
-      ],
+      kinds,
       r ? { x: Math.round(r.left), y: Math.round(r.bottom + 4) } : undefined,
     );
     if (id === "changes") openChanges(p);
     else if (id === "files") openProject(p);
+    else if (id === "side") side?.open();
   };
   const baseStyle = style(p.max);
   return (
@@ -108,28 +116,32 @@ export function SidePanel({
       data-testid="side-panel"
     >
       <div className="sfp-strip drag">
+        <PanelOwner session={p.session} />
         <div className="sfp-tabs" role="tablist">
           {p.tabs.map((x) => {
-            const label = tabLabel(x, t("files.tree"), t("files.changes"));
+            const label = tabLabel(x, t("files.tree"), t("files.changes"), t("side.title"));
             return (
               <div
                 key={x.key}
                 role="tab"
                 aria-selected={x === tab}
                 className={`sfp-tab no-drag ${x === tab ? "on" : ""}`}
-                title={x.kind === "changes" ? t("files.changes") : x.file.path || t("files.tree")}
+                title={x.file.path || label}
                 data-path={x.file.path}
                 data-kind={x.kind}
                 onClick={() => activate(p, x.key)}
               >
                 {x.kind === "changes" ? (
                   <Icon name="diff" className="chg-tab-ic" />
+                ) : x.kind === "side" ? (
+                  <Icon name="chat" />
                 ) : x.file.path ? (
                   <FileIcon name={isPageTab(x) ? "page.html" : x.name || x.file.path} />
                 ) : (
                   <Icon name="tree" />
                 )}
                 <span className="sfp-tab-t">{label}</span>
+                {x.kind === "side" && x !== tab && side?.unread && <span className="dot-u" role="img" aria-label={t("side.unread")} data-testid="side-unread" />}
                 <button
                   className="sfp-tab-x"
                   aria-label={t("files.closeTab", { name: label })}
@@ -145,7 +157,7 @@ export function SidePanel({
             );
           })}
         </div>
-        {!changesOnly && (
+        {!changesOnly && kinds.length > 0 && (
           <button ref={add} className="tb sfp-add" aria-label={t("panel.newTab")} title={t("panel.newTab")} onClick={() => void newTab()} data-testid="side-panel-new">
             <Icon name="plus" />
           </button>
@@ -169,6 +181,8 @@ export function SidePanel({
         <FilesHomeContext.Provider value={home}>
           <ChangesPane home={home} p={p} tab={tab} checkpoints={checkpoints} />
         </FilesHomeContext.Provider>
+      ) : tab?.kind === "side" ? (
+        p.open && side?.page
       ) : (
         <>
           {tab && <Bar home={home} p={p} tab={tab} />}

@@ -35,8 +35,11 @@
     "hidePanel": "Seitenleiste ausblenden"
   },
   "chat": {
-    "archived": "Archiviert: schreibgeschützt. Worktree freigegeben, Änderungen auf dem Branch bleiben erhalten.",
-    "archivedKept": "Archiviert: schreibgeschützt. Worktree wegen lokaler Dateien behalten.",
+    "archived": "Archiviert: schreibgeschützt.",
+    "archivedKept": " Lokale Dateien behalten.",
+    "archivedUncommitted_one": " {{count}} Datei war nicht committet; aus dem Archiv holen stellt sie wieder her.",
+    "archivedUncommitted_other": " {{count}} Dateien waren nicht committet; aus dem Archiv holen stellt sie wieder her.",
+    "archivedOnBranch": " Der gesamte Code ist auf dem Branch.",
     "unarchive": "Dearchivieren",
     "log": "Unterhaltung",
     "failed": "Fehlgeschlagen",
@@ -48,6 +51,7 @@
     "importedFrom": "Aus {{agent}} importiert",
     "earlierOmitted": "Frühere Durchläufe bleiben in {{agent}}; hier werden die letzten 100 angezeigt",
     "forkedCopy": "Ein anderes Programm hält diese Sitzung geöffnet, daher lief diese Nachricht in einer Kopie weiter. Ab hier ist dies die Kopie; das Original erhält diese Nachrichten nicht.",
+    "contextCompacted": "Kontext verdichtet: Der Agent hat das Gespräch bis hierher zusammengefasst und arbeitet nun mit der Zusammenfassung; frühere Details können ihm fehlen.",
     "interruptedBy": "{{name}} hat diesen Durchlauf abgebrochen",
     "quoteOwn": "Deine Nachricht",
     "quoteAgent": "Aus der Antwort",
@@ -226,11 +230,14 @@
   },
   "files": {
     "open": "Öffnen",
+    "openPanel": "In der Seitenleiste öffnen",
     "copyPath": "Pfad kopieren",
     "copyRelPath": "Relativen Pfad kopieren",
     "save": "Unter „Downloads“ sichern",
     "saved": "Unter „Downloads“ gesichert",
     "revealFinder": "Im Finder zeigen",
+    "revealFinder_win": "Im Datei-Explorer zeigen",
+    "revealFinder_linux": "Im Dateimanager zeigen",
     "openBrowser": "Im Browser öffnen",
     "refresh": "Aktualisieren",
     "source": "Quelltext",
@@ -339,6 +346,38 @@
     "title": "Seitenleiste",
     "newTab": "Neuer Tab"
   },
+  "side": {
+    "title": "Nebenchat",
+    "titleAsked_one": "Nebenchat ({{count}} Frage)",
+    "titleAsked_other": "Nebenchat ({{count}} Fragen)",
+    "unread": "Neue Antwort im Nebenchat",
+    "readOnly": "Nur lesen",
+    "readOnlyHint": "Ein Nebenchat kann die Projektdateien lesen, ändert aber nichts",
+    "more": "Nebenchat-Menü",
+    "promote": "In eigene Sitzung umwandeln",
+    "promoted": "In eine eigene Sitzung umgewandelt",
+    "clear": "Nebenchat leeren",
+    "clearTitle": "Diesen Nebenchat leeren?",
+    "clearBody": "Fragen und Antworten werden gelöscht und lassen sich nicht wiederherstellen. Der Hauptchat bleibt unverändert.",
+    "cleared": "Nebenchat geleert",
+    "bring": "In den Hauptchat",
+    "blankTitle": "Frag, ohne zu unterbrechen",
+    "blankBody": "Der Nebenchat weiß, wo der Hauptchat steht, und kann die Projektdateien lesen, ändert aber nichts.",
+    "askProgress": "Wie weit ist es gerade?",
+    "askChanges": "Was wurde bisher geändert?",
+    "askRisks": "Fehlt etwas oder gibt es Risiken?",
+    "ask": "Frag etwas …",
+    "askMore": "Weiter fragen …",
+    "askQuote": "Was möchtest du dazu wissen?",
+    "explain": "Erkläre diese Stelle.",
+    "quoting": "Aus dem Hauptchat",
+    "fromSide": "Aus dem Nebenchat",
+    "goesThere": "Geht an den Nebenchat",
+    "mainWaits": "Der Hauptchat wartet auf dich",
+    "switched": "Zu {{agent}} gewechselt. Der Hauptchat wird als Zusammenfassung übergeben",
+    "offline": "{{name}} ist offline, Fragen sind gerade nicht möglich",
+    "needsUpdate": "Hermesh auf {{name}} braucht ein Update für Nebenchats"
+  },
   "migration": {
     "waitingTitle": "Warte auf aktuelle Antwort vor dem Verschieben nach „{{name}}“…",
     "movingTitle": "Wird nach „{{name}}“ verschoben",
@@ -362,5 +401,11 @@
     "dividerSyncAction": "Synchronisieren",
     "dividerSyncing": "Synchronisiere…",
     "dividerSynced": "Lokale Konfiguration synchronisiert"
+  },
+  "split": {
+    "close": "Bereich schließen",
+    "resize": "Bereichsgröße ändern",
+    "putAway_one": "Nicht genug Breite: Der andere Bereich ist ausgeblendet, bis Sie die Seitenleiste schließen",
+    "putAway_other": "Nicht genug Breite: Die anderen {{count}} Bereiche sind ausgeblendet, bis Sie die Seitenleiste schließen"
   }
 }

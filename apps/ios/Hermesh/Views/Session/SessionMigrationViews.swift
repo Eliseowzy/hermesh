@@ -23,7 +23,7 @@ struct SessionRowInteractionOverlay: UIViewRepresentable {
     let onTap: () -> Void
     let onPressChanged: (Bool) -> Void
     let onRename: () -> Void
-    let onConfirmArchiveTree: () -> Void
+    let onArchive: () -> Void
     let onDelete: () -> Void
     var excludedTopTrailingSize: CGSize = .zero
 
@@ -376,11 +376,7 @@ struct SessionRowInteractionOverlay: UIViewRepresentable {
                     image: UIImage(systemName: "archivebox"),
                     attributes: archivable ? [] : [.disabled]
                 ) { _ in
-                    if childCount > 0 {
-                        p.onConfirmArchiveTree()
-                    } else {
-                        Task { await model.setArchived(session, true) }
-                    }
+                    p.onArchive()
                 }
                 archiveAction.accessibilityIdentifier = treeBusy ? "archive-still-running" : "session-archive"
                 mainItems.append(archiveAction)

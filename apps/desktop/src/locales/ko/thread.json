@@ -128,6 +128,7 @@
     "find": "모델 또는 에이전트 검색",
     "noMatch": "일치하는 모델 없음",
     "none": "{{machine}}에서 사용할 수 있는 모델이 아직 없습니다",
+    "noneForAgent": "{{agent}}에는 아직 사용할 수 있는 모델이 없습니다",
     "thinking": "추론 강도",
     "noThinking": "{{model}} 모델에는 추론 강도 단계가 없습니다",
     "thinkingChanged": "{{model}} 모델에는 “{{from}}” 단계가 없어 추론 강도를 “{{to}}” 단계로 변경했습니다",
@@ -151,10 +152,13 @@
     "continueSummary": "워크스페이스의 파일 변경 사항은 유지됩니다. {{to}}에서 이 대화의 요약을 바탕으로 작업을 이어갑니다.",
     "continueBackground": "{{from}}에서 실행 중인 백그라운드 작업이 중지됩니다.",
     "continueTask": "중단된 작업을 이어서 진행하세요.",
+    "switchedProvider": "{{to}}(으)로 전환했습니다. 다음 메시지에서 {{from}} 대화를 요약해 이어갑니다",
     "switchProviderTitle": "{{to}} 프로바이더로 전환할까요?",
-    "switchProviderMessage": "워크스페이스의 파일 변경 사항은 그대로 유지됩니다. 다음 메시지를 보낼 때 {{from}}에서 나눈 이전 대화가 요약되어 {{to}}에 전달됩니다(도구 원본 출력 전체는 제외).",
     "switchProviderBgMessage": "워크스페이스의 파일 변경 사항은 그대로 유지됩니다. 다음 메시지를 보낼 때 {{from}}에서 실행 중인 백그라운드 작업이 중지되고 이전 대화가 요약되어 {{to}}에 전달됩니다.",
-    "switchProviderConfirm": "{{to}} 프로바이더로 전환"
+    "switchProviderConfirm": "{{to}} 프로바이더로 전환",
+    "switchAgent": "에이전트 전환 ({{n}})",
+    "currentAgent": "현재",
+    "modelCount_other": "모델 {{count}}개"
   },
   "composer": {
     "placeholder": "답장하거나, 진행 중 방향을 조정하거나, 후속 메시지를 대기열에 추가하세요…",
@@ -186,6 +190,7 @@
     "held": "대기열 일시 정지됨",
     "resume": "대기열 재개",
     "steerNow": "지금 바로 반영",
+    "retrySteer": "반영 요청됨 · 다시 시도",
     "moveUp": "위로 이동",
     "edit": "편집",
     "save": "저장",

@@ -84,7 +84,8 @@ async function prepare(p: ProjectPicture): Promise<Picture> {
       light += 0.2126 * linear(d[i]!) + 0.7152 * linear(d[i + 1]!) + 0.0722 * linear(d[i + 2]!);
       n++;
     }
-    const full = [alpha(32, 2), alpha(32, 61), alpha(2, 32), alpha(61, 32)].every((a) => a > 200);
+    // Its sides and, but for their rounding, its corners: a round picture is not a tile.
+    const full = [alpha(32, 2), alpha(32, 61), alpha(2, 32), alpha(61, 32), alpha(7, 7), alpha(56, 7), alpha(7, 56), alpha(56, 56)].every((a) => a > 200);
     const faint = (back: number) => !full && n > 0 && contrast(light / n, back) < 2;
     const small = square(12);
     small.drawImage(g.canvas, 0, 0, 12, 12);

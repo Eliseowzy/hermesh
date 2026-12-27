@@ -74,12 +74,13 @@ class CollaborationFixesTest {
             secondDevice = false,
             shareRequests = listOf("of_1"),
             shareInvites = listOf("of_2"),
+            pageAsks = listOf("v_1"),
         )
         assertEquals(
-            listOf(Need.ShareRequest("of_1"), Need.Proposals("s_collab"), Need.ShareInvite("of_2")),
+            listOf(Need.ShareRequest("of_1"), Need.PageAsk("v_1"), Need.Proposals("s_collab"), Need.ShareInvite("of_2")),
             items,
         )
-        assertEquals(Need.Proposals("s_collab"), arrived(items, listOf("sr:of_1", "si:of_2")))
+        assertEquals(Need.Proposals("s_collab"), arrived(items, listOf("sr:of_1", "pa:v_1", "si:of_2")))
     }
 
     @Test
@@ -106,6 +107,11 @@ class CollaborationFixesTest {
         assertEquals("Someone confirmed the share", ready.title)
         assertEquals("You can now open the session.", ready.body)
         assertFalse(ready.info.containsKey("shareOffer"))
+
+        val view = NoticeText.content(Notice.newBuilder().setKind("publish_request").setPerson("Bob").setSessionId("s_4").build())
+        assertEquals("Bob asks to view what you shared", view.title)
+        assertEquals(NoticeInterruption.TimeSensitive, view.interruption)
+        assertEquals("s_4", view.info["publish"])
     }
 
     @Test

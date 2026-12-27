@@ -20,6 +20,7 @@
       "addMachine": "Umgebung hinzufügen…",
       "addProject": "Projekt hinzufügen…",
       "enterCode": "Kopplungscode eingeben…",
+      "closePane": "Bereich schließen",
       "close": "Fenster schließen"
     },
     "edit": {
@@ -100,6 +101,10 @@
     "notYours": "Hermesh Signer konnte keine Verbindung herstellen, da der lokale Socket einem anderen Benutzer gehört."
   },
   "herConsole": "Her-Konsole — {{name}}",
+  "dragSession": {
+    "open": "Loslassen, um in neuem Fenster zu öffnen",
+    "move": "Loslassen, um das offene Fenster hierher zu holen"
+  },
   "screenWindow": "Remote-Desktop — {{name}}",
   "herConsoleBad": "Hermesh hat das Öffnen einer unbekannten Konsolen-URL blockiert.",
   "daemon": {

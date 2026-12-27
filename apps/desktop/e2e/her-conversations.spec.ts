@@ -43,7 +43,7 @@ test("Her conversations: given to Her from a new session, the work she sends nes
   await newSession();
   const presence = page.getByTestId("presence");
   const agent = presence.getByRole("button", { name: "Agent" });
-  const her = presence.getByRole("button", { name: "Her" });
+  const her = presence.getByRole("button", { name: "Her", exact: true });
   await expect(agent).toHaveAttribute("aria-pressed", "true");
   await expect(her).toHaveAttribute("title", "交给 Her · Tab");
   await expect(page.getByTestId("thread-page")).toHaveAttribute("data-who", "agent");
@@ -251,10 +251,18 @@ test("Her conversations: given to Her from a new session, the work she sends nes
   await expect(confirm).toBeVisible();
   await expect(confirm.getByRole("heading")).toContainText("及 1 个子任务？");
   await expect(confirm).toContainText("将同时归档它派出的 1 个子任务");
+  await expect(confirm).not.toContainText("未提交改动");
   await confirm.getByRole("button", { name: "取消" }).click();
   await expect(confirm).toHaveCount(0);
   await expect(convRow).toBeVisible();
   await expect(childRow).toBeVisible();
+
+  // With changes not committed in the child's worktree, the confirmation says so.
+  const worktree = await page.evaluate(async (id) => {
+    const r = await fetch("app://hermesh/api/hermesh.local.v1.LocalService/ListSessions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ limit: 100 }) });
+    return ((await r.json()).sessions as { sessionId: string; workspaceStrategy?: { worktreePath?: string } }[]).find((s) => s.sessionId === id)?.workspaceStrategy?.worktreePath;
+  }, child);
+  fs.writeFileSync(path.join(worktree!, "draft.md"), "not committed\n");
 
   await convRow.hover();
   await convRow.getByRole("button", { name: "更多" }).click();
@@ -262,6 +270,7 @@ test("Her conversations: given to Her from a new session, the work she sends nes
   await expect(readyMenu.getByRole("menuitem", { name: "归档…" })).toBeEnabled();
   await readyMenu.getByRole("menuitem", { name: "归档…" }).click();
   await expect(confirm).toBeVisible();
+  await expect(confirm).toContainText("其中 1 个任务有未提交改动，会一并保存。");
   await confirm.getByRole("button", { name: "全部归档" }).click();
   await expect(confirm).toHaveCount(0);
   await expect(page.getByText(/及 1 个子任务/)).toBeVisible();
@@ -291,7 +300,7 @@ test("Her conversations: given to Her from a new session, the work she sends nes
   await app.close();
   ({ app, page } = await launch(fixture.socket, { profile }));
   await page.getByTestId("nav-new-thread").click();
-  await expect(page.getByTestId("presence").getByRole("button", { name: "Her" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("presence").getByRole("button", { name: "Her", exact: true })).toHaveAttribute("aria-pressed", "true");
   const modelBtnAfter = page.getByRole("button", { name: "模型" });
   await expect(modelBtnAfter).toContainText("Mock Pro");
   await expect(modelBtnAfter).toContainText("高");
@@ -340,7 +349,7 @@ test("sidebar multi-state matrix: pinned, Her, trees, active, waiting, failed, u
   // Helper to start a Her conversation via composer and return its sessionId.
   const startHerConv = async (title: string, prompt: string) => {
     await page.getByTestId("nav-new-thread").click();
-    const herBtn = page.getByTestId("presence").getByRole("button", { name: "Her" });
+    const herBtn = page.getByTestId("presence").getByRole("button", { name: "Her", exact: true });
     if ((await herBtn.getAttribute("aria-pressed")) !== "true") await herBtn.click();
     const box = page.getByTestId("thread-launch-card").getByRole("textbox");
     await box.fill(prompt);
@@ -541,7 +550,8 @@ test("sidebar multi-state matrix: pinned, Her, trees, active, waiting, failed, u
   expect(Math.abs(geom.treeTitleX - (geom.grpX + 22))).toBeLessThanOrEqual(1.5);
   expect(geom.treeTwistLeft).toBeGreaterThanOrEqual(geom.treeTitleRight - 0.5);
   expect(geom.treeTwistRight).toBeLessThanOrEqual(geom.treeRowRight + 1);
-  expect(Math.abs(geom.kidTitleX - (geom.grpX + 18))).toBeLessThanOrEqual(1.5);
+  // A child's title starts where its Her parent's does.
+  expect(Math.abs(geom.kidTitleX - geom.treeTitleX)).toBeLessThanOrEqual(1);
 
   // CHECK 3: Vertical light-sheet alignment (--shine-x) across Coding row, Standalone Her row, Her Tree parent row, and Child row!
   const shineScreenXs = await list.evaluate((root) => {

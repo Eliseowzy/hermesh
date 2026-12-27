@@ -235,7 +235,7 @@ func TestLinuxInstallAndProviderSessions(t *testing.T) {
 	_, _ = app.client.CheckAgents(ctx, &localv1.CheckAgentsRequest{MachineId: approved.MachineId})
 	eventually(t, 30*time.Second, "provider maintenance capabilities reported for dev", func() bool {
 		for _, pm := range machineStatus().GetProviderMaintenance() {
-			if pm.Provider == "codex" && pm.Account == "dev" && pm.Package == "@openai/codex" && pm.TargetVersion != "" {
+			if pm.Provider == "codex" && pm.Account == "dev" && pm.Package == "@openai/codex" {
 				return true
 			}
 		}
@@ -527,16 +527,16 @@ func TestLinuxRealReleaseAndNpmProviders(t *testing.T) {
 	})
 
 	// 3. Install all 4 real provider CLIs from npmjs.org via MaintainProvider RPC!
-	_, _ = app.client.CheckAgents(ctx, &localv1.CheckAgentsRequest{MachineId: approved.MachineId})
+	_, _ = app.client.CheckAgents(ctx, &localv1.CheckAgentsRequest{MachineId: approved.MachineId, Updates: true})
 	var targets map[string]string
-	eventually(t, 30*time.Second, "provider recipes reported", func() bool {
+	eventually(t, 30*time.Second, "latest releases reported", func() bool {
 		targets = map[string]string{}
 		for _, pm := range machineStatus().GetProviderMaintenance() {
 			if pm.TargetVersion != "" {
 				targets[pm.Provider] = pm.TargetVersion
 			}
 		}
-		return len(targets) == 4
+		return targets["opencode"] != "" && targets["codex"] != "" && targets["claude"] != "" && targets["copilot"] != ""
 	})
 	for _, provider := range []string{"opencode", "codex", "claude", "copilot"} {
 		targetVer := targets[provider]

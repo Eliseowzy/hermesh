@@ -97,7 +97,7 @@ private class CapturingClipboard(private val real: Clipboard, private val menu: 
 private fun shownLetters(s: String): String =
     s.replace(Regex("\\]\\([^)]*\\)"), "").filter { it.isLetterOrDigit() }
 
-private enum class QuoteMenuKey { Reply, Mark, Copy, SelectAll }
+private enum class QuoteMenuKey { Reply, Mark, Aside, Copy, SelectAll }
 
 /**
  * Words selectable where they are, the selection's menu as iOS's edit menu: Reply and 标记 (where given) on the
@@ -110,6 +110,8 @@ fun QuotingSelection(
     whole: String,
     reply: ((words: String, partial: Boolean) -> Unit)?,
     mark: ((words: String, partial: Boolean) -> Unit)?,
+    /** 旁问: asks about the words in the session's side chat. */
+    aside: ((words: String, partial: Boolean) -> Unit)? = null,
     message: List<MessageAction> = emptyList(),
     tint: Color? = null,
     content: @Composable () -> Unit,
@@ -145,6 +147,7 @@ fun QuotingSelection(
                 .appendTextContextMenuComponents {
                     if (reply != null) item(QuoteMenuKey.Reply, L("Reply")) { take(reply, this) }
                     if (mark != null) item(QuoteMenuKey.Mark, L("Mark")) { take(mark, this) }
+                    if (aside != null) item(QuoteMenuKey.Aside, L("Ask Aside")) { take(aside, this) }
                     item(QuoteMenuKey.Copy, L("Copy")) {
                         menu.copy?.onClick?.invoke(this)
                         close()
@@ -176,6 +179,8 @@ fun QuotesAbove(
     setQuotes: (List<QuoteDraft>) -> Unit,
     name: String,
     wholeAsReply: Boolean = true,
+    /** Said over a lone quote in place of whose words they are. */
+    head: String? = null,
     barID: String = "quote-bar",
     cancelID: String = "quote-remove",
     edit: (QuoteDraft) -> Unit,
@@ -186,7 +191,7 @@ fun QuotesAbove(
     val single = quotes.first().takeIf { !quotesAreMarks(quotes) }
     AnimatedContent(Triple(single != null, open, quotes.size), transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "quotes") { (isReply, isOpen, _) ->
         when {
-            isReply && single != null -> ReplyBar(single, name, wholeAsReply, barID, cancelID) { setQuotes(emptyList()) }
+            isReply && single != null -> ReplyBar(single, name, wholeAsReply, head, barID, cancelID) { setQuotes(emptyList()) }
             isOpen -> QuoteList(quotes, name, { open = false }, edit) { q -> setQuotes(quotes.filter { it.id != q.id }) }
             else -> QuoteLine(quotes) { open = true }
         }
@@ -194,10 +199,11 @@ fun QuotesAbove(
 }
 
 @Composable
-private fun ReplyBar(q: QuoteDraft, name: String, wholeAsReply: Boolean, barID: String, cancelID: String, cancel: () -> Unit) {
+private fun ReplyBar(q: QuoteDraft, name: String, wholeAsReply: Boolean, said: String?, barID: String, cancelID: String, cancel: () -> Unit) {
     val p = colors
     val whole = !q.partial && wholeAsReply
-    val head = when {
+    val head = said ?: when {
+        q.side -> L("From the side chat")
         whole && !q.own -> L("Replying to %@", name)
         whole -> L("Replying to Your Message")
         !q.own && q.partial -> L("Quoting Part of %@’s Message", name)

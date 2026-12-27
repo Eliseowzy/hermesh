@@ -6,6 +6,7 @@ import { codingAgentTitle, dateOf, minutesLeft } from "@hermesh/core";
 import { AgentLogo } from "@hermesh/ui";
 import { sessions } from "../api";
 import { Icon } from "../icons";
+import { usePane } from "../split/pane";
 import { useNow, useStore } from "../store";
 import {
   applyChoice,
@@ -139,8 +140,9 @@ export function QuestionPanel({ s, q, answer, onStop }: { s: Session; q: Questio
   };
 
   // Number keys pick the active item's options, Left/Right switch items, and Return advances or answers.
+  const { active } = usePane();
   const keys = useRef({ choose, goStep, advanceOrSend, idx, count, it, blocked: false });
-  keys.current = { choose, goStep, advanceOrSend, idx, count, it, blocked: st.sheet !== null || st.searching };
+  keys.current = { choose, goStep, advanceOrSend, idx, count, it, blocked: !active || st.sheet !== null || st.searching };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = keys.current;

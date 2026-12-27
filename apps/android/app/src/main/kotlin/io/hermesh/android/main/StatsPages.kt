@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,8 +57,11 @@ import hermesh.local.v1.Local
 import io.hermesh.android.LocalModel
 import io.hermesh.android.sheets.codingAgentIDs
 import io.hermesh.android.ui.AgentLogo
+import io.hermesh.android.ui.BarButton
 import io.hermesh.android.ui.Capsule
 import io.hermesh.android.ui.MenuItem
+import io.hermesh.android.ui.NavStack
+import io.hermesh.android.ui.Page
 import io.hermesh.android.ui.PullDownMenu
 import io.hermesh.android.ui.Rounded
 import io.hermesh.android.ui.Segmented
@@ -102,6 +106,35 @@ import kotlin.math.roundToInt
 
 // The overview's numbers (StatsPages.swift): Usage, what was used over a range under its filters; Limits, what is left
 // of each coding agent's account.
+
+/**
+ * "Usage and Limits", from the account menu (StatsPages.swift): what is left of each coding agent's account, which it
+ * opens on, and what was used over a range, under its filters.
+ */
+@Composable
+fun UsageLimitsSheet() {
+    val model = LocalModel.current
+    val stats = model.stats
+    var usage by remember { mutableStateOf(false) }
+    // Usage asks only while it shows, again for each state, and when the counts move (AppModel.workChanged).
+    LaunchedEffect(model.now.epochSecond / 86400, usage, stats.period, stats.filter, stats.group) {
+        stats.shown = usage
+        if (usage) stats.load(model.api, Instant.now())
+    }
+    DisposableEffect(Unit) { onDispose { stats.shown = false } }
+    NavStack(listOf(Unit), pop = {}) {
+        Page(
+            L("Usage and Limits"),
+            leading = { BarButton("xmark", L("Close"), "close") { model.sheet = null } },
+            principal = { Segmented(listOf(false to L("Limits"), true to L("Usage")), usage, id = "usage-limits-views") { usage = it } },
+            onRefresh = { if (usage) stats.load(model.api, Instant.now()) else model.refreshLimits() },
+        ) {
+            item("page") {
+                Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 40.dp)) { if (usage) UsagePage() else LimitsPage() }
+            }
+        }
+    }
+}
 
 /**
  * How the page is looked at, in one row (the range, what the bars are in parts of, and the button the filters are

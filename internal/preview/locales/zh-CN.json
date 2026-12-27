@@ -74,8 +74,6 @@
   "Install %s on %s": "安装 %s 到 %s",
   "Update %s on %s": "更新 %s（%s）",
   "Verify %s on %s": "验证 %s（%s）",
-  "Enable automatic updates for %s on %s": "开启 %s 的自动更新（%s）",
-  "Disable automatic updates for %s on %s": "关闭 %s 的自动更新（%s）",
   "Cancel maintenance of %s on %s": "取消 %s 的维护任务（%s）",
   "Version: %s": "版本：%s",
   "unknown provider operation": "未知的提供方操作",

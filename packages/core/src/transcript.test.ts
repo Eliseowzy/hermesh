@@ -365,6 +365,22 @@ test("a forked copy's notice is a row", () => {
   expect(sessionTranscript(proj).map((s) => s.kind)).toEqual(["turn", "user", "notice"]);
 });
 
+test("a context compaction's notice is a row of its own, with its code", () => {
+  const proj = create(SessionProjectionSchema, {
+    session: { sessionId: "s" },
+    runs: [{ runId: "r1", ordinal: 1 }],
+    items: [
+      { itemId: "u", runId: "r1", seq: 1n, kind: TurnItemKind.USER_MESSAGE, text: "hi" },
+      { itemId: "n1", runId: "r1", seq: 2n, kind: TurnItemKind.SYSTEM_NOTICE, code: "context_compacted", text: "Context compacted" },
+      { itemId: "n2", runId: "", seq: 3n, kind: TurnItemKind.SYSTEM_NOTICE, code: "context_compacted", text: "" },
+    ],
+  });
+  const rows = sessionTranscript(proj);
+  expect(rows.map((s) => s.kind)).toEqual(["turn", "user", "notice", "notice"]);
+  expect((rows[2] as { code: string }).code).toBe("context_compacted");
+  expect((rows[3] as { code: string }).code).toBe("context_compacted");
+});
+
 // run's own error is not a row too.
 test("the workspace step is a row of its own", () => {
   const step = create(WorkspaceStepSchema, { mode: Workspace.WORKTREE, action: WorkspaceAction.CREATE, branch: "hermesh/s", baseRef: "main", path: "/wt/s" });

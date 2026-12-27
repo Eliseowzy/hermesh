@@ -353,6 +353,19 @@
     "erased": "Her is off on “{{name}}”, and her data is erased",
     "offline": "“{{name}}” is offline, so Her’s data stays on it."
   },
+  "archive": {
+    "title": "Archive “{{title}}”?",
+    "uncommitted_one": "{{count}} file is not committed. Archiving saves the change; unarchive to restore it.",
+    "uncommitted_other": "{{count}} files are not committed. Archiving saves these changes; unarchive to restore them.",
+    "files_one": "{{count}} item may not be temporary",
+    "files_other": "{{count}} items may not be temporary",
+    "more_one": "{{count}} more",
+    "more_other": "{{count}} more",
+    "delete": "Also delete these files",
+    "deleteDesc": "This can’t be undone",
+    "button": "Archive",
+    "buttonDelete": "Archive and Delete"
+  },
   "needSignIn": {
     "newGrant": "Connecting an agent needs an account",
     "addMachine": "Adding an environment needs an account",

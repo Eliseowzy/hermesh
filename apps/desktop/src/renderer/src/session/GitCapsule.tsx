@@ -229,7 +229,10 @@ export function SessionGitCapsule({
       }
     };
     const onScroll = (e: Event) => {
-      if (popRef.current?.contains(e.target as Node)) return;
+      const target = e.target as Element;
+      // Another pane scrolls by itself while its session writes.
+      const pane = wrapRef.current?.closest(".pane");
+      if (popRef.current?.contains(target) || (pane && !pane.contains(target) && !target.contains(pane))) return;
       setPopoverOpen(false);
     };
     const onResize = () => setPopoverOpen(false);
@@ -322,7 +325,6 @@ export function SessionGitCapsule({
       setPanelOpen(p, false);
       return;
     }
-    if (st.screenMachineId) st.set({ screenMachineId: null });
     openChanges(p);
   };
 

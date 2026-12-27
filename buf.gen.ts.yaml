@@ -9,6 +9,7 @@ inputs:
       - proto/hermesh/local
       - proto/hermesh/her
       - proto/hermesh/session
+      - proto/hermesh/publish
       - proto/hermesh/identity
       - proto/hermesh/machine
       - proto/hermesh/screen

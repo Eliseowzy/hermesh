@@ -109,7 +109,7 @@ export type Browsers = {
   legacyBackend: boolean;
 };
 
-const isTestingChrome = (path: string) => /chrome for testing/i.test(path);
+const isTestingChrome = (path: string) => /chrome for testing/i.test(path) || path.endsWith("/chrome-linux64/chrome");
 
 /** Human-readable browser name from an executable path when no extension has reported one yet. */
 export function programBrowserName(path: string | null): string | null {

@@ -50,17 +50,22 @@ private func request<M: SwiftProtobuf.Message>(_ m: M) -> SigningRequest {
     return r
 }
 
-@Test func theIPhoneSaysIPhone() throws {
-    var p = Hermesh_Identity_V1_PairingRequest()
-    p.kind = .device
-    p.subjectPublicKey = Data("key".utf8)
-    p.ownerID = "o_x"
-    defer { SigningPreview.device = .mac }
-    SigningPreview.device = .mac
-    #expect(try SigningPreview.card(request(p)).title == "Add this Mac to your Hermesh")
-    SigningPreview.device = .iPhone
-    #expect(try SigningPreview.card(request(p)).title == "Add this iPhone to your Hermesh")
-    #expect(SigningPreview.firstSetupSummary.contains("Face ID"))
+/// The tests that set SigningPreview.device, which the whole process shares: one at a time.
+@Suite(.serialized) struct SigningPreviewDevice {}
+
+extension SigningPreviewDevice {
+    @Test func theIPhoneSaysIPhone() throws {
+        var p = Hermesh_Identity_V1_PairingRequest()
+        p.kind = .device
+        p.subjectPublicKey = Data("key".utf8)
+        p.ownerID = "o_x"
+        defer { SigningPreview.device = .mac }
+        SigningPreview.device = .mac
+        #expect(try SigningPreview.card(request(p)).title == "Add this Mac to your Hermesh")
+        SigningPreview.device = .iPhone
+        #expect(try SigningPreview.card(request(p)).title == "Add this iPhone to your Hermesh")
+        #expect(SigningPreview.firstSetupSummary.contains("Face ID"))
+    }
 }
 
 private func localizedKitBundle(_ locale: String) throws -> Bundle {

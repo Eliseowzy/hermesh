@@ -129,6 +129,7 @@
     "find": "Modelle oder Agenten suchen",
     "noMatch": "Keine passenden Modelle",
     "none": "Auf {{machine}} sind noch keine Modelle verfügbar",
+    "noneForAgent": "{{agent}} hat noch keine nutzbaren Modelle",
     "thinking": "Denkaufwand",
     "noThinking": "{{model}} bietet keine Stufen für den Denkaufwand",
     "thinkingChanged": "{{model}} hat keine Stufe „{{from}}“; Denkaufwand ist jetzt „{{to}}“",
@@ -152,10 +153,14 @@
     "continueSummary": "Deine Dateiänderungen im Arbeitsbereich bleiben erhalten. {{to}} setzt die Aufgabe anhand einer Zusammenfassung dieser Unterhaltung fort.",
     "continueBackground": "Laufende Hintergrundaufgaben in {{from}} werden beendet.",
     "continueTask": "Die unterbrochene Aufgabe fortsetzen.",
+    "switchedProvider": "Zu {{to}} gewechselt. Die nächste Nachricht übergibt die Zusammenfassung des Gesprächs mit {{from}}.",
     "switchProviderTitle": "Zu {{to}} wechseln?",
-    "switchProviderMessage": "Dateiänderungen im Arbeitsbereich bleiben erhalten. Mit deiner nächsten Nachricht wird die bisherige Unterhaltung mit {{from}} ohne vollständige Roh-Toolausgaben für {{to}} zusammengefasst.",
     "switchProviderBgMessage": "Dateiänderungen im Arbeitsbereich bleiben erhalten. Mit deiner nächsten Nachricht werden laufende Hintergrundaufgaben in {{from}} gestoppt und die bisherige Unterhaltung für {{to}} zusammengefasst.",
-    "switchProviderConfirm": "Zu {{to}} wechseln"
+    "switchProviderConfirm": "Zu {{to}} wechseln",
+    "switchAgent": "Agent wechseln ({{n}})",
+    "currentAgent": "Aktuell",
+    "modelCount_one": "{{count}} Modell",
+    "modelCount_other": "{{count}} Modelle"
   },
   "composer": {
     "placeholder": "Antworten, laufenden Schritt lenken oder Folgeauftrag einreihen…",
@@ -187,6 +192,7 @@
     "held": "Warteschlange pausiert",
     "resume": "Warteschlange fortsetzen",
     "steerNow": "Jetzt einlenken",
+    "retrySteer": "Angefordert · Erneut versuchen",
     "moveUp": "Nach oben",
     "edit": "Bearbeiten",
     "save": "Speichern",

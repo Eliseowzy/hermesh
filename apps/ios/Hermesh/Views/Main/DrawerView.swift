@@ -282,8 +282,8 @@ struct DrawerView: View {
     }
 }
 
-/// The account menu at the sidebar's foot (or in iPhone Duo's vertical bar while the sidebar is open): pairing actions
-/// as on the Mac, and Settings.
+/// The account menu at the sidebar's foot (or in iPhone Duo's vertical bar while the sidebar is open): usage and limits,
+/// and Settings, as on the Mac. Pairing is in the overview's `+`.
 struct AccountMenuButton: View {
     @Environment(AppModel.self) private var model
     var id = "account"
@@ -305,18 +305,21 @@ struct AccountMenuButton: View {
         let account = model.status.hosted && !model.status.account.isEmpty
         let who = account ? model.status.account : model.status.hosted ? String(localized: "Hermesh service") : String(localized: "Your own server")
         let state = model.status.relayConnected ? String(localized: "Connected") : String(localized: "Not connected")
+        // The agent with the least left, while a window of it runs low.
+        let low = lowLimits(agentLimits(model.machines.map { (machineID: $0.machineID, agents: $0.status.agents) }, now: model.now)).first
         return Menu {
-            Section {
-                NewMenuItems()
+            Button { model.sheet = .usageLimits } label: {
+                Text("Usage and Limits")
+                if let low, let left = low.least?.left { Text("\(agentTitle(low.agent)) \(left)% left") }
+                Image(systemName: "chart.bar")
             }
-            Section {
-                Button { model.accountPresented = true } label: {
-                    Text("Settings")
-                    Text("\(who) · \(state)")
-                    Image(systemName: "gearshape")
-                }
-                .accessibilityIdentifier("account-settings-open")
+            .accessibilityIdentifier("account-usage-open")
+            Button { model.accountPresented = true } label: {
+                Text("Settings")
+                Text("\(who) · \(state)")
+                Image(systemName: "gearshape")
             }
+            .accessibilityIdentifier("account-settings-open")
         } label: {
             if inBar {
                 AccountPicture(status: model.status).frame(width: 30, height: 30)
@@ -327,6 +330,7 @@ struct AccountMenuButton: View {
                     .contentShape(.circle)
             }
         }
+        .menuOrder(.fixed) // Settings last, as on the Mac, though it opens upwards
     }
 }
 
@@ -571,6 +575,11 @@ struct MenuSessions: View {
         }
         return HStack(spacing: 0) {
             headingToggle(item, topPad: topPad, hasAdd: target != nil, paused: paused)
+                .overlay(alignment: .bottomLeading) {
+                    if section.grouping == .machine, let machine = model.machines.first(where: { $0.machineID == section.key }) {
+                        machineButton(machine)
+                    }
+                }
             if let target {
                 let name = title(section)
                 let a11y: Text = if target.agentID == herAgent {
@@ -617,6 +626,17 @@ struct MenuSessions: View {
                     .padding(.top, max(0, topPad - 4))
             }
         }
+    }
+
+    /// Over a computer's badge in its heading: what can be done with it. The rest of the heading folds the group.
+    private func machineButton(_ machine: Machine) -> some View {
+        Menu {
+            MachineMenuItems(machine: machine)
+        } label: {
+            Color.clear.frame(width: 48).frame(maxHeight: .infinity).contentShape(.rect)
+        }
+        .accessibilityLabel(Text("Actions for \(machine.machineName)"))
+        .accessibilityIdentifier("machine-menu-\(machine.machineName)")
     }
 
     private func headingToggle(_ item: RenderedSection, topPad: CGFloat, hasAdd: Bool, paused: Bool) -> some View {

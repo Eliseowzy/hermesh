@@ -1307,7 +1307,7 @@ public nonisolated struct Hermesh_Identity_V1_MaintainProvider: Sendable {
 
   public var provider: String = String()
 
-  /// install, update, verify, enable_auto, disable_auto
+  /// install, update, verify, cancel
   public var action: String = String()
 
   public var expectedVersion: String = String()

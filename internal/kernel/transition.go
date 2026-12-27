@@ -181,9 +181,13 @@ func BuildContextHandoffWithDetails(items []*sessionv1.TurnItem, checkpoints []*
 		}
 	}
 
-	var latestPlan string
-	var latestMigration *sessionv1.EnvironmentMigrationInfo
-	var entries []string
+	entries, latestPlan, latestMigration := handoffEntries(items, reqByID, blobPath)
+	return writeHandoff(entries, latestPlan, latestMigration, checkpoints, maxChars)
+}
+
+// handoffEntries tells each item of a conversation in a line or a few, and gives its latest
+// plan and the last move to another machine.
+func handoffEntries(items []*sessionv1.TurnItem, reqByID map[string]*sessionv1.RuntimeRequest, blobPath func(sha string) string) (entries []string, latestPlan string, latestMigration *sessionv1.EnvironmentMigrationInfo) {
 	for _, it := range items {
 		switch it.Kind {
 		case sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE:
@@ -223,7 +227,9 @@ func BuildContextHandoffWithDetails(items []*sessionv1.TurnItem, checkpoints []*
 				entries = append(entries, fmt.Sprintf("[Edited File]: %s (+%d -%d)", it.FilePath, it.Additions, it.Deletions))
 			}
 		case sessionv1.TurnItemKind_TURN_ITEM_KIND_COMMAND_EXECUTION:
-			if it.Command != "" {
+			if it.Command != "" && it.Status == "running" {
+				entries = append(entries, "[Command still running]: "+it.Command)
+			} else if it.Command != "" {
 				line := fmt.Sprintf("[Ran Command]: %s (exit %d)", it.Command, it.ExitCode)
 				if it.ExitCode != 0 && strings.TrimSpace(it.Output) != "" {
 					line += "\n" + truncateMiddle(strings.TrimSpace(it.Output), 800)
@@ -245,6 +251,10 @@ func BuildContextHandoffWithDetails(items []*sessionv1.TurnItem, checkpoints []*
 			}
 		}
 	}
+	return entries, latestPlan, latestMigration
+}
+
+func writeHandoff(entries []string, latestPlan string, latestMigration *sessionv1.EnvironmentMigrationInfo, checkpoints []*sessionv1.Checkpoint, maxChars int) string {
 	if len(entries) == 0 && latestPlan == "" && latestMigration == nil {
 		return ""
 	}

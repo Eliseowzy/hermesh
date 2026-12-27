@@ -6,7 +6,7 @@ import ScreenCaptureKit
 /// time the screen changes.
 final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     private let out: Output
-    private let encoder: Encoder
+    private let encoder: PictureSink
     private let queue = DispatchQueue(label: "hermesh.screen.capture")
     private var stream: SCStream?
     private var config = SCStreamConfiguration()
@@ -18,7 +18,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     /// Frames a second: the most the viewer asked for, and what is captured now.
     private var most = 60, rate = 60
 
-    init(out: Output, encoder: Encoder) {
+    init(out: Output, encoder: PictureSink) {
         self.out = out
         self.encoder = encoder
     }
@@ -104,7 +104,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     func keyframe() {
         encoder.requestKeyframe()
         queue.async { [self] in
-            if let last { encoder.encode(last, time: CMClockGetTime(CMClockGetHostTimeClock())) }
+            if let last { encoder.encode(last, time: CMClockGetTime(CMClockGetHostTimeClock()), stamps: Stamps()) }
         }
     }
 
@@ -129,11 +129,11 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
 /// TestSource stands in for the screen in tests: a pattern that moves with
 /// every frame, encoded like the real picture.
 final class TestSource {
-    private let encoder: Encoder
+    private let encoder: PictureSink
     private var timer: DispatchSourceTimer?
     private var frame = 0
 
-    init(encoder: Encoder) { self.encoder = encoder }
+    init(encoder: PictureSink) { self.encoder = encoder }
 
     func start(fps: Int) {
         let t = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "hermesh.screen.test"))

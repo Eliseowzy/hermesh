@@ -175,7 +175,7 @@ func (o *ownerControl) RegisterPush(ctx context.Context, req *relayv1.RegisterPu
 	switch {
 	case reg.Token == "":
 		err = o.s.pushStore().DeletePushTarget(t.ownerID, key)
-	case len(reg.Token) > 200 || len(reg.NoticePublicKey) != 32 || (reg.Environment != "production" && reg.Environment != "development") || len(reg.Kinds) > 8:
+	case !validPushToken(reg.Environment, reg.Token) || len(reg.NoticePublicKey) != 32 || len(reg.Kinds) > 8:
 		return nil, errf(connect.CodeInvalidArgument, "bad push registration")
 	default:
 		err = o.s.pushStore().PutPushTarget(t.ownerID, key, pt)
@@ -332,9 +332,9 @@ func (s *Server) pushTargetsChanged(t *tenant) {
 // makes no sound of its own.
 func noticePush(reg *identityv1.PushRegistration, sealed []byte, kind, thread string, seq uint64, quiet bool) Push {
 	// A question, a request to connect, or someone waiting for the owner to
-	// confirm a share also breaks through Focus as time-sensitive; Her says
+	// confirm a share or let them see a page also breaks through Focus as time-sensitive; Her says
 	// too much for that.
-	timeSensitive := kind == "question" || kind == "session_request" || kind == "pairing" || kind == "share_request"
+	timeSensitive := kind == "question" || kind == "session_request" || kind == "pairing" || kind == "share_request" || kind == "publish_request"
 	aps := map[string]any{
 		"alert":              map[string]string{"title-loc-key": "notice.title", "loc-key": "notice.body"},
 		"mutable-content":    1,

@@ -2,15 +2,16 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { Client, PairingDetails } from "@hermesh/proto/local";
 import { PairingKind } from "@hermesh/proto/identity";
-import { dateOf, displayTitle, pendingQuestion } from "@hermesh/core";
+import { asksOf, dateOf, displayTitle, pendingQuestion } from "@hermesh/core";
 import { i18n } from "../../../shared/i18n";
 import { opensActivityMonitor, problemBody, problemsOf, problemTitle, severe } from "../health";
 import { Icon } from "../icons";
 import { placeLine } from "../Sidebar";
 import { useStore, type Store } from "../store";
 import { QuickAnswer, questionWords, useTeam } from "../team";
-import { openSharePanel } from "../commands";
+import { openPublishPanel, openSharePanel } from "../commands";
 import { personName } from "../share/model";
+import { viewerPerson } from "../share/published";
 
 const day = 86_400_000;
 
@@ -47,11 +48,13 @@ export function Attention({ now }: { now: Date }) {
   }, [owner]);
   // Requests to observe a session, on the device that made the link: only it can confirm them (docs/collaboration.md §3.1).
   const shareAsks = owner ? (st.sharing?.requests ?? []).filter((r) => r.here) : [];
+  // People who ask to see a session shared on the web (docs/session-web-share.md §5.4).
+  const pageAsks = (st.published?.sessions ?? []).flatMap((p) => asksOf(p).map((v) => ({ p, v })));
   // Invites by email to this account's own address (§4.10).
   const invited = owner ? (st.sharing?.invitesForMe ?? []) : [];
   // Messages people a session is shared with wrote, waiting for this owner (docs/collaboration-collaborator.md §3.5).
   const proposed = st.sessions.filter((s) => s.pendingProposals > 0);
-  const count = sick.length + team.waiting.length + team.failed.length + st.pairings.length + shareAsks.length + invited.length + proposed.length + expiring.length + (signer ? 1 : 0);
+  const count = sick.length + team.waiting.length + team.failed.length + st.pairings.length + shareAsks.length + pageAsks.length + invited.length + proposed.length + expiring.length + (signer ? 1 : 0);
   if (count === 0) return null;
   return (
     <section aria-label={t("attention.title")}>
@@ -103,6 +106,14 @@ export function Attention({ now }: { now: Date }) {
           return (
             <Row key={r.offerId} icon="persons" tint="a" title={tsh("attention.asks", { name: personName(r.requester), title: s ? displayTitle(s) : r.sessionId })} detail={hint}>
               <button className="btn primary" data-testid="attention-share" onClick={() => openSharePanel(st, r.sessionId)}>{tsh("attention.open")}</button>
+            </Row>
+          );
+        })}
+        {pageAsks.map(({ p, v }) => {
+          const s = st.sessions.find((x) => x.sessionId === p.sessionId);
+          return (
+            <Row key={v.viewerId} icon="globe" tint="a" title={tsh("web.attention", { name: personName(viewerPerson(v)), title: s ? displayTitle(s) : "" })} detail={[v.provider, v.name && v.accountHint].filter(Boolean).join(" · ")}>
+              <button className="btn primary" data-testid="attention-publish" onClick={() => openPublishPanel(st, p.sessionId)}>{tsh("attention.open")}</button>
             </Row>
           );
         })}

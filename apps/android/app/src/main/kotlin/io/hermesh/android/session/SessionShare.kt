@@ -50,6 +50,7 @@ import io.hermesh.android.Haptic
 import io.hermesh.android.LocalModel
 import io.hermesh.android.ShareFace
 import io.hermesh.android.ShareLinks
+import io.hermesh.android.ShareProblem
 import io.hermesh.android.SheetKind
 import io.hermesh.android.acceptShareInvite
 import io.hermesh.android.approveShare
@@ -166,7 +167,7 @@ fun shareFacesLabel(faces: List<ShareFace>): String {
 
 /** A row for one person: picture, name, a line under it, and their role. */
 @Composable
-private fun PersonRow(
+fun PersonRow(
     person: Local.SharePerson?,
     role: String,
     me: Boolean = false,
@@ -198,10 +199,7 @@ private const val NICK_SHOWN_KEY = "share.nickShown"
 /** Said once, the first time the owner picks a collaborator: whose account and machine their messages use. */
 private const val COLLAB_NOTE_KEY = "share.collabNoteSeen"
 
-/** An error already in the app's words. */
-private class ShareProblem(val text: String) : Exception(text)
-
-private fun problemText(e: Throwable): String = (e as? ShareProblem)?.text ?: (e as? APIError)?.message ?: e.message.orEmpty()
+fun problemText(e: Throwable): String = (e as? ShareProblem)?.text ?: (e as? APIError)?.message ?: e.message.orEmpty()
 
 /**
  * The owner's share panel for one of their sessions (§3.1): invite by email or by a link, who it is shared with,

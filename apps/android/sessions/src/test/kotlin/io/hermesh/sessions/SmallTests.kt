@@ -128,7 +128,7 @@ class ProviderUpdateTest {
         assertFalse(hasProviderUpdate("1.1.101", "1.1.100"))
         assertFalse(hasProviderUpdate("1.2.0", "1.1.100"))
         assertFalse(hasProviderUpdate("1.1.100+build.1", "1.1.100+build.2"))
-        assertFalse(hasProviderUpdate("1.9.9", "2.0.0"))
+        assertTrue(hasProviderUpdate("1.9.9", "2.0.0"))
         assertFalse(hasProviderUpdate("2.0.0", "1.1.100"))
         assertFalse(hasProviderUpdate("1.1.99-beta.1", "1.1.100"))
         assertFalse(hasProviderUpdate("1.1.99", "1.1.100-rc.1"))

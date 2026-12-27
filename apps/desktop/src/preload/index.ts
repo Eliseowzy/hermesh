@@ -45,12 +45,20 @@ const bridge: Bridge = {
     onPilotEnabled: (cb: (on: boolean) => void) => listen("pilot-enabled", cb),
   } : {}),
   openComputerPermission: (kind: ComputerPermission) => ipcRenderer.send("open-computer-permission", kind),
-  openRemoteDesktop: (machineId: string) => ipcRenderer.send("open-remote-desktop", machineId),
   openScreenWindow: (machineId: string, title: string) => ipcRenderer.send("open-screen-window", machineId, title),
   startScreenStream: (machineId: string, viewerName: string) => ask("screen-start", machineId, viewerName),
   sendScreenMessage: (sessionKey: string, kind: number, payload: Uint8Array) => ipcRenderer.send("screen-send", sessionKey, kind, payload),
   stopScreenStream: (sessionKey: string) => ipcRenderer.send("screen-stop", sessionKey),
   onScreenStream: (cb: (ev: ScreenStreamEvent) => void) => listen("screen-stream", cb),
+  openSessionWindow: (sessionId, atPointer) => ipcRenderer.send("open-session-window", sessionId, atPointer === true),
+  setWindowPanes: (panes) => ipcRenderer.send("window-panes", panes),
+  moveWindow: (on) => ipcRenderer.send("move-window", on),
+  dragSession: (drag) => ipcRenderer.send("drag-session", drag),
+  onDragSession: (cb) => {
+    const off = listen("drag-session", cb);
+    ipcRenderer.send("drag-session-ready");
+    return off;
+  },
   openSettings: (tab?: string) => ipcRenderer.send("open-settings", tab),
   onSettingsTab: (cb: (tab: string) => void) => listen("settings-tab", cb),
   onWindowFocus: (cb: (focused: boolean) => void) => listen("window-focus", cb),
@@ -85,6 +93,7 @@ const bridge: Bridge = {
   closeOfficeCopy: id => ipcRenderer.send("office-close-copy", id),
   saveSessionFile: (file, name) => ask("session-file-save", file, name),
   revealSessionFile: (file) => ask("session-file-reveal", file),
+  openSessionFileInTerminal: (file) => ask("session-file-terminal", file),
   openHerConsole: (machineId: string, page?: string) => ask("her-console", machineId, page),
   saveHerFile: (machineId: string, botId: string, path: string, sha?: string) => ask("her-save-file", machineId, botId, path, sha),
   readHerFile: (machineId: string, botId: string, path: string, sha?: string) => ask("her-read-file", machineId, botId, path, sha),

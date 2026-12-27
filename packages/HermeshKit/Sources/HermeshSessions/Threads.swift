@@ -434,6 +434,15 @@ public func queuedRuns(of projection: Hermesh_Session_V1_SessionProjection?) -> 
         })
 }
 
+/// Offline dispatches get a new run ID on the machine. Only the local outbox
+/// knows which temporary IDs still belong in the queue, even for identical prompts.
+public func expiredOfflineRunIDs(
+    queued: [Hermesh_Session_V1_Run], outbox: Hermesh_Session_V1_ListOutboxResponse
+) -> Set<String> {
+    let pending = Set(outbox.entries.map { "offline_" + $0.commandID })
+    return Set(queued.map(\.runID).filter { $0.hasPrefix("offline_") && !pending.contains($0) })
+}
+
 /// Clean user-facing text for a queued run, preferring the raw inbound mail body over internal prompt wrappers.
 public func queuedRunText(of projection: Hermesh_Session_V1_SessionProjection?, run: Hermesh_Session_V1_Run) -> String {
     if let mail = projection?.items.first(where: { $0.runID == run.runID && $0.kind == .messageReceived }),

@@ -44,13 +44,13 @@ export function sideYieldFor(st: Pick<Store, "width" | "sidebarWidth">, open: bo
   return st.width < clampSidebarWidth(st.sidebarWidth) + conversation + panel ? "beside" : null;
 }
 
-/** Tells the window what the panel asks of the sidebar, and that it asks nothing once it goes. */
-export function useSidebarYield(st: Store, want: SideYield) {
+/** Tells the window what the panel asks of the sidebar, and that it asks nothing once it goes. on: false where another one speaks for it (in split panes, SplitView). */
+export function useSidebarYield(st: Store, want: SideYield, on = true) {
   const { sideYield, set } = st;
   useEffect(() => {
-    if (sideYield !== want) set(want ? { sideYield: want } : { sideYield: null, sideKept: false });
-  }, [want, sideYield, set]);
-  useEffect(() => () => set({ sideYield: null, sideKept: false }), [set]);
+    if (on && sideYield !== want) set(want ? { sideYield: want } : { sideYield: null, sideKept: false });
+  }, [on, want, sideYield, set]);
+  useEffect(() => (on ? () => set({ sideYield: null, sideKept: false }) : undefined), [on, set]);
 }
 
 /** What is over the conversation for now, though there is no room for it beside it. */
@@ -63,16 +63,16 @@ export type Layout = {
   card: "docked" | "over" | "hidden";
 };
 
-/** The layout at the window's width, as the person's choices and the peek have it. */
-export function layoutOf(st: Pick<Store, "sidebar" | "inspector" | "peek" | "width"> & Partial<Pick<Store, "sideYield" | "sideKept" | "sideInMax">> & { sidebarWidth?: number }): Layout {
+/** The layout at the window's width, as the person's choices and the peek have it. cardFloats: in one of several panes, the card is never beside the conversation. */
+export function layoutOf(st: Pick<Store, "sidebar" | "inspector" | "peek" | "width"> & Partial<Pick<Store, "sideYield" | "sideKept" | "sideInMax" | "areaMin">> & { sidebarWidth?: number; cardFloats?: boolean }): Layout {
   const sw = st.sidebarWidth === undefined ? sidebarWidth : clampSidebarWidth(st.sidebarWidth);
   const width = st.width;
-  const sidebarFits = width >= sw + conversationMin;
+  const sidebarFits = width >= sw + (st.areaMin ?? conversationMin);
   const gave = yielded({ sideYield: st.sideYield ?? null, sideKept: !!st.sideKept, sideInMax: !!st.sideInMax });
   const sidebar = sidebarFits ? (st.sidebar && !gave ? "docked" : "hidden") : st.peek === "sidebar" ? "over" : "hidden";
   const content = width - (sidebar === "docked" ? sw : 0);
   // The card gives way first: where the expanded sidebar has room, the card has too.
-  const cardFits = sidebarFits && content >= conversationMin + cardRoom;
+  const cardFits = !st.cardFloats && sidebarFits && content >= conversationMin + cardRoom;
   const card = cardFits ? (st.inspector ? "docked" : "hidden") : st.peek === "card" ? "over" : "hidden";
   return { sidebar, card };
 }
@@ -101,7 +101,9 @@ export function setSidebar(st: Store, show: boolean) {
 }
 
 /** Shows or hides the info card, the background tasks put away: kept beside the conversation when there is room, else over it for now. */
-export function setCard(st: Store, show: boolean) {
+export function setCard(st: Store & { cardFloats?: boolean }, show: boolean) {
   const fits = layoutOf({ ...st, inspector: true, peek: null }).card === "docked";
+  // Over a split pane it takes no place from the background tasks beside the panes.
+  if (st.cardFloats) return st.set({ peek: show ? "card" : null });
   st.set(fits ? { inspector: show, peek: null, background: false } : { peek: show ? "card" : null, background: false });
 }

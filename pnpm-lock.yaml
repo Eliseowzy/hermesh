@@ -454,7 +454,7 @@ packages:
     version: 0.6.1
 
   '@betteroffice/docx-react@file:third_party/betteroffice/docx-react.tgz':
-    resolution: {integrity: sha512-1GKCNnexngIAM90A4JrtJDcEKWDLXw/X59hGH5z2b1zUpv8nRIRDVAGloaSlxp4mVqIBq4PzqyIBPsHMjKbiTA==, tarball: file:third_party/betteroffice/docx-react.tgz}
+    resolution: {integrity: sha512-t8HyITiwDjXo1OPtjWa/I04J3+MEpn/PDK0M4xWq2qOOpyuVqY7qTEsIj4v9rSSBrpY8WwSv4w3Ef/v6UcBjww==, tarball: file:third_party/betteroffice/docx-react.tgz}
     version: 0.6.1
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
@@ -505,7 +505,7 @@ packages:
     version: 0.6.1
 
   '@betteroffice/xlsx-react@file:third_party/betteroffice/xlsx-react.tgz':
-    resolution: {integrity: sha512-dgoNQcEr9ShZl0yli79rCKLFt+tpzKdtC14wPpDWPp0EPFkI3Md4+Gu+/8CiwSSdYRmuc5wlDFnZkPXx6BfLVA==, tarball: file:third_party/betteroffice/xlsx-react.tgz}
+    resolution: {integrity: sha512-9vZcek+HUUOIvWuIHjotex26rZUOEmKgtxKDO11dsgp+XiqxRASRiv0XQPvmLD3I8IDt0aM/Po2kKrRgDD4Ipw==, tarball: file:third_party/betteroffice/xlsx-react.tgz}
     version: 0.6.1
     peerDependencies:
       react: ^18.0.0 || ^19.0.0

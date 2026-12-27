@@ -155,7 +155,7 @@ fn providers_with_keys(listing: &ModelsListResult) -> Vec<&ProviderSummary> {
 /// What the person wants to connect, asked when not given.
 fn ask_provider(listing: &ModelsListResult) -> anyhow::Result<String> {
     let ways = [
-        "API key       DeepSeek, OpenAI, Anthropic, Gemini, Qwen, Kimi, GLM, OpenRouter".to_string(),
+        "API key       DeepSeek, OpenAI, Anthropic, Gemini, Qwen, Kimi, GLM, OpenRouter, TrustedRouter".to_string(),
         "ChatGPT       sign in with your subscription, no key".to_string(),
         "OpenCode Go   sign in with your subscription or API key".to_string(),
         "Token Plan    Bailian, Tencent, Volcengine, Zhipu, Z.ai, OpenCode Go".to_string(),

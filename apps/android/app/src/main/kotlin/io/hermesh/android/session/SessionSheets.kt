@@ -174,27 +174,51 @@ private data class PendingProviderSwitch(val fromName: String, val toName: Strin
 @Composable
 fun ColumnScope.ModelSheet(st: SessionPageState, dismiss: () -> Unit) {
     val model = LocalModel.current
-    val p = colors
     val continuing = st.pickingContinuation
     val forHer = st.who == NewSessionWho.Her
-    val providers = if (continuing) st.recoveryProviders else providersForRole(st.providers, forHer)
-    val selection = if (continuing) st.failedSelection else st.selection
-    val projection = if (st.isNew) null else st.activeProjection
-    val hasActiveBackgroundTasks = st.activeBgTasks.isNotEmpty()
-    val preferredEffort = if (st.isNew && !forHer) SessionChoices.effort else null
-    val machineName = st.machine?.machineName ?: ""
-    val projectAgents: List<String> = if (forHer) emptyList()
-    else st.projects(st.effectiveMachineID).first.firstOrNull { it.projectId == st.effectiveProjectID }?.agentsList ?: emptyList()
+    ModelSheet(
+        providers = if (continuing) st.recoveryProviders else providersForRole(st.providers, forHer),
+        selection = if (continuing) st.failedSelection else st.selection,
+        projection = if (st.isNew) null else st.activeProjection,
+        hasActiveBackgroundTasks = st.activeBgTasks.isNotEmpty(),
+        continuing = continuing,
+        stale = st.providersStale,
+        preferredEffort = if (st.isNew && !forHer) SessionChoices.effort else null,
+        machineName = st.machine?.machineName ?: "",
+        projectAgents = if (forHer) emptyList() else st.projectAgents,
+        onExplicitEffort = { if (st.isNew && !forHer && !model.isDemo) SessionChoices.rememberEffort(it) },
+        pickModel = st::pickModel,
+        dismiss = dismiss,
+    )
+}
+
+@Composable
+fun ColumnScope.ModelSheet(
+    providers: List<ProviderInstance>,
+    selection: ModelSelection,
+    projection: SessionProjection?,
+    hasActiveBackgroundTasks: Boolean,
+    continuing: Boolean,
+    stale: Boolean,
+    preferredEffort: String?,
+    machineName: String,
+    projectAgents: List<String>,
+    onExplicitEffort: (String) -> Unit,
+    pickModel: (ModelSelection) -> Unit,
+    dismiss: () -> Unit,
+) {
+    val model = LocalModel.current
+    val p = colors
     var query by remember { mutableStateOf("") }
     var pendingSwitch by remember { mutableStateOf<PendingProviderSwitch?>(null) }
 
-    fun changed(c: EffortChange) {
-        model.show(L("%@ has no “%@” level; thinking is now “%@”", st.modelTitle, levelTitle(c.from), levelTitle(c.to)))
+    fun changed(c: EffortChange, to: ModelSelection) {
+        model.show(L("%@ has no “%@” level; thinking is now “%@”", modelTitle(providers, to), levelTitle(c.from), levelTitle(c.to)))
     }
     fun accept(sw: PendingProviderSwitch) {
         pendingSwitch = null
-        st.pickModel(sw.selection)
-        sw.changed?.let { changed(it) }
+        pickModel(sw.selection)
+        sw.changed?.let { changed(it, sw.selection) }
         dismiss()
     }
     fun pick(inst: ProviderInstance, m: ModelCatalogEntry) {
@@ -207,8 +231,8 @@ fun ColumnScope.ModelSheet(st: SessionPageState, dismiss: () -> Unit) {
             pendingSwitch = PendingProviderSwitch(fromName, inst.displayName.ifEmpty { inst.instanceId }, r.selection, r.changed)
             return
         }
-        st.pickModel(r.selection)
-        r.changed?.let { changed(it) }
+        pickModel(r.selection)
+        r.changed?.let { changed(it, r.selection) }
         dismiss()
     }
 
@@ -236,7 +260,7 @@ fun ColumnScope.ModelSheet(st: SessionPageState, dismiss: () -> Unit) {
     SheetBar(L("Model"), close = null) { DoneButton(id = "model-done", onClick = dismiss) }
     SearchField(query, { query = it }, L("Search models or Agents"), id = "model-search")
     LazyColumn(Modifier.weight(1f)) {
-        if (st.providersStale) item("stale") {
+        if (stale) item("stale") {
             T(L("%@ is offline: these are the models last read there", machineName), Modifier.padding(start = 36.dp, end = 36.dp, top = 16.dp), style = Type.footnote, color = p.secondaryLabel)
         }
         if (usable.isEmpty()) item("none") {
@@ -246,8 +270,8 @@ fun ColumnScope.ModelSheet(st: SessionPageState, dismiss: () -> Unit) {
         if (r != null && r.choices.size > 1) item("thinking") {
             Section {
                 ThinkingSlider(r.choices.map { it.id to levelTitle(it.id, it.label) }, r.value) { next ->
-                    if (st.isNew && !forHer && !model.isDemo) SessionChoices.rememberEffort(next)
-                    st.pickModel(withReasoning(selection, r.id, next))
+                    onExplicitEffort(next)
+                    pickModel(withReasoning(selection, r.id, next))
                 }
             }
         }

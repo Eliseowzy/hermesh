@@ -130,3 +130,47 @@ test("moves in-flight starting draft to the created session and forgets deleted 
   assert.equal(m.read(sessionDraftKey("s-created")), EMPTY_DRAFT);
   assert.equal(backing.dump(), null);
 });
+
+test("two windows over one storage: each write keeps the other's drafts, and shows there once told", () => {
+  const backing = memStore();
+  const a = createDraftManager(backing);
+  const b = createDraftManager(backing);
+  const [s1, s2, s3] = ["s1", "s2", "s3"].map((id) => sessionDraftKey(id));
+  a.setText(s1, "from a");
+  b.sync();
+  let told = 0;
+  b.subscribe(() => told++);
+  const held = b.read(s1);
+  // b was not told of s2 yet when it writes s3: neither is lost.
+  a.setText(s2, "also from a");
+  b.setText(s3, "from b");
+  a.sync();
+  for (const m of [a, b, createDraftManager(backing)]) assert.deepEqual([s1, s2, s3].map((k) => m.read(k).text), ["from a", "also from a", "from b"]);
+  // One that did not change stays the same object, and nothing new tells nobody.
+  assert.equal(b.read(s1), held);
+  told = 0;
+  b.sync();
+  assert.equal(told, 0);
+  // Typed on in one, then sent there.
+  a.setText(s1, "from a, longer");
+  b.sync();
+  assert.equal(b.read(s1).text, "from a, longer");
+  assert.equal(told, 1);
+  a.clear(s1);
+  b.sync();
+  assert.equal(b.read(s1), EMPTY_DRAFT);
+  assert.equal(b.read(s3).text, "from b");
+  // Both write one draft: the later words, whole.
+  a.setText(s3, "a's");
+  b.setText(s3, "b's");
+  a.sync();
+  assert.equal(a.read(s3).text, "b's");
+});
+
+test("drafts stay in memory when storage cannot be written", () => {
+  const m = createDraftManager({ getItem: () => null, setItem: () => { throw new Error("full"); } });
+  m.setText(sessionDraftKey("s1"), "kept");
+  m.setText(sessionDraftKey("s2"), "too");
+  m.sync();
+  assert.equal(m.read(sessionDraftKey("s1")).text, "kept");
+});

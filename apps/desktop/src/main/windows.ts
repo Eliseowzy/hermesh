@@ -1,9 +1,10 @@
 import { language } from "@hermesh/core";
-import { app, BrowserWindow, screen, session, shell, type WebContents } from "electron";
+import { app, BrowserWindow, screen, session, shell, type Point, type Rectangle, type WebContents } from "electron";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { usesSidebarMaterial, windowBackgroundOf } from "../shared/appearance";
+import type { WindowPanes } from "../shared/bridge";
 import { isExternalWebUrl } from "../shared/externalUrl";
 import { consoleURL, inConsole, opensOutside } from "../shared/herConsole";
 import { i18n } from "../shared/i18n";
@@ -14,10 +15,14 @@ export const origin = "app://hermesh";
 export const devURL = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined;
 
 let main: BrowserWindow | undefined;
-const noticeTargets = new WeakMap<WebContents, string>();
+// What each window shows of what notifications are about: one for each of its panes.
+const noticeTargets = new WeakMap<WebContents, Set<string>>();
 let settings: BrowserWindow | undefined;
 const auxiliary = new Map<string, BrowserWindow>();
 const screens = new Map<string, BrowserWindow>();
+// Sessions in windows of their own (#session/<id>), and what the panes of each window that shows sessions have.
+const sessionWindows = new Set<BrowserWindow>();
+const panes = new WeakMap<BrowserWindow, WindowPanes>();
 // The window opens at the size it had last time (the main window's on a
 // first start, as most starts are), its page loading in the middle, so it
 // seldom changes size.
@@ -109,7 +114,7 @@ function applyWindowMaterial(w: BrowserWindow) {
 
 export function syncWindowsAppearance() {
   const bg = windowBackgroundOf(activePalette());
-  for (const w of [main, settings, ...screens.values()]) if (w && !w.isDestroyed()) applyWindowMaterial(w);
+  for (const w of [main, settings, ...sessionWindows, ...screens.values()]) if (w && !w.isDestroyed()) applyWindowMaterial(w);
   for (const w of auxiliary.values()) if (!w.isDestroyed()) w.setBackgroundColor(bg);
 }
 
@@ -118,13 +123,15 @@ export function mainWindow(): BrowserWindow | undefined {
 }
 
 export function setNoticeTarget(contents: WebContents, target: string, visible: boolean) {
-  if (visible) noticeTargets.set(contents, target);
-  else if (noticeTargets.get(contents) === target) noticeTargets.delete(contents);
+  const targets = noticeTargets.get(contents) ?? new Set();
+  if (visible) targets.add(target);
+  else targets.delete(target);
+  noticeTargets.set(contents, targets);
 }
 
 export function viewingNoticeTarget(target: string): boolean {
   return BrowserWindow.getAllWindows().some((w) =>
-    w.isVisible() && !w.isMinimized() && w.isFocused() && noticeTargets.get(w.webContents) === target);
+    w.isVisible() && !w.isMinimized() && w.isFocused() && !!noticeTargets.get(w.webContents)?.has(target));
 }
 
 export function showMain(): BrowserWindow {
@@ -174,7 +181,7 @@ export function setMode(m: "onboarding" | "main") {
     fs.writeFileSync(modeFile(), JSON.stringify({ mode }));
   } catch {} // it opens at the main window's size next time
   if (!main) return;
-  const s = sizes[m];
+  const s = m === "main" ? { ...sizes.main, ...leastSize(main) } : sizes.onboarding;
   platform.placeButtons(main, m);
   const b = main.getBounds();
   const area = screen.getDisplayMatching(b).workArea;
@@ -188,6 +195,145 @@ export function setMode(m: "onboarding" | "main") {
     main.setBounds({ x, y, width, height });
     reveal();
   } else platform.grow(main, { x, y, width, height });
+}
+
+const sessionWindow = { width: 720, height: 800 };
+const sessionSizeFile = () => path.join(app.getPath("userData"), "session-window.json");
+
+/** The size a session's window had last. */
+function sessionSize(): { width: number; height: number } {
+  try {
+    const { width, height } = JSON.parse(fs.readFileSync(sessionSizeFile(), "utf8"));
+    if (Number.isInteger(width) && Number.isInteger(height)) return { width: Math.max(width, sizes.main.minWidth), height: Math.max(height, sizes.main.minHeight) };
+    return sessionWindow;
+  } catch {
+    return sessionWindow; // none was open yet
+  }
+}
+
+/** Bounds moved, and made smaller if need be, to be within an area. */
+function within(b: Rectangle, area: Rectangle): Rectangle {
+  const width = Math.min(b.width, area.width);
+  const height = Math.min(b.height, area.height);
+  return {
+    x: Math.round(Math.min(Math.max(area.x, b.x), area.x + area.width - width)),
+    y: Math.round(Math.min(Math.max(area.y, b.y), area.y + area.height - height)),
+    width,
+    height,
+  };
+}
+
+/** The window showing this session alone, of those opened for sessions. */
+export const sessionWindowOf = (sessionId: string) => [...sessionWindows].find((w) => panes.get(w)?.only === sessionId);
+export const openSessionWindows = (): readonly BrowserWindow[] => [...sessionWindows];
+
+/** The window the app menu is for: the one in front if it shows sessions, the main window otherwise. */
+export function menuWindow(): BrowserWindow | undefined {
+  const w = BrowserWindow.getFocusedWindow();
+  return w && sessionWindows.has(w) ? w : main;
+}
+
+export function bringForward(w: BrowserWindow) {
+  if (w.isMinimized()) w.restore();
+  w.show();
+  w.focus();
+}
+
+/**
+ * A session in a window of its own, or the one that shows it alone already. atPointer: where a session was dragged to,
+ * the pointer on the window's title.
+ */
+export function openSessionWindow(sessionId: string, atPointer: boolean) {
+  const pointer = atPointer ? screen.getCursorScreenPoint() : undefined;
+  const under = (p: Point, size: { width: number; height: number }) =>
+    within({ ...size, x: p.x - size.width * 0.4, y: p.y - 20 }, screen.getDisplayNearestPoint(p).workArea);
+  const open = sessionWindowOf(sessionId);
+  if (open) {
+    if (pointer && !open.isFullScreen()) open.setBounds(under(pointer, open.getNormalBounds()));
+    return bringForward(open);
+  }
+  const size = sessionSize();
+  const from = BrowserWindow.getFocusedWindow() ?? main;
+  let bounds: Partial<Rectangle> = within({ x: 0, y: 0, ...size }, screen.getPrimaryDisplay().workArea);
+  if (pointer) bounds = under(pointer, size);
+  else if (from) {
+    const b = from.getBounds();
+    const at = { x: b.x + 28, y: b.y + 28 };
+    while ([...sessionWindows].some((w) => w.getBounds().x === at.x)) {
+      at.x += 28;
+      at.y += 28;
+    }
+    bounds = within({ ...at, ...size }, screen.getDisplayMatching(b).workArea);
+  }
+  const win = new BrowserWindow({
+    ...bounds,
+    minWidth: sizes.main.minWidth,
+    minHeight: sizes.main.minHeight,
+    show: false,
+    title: "Hermesh",
+    ...platform.frame("main"),
+    webPreferences: webPreferences(),
+  });
+  applyWindowMaterial(win);
+  sessionWindows.add(win);
+  panes.set(win, { only: sessionId, cols: 1, rows: 1 });
+  secure(win);
+  win.once("ready-to-show", () => win.show());
+  win.on("close", () => {
+    const { width, height } = win.getNormalBounds();
+    try {
+      fs.writeFileSync(sessionSizeFile(), JSON.stringify({ width, height }));
+    } catch {
+      // The next opens at the usual size.
+    }
+  });
+  win.on("closed", () => sessionWindows.delete(win));
+  void win.loadURL(page(`#session/${encodeURIComponent(sessionId)}`));
+}
+
+/** The least a window can be made: a conversation, or its panes (renderer split/model.ts: 400 × 360 each). */
+function leastSize(w: BrowserWindow) {
+  const { cols, rows } = panes.get(w) ?? { cols: 1, rows: 1 };
+  return { minWidth: Math.max(sizes.main.minWidth, cols * 400), minHeight: rows > 1 ? 720 : sizes.main.minHeight };
+}
+
+export function setWindowPanes(sender: WebContents, shown: WindowPanes) {
+  const win = BrowserWindow.fromWebContents(sender);
+  if (!win || (win !== main && !sessionWindows.has(win))) return;
+  const was = leastSize(win);
+  panes.set(win, shown);
+  const least = leastSize(win);
+  if ((win === main && mode === "onboarding") || (least.minWidth === was.minWidth && least.minHeight === was.minHeight)) return;
+  const b = win.getBounds();
+  const area = screen.getDisplayMatching(b).workArea;
+  const width = Math.min(least.minWidth, area.width);
+  const height = Math.min(least.minHeight, area.height);
+  win.setMinimumSize(width, height);
+  // Panes kept from a larger window.
+  if (b.width < width || b.height < height) win.setBounds(within({ ...b, width: Math.max(b.width, width), height: Math.max(b.height, height) }, area));
+}
+
+/** The picture of the window a dragged session would open (main/dragPicture.ts): see-through, and never in the pointer's or the focus's way. */
+export function dragPictureWindow(size: { width: number; height: number }): BrowserWindow {
+  const win = new BrowserWindow({
+    ...size,
+    show: false,
+    frame: false,
+    transparent: true,
+    hasShadow: false,
+    focusable: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    webPreferences: webPreferences(),
+  });
+  win.setAlwaysOnTop(true, "pop-up-menu");
+  win.setIgnoreMouseEvents(true);
+  secure(win);
+  void win.loadURL(page("#drag-session"));
+  return win;
 }
 
 /**

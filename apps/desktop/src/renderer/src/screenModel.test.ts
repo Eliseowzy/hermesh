@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Machine } from "@hermesh/proto/local";
 import type { ScreenStatus } from "@hermesh/proto/machine";
-import { canShowRemoteDesktopInMenu, macosScreenPermissions, screenState } from "./screenModel.ts";
+import { canShowRemoteDesktopInMenu, macosScreenPermissions, remoteDesktopOf, screenState } from "./screenModel.ts";
 
 function makeScreen(s: Partial<ScreenStatus>): ScreenStatus {
   return {
@@ -76,6 +76,15 @@ test("canShowRemoteDesktopInMenu hides local, offline, headless, and machineOnly
 
   const missingPerm = makeMachine({ local: false, online: true, screen: { available: true, way: "darwin", error: "screen_recording" } });
   assert.equal(canShowRemoteDesktopInMenu(missingPerm, true), true, "shown so owner gets permission guidance");
+});
+
+test("remoteDesktopOf keeps an offline computer's Remote Desktop, to say it is offline", () => {
+  const screen = { available: true, way: "darwin", canControl: true };
+  assert.equal(remoteDesktopOf(makeMachine({ local: false, online: true, screen }), true), "ready");
+  assert.equal(remoteDesktopOf(makeMachine({ local: false, online: false, screen: null }), true), "offline");
+  assert.equal(remoteDesktopOf(makeMachine({ local: false, online: true, screen: null }), true), "none", "headless server");
+  assert.equal(remoteDesktopOf(makeMachine({ local: true, online: false, screen }), true), "none", "this computer itself");
+  assert.equal(remoteDesktopOf(makeMachine({ local: false, online: false, screen: null }), false), "none", "a machine only");
 });
 
 test("macosScreenPermissions maps OS version labels and permission booleans without Her", () => {

@@ -240,7 +240,7 @@ fun usageChoices(res: Local.QueryWorkResponse?, f: UsageFilter): UsageChoices {
 
 // Limits
 
-/** Left of a window at or below this is flagged as low on the overview's Limits tab. */
+/** Left of a window at or below this is flagged as low, on its row and in the account menu. */
 const val LIMIT_LOW = 20
 
 /**
@@ -305,28 +305,3 @@ fun agentLimits(machines: List<MachineAgents>, now: Instant): List<AgentLimitsCa
 
 /** The cards whose least left is at or below LIMIT_LOW. */
 fun lowLimits(cards: List<AgentLimitsCard>) = cards.filter { (it.least?.left ?: 101) <= LIMIT_LOW }
-
-private fun lowWindowKey(agent: String, w: LimitShown) = "$agent/${w.group}/${w.minutes}"
-
-private fun lowWindowUntil(w: LimitShown, now: Instant): Double =
-    (w.resetsAt ?: now.plusSeconds(w.minutes * 60L)).let { it.epochSecond + it.nano / 1e9 }
-
-private fun epoch(now: Instant) = now.epochSecond + now.nano / 1e9
-
-/** Whether any window at or below LIMIT_LOW has not been seen yet since its last reset. seen: key → epoch seconds. */
-fun hasUnseenLowLimits(cards: List<AgentLimitsCard>, seen: Map<String, Double>, now: Instant): Boolean {
-    val t = epoch(now)
-    return cards.any { card -> card.windows.any { w -> w.left <= LIMIT_LOW && (seen[lowWindowKey(card.agent, w)] ?: 0.0) <= t } }
-}
-
-/** Records every currently low window as seen until it resets, dropping entries that have already reset. */
-fun markLowLimitsSeen(cards: List<AgentLimitsCard>, seen: Map<String, Double>, now: Instant): Map<String, Double> {
-    val t = epoch(now)
-    val next = seen.filter { it.value > t }.toMutableMap()
-    for (card in cards) for (w in card.windows) {
-        if (w.left > LIMIT_LOW) continue
-        val k = lowWindowKey(card.agent, w)
-        next[k] = maxOf(next[k] ?: 0.0, lowWindowUntil(w, now))
-    }
-    return next
-}

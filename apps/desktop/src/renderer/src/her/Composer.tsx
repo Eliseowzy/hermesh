@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "re
 import { useTranslation } from "react-i18next";
 import { openPictureLightbox } from "../session/files/ImageLightbox";
 import { Icon } from "../icons";
+import { usePane, usePaneActive } from "../split/pane";
 import { ComposerInput } from "./ComposerInput";
 import { addAttachments, fromFiles, PASTE_TEXT_MAX, pastedAttachments, pickFiles, withPasted, type Attachment } from "./attachments";
 
@@ -48,9 +49,10 @@ export function Composer({ above, onHeight, value, onChange, onAsText, onSend, p
   };
   const dropping = useFileDrop((files) => void fromFiles(files).then(attach));
   const ready = canSend && (value.trim() !== "" || attachments.length > 0 || sendsAlone);
+  const active = usePaneActive();
   useEffect(() => {
-    if (!(document.activeElement instanceof HTMLInputElement)) area.current?.focus();
-  }, []);
+    if (active.current && !(document.activeElement instanceof HTMLInputElement)) area.current?.focus();
+  }, [active]);
   useEffect(() => {
     const el = col.current;
     if (!el) return;
@@ -138,23 +140,37 @@ export function Composer({ above, onHeight, value, onChange, onAsText, onSend, p
 /**
  * Files dragged over the window: true while they are, so the composer shows it takes them; dropped
  * anywhere in the window, they go to `drop` (the window would otherwise open the file in itself).
+ * While split, to the pane they are over, or the current one from beside the panes.
+ * `within`: a composer of its own inside the page (the side chat's) takes only those over it, and the page's the rest.
  */
-export function useFileDrop(drop: (files: File[]) => void): boolean {
+export function useFileDrop(drop: (files: File[]) => void, within?: ".side-chat"): boolean {
   const [over, setOver] = useState(false);
   const latest = useRef(drop);
   latest.current = drop;
+  const now = usePane();
+  const pane = useRef(now);
+  pane.current = now;
   useEffect(() => {
     let depth = 0;
+    const mine = (e: DragEvent) => {
+      const over = (e.target as Element).closest?.(".side-chat");
+      if (within || over) return Boolean(within && over);
+      const { split, active, root } = pane.current;
+      if (!split) return true;
+      const at = (e.target as Element).closest?.(".pane");
+      return at ? at === root.current : active;
+    };
     const files = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
     const enter = (e: DragEvent) => {
       if (!files(e)) return;
       depth += 1;
-      setOver(true);
+      setOver(mine(e));
     };
     const move = (e: DragEvent) => {
       if (!files(e)) return;
       e.preventDefault();
       e.dataTransfer!.dropEffect = "copy";
+      setOver(mine(e));
     };
     const leave = (e: DragEvent) => {
       if (!files(e)) return;
@@ -166,7 +182,7 @@ export function useFileDrop(drop: (files: File[]) => void): boolean {
       e.preventDefault();
       depth = 0;
       setOver(false);
-      latest.current([...e.dataTransfer!.files]);
+      if (mine(e)) latest.current([...e.dataTransfer!.files]);
     };
     window.addEventListener("dragenter", enter);
     window.addEventListener("dragover", move);
@@ -178,7 +194,7 @@ export function useFileDrop(drop: (files: File[]) => void): boolean {
       window.removeEventListener("dragleave", leave);
       window.removeEventListener("drop", put);
     };
-  }, []);
+  }, [within]);
   return over;
 }
 

@@ -1,0 +1,143 @@
+name: harmony-beta
+# Builds the HarmonyOS NEXT release packages (arm64-v8a): by hand for beta testers between releases, and for every
+# v* release (release.yml calls it with the tag and uploads the artifacts to the GitHub Release).
+#
+# Dual-mode signing (docs/harmony-beta.md):
+#   - When Huawei AGC signing secrets are configured (HARMONY_KEYSTORE_P12_BASE64, HARMONY_KEYSTORE_PASSWORD,
+#     HARMONY_KEY_ALIAS, HARMONY_KEY_PASSWORD, HARMONY_CERT_CER_BASE64, HARMONY_PROFILE_P7B_BASE64, optional
+#     HARMONY_SIGN_ALG), produces and cryptographically verifies both `Hermesh-harmony-arm64.hap` (for hdc / internal
+#     testing) and `Hermesh-harmony-arm64.app` (for Huawei AppGallery Connect).
+#   - When Huawei signing secrets are not yet configured, produces `Hermesh-harmony-arm64-unsigned.hap` without
+#     blocking multi-platform v* releases.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version name, e.g. 0.7.2-beta.1
+        type: string
+        required: true
+  workflow_call:
+    inputs:
+      version:
+        description: The release's tag, e.g. v0.7.2
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  hap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          VERSION="${VERSION#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]{1,3}\.[0-9]{1,2}\.[0-9]{1,2}(-[A-Za-z]+\.[0-9]{1,2})?$ ]]; then
+            echo "::error::version must look like 0.7.2 or 0.7.2-beta.1"; exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Linux system libraries for HarmonyOS resource compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libgl1-mesa-dev
+      - name: Prepare the device Office engine
+        env:
+          BETTEROFFICE_TOKEN: ${{ secrets.BETTEROFFICE_TOKEN }}
+        run: apps/mobile/office/setup.sh aarch64-unknown-linux-ohos
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: her -> apps/harmony/.native-cache/office
+          key: harmony-office-ohos-${{ hashFiles('her/rust-toolchain.toml', 'her/.cargo/config.toml', 'her/Cargo.lock') }}
+          cache-on-failure: true
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - name: Cache HarmonyOS Command Line Tools
+        id: ohos_sdk
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/ohos-sdk
+          key: ohos-sdk-linux-amd64-26.0.0.821
+      - name: HarmonyOS Command Line Tools and NDK
+        run: |
+          SDK_DIR="$HOME/ohos-sdk"
+          if [ ! -x "$SDK_DIR/command-line-tools/bin/ohpm" ]; then
+            mkdir -p "$SDK_DIR"
+            TMP_SDK="$(mktemp -d)"
+            for part in aa ab; do
+              curl -fsSL -o "$TMP_SDK/ohos-sdk-linux-amd64.tar.gz.$part" \
+                "https://github.com/ErBWs/ohos-sdk/releases/download/26.0.0.821/ohos-sdk-linux-amd64.tar.gz.$part"
+            done
+            cat "$TMP_SDK"/ohos-sdk-linux-amd64.tar.gz.a[ab] > "$TMP_SDK/ohos-sdk-linux-amd64.tar.gz"
+            echo "0cbdf7ac5c1be1e42694d448ffaee0c0be0ba9a948197e2bc5b61ca5bdc481f2  $TMP_SDK/ohos-sdk-linux-amd64.tar.gz" | sha256sum -c -
+            tar -xzf "$TMP_SDK/ohos-sdk-linux-amd64.tar.gz" -C "$SDK_DIR"
+            rm -rf "$TMP_SDK"
+          fi
+          chmod +x "$SDK_DIR/command-line-tools/bin/"* "$SDK_DIR/command-line-tools/tool/node/bin/"* 2>/dev/null || true
+          echo "$SDK_DIR/command-line-tools/bin" >> "$GITHUB_PATH"
+          echo "$SDK_DIR/command-line-tools/tool/node/bin" >> "$GITHUB_PATH"
+          echo "DEVECO_SDK_HOME=$SDK_DIR/command-line-tools/sdk" >> "$GITHUB_ENV"
+          echo "HOS_SDK_HOME=$SDK_DIR/command-line-tools/sdk" >> "$GITHUB_ENV"
+          echo "OHOS_NDK_HOME=$SDK_DIR/command-line-tools/sdk/default/openharmony" >> "$GITHUB_ENV"
+      - name: release signing credentials (optional)
+        env:
+          KEYSTORE_B64: ${{ secrets.HARMONY_KEYSTORE_P12_BASE64 }}
+          CERT_B64: ${{ secrets.HARMONY_CERT_CER_BASE64 }}
+          PROFILE_B64: ${{ secrets.HARMONY_PROFILE_P7B_BASE64 }}
+          KEYSTORE_PWD: ${{ secrets.HARMONY_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.HARMONY_KEY_ALIAS }}
+          KEY_PWD: ${{ secrets.HARMONY_KEY_PASSWORD }}
+          SIGN_ALG: ${{ secrets.HARMONY_SIGN_ALG }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] || [ -n "$CERT_B64" ] || [ -n "$PROFILE_B64" ] || [ -n "$KEYSTORE_PWD" ] || [ -n "$KEY_ALIAS" ] || [ -n "$KEY_PWD" ]; then
+            if [ -z "$KEYSTORE_B64" ] || [ -z "$CERT_B64" ] || [ -z "$PROFILE_B64" ] || [ -z "$KEYSTORE_PWD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PWD" ]; then
+              echo "::error::Incomplete HARMONY_* signing secrets; set all 6 secrets (docs/harmony-beta.md) or none"
+              exit 1
+            fi
+            umask 077
+            SIGN_DIR="$RUNNER_TEMP/harmony-sign"
+            mkdir -p "$SIGN_DIR"
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$SIGN_DIR/release.p12"
+            printf '%s' "$CERT_B64" | base64 -d > "$SIGN_DIR/release.cer"
+            printf '%s' "$PROFILE_B64" | base64 -d > "$SIGN_DIR/release.p7b"
+            {
+              echo "HERMESH_HARMONY_KEYSTORE=$SIGN_DIR/release.p12"
+              echo "HERMESH_HARMONY_CERT=$SIGN_DIR/release.cer"
+              echo "HERMESH_HARMONY_PROFILE=$SIGN_DIR/release.p7b"
+              echo "HERMESH_HARMONY_KEY_ALIAS=$KEY_ALIAS"
+            } >> "$GITHUB_ENV"
+            if [ -n "$SIGN_ALG" ]; then
+              echo "HERMESH_HARMONY_SIGN_ALG=$SIGN_ALG" >> "$GITHUB_ENV"
+            fi
+          else
+            echo "::notice::HARMONY_* signing secrets are not set; building unsigned HarmonyOS release HAP"
+          fi
+      - name: release build
+        env:
+          BETTEROFFICE_TOKEN: ${{ secrets.BETTEROFFICE_TOKEN }}
+          HERMESH_HARMONY_KEYSTORE_PASSWORD: ${{ secrets.HARMONY_KEYSTORE_PASSWORD }}
+          HERMESH_HARMONY_KEY_PASSWORD: ${{ secrets.HARMONY_KEY_PASSWORD }}
+        run: apps/harmony/scripts/package-harmony.sh "$RUNNER_TEMP/harmony-out" "$VERSION"
+      - name: clean up signing files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/harmony-sign"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hermesh-harmony-${{ env.VERSION }}
+          path: ${{ runner.temp }}/harmony-out/Hermesh-harmony-arm64*
+          if-no-files-found: error
+          retention-days: 90

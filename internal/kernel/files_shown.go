@@ -435,28 +435,7 @@ func replyPaths(text string) []string {
 	text = strings.Join(kept, "\n")
 	var out []string
 	add := func(raw string, link bool) {
-		t := strings.TrimSpace(raw)
-		if t == "" || strings.HasPrefix(t, "#") || strings.Contains(t, "://") && !strings.HasPrefix(strings.ToLower(t), "file:") {
-			return
-		}
-		if strings.HasPrefix(strings.ToLower(t), "file:") {
-			p, ok := parseFileURI(t)
-			if !ok {
-				return
-			}
-			out = append(out, pathLines.ReplaceAllString(p, ""))
-			return
-		}
-		p := pathLines.ReplaceAllString(t, "")
-		if link {
-			if p == t { // a fragment that is not lines is a place in the file
-				p, _, _ = strings.Cut(p, "#")
-			}
-			if d, err := url.PathUnescape(p); err == nil {
-				p = d
-			}
-		}
-		if p != "" {
+		if p := replyPath(raw, link); p != "" {
 			out = append(out, p)
 		}
 	}
@@ -465,4 +444,30 @@ func replyPaths(text string) []string {
 		add(ref, true)
 	}
 	return out
+}
+
+// replyPath is the path a link's or picture's target names (link), or a span of inline code;
+// "" for an address or a place in the same text.
+func replyPath(raw string, link bool) string {
+	t := strings.TrimSpace(raw)
+	if t == "" || strings.HasPrefix(t, "#") || strings.Contains(t, "://") && !strings.HasPrefix(strings.ToLower(t), "file:") {
+		return ""
+	}
+	if strings.HasPrefix(strings.ToLower(t), "file:") {
+		p, ok := parseFileURI(t)
+		if !ok {
+			return ""
+		}
+		return pathLines.ReplaceAllString(p, "")
+	}
+	p := pathLines.ReplaceAllString(t, "")
+	if link {
+		if p == t { // a fragment that is not lines is a place in the file
+			p, _, _ = strings.Cut(p, "#")
+		}
+		if d, err := url.PathUnescape(p); err == nil {
+			p = d
+		}
+	}
+	return p
 }

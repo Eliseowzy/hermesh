@@ -30,7 +30,7 @@ func TestPunchCapabilityThroughWebRTC(t *testing.T) {
 				if enabled {
 					network = &ice.BoundedNATPunchNet{Net: network}
 				}
-				api, err := newAPI(nil, network, nil)
+				api, err := newAPI(nil, network, nil, videoOnly)
 				if err != nil {
 					t.Fatal(err)
 				}

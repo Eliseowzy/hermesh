@@ -65,6 +65,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,6 +79,8 @@ import hermesh.session.v1.SessionOuterClass.DispatchIntent
 import hermesh.session.v1.SessionOuterClass.FailureKind
 import hermesh.session.v1.SessionOuterClass.ForkSessionRequest
 import hermesh.session.v1.SessionOuterClass.MessageProposal
+import hermesh.session.v1.SessionOuterClass.ModelSelection
+import hermesh.session.v1.SessionOuterClass.ProviderInstance
 import hermesh.session.v1.SessionOuterClass.ResolveProposalRequest
 import hermesh.session.v1.SessionOuterClass.SessionStatus
 import hermesh.session.v1.SessionOuterClass.UpdateProposalRequest
@@ -147,6 +151,7 @@ import io.hermesh.sessions.Session
 import io.hermesh.sessions.Step
 import io.hermesh.sessions.TranscriptItem
 import io.hermesh.sessions.agentTitle
+import io.hermesh.sessions.canPublish
 import io.hermesh.sessions.displayTitle
 import io.hermesh.sessions.failedWorkspaceSwitch
 import io.hermesh.sessions.isFailed
@@ -160,6 +165,8 @@ import io.hermesh.sessions.queuedRuns
 import io.hermesh.sessions.reasoningOf
 import io.hermesh.sessions.sessionFailure
 import io.hermesh.sessions.sessionQuestion
+import io.hermesh.sessions.sideChatUnread
+import io.hermesh.sessions.sideCommand
 import io.hermesh.sessions.windowTodoSteps
 import kotlinx.coroutines.launch
 
@@ -196,7 +203,13 @@ private fun SessionPageHost(sessionID: String, isRoot: Boolean, askedTarget: Sec
         if (st.reachable) st.earlierBlockedOffline = false
         if (st.reachable && !st.following) st.wakeRetry()
     }
-    val agentsKey = st.machine?.status?.agentsList?.joinToString(",") { "${it.name}:${it.available}:${it.loggedIn}:${it.disabled}" } ?: ""
+    // What the models to choose from depend on: an updated CLI may offer others.
+    val agents = st.machine?.status?.agentsList
+    val agentsKey = remember(agents) {
+        agents?.joinToString(",") { a ->
+            "${a.name}:${a.available}:${a.loggedIn}:${a.disabled}:${a.version}:${a.modelsList.joinToString(" ") { "${it.id}=${it.effortsList.joinToString("/")}" }}"
+        } ?: ""
+    }
     LaunchedEffect(st.effectiveMachineID, st.effectiveProjectID, agentsKey) { st.loadProviders() }
     LaunchedEffect(st.machineID, st.projectID, st.isNew) { st.loadBranches() }
     LaunchedEffect(st.groupKey) {
@@ -223,7 +236,7 @@ private fun SessionPageHost(sessionID: String, isRoot: Boolean, askedTarget: Sec
     // Again at each change of what it follows (iOS's quotingState): the agent, whether quotes go, the items, the quotes.
     val canQuote = !st.isNew && st.currentSession?.status != SessionStatus.SESSION_STATUS_ARCHIVED &&
         st.machine?.status?.abilitiesList?.contains("session_quotes") == true
-    val quotingState = listOf(st.agentLabel, "$canQuote", "${st.activeProjection?.itemsCount ?: 0}") + st.quotes.map { "${it.ref}\u0000${it.mark}\u0000${it.text}" }
+    val quotingState = listOf(st.agentLabel, "$canQuote", "${st.hasSide}", "${st.activeProjection?.itemsCount ?: 0}") + st.quotes.map { "${it.ref}\u0000${it.mark}\u0000${it.text}" }
     LaunchedEffect(quotingState) { st.syncQuoting() }
     LaunchedEffect(model.path) { st.focused = false }
     // What the page holds of the session is kept as it goes away, and as the app goes to the background.
@@ -284,6 +297,12 @@ private fun SessionPageHost(sessionID: String, isRoot: Boolean, askedTarget: Sec
     val showingBg = st.showingBackgroundTasks && model.wide == null && st.allBgTasks.isNotEmpty()
     PresentedSheet(showingBg, { if (model.wide == null) st.closeBackgroundTasks() }, id = "background-tasks-sheet") {
         BackgroundTasksPanel(st.allBgTasks, st.backgroundFocus, showingBg, st::closeBackgroundTasks, st::stopBackgroundTask)
+    }
+    if (!st.isNew) {
+        LaunchedEffect(st.sideShows) { st.syncSide() }
+        PresentedSheet(st.showingSide, { st.showingSide = false }, id = "side-sheet", height = io.hermesh.android.ui.SheetHeight.MEDIUM, medium = 0.82f) {
+            SideChatPanel(st.side, st.showingSide)
+        }
     }
     PresentedSheet(st.rewindTarget != null, { st.rewindTarget = null }, id = "rewind-sheet") {
         st.rewindTarget?.let { t -> RewindSessionSheet(t, { st.rewindTarget = null }) { mode, text, atts -> st.handleRewindCompleted(mode, text, atts) } }
@@ -395,7 +414,16 @@ private fun SessionBar(st: SessionPageState, session: Session?, starting: Pair<S
                     }
                 }
                 PullDownMenu({ sessionMore(st, session, rename = { renaming = true }, archive = { archiving = true }, delete = { deleting = true }) }, Modifier.confirmAnchor(anchor)) { open ->
-                    BarButton("ellipsis", L("More"), "session-more", onClick = open)
+                    Box {
+                        BarButton("ellipsis", L("More"), "session-more", onClick = open)
+                        // The side chat has an answer that was not seen.
+                        if (st.hasSide && !st.showingSide && sideChatUnread(session.sideChat)) {
+                            Box(
+                                Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).background(p.accent, CircleShape)
+                                    .semantics { contentDescription = L("New answer in the side chat") }.testTag("side-unread"),
+                            )
+                        }
+                    }
                 }
             }
             SessionDialogs(session, renaming, { renaming = false }, archiving, { archiving = false }, deleting, { deleting = false }, anchor)
@@ -478,6 +506,14 @@ private fun sessionMore(st: SessionPageState, session: Session, rename: () -> Un
             model.path = model.path + Route.SessionFolder(session.sessionId, "")
         }
     }
+    if (st.hasSide) {
+        val said = when {
+            sideChatUnread(session.sideChat) -> L("New answer")
+            session.sideChat.turnCount > 0 -> L("%lld questions", session.sideChat.turnCount)
+            else -> null
+        }
+        look += MenuItem.Action(L("Side Chat"), "bubble.left.and.text.bubble.right", said, id = "session-side-chat") { st.openSide() }
+    }
     if (st.allBgTasks.isNotEmpty()) {
         val running = st.activeBgTasks.size
         look += MenuItem.Action(L("Background Tasks"), "square.stack.3d.up", if (running > 0) L("%lld running", running) else null, id = "session-background-tasks") {
@@ -486,8 +522,12 @@ private fun sessionMore(st: SessionPageState, session: Session, rename: () -> Un
     }
     val moves = mutableListOf<MenuItem>()
     // Her's conversations are the owner's alone (docs/collaboration.md §3.1).
-    if (!session.isHerConversation && model.canShare) {
+    // On an own server their panels say what they need (OfficialOnly).
+    if (!session.isHerConversation && (model.canShare || model.status.selfHosted)) {
         moves += MenuItem.Action(L("Invite to Collaborate…"), "person.badge.plus", id = "session-share") { model.sheet = SheetKind.Share(session.sessionId) }
+    }
+    if (model.published.canPublish(session, model.status.selfHosted)) {
+        moves += MenuItem.Action(L("Share…"), "square.and.arrow.up", id = "session-publish") { model.sheet = SheetKind.Publish(session.sessionId) }
     }
     if (!session.isHerConversation && session.progress.turnCount > 0) {
         moves += MenuItem.Action(L("Fork Session"), "arrow.triangle.branch", enabled = machine?.let { it.online || it.local } ?: true, id = "session-fork") {
@@ -1150,8 +1190,10 @@ internal fun SessionComposer(st: SessionPageState, halo: Color? = null) {
                 BasicTextField(
                     field,
                     {
+                        // The keyboard ends what it was composing with the words the box had: after they were sent, that is no edit.
+                        val edited = it.text != field.text
                         field = it
-                        if (it.text != st.draft) st.editDraft(it.text)
+                        if (edited) st.editDraft(it.text)
                     },
                     Modifier.fillMaxWidth()
                         .padding(start = if (open) 10.dp else 44.dp, end = if (open) 0.dp else (if (running) 88.dp else 44.dp) + (if (submitText != null) 44.dp else 0.dp))
@@ -1187,7 +1229,12 @@ internal fun SessionComposer(st: SessionPageState, halo: Color? = null) {
                     contentAlignment = Alignment.Center,
                 ) { Sym("plus", 17.dp, color = if (model.isDemo) p.tertiaryLabel else p.label) }
                 if (open) {
-                    ModelChip(st, signedOutAgentID, agentEmpty)
+                    // In the model's place, which has no part in it: with both, Stop and Send can be off the screen.
+                    if (st.hasSide && sideCommand(st.draft) != null) {
+                        T(L("Goes to the side chat"), Modifier.padding(start = 4.dp).testTag("thread-to-side"), style = Type.caption, color = p.secondaryLabel, maxLines = 1)
+                    } else {
+                        ModelChip(st, signedOutAgentID, agentEmpty)
+                    }
                     if (shellDraft) {
                         Row(Modifier.height(36.dp).background(p.fill2, Capsule).padding(horizontal = 9.dp).testTag("thread-shell-badge"), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Sym("terminal", 12.dp, color = p.secondaryLabel)
@@ -1262,11 +1309,12 @@ private fun ModelChip(st: SessionPageState, signedOutAgentID: String?, agentEmpt
     }
 }
 
-val SessionPageState.modelTitle: String
-    get() {
-        val m = modelEntry(providers, selection) ?: return L("Model")
-        return m.shortName.ifEmpty { m.name }
-    }
+val SessionPageState.modelTitle: String get() = modelTitle(providers, selection)
+
+fun modelTitle(providers: List<ProviderInstance>, selection: ModelSelection): String {
+    val m = modelEntry(providers, selection) ?: return L("Model")
+    return m.shortName.ifEmpty { m.name }
+}
 
 fun levelTitle(id: String, label: String = ""): String = when (id) {
     "minimal" -> L("Minimal")
@@ -1311,7 +1359,7 @@ fun SessionPageState.openAttached(a: Attached) {
  * The conversation's links: a file a reply names opens in the app (a picture in the Lightbox; on a wide screen a tab
  * of the side panel, the menu shrinking to its rail; else a page of its own), the rest as the system opens them.
  */
-private fun sessionLinks(model: AppModel, files: SessionFilesModel, sessionID: String, machineID: String, system: UriHandler) = object : UriHandler {
+internal fun sessionLinks(model: AppModel, files: SessionFilesModel, sessionID: String, machineID: String, system: UriHandler) = object : UriHandler {
     override fun openUri(uri: String) {
         val route = FileRefLink.route(uri, sessionID) ?: return system.openUri(uri)
         if (route is Route.SessionFolder && model.sharedSession(sessionID) != null) return

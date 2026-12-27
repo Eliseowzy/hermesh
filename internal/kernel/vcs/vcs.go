@@ -528,6 +528,11 @@ func HasLocalBranch(ctx context.Context, dir, branch string) bool {
 	return err == nil
 }
 
+// workspaceError says its kind itself: a number in the path must not read as an HTTP status.
+func workspaceError(format string, args ...any) error {
+	return rt.Fail(sessionv1.FailureKind_FAILURE_KIND_WORKSPACE, fmt.Sprintf(format, args...))
+}
+
 func (m *Manager) SwitchBranch(ctx context.Context, dir, branch string) error {
 	unlock := m.lockRepo(dir)
 	defer unlock()
@@ -536,13 +541,13 @@ func (m *Manager) SwitchBranch(ctx context.Context, dir, branch string) error {
 	}
 	out, err := runGit(ctx, dir, nil, "status", "--porcelain", "--untracked-files=no")
 	if err != nil {
-		return fmt.Errorf("read the status of %s: %w", dir, err)
+		return workspaceError("read the status of %s: %v", dir, err)
 	}
 	if strings.TrimSpace(out) != "" {
-		return fmt.Errorf("%s has uncommitted changes; commit or stash them before switching to %s", dir, branch)
+		return workspaceError("%s has uncommitted changes; commit or stash them before switching to %s", dir, branch)
 	}
 	if _, err := runGit(ctx, dir, nil, "switch", branch); err != nil {
-		return fmt.Errorf("switch %s to %s: %w", dir, branch, err)
+		return workspaceError("switch %s to %s: %v", dir, branch, err)
 	}
 	return nil
 }
@@ -1103,6 +1108,29 @@ func pinCheckpoint(ctx context.Context, workdir, sessionID string, runOrdinal ui
 	if commitOut, cErr := runGit(ctx, workdir, nil, "-c", "user.name=Hermesh", "-c", "user.email=hermesh@localhost", "commit-tree", treeOID, "-m", "hermesh checkpoint"); cErr == nil {
 		_, _ = runGit(ctx, workdir, nil, "update-ref", refName, strings.TrimSpace(commitOut))
 	}
+}
+
+// SaveWorkingTree snapshots workdir's files like CaptureCheckpoint, for a worktree about to be
+// removed: it fails unless the tree is pinned. The tree of the turn pinned at runOrdinal stays
+// pinned with it, as its parent. Nothing is pinned when the files are prevTreeOID's.
+func (m *Manager) SaveWorkingTree(ctx context.Context, workdir, sessionID string, runOrdinal uint32, prevTreeOID string) (treeOID, headOID string, err error) {
+	treeOID, headOID, err = m.snapshotWorkingTree(ctx, workdir)
+	if err != nil || treeOID == prevTreeOID {
+		return treeOID, headOID, err
+	}
+	ref := fmt.Sprintf("refs/hermesh/checkpoints/%s/%d", sanitizeRefSegment(sessionID), runOrdinal)
+	args := []string{"-c", "user.name=Hermesh", "-c", "user.email=hermesh@localhost", "commit-tree", treeOID, "-m", "hermesh checkpoint"}
+	if parent, err := runGit(ctx, workdir, nil, "rev-parse", "--verify", "--quiet", ref); err == nil {
+		args = append(args, "-p", strings.TrimSpace(parent))
+	}
+	commit, err := runGit(ctx, workdir, nil, args...)
+	if err != nil {
+		return "", "", fmt.Errorf("pin the working tree: %w", err)
+	}
+	if _, err := runGit(ctx, workdir, nil, "update-ref", ref, strings.TrimSpace(commit)); err != nil {
+		return "", "", fmt.Errorf("pin the working tree: %w", err)
+	}
+	return treeOID, headOID, nil
 }
 
 // ResetWorktreeHeadIfUnpushed moves a dedicated worktree branch's HEAD (and index)

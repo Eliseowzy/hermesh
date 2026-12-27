@@ -8,9 +8,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/mod/semver"
 
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
 	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
@@ -145,9 +148,12 @@ type Event struct {
 	BackgroundAwaited     bool
 	BackgroundStartedAt   time.Time
 	BackgroundCompletedAt time.Time
-	ErrorCode             string
-	ErrorMessage          string
-	Question              *sessionv1.UserInputPayload
+	// TasksAsOf, on an EventTurnCompleted, is up to when the agent knew of its
+	// background tasks (zero: the driver doesn't say): one that ended since wakes it yet.
+	TasksAsOf    time.Time
+	ErrorCode    string
+	ErrorMessage string
+	Question     *sessionv1.UserInputPayload
 }
 
 // NormalizeTodoStatus maps provider-specific checklist step states onto Hermesh's canonical set.
@@ -210,6 +216,9 @@ type StartSpec struct {
 	ForkOnResume    bool
 	ExtraEnv        map[string]string
 	Gate            GateFunc
+	// ReadOnly: the agent only reads and searches, whatever the modes say, and has no tools
+	// but its own for it (docs/side-chat.md §7.1). It lasts as long as the agent does.
+	ReadOnly bool
 	// StartCtx, when non-nil, bounds only process startup and session handshake
 	// (e.g. to an active run's cancellation context) without shortening the
 	// long-lived warm lease context passed to Driver.StartSession.
@@ -277,6 +286,13 @@ type Session interface {
 // title in the provider's native app while running (e.g. Codex).
 type Titler interface {
 	SetTitle(ctx context.Context, title string) error
+}
+
+// Compacter is implemented by a live Session that can compact its context on request, as the
+// agent's own /compact does: the conversation so far is replaced by a summary, and what the agent
+// reports of it comes back as a notice. Not supported by every provider.
+type Compacter interface {
+	Compact(ctx context.Context) error
 }
 
 type TitleGenRequest struct {
@@ -774,4 +790,13 @@ func MarshalToolInput(v any) string {
 		return ""
 	}
 	return FormatToolJSON(bytes.TrimSpace(buf.Bytes()))
+}
+
+// CheckSideChatVersion refuses an agent known to be older than the first that can be held to
+// reading only. One that does not say its version is taken to be new enough.
+func CheckSideChatVersion(agent, first, version string) error {
+	if v := "v" + version; semver.IsValid(v) && semver.Compare(v, "v"+first) < 0 {
+		return Fail(sessionv1.FailureKind_FAILURE_KIND_START_FAILED, fmt.Sprintf("side chats need %s %s or later; this is %s", agent, first, version))
+	}
+	return nil
 }

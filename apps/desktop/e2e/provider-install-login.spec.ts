@@ -42,8 +42,8 @@ test("fresh CLI install, Terminal login, and returning focus immediately surface
 
     const providers = settings.getByRole("main", { name: "Agent 提供方" });
     const installedOrTroubled = providers.getByRole("list", { name: "Agent 提供方" });
-    const missingQoder = providers.getByRole("list", { name: "未安装" }).getByRole("listitem", { name: "Qoder" });
-    const troubledQoder = installedOrTroubled.getByRole("listitem", { name: "Qoder" });
+    const missingQoder = providers.getByRole("list", { name: "未安装" }).getByRole("listitem", { name: "Qoder", exact: true });
+    const troubledQoder = installedOrTroubled.getByRole("listitem", { name: "Qoder", exact: true });
 
     // Depending on whether /Applications/Qoder.app exists on the host Mac, Qoder starts
     // either in "未安装" ("安装…") or as APP_WITHOUT_CLI ("安装命令行工具…").
@@ -56,18 +56,18 @@ test("fresh CLI install, Terminal login, and returning focus immediately surface
       const dialog = settings.getByRole("dialog");
       await expect(dialog).toContainText("@qoder-ai/qodercli@1.1.100");
       await dialog.getByRole("button", { name: "安装", exact: true }).click();
-      await expect(installedOrTroubled.getByRole("listitem", { name: "Qoder" })).toContainText("还没登录", { timeout: 30_000 });
-      await installedOrTroubled.getByRole("listitem", { name: "Qoder" }).click();
+      await expect(installedOrTroubled.getByRole("listitem", { name: "Qoder", exact: true })).toContainText("还没登录", { timeout: 30_000 });
+      await installedOrTroubled.getByRole("listitem", { name: "Qoder", exact: true }).click();
     } else {
       await troubledQoder.click();
-      const detail = settings.getByRole("main", { name: "Qoder" });
+      const detail = settings.getByRole("main", { name: "Qoder", exact: true });
       await detail.getByRole("button", { name: "安装命令行工具…" }).click();
       const dialog = settings.getByRole("dialog");
       await expect(dialog).toContainText("@qoder-ai/qodercli@1.1.100");
       await dialog.getByRole("button", { name: "安装", exact: true }).click();
     }
 
-    const qoderDetail = settings.getByRole("main", { name: "Qoder" });
+    const qoderDetail = settings.getByRole("main", { name: "Qoder", exact: true });
     await expect(qoderDetail).toContainText("1.1.100", { timeout: 30_000 });
     await expect(qoderDetail).toContainText("还没登录");
 
@@ -121,7 +121,7 @@ test("fresh CLI install, Terminal login, and returning focus immediately surface
       page.evaluate(() => window.hermesh?.openSettings("env/this/providers/qoder")),
     ]);
     await settingsAfter.waitForLoadState();
-    const qoderAfter = settingsAfter.getByRole("main", { name: "Qoder" });
+    const qoderAfter = settingsAfter.getByRole("main", { name: "Qoder", exact: true });
     await expect(qoderAfter).toContainText("已登录");
     await expect(qoderAfter.locator('section[aria-label="默认模型"]').getByRole("group", { name: "模型" })).toContainText("跟随 Qoder（Auto）");
   } finally {

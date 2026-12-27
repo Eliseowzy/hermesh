@@ -35,8 +35,11 @@
     "hidePanel": "Hide Side Panel"
   },
   "chat": {
-    "archived": "Archived: read-only. Worktree released, with changes preserved on the branch.",
-    "archivedKept": "Archived: read-only. Worktree kept for local files.",
+    "archived": "Archived: read-only.",
+    "archivedKept": " Local files kept.",
+    "archivedUncommitted_one": " {{count}} file was not committed; unarchive to restore it.",
+    "archivedUncommitted_other": " {{count}} files were not committed; unarchive to restore them.",
+    "archivedOnBranch": " All code is on the branch.",
     "unarchive": "Unarchive",
     "log": "Conversation",
     "failed": "Failed",
@@ -48,6 +51,7 @@
     "importedFrom": "Imported from {{agent}}",
     "earlierOmitted": "Earlier turns are still in {{agent}}; the latest 100 are shown here",
     "forkedCopy": "Another program has this session open, so this message went on in a copy of it. From here on this is the copy; the original won't get these messages.",
+    "contextCompacted": "Context compacted: the agent summarized the conversation so far and works from the summary now; earlier details may be out of its reach.",
     "interruptedBy": "{{name}} interrupted this turn",
     "quoteOwn": "Your words",
     "quoteAgent": "From the reply",
@@ -226,11 +230,14 @@
   },
   "files": {
     "open": "Open",
+    "openPanel": "Open in Side Panel",
     "copyPath": "Copy Path",
     "copyRelPath": "Copy Relative Path",
     "save": "Save to Downloads",
     "saved": "Saved to Downloads",
     "revealFinder": "Show in Finder",
+    "revealFinder_win": "Show in File Explorer",
+    "revealFinder_linux": "Show in File Manager",
     "openBrowser": "Open in Browser",
     "refresh": "Refresh",
     "source": "Source",
@@ -339,6 +346,38 @@
     "title": "Side Panel",
     "newTab": "New Tab"
   },
+  "side": {
+    "title": "Side Chat",
+    "titleAsked_one": "Side Chat ({{count}} question)",
+    "titleAsked_other": "Side Chat ({{count}} questions)",
+    "unread": "New answer in the side chat",
+    "readOnly": "Read-only",
+    "readOnlyHint": "A side chat can read the project’s files but changes nothing",
+    "more": "Side Chat Menu",
+    "promote": "Turn into a Session",
+    "promoted": "Turned into a session",
+    "clear": "Clear Side Chat",
+    "clearTitle": "Clear this side chat?",
+    "clearBody": "Its questions and answers are deleted and can’t be restored. The main conversation isn’t affected.",
+    "cleared": "Side chat cleared",
+    "bring": "Take to Main Chat",
+    "blankTitle": "Ask anything without interrupting",
+    "blankBody": "The side chat knows where the main conversation stands and can read the project’s files, but it changes nothing.",
+    "askProgress": "How far along is it now?",
+    "askChanges": "What has changed so far?",
+    "askRisks": "Anything missed or risky?",
+    "ask": "Ask something…",
+    "askMore": "Ask more…",
+    "askQuote": "What about this part?",
+    "explain": "Explain this part.",
+    "quoting": "From the main chat",
+    "fromSide": "From the side chat",
+    "goesThere": "Goes to the side chat",
+    "mainWaits": "The main chat is waiting for you",
+    "switched": "Switched to {{agent}}, which sees a summary of the main conversation",
+    "offline": "{{name}} is offline, so you can’t ask right now",
+    "needsUpdate": "Hermesh on {{name}} needs an update before it can have side chats"
+  },
   "migration": {
     "waitingTitle": "Waiting for current reply before moving to {{name}}…",
     "movingTitle": "Moving to {{name}}",
@@ -362,5 +401,11 @@
     "dividerSyncAction": "Sync over",
     "dividerSyncing": "Syncing…",
     "dividerSynced": "Local config synced"
+  },
+  "split": {
+    "close": "Close Pane",
+    "resize": "Resize panes",
+    "putAway_one": "Not enough width: the other pane is put away until you close the panel",
+    "putAway_other": "Not enough width: the other {{count}} panes are put away until you close the panel"
   }
 }

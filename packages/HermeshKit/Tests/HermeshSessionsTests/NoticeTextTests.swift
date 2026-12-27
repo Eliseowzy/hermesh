@@ -98,6 +98,9 @@ import UserNotifications
     let ready = filled { $0.kind = "share_ready"; $0.person = "An"; $0.sessionID = "s3" }
     #expect(ready.title == "An confirmed the share" && ready.userInfo["session"] as? String == "s3" && ready.userInfo["shareOffer"] == nil)
     #expect(filled { $0.kind = "share_request" }.title == "Someone accepted your invite")
+
+    let v = filled { $0.kind = "publish_request"; $0.person = "Bo"; $0.sessionID = "s4" }
+    #expect(v.title == "Bo asks to view what you shared" && v.interruptionLevel == .timeSensitive && v.userInfo["publish"] as? String == "s4")
 }
 
 @Test func herNoticesNameTheAssistantAndUpgradeRequestsToTimeSensitive() {

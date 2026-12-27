@@ -148,13 +148,13 @@ export function useFaces(sessionId: string | undefined): Face[] {
   return sessionId ? facesFor(st.sharing, sessionId, st.status?.ownerId ?? "") : [];
 }
 
-/** A person on a sharing list: their picture, lit while they have the session open, their name and what is said beside it, a line under it, and what stands at the row's end. */
-function Row({ person, me, note, status, online, fresh, testid = "share-person", children }: { person: SharePerson | undefined; me?: boolean; note?: string; status?: React.ReactNode; online?: boolean; fresh?: boolean; testid?: string; children?: React.ReactNode }) {
+/** A person on a sharing list: their picture, lit while they have the session open, their name and what is said beside it, a line under it, and what stands at the row's end. With mail, only an address is known of them. */
+export function Row({ person, me, note, status, online, fresh, mail, testid = "share-person", children }: { person: SharePerson | undefined; me?: boolean; note?: string; status?: React.ReactNode; online?: boolean; fresh?: boolean; mail?: boolean; testid?: string; children?: React.ReactNode }) {
   const { t } = useTranslation("share");
   const beside = me ? t("me") : note;
   return (
-    <div className={`sp-row ${fresh ? "fresh" : ""}`} data-testid={testid}>
-      <span className={`sp-face ${online ? "on" : ""}`}><PersonAvatar person={person} /></span>
+    <div className={`sp-row ${fresh ? "fresh" : ""} ${mail ? "wait" : ""}`} data-testid={testid}>
+      {mail ? <span className="sp-mail"><Icon name="mail" className="sm" /></span> : <span className={`sp-face ${online ? "on" : ""}`}><PersonAvatar person={person} /></span>}
       <div className="sp-t">
         <div className="sp-n"><span>{personName(person)}</span>{beside && <small>{beside}</small>}</div>
         {status && <div className="sp-d">{status}</div>}

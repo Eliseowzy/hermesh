@@ -21,14 +21,16 @@ data class QuoteDraft(
     val partial: Boolean,
     val note: String = "",
     val mark: Boolean = false,
+    /** An answer taken back from the session's side chat (docs/side-chat.md §10). */
+    val side: Boolean = false,
 ) {
     constructor(r: HerReply) : this(ref = r.ref, own = r.own, text = r.text, partial = r.partial, note = r.note, mark = r.mark)
-    constructor(q: MessageQuote) : this(ref = q.itemId, own = q.own, text = q.text, partial = q.partial, note = q.note, mark = q.mark)
+    constructor(q: MessageQuote) : this(ref = q.itemId, own = q.own, text = q.text, partial = q.partial, note = q.note, mark = q.mark, side = q.side)
 
     val herReply: HerReply get() = HerReply(ref, own, text, partial, note, mark)
 
     val messageQuote: MessageQuote
-        get() = MessageQuote.newBuilder().setItemId(ref).setOwn(own).setText(text).setPartial(partial).setNote(note).setMark(mark).build()
+        get() = MessageQuote.newBuilder().setItemId(ref).setOwn(own).setText(text).setPartial(partial).setNote(note).setMark(mark).setSide(side).build()
 }
 
 /** The most quotes one message carries (the core's quotesMax). */

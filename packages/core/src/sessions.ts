@@ -314,7 +314,10 @@ function byNewest(a: Date, b: Date): number {
 export const sessionGroupings = ["sender", "status", "date", "project", "agent", "machine"] as const;
 export type SessionGrouping = (typeof sessionGroupings)[number];
 
-/** How the session list sorts each section: workbench default (active by creation, others by last activity), creation time, or last activity. */
+/**
+ * How the session list sorts each section: workbench default (by status, active by creation and others by last activity;
+ * by anything else, by last activity), creation time, or last activity (which orders the projects too).
+ */
 export const sessionSorts = ["default", "created", "updated"] as const;
 export type SessionSort = (typeof sessionSorts)[number];
 
@@ -602,9 +605,10 @@ export function naturalSectionKey(view: SessionView, s: Session, now: Date, chil
 
 /**
  * The list as the view lays it out. Pinned sessions sit in their own section
- * at the top (whatever the grouping); active sessions sort by creation time
- * (plus any manual drag order) so concurrent tool heartbeats never jump rows,
- * while sessions needing attention or done sort by when they settled.
+ * at the top (whatever the grouping); by status, active sessions sort by
+ * creation time (plus any manual drag order), elsewhere by when their turn
+ * started, so concurrent tool heartbeats never jump rows, while sessions
+ * needing attention or done sort by when they settled.
  */
 export function sessionSections(
   sessions: Session[],
@@ -662,25 +666,30 @@ export function sessionSections(
     const i = o.machines?.indexOf(k) ?? -1;
     return i < 0 ? Infinity : i;
   };
-  // Her 0, the agents 1, the owner 2; the agents among themselves by their latest session.
-  const senderRank = (k: string) => (o.her?.includes(k) ? 0 : k === "owner" ? 2 : 1);
-  const latest = (k: string) => Math.max(...by.get(k)!.map((s) => updatedDate(s).getTime()));
-  const order =
-    view.group === "sender" ? keys.sort((a, b) => senderRank(a) - senderRank(b) || latest(b) - latest(a) || a.localeCompare(b))
-    : view.group === "status" ? statusOrder
-    : view.group === "date" ? (view.newestFirst ? dayOrder : [...dayOrder].reverse())
-    : view.group === "project" ? keys.sort((a, b) => Number(b === HER_SECTION) - Number(a === HER_SECTION) || a.localeCompare(b))
-    : view.group === "agent" ? keys.sort((a, b) => Number(b === HER_AGENT) - Number(a === HER_AGENT) || codingAgentTitle(a).localeCompare(codingAgentTitle(b)))
-    : keys.sort((a, b) => at(a) - at(b) || a.localeCompare(b));
-
   const timeFor = (s: Session): number => {
     if (view.sort === "created") return createdDate(s).getTime();
     const kids = kidsOf(s);
     // A conversation with work under it moves with its latest activity, whatever is running.
     if (kids.length > 0) return treeUpdated(s, kids).getTime();
-    if (view.sort === "updated") return activityDate(s).getTime();
+    if (view.sort === "updated" || view.group !== "status") return activityDate(s).getTime();
     return isActive(s) && !needsAttention(s) ? createdDate(s).getTime() : updatedDate(s).getTime();
   };
+  // Her 0, the agents 1, the owner 2; the agents among themselves by their latest session.
+  const senderRank = (k: string) => (o.her?.includes(k) ? 0 : k === "owner" ? 2 : 1);
+  const latest = (k: string) => Math.max(...by.get(k)!.map((s) => updatedDate(s).getTime()));
+  // Sorted by last activity, the projects follow their latest session; else they stay by name.
+  const byActivity = (a: string, b: string) => {
+    const at = (k: string) => Math.max(...by.get(k)!.map(timeFor));
+    return view.sort === "updated" ? (view.newestFirst ? at(b) - at(a) : at(a) - at(b)) : 0;
+  };
+  const order =
+    view.group === "sender" ? keys.sort((a, b) => senderRank(a) - senderRank(b) || latest(b) - latest(a) || a.localeCompare(b))
+    : view.group === "status" ? statusOrder
+    : view.group === "date" ? (view.newestFirst ? dayOrder : [...dayOrder].reverse())
+    : view.group === "project" ? keys.sort((a, b) => Number(b === HER_SECTION) - Number(a === HER_SECTION) || byActivity(a, b) || a.localeCompare(b))
+    : view.group === "agent" ? keys.sort((a, b) => Number(b === HER_AGENT) - Number(a === HER_AGENT) || codingAgentTitle(a).localeCompare(codingAgentTitle(b)))
+    : keys.sort((a, b) => at(a) - at(b) || a.localeCompare(b));
+
   const sorted = (list: Session[], secId?: string, isActBucket = false) => {
     const secManual = secId ? o.sectionOrder?.[secId] : undefined;
     if (secManual && secManual.length > 0) {

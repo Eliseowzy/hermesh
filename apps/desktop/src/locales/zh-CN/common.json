@@ -67,9 +67,9 @@
     "account": "账号与设置",
     "disconnectedGrant": "已断开的 Agent",
     "archived": "已归档「{{title}}」",
-    "archivedKept": "已归档「{{title}}」（含本地文件，工作目录已保留）",
+    "archivedKept": "已归档「{{title}}」，本地文件已保留",
     "archivedTree_other": "已归档「{{title}}」及 {{count}} 个子任务",
-    "archivedTreeKept_other": "已归档「{{title}}」及 {{count}} 个子任务（含本地文件，工作目录已保留）",
+    "archivedTreeKept_other": "已归档「{{title}}」及 {{count}} 个子任务，本地文件已保留",
     "unarchived": "已取消归档「{{title}}」",
     "her": "Her",
     "overview": "概览",
@@ -88,7 +88,11 @@
     "linkOffline": "未连接",
     "localMode": "本地模式",
     "pinDrop": "拖到这里置顶",
+    "here": "本机",
+    "here_win": "本机",
+    "here_linux": "本机",
     "otherMachine": "在其他环境",
+    "machineMenu": "{{machine}} 的操作",
     "expand": "展开",
     "collapse": "收起",
     "herSection": "Her"
@@ -116,10 +120,16 @@
     "color7": "灰"
   },
   "accountMenu": {
+    "usage": "用量与额度",
+    "usageLow": "{{agent}} 剩 {{left}}%",
     "settings": "设置…"
   },
   "sessionMenu": {
     "open": "打开",
+    "openBeside": "在右侧分屏打开",
+    "openInWindow": "在独立窗口中打开",
+    "openInMain": "在主窗口打开",
+    "modClick": "{{key}} 点按",
     "remoteDesktop": "远程桌面",
     "pin": "置顶",
     "unpin": "取消置顶",
@@ -130,6 +140,7 @@
     "archiveWithChildrenHint_other": "归档（含 {{count}} 个子任务）…",
     "archiveTreeTitle_other": "归档「{{title}}」及 {{count}} 个子任务？",
     "archiveTreeMessage_other": "将同时归档它派出的 {{count}} 个子任务，释放工作目录（改动仍保留在分支上）。归档后随时可取消归档。",
+    "archiveTreeUncommitted_other": "其中 {{count}} 个任务有未提交改动，会一并保存。",
     "archiveTreeButton": "全部归档",
     "unarchive": "取消归档",
     "copyId": "拷贝任务 ID",
@@ -149,6 +160,23 @@
     "addRepoIdle": "会话空闲时才能添加仓库",
     "addedRepo": "已添加 {{name}}，agent 下一轮会收到说明"
   },
+  "sessionDrag": {
+    "openLeft": "在左侧分屏打开",
+    "openRight": "在右侧分屏打开",
+    "openTop": "在上方分屏打开",
+    "openBottom": "在下方分屏打开",
+    "moveLeft": "移到左侧",
+    "moveRight": "移到右侧",
+    "moveTop": "移到上方",
+    "moveBottom": "移到下方",
+    "openInPane": "在这一格打开",
+    "openHere": "在这里打开",
+    "swap": "与这一格交换",
+    "full": "最多 {{max}} 格，可以拖到窗口外打开",
+    "narrow": "窗口宽度不够再分一列",
+    "rows": "每列最多上下两格",
+    "short": "窗口高度不够上下分屏"
+  },
   "filter": {
     "grant": "授权",
     "project": "项目",
@@ -166,6 +194,7 @@
     "byAgent": "按 Agent",
     "byMachine": "按环境",
     "defaultSort": "默认（进行中按创建）",
+    "defaultSortActive": "默认（按最后活跃）",
     "created": "创建时间",
     "lastActive": "最后活跃时间",
     "resetOrder": "恢复默认顺序",
@@ -396,6 +425,7 @@
   "quoting": {
     "reply": "回复",
     "mark": "标记",
+    "side": "旁问",
     "notePlaceholder": "问一句，或说点什么（可不写）",
     "done": "完成",
     "cancel": "取消",

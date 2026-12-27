@@ -54,7 +54,7 @@ final class Encoder {
         return s
     }
 
-    func encode(_ image: CVImageBuffer, time: CMTime, stamps: Stamps = Stamps()) {
+    func encode(_ image: CVImageBuffer, time: CMTime, stamps: Stamps) {
         let w = CVPixelBufferGetWidth(image), h = CVPixelBufferGetHeight(image)
         lock.lock()
         // The encoder takes some 9 ms a frame whatever its settings, more than a 120 Hz screen's 8.3 ms
@@ -89,20 +89,28 @@ final class Encoder {
         }
     }
 
-    /// emit writes one access unit as Annex B, with the parameter sets before a keyframe.
+    /// emit writes one access unit, with the parameter sets before a keyframe.
     private func emit(_ sample: CMSampleBuffer, _ stamps: Stamps) {
-        guard let block = CMSampleBufferGetDataBuffer(sample), let format = CMSampleBufferGetFormatDescription(sample) else { return }
-        var key = true
-        if let list = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[CFString: Any]], let first = list.first {
-            key = !((first[kCMSampleAttachmentKey_NotSync] as? Bool) ?? false)
-        }
-        let start: [UInt8] = [0, 0, 0, 1]
-        var payload = Data(capacity: CMBlockBufferGetDataLength(block) + 128)
-        payload.append(key ? 1 : 0)
+        guard let unit = Encoder.annexB(sample) else { return }
+        var payload = Data(capacity: unit.count + 25)
+        payload.append(Encoder.isKey(sample) ? 1 : 0)
         for t in [stamps.displayed, stamps.captured, Stamps.now()] {
             for shift in stride(from: 56, through: 0, by: -8) { payload.append(UInt8((t >> UInt64(shift)) & 0xFF)) }
         }
-        if key {
+        out.send(.video, payload + unit)
+    }
+
+    private static func isKey(_ sample: CMSampleBuffer) -> Bool {
+        let list = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[CFString: Any]]
+        return !((list?.first?[kCMSampleAttachmentKey_NotSync] as? Bool) ?? false)
+    }
+
+    /// One access unit as Annex B, with the parameter sets before a keyframe.
+    static func annexB(_ sample: CMSampleBuffer) -> Data? {
+        guard let block = CMSampleBufferGetDataBuffer(sample), let format = CMSampleBufferGetFormatDescription(sample) else { return nil }
+        let start: [UInt8] = [0, 0, 0, 1]
+        var payload = Data(capacity: CMBlockBufferGetDataLength(block) + 128)
+        if isKey(sample) {
             var count = 0
             CMVideoFormatDescriptionGetH264ParameterSetAtIndex(format, parameterSetIndex: 0, parameterSetPointerOut: nil, parameterSetSizeOut: nil, parameterSetCountOut: &count, nalUnitHeaderLengthOut: nil)
             for i in 0..<count {
@@ -116,7 +124,7 @@ final class Encoder {
         }
         let total = CMBlockBufferGetDataLength(block)
         var bytes = [UInt8](repeating: 0, count: total)
-        guard CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: total, destination: &bytes) == noErr else { return }
+        guard CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: total, destination: &bytes) == noErr else { return nil }
         var off = 0
         while off + 4 <= total {  // AVCC: each unit after its 4-byte length
             let n = Int(bytes[off]) << 24 | Int(bytes[off + 1]) << 16 | Int(bytes[off + 2]) << 8 | Int(bytes[off + 3])
@@ -126,6 +134,6 @@ final class Encoder {
             payload.append(contentsOf: bytes[off..<off + n])
             off += n
         }
-        out.send(.video, payload)
+        return payload
     }
 }

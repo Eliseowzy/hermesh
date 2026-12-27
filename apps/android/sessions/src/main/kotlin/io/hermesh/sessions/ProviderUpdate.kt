@@ -1,14 +1,15 @@
 package io.hermesh.sessions
 
 /**
- * Whether target is an approved semver upgrade over current on the same major release line (matches
+ * Whether target is a newer stable release than current (matches
  * `newerProviderVersion` in internal/machine/provider_maintenance.go). A port of HermeshSessions/ProviderUpdate.swift.
  */
 fun hasProviderUpdate(current: String?, target: String?): Boolean {
     if (current == null || target == null) return false
     val a = parseStableSemver(current) ?: return false
     val b = parseStableSemver(target) ?: return false
-    if (a[0] != b[0]) return false
+    val major = compareDecimal(b[0], a[0])
+    if (major != 0) return major > 0
     val minor = compareDecimal(b[1], a[1])
     if (minor != 0) return minor > 0
     return compareDecimal(b[2], a[2]) > 0

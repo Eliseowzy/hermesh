@@ -4,16 +4,14 @@ import HermeshSessions
 import SwiftUI
 import UserNotifications
 
-/// The overview (docs/overview-usage.md §4), in three views picked at its
-/// top, under its title (the bar's middle is the line that says how the
-/// connection stands). Live is only now: what needs the owner, as a deck
-/// with the most pressing in front; the link map of who may use which
-/// environment, with a line for each session that has not finished; then
-/// what runs, as live tiles, and the sessions that ended last. A node of the
-/// map picked shows the sessions through it instead. All of it is what the
-/// device already holds: Live asks for no counts. Usage (what was used over
-/// a range, under its filters) and Limits (what is left of each coding
-/// agent's account) are the numbers.
+/// The overview (docs/overview-usage.md §4), only now: what needs the owner,
+/// as a deck with the most pressing in front; what runs, as live tiles; the
+/// link map of who may use which environment, with a line for each session
+/// that has not finished; and the sessions that ended last, or, a node of the
+/// map picked, those through it. All of it is what the device already holds:
+/// it asks for no counts. The numbers are in the account menu
+/// (UsageLimitsSheet). The bar's middle is the line that says how the
+/// connection stands.
 struct OverviewView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var phase
@@ -40,10 +38,7 @@ struct OverviewView: View {
     var body: some View {
         let team = teamState(model.sessions, requests: 0)
         let step = guide == Guide.later ? GuideStep.next(model) : nil
-        let limitCards = agentLimits(model.machines.map { (machineID: $0.machineID, agents: $0.status.agents) }, now: model.now)
-        let hasUnseenLow = hasUnseenLowLimits(limitCards, seen: model.stats.seenLowLimits, now: model.now)
-        let showLimitDot = model.stats.segment != .limits && hasUnseenLow
-        let list = needs(team: team, pairings: model.pairings.map(\.code), shareRequests: model.shareRequestsHere.map(\.offerID),
+        let list = needs(team: team, pairings: model.pairings.map(\.code), shareRequests: model.shareRequestsHere.map(\.offerID), pageAsks: model.pageAsks.map(\.id),
                          shareInvites: model.sharing.invitesForMe.map(\.offerID), expiring: model.expiringClients.map(\.grantID), guide: step != nil,
                          herOff: herEnvironments(model.machines).isEmpty, notificationsOff: notificationsOff, onlyInUse: canStayQuiet, secondDevice: onlyDevice)
         let map = linkMap(senders: model.clients.filter { !$0.revoked }.map { MapSender(clientID: $0.clientID, title: model.senderName($0.clientID)) },
@@ -53,42 +48,9 @@ struct OverviewView: View {
                           },
                           team: team, owner: String(localized: "You"))
         let about = about(list.first { $0.id == front } ?? list.first, team: team)
-        @Bindable var stats = model.stats
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                Picker("Overview", selection: $stats.segment.animation(.smooth)) {
-                    Text("Live").tag(StatsModel.Segment.live)
-                    Text("Usage").tag(StatsModel.Segment.usage)
-                    Text("Limits").tag(StatsModel.Segment.limits)
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("overview-views")
-                .overlay {
-                    if showLimitDot {
-                        HStack(spacing: 0) {
-                            Color.clear.frame(maxWidth: .infinity)
-                            Color.clear.frame(maxWidth: .infinity)
-                            HStack(spacing: 4) {
-                                Text("Limits").font(.subheadline.weight(.medium)).hidden()
-                                Circle()
-                                    .fill(.orange)
-                                    .frame(width: 7, height: 7)
-                                    .accessibilityElement()
-                                    .accessibilityLabel(Text("Limits"))
-                                    .accessibilityIdentifier("limits-low-dot")
-                            }
-                            .offset(x: 5.5)
-                            .frame(maxWidth: .infinity)
-                        }
-                        .allowsHitTesting(false)
-                    }
-                }
-                .padding(.horizontal, 16)
-                switch stats.segment {
-                case .usage: UsagePage().padding(.horizontal, 16)
-                case .limits: LimitsPage().padding(.horizontal, 16)
-                case .live: live(list: list, team: team, step: step, map: map, about: about)
-                }
+                live(list: list, team: team, step: step, map: map, about: about)
             }
             .padding(.top, 8).padding(.bottom, 40)
         }
@@ -97,18 +59,13 @@ struct OverviewView: View {
         .navigationBarTitleDisplayMode(.inline)
         .rootToolbar()
         .toolbar {
-            if !(sideBars && !model.menuBeside) && !menuCoversPage {
+            // On iPhone Duo closed too: pairing has no other place there.
+            if !menuCoversPage {
                 ToolbarItem(placement: .topBarTrailing) { NewMenu() }
             }
         }
-        // Usage asks only while it shows, again for each state, and when the counts move (AppModel.workChanged).
-        .task(id: "\(dayKey(model.now)) \(stats.segment) \(stats.period) \(stats.filter) \(stats.group)") {
-            stats.shown = stats.segment == .usage
-            if stats.shown { await stats.load(model.api, now: Date()) }
-        }
         .onAppear { onScreen = true }
-        .onDisappear { onScreen = false; stats.shown = false }
-        .refreshable { if stats.segment == .usage { await stats.load(model.api, now: Date()) } }
+        .onDisappear { onScreen = false }
         .task(id: phase) {
             guard phase == .active, !model.isDemo else { return }
             let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
@@ -139,27 +96,24 @@ struct OverviewView: View {
         .onChange(of: guide == Guide.later && step == nil, initial: true) { _, over in
             if over { guide = Guide.done }
         }
-        // Tapping Limits (or receiving a new low limit while already viewing it) clears the dot until the window resets.
-        .onChange(of: stats.segment == .limits && hasUnseenLow, initial: true) { _, mark in
-            if mark { stats.markLowLimitsSeen(limitCards, now: model.now) }
-        }
     }
 
-    /// Live: what needs the owner, the map, what runs and what finished (or, a node picked, what goes through it).
+    /// What needs the owner, what runs, the map, and what finished (or, a node picked, what goes through it: under the
+    /// map, which stays where it was tapped).
     @ViewBuilder private func live(list: [Need], team: TeamState, step: GuideStep?, map: LinkMap, about: (nodes: Set<String>, line: String?)) -> some View {
         UnreachableNotice()
         if model.hasWorld {
             if model.isDemo { demo }
             if !list.isEmpty { NeedsDeck(needs: list, team: team, step: step, front: $front) }
+            RunningTiles(sessions: team.running, paused: !liveAwake)
+            if team.running.isEmpty && team.finished.isEmpty && team.waiting.isEmpty && team.failed.isEmpty && !model.machines.isEmpty { first }
             LinkMapView(map: map, lit: picked.map { map.touched(by: $0, sessions: team.waiting + team.failed + team.running + team.finished) },
                         mine: about.nodes, mineLine: about.line, spot: spot, awake: liveAwake, picked: $picked)
                 .padding(.horizontal, 16)
             if let picked, let node = (map.senders + map.environments).first(where: { $0.id == picked }) {
                 through(node, team: team)
             } else {
-                RunningTiles(sessions: team.running, paused: !liveAwake)
                 finished(team)
-                if team.running.isEmpty && team.finished.isEmpty && team.waiting.isEmpty && team.failed.isEmpty && !model.machines.isEmpty { first }
             }
         } else { // nothing kept yet: the first launch, or after joining
             PageLoader(text: "Reading your machines…")
@@ -235,11 +189,16 @@ struct OverviewView: View {
         }
     }
 
-    /// Every session through the node picked, in place of what runs and what finished.
+    /// Every session through the node picked, in place of what finished.
     private func through(_ node: LinkMap.Node, team: TeamState) -> some View {
         let list = sessions(through: node.id, team: team)
         return VStack(alignment: .leading, spacing: 8) {
             OverviewHeading(title: Text("Sessions through \(node.title)")) {
+                if let m = model.machines.first(where: { LinkMap.environment($0.machineID) == node.id }), m.canShowRemoteDesktopInMenu {
+                    Button("Remote Desktop", systemImage: "display") { model.openRemoteDesktop(m) }
+                        .font(.footnote).padding(.trailing, 10)
+                        .accessibilityIdentifier("through-remote-desktop")
+                }
                 Button("Show All") { withAnimation(.smooth) { picked = nil } }.font(.footnote).accessibilityIdentifier("show-all")
             }
             OverviewCard {

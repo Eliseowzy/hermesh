@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { create } from "@bufbuild/protobuf";
 import { useTranslation } from "react-i18next";
 import type { Machine } from "@hermesh/proto/local";
-import type { ProviderOperation } from "@hermesh/proto/machine";
+import type { ProviderMaintenance as Capability, ProviderOperation } from "@hermesh/proto/machine";
 import { ModelSelectionSchema, type Session } from "@hermesh/proto/session";
 import {
   HER_AGENT,
@@ -24,15 +24,18 @@ import {
 import { AgentTile, Mark } from "@hermesh/ui";
 import { local, sessions } from "../api";
 import { useStore } from "../store";
-import { SRow, Switch } from "./common";
+import { SRow } from "./common";
 import { runningOn } from "./Environment";
 
-const actions = ["install", "update", "verify", "enable_auto", "disable_auto", "cancel"] as const;
+const actions = ["install", "update", "verify", "cancel"] as const;
 export type MaintenanceAction = (typeof actions)[number];
 const phases = ["preflight", "waiting", "installing", "verifying", "succeeded", "failed", "interrupted", "cancelled"] as const;
 
 export const providerActive = (phase?: string) => ["preflight", "waiting", "installing", "verifying"].includes(phase ?? "");
 export const providerPhaseKey = (phase?: string) => phases.find((p) => p === phase) ?? "unknown";
+
+/** The npm package Hermesh installs, with its latest version once that is looked up. */
+export const packageSpec = (cap: Capability) => [cap.package, cap.targetVersion].filter(Boolean).join("@");
 
 const shortPath = (binary: string) => binary.replace(/^\/(Users|home)\/[^/]+/, "~");
 
@@ -207,7 +210,7 @@ export function InstallProviderSheet({ machineId, agent }: { machineId: string; 
       <div className="wk-kv">
         <div><span>{t("maintenance.installEnv")}</span><b>{envLabel}</b></div>
         {cap.account && <div><span>{t("maintenance.installAccount")}</span><b className="mono">{cap.account}</b></div>}
-        <div><span>{t("maintenance.installPackage")}</span><b className="mono">npm · {cap.package}@{cap.targetVersion}</b></div>
+        <div><span>{t("maintenance.installPackage")}</span><b className="mono">npm · {packageSpec(cap)}</b></div>
         <div><span>{t("maintenance.installPrefix")}</span><b>{t("maintenance.installPrefixValue")}</b></div>
       </div>
       <p className="sub sheet-note">{t("maintenance.installNote", { agent: title })}</p>
@@ -233,7 +236,7 @@ export function ProviderMaintenance({ machine, agent }: { machine: Machine; agen
   const disabled = !machine.online || sending || activeOp;
   const managed = !!cap?.managedVersion;
   const hasUpdate = hasProviderUpdate(cap?.managedVersion, cap?.targetVersion);
-  const busySessions = runningOn(st, machine.machineId) > 0;
+  const busySessions = runningOn(st, machine.machineId, agent) > 0;
   const phaseLabel = latest ? t(`maintenance.${providerPhaseKey(latest.phase)}`) : "";
 
   const trigger = (action: MaintenanceAction) =>
@@ -279,12 +282,12 @@ export function ProviderMaintenance({ machine, agent }: { machine: Machine; agen
       versionControl = <button type="button" className="btn" disabled={disabled} onClick={() => trigger("update")}>{t("maintenance.retry")}</button>;
     } else {
       versionDesc = [
-        t("maintenance.managedSource", { pkg: cap.package, account: cap.account }),
+        cap.native ? t("maintenance.nativeSource", { account: cap.account }) : t("maintenance.managedSource", { pkg: cap.package, account: cap.account }),
         hasUpdate ? t("maintenance.canUpdate", { version: cap.targetVersion }) : "",
       ].filter(Boolean).join(" · ");
       versionControl = hasUpdate
         ? <button type="button" className="btn" disabled={disabled} onClick={() => trigger("update")}>{t(busySessions ? "maintenance.updateIdle" : "maintenance.update")}</button>
-        : <span className="fv-side">{t("maintenance.upToDate")}</span>;
+        : cap.targetVersion && <span className="fv-side">{t("maintenance.upToDate")}</span>;
     }
   }
 
@@ -293,14 +296,9 @@ export function ProviderMaintenance({ machine, agent }: { machine: Machine; agen
       <div className="fhead">{t(managed ? "maintenance.headingManaged" : "maintenance.headingExternal")}</div>
       <div className="fgroup">
         {managed && cap ? (
-          <>
-            <SRow title={<>{t("maintenance.versionTitle")} <span className="mono" style={{ color: "var(--l2)" }}>{info.version}</span></>} desc={versionDesc}>
-              {versionControl}
-            </SRow>
-            <SRow title={t("maintenance.autoTitle")} desc={t("maintenance.autoDesc")}>
-              <Switch on={cap.autoUpdate} label={t("maintenance.autoTitle")} disabled={disabled} set={() => trigger(cap.autoUpdate ? "disable_auto" : "enable_auto")} />
-            </SRow>
-          </>
+          <SRow title={<>{t("maintenance.versionTitle")} <span className="mono" style={{ color: "var(--l2)" }}>{info.version}</span></>} desc={versionDesc}>
+            {versionControl}
+          </SRow>
         ) : (
           <SRow title={t("maintenance.sourceTitle")} desc={[info.binary && shortPath(info.binary), t("maintenance.external")].filter(Boolean).join(" · ")}>
             <span className="fv-side">{t("maintenance.externalBadge")}</span>

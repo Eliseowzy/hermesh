@@ -27,7 +27,9 @@ import io.hermesh.android.Guide
 import io.hermesh.android.LocalModel
 import io.hermesh.android.Root
 import io.hermesh.android.Route
+import io.hermesh.android.SheetKind
 import io.hermesh.android.ui.BarButton
+import io.hermesh.android.ui.MenuItem
 import io.hermesh.android.ui.PullDownMenu
 import io.hermesh.android.ui.Rounded
 import io.hermesh.android.ui.ShimmerText
@@ -88,7 +90,14 @@ fun RowDivider(inset: Int = 16) = Box(Modifier.padding(start = inset.dp).fillMax
 @Composable
 fun NewMenu() {
     val model = LocalModel.current
-    PullDownMenu({ newMenuItems(model) }) { open -> BarButton("plus", L("New"), "new", onClick = open) }
+    PullDownMenu({
+        listOf(
+            MenuItem.Action(L("Connect an Agent…"), "link") { model.sheet = SheetKind.ConnectAgent() },
+            MenuItem.Action(L("Add Environment…"), "desktopcomputer") { model.sheet = SheetKind.AddMachine },
+            MenuItem.Action(L("Scan a Code…"), "qrcode.viewfinder") { model.sheet = SheetKind.Scan },
+            MenuItem.Action(L("Enter a Pairing Code…"), "number") { model.sheet = SheetKind.EnterCode },
+        )
+    }) { open -> BarButton("plus", L("New"), "new", onClick = open) }
 }
 
 /**

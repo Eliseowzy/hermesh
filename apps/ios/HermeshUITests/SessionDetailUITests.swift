@@ -2051,6 +2051,8 @@ final class QueueSteerFlowUITests: XCTestCase {
 
         // Verify Chinese single-bubble labels: 排在下一轮 · 插话 · 编辑 · 撤回
         XCTAssertTrue(app.staticTexts["排在下一轮"].waitForExistence(timeout: 10), "排在下一轮")
+        XCTAssertTrue(app.descendants(matching: .any)["thread-queued-1"].waitForNonExistence(timeout: 5),
+                      "Only the real queued message should remain after offline replay")
         XCTAssertEqual(app.buttons["thread-queue-promote-0"].label, "插话")
         XCTAssertEqual(app.buttons["thread-queue-edit-0"].label, "编辑")
         XCTAssertEqual(app.buttons["thread-queue-cancel-0"].label, "撤回")

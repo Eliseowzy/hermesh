@@ -625,6 +625,11 @@ func TestHelperKernelMockACP(t *testing.T) {
 				_ = os.WriteFile(filepath.Join(msgsDir, "msg_1.json"), []byte(`{"sender":"conv_k/task-1","content":"Task id \"conv_k/task-1\" finished with result:\nCommand exited with code 2.\n"}`), 0o644)
 				_ = os.WriteFile(log2, []byte("re-running e2e...\n"), 0o644)
 
+				// MOCK_KERNEL_AGY_WAKE_LATE: the agent takes a while to wake after the task ended.
+				if os.Getenv("MOCK_KERNEL_AGY_WAKE_LATE") == "1" {
+					time.Sleep(600 * time.Millisecond)
+				}
+
 				// Wakeup #1 launches agy_tc_2 out-of-turn before sending assistant text!
 				write(map[string]any{
 					"jsonrpc": "2.0",
@@ -888,6 +893,14 @@ func TestAntigravityACPChainedBackgroundTasksThroughEngine(t *testing.T) {
 // to the agent yet; the turn waits for the wakeup about it, as it does for a
 // task that ends between wakeups, instead of ending with the earlier reply.
 func TestAntigravityTaskEndingDuringWakeupWaitsForItsWakeup(t *testing.T) {
+	t.Run("the prompt's step settled", func(t *testing.T) { chainedTaskEndsDuringWakeup(t, 40*time.Millisecond, true) })
+	// Task-1 ends between the agent's reply and the end of its prompt's step
+	// (PostPromptMergeWindow), which its wakeup comes before, or after.
+	t.Run("woken before the prompt's step settles", func(t *testing.T) { chainedTaskEndsDuringWakeup(t, 3*time.Second, false) })
+	t.Run("task-1 ended before the prompt's step settles", func(t *testing.T) { chainedTaskEndsDuringWakeup(t, 200*time.Millisecond, false) })
+}
+
+func chainedTaskEndsDuringWakeup(t *testing.T, mergeWindow time.Duration, settled bool) {
 	ctx := context.Background()
 	exe, err := os.Executable()
 	if err != nil {
@@ -895,7 +908,11 @@ func TestAntigravityTaskEndingDuringWakeupWaitsForItsWakeup(t *testing.T) {
 	}
 	brainDir := t.TempDir()
 	acpDrv := acp.NewDriver("")
-	acpDrv.PostPromptMergeWindow = 40 * time.Millisecond
+	acpDrv.PostPromptMergeWindow = mergeWindow
+	wakeLate := "1"
+	if settled {
+		wakeLate = ""
+	}
 	acpDrv.OutOfTurnDebounce = 40 * time.Millisecond
 	acpDrv.TaskLogPollInterval = 20 * time.Millisecond
 	eng, err := Open(Config{
@@ -921,6 +938,7 @@ func TestAntigravityTaskEndingDuringWakeupWaitsForItsWakeup(t *testing.T) {
 			"HERMESH_KERNEL_MOCK_ACP":      "1",
 			"MOCK_KERNEL_AGY_BRAIN":        brainDir,
 			"MOCK_KERNEL_AGY_DONE_IN_WAKE": "1",
+			"MOCK_KERNEL_AGY_WAKE_LATE":    wakeLate,
 		},
 	}); err != nil {
 		t.Fatal(err)
@@ -947,7 +965,9 @@ func TestAntigravityTaskEndingDuringWakeupWaitsForItsWakeup(t *testing.T) {
 	waitFor("the task in the background", 5*time.Second, func(p *sessionv1.SessionProjection) bool {
 		return p.Session.GetProgress().GetPhase() == "awaiting_background" && p.Session.ActiveBackgroundCount == 1
 	})
-	time.Sleep(500 * time.Millisecond) // the prompt's step settles (PostPromptMergeWindow): the run awaits the wakeup
+	if settled {
+		time.Sleep(500 * time.Millisecond) // the prompt's step settles (PostPromptMergeWindow): the run awaits the wakeup
+	}
 	if err := os.WriteFile(filepath.Join(brainDir, "gate_wake_1"), []byte("1"), 0o644); err != nil {
 		t.Fatal(err)
 	}

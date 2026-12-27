@@ -84,7 +84,7 @@
 
 桌面端的样子见 `docs/share-panel-refine-demo.html`。iOS 用同一套结构，外观是系统的列表和菜单。
 
-**确认**：点「确认」后弹出签名器，内容是「把会话《标题》共享给 某人，观察者，机器 xxx」，Touch ID 通过后生效。
+**确认**：点「确认」后弹出签名器，内容是「把会话《标题》共享给 某人，观察者，机器 xxx」，Touch ID 通过后生效。iOS 上，确认后如果没有别的请求在等，面板自动收起，页面上提示「已共享给 某人」；还有人在等就留在面板里。
 
 **首次共享时提示一次**：这个会话的全部历史、命令输出和代码改动都会对观察者可见。
 
@@ -303,6 +303,8 @@ message ShareRequest {
 | `SessionService.DownloadBlob` | 仅限共享会话引用的内容，见 §4.4.4 |
 | `SessionService.ResolveFiles`、`ReadFile`、`ReadFileBytes` | 仅限共享的会话，且只有对话展示的文件，见 §4.4.6 |
 
+以上所有回答和事件流，以及协作者的写接口返回的会话，都去掉会话工作的文件夹在 A 机器上的位置（`WorkspaceStrategy.worktree_path`、`WorkspaceStep.path`），由入口的拦截器统一处理（[seen.go](../internal/machine/seen.go) `hiddenFromVisitor`）。对话内容本身不改：agent 的回复、命令和工具调用里写出的绝对路径照原样显示。
+
 其余全部拒绝，包括所有写接口、列出文件夹（`ListFiles`）、终端、搜索、导入、迁移、模型账号、`MachineAdminService`、`HerService`、`ScreenService` 和 `/her/console/`。
 
 #### 4.4.3 内核
@@ -387,7 +389,7 @@ message ShareRequest {
 
 **中继因此新增知道的**：谁共享给了谁、哪台机器、不透明的会话 id、角色、连接时间。昵称和头像中心本来就有。标题和内容仍然不经过中继的明文。
 
-**能力通告**：`GetInfoResponse` 增加一个字段说明这个中继是否支持共享。自建中继为否，界面据此隐藏入口并说明原因。
+**能力通告**：`GetInfoResponse` 增加一个字段说明这个中继是否支持共享。自建中继为否。界面在自建中继上仍显示入口，打开后说明协作需要官方服务（`GetStatusResponse.self_hosted`）；官方服务没有开启共享时才隐藏入口。
 
 **托管中心**一侧的改动见 §4.9。
 
@@ -671,7 +673,7 @@ M2 和 M3 可以并行。M6 在 Hermesh Cloud 仓库里，依赖 M3。M7 在一�
 ### 6.5 兼容
 
 23. 旧版本机器：入口提示更新；强行连接握手失败。
-24. 自建中继：入口不出现。
+24. 自建中继：入口照常出现，打开后说明需要官方服务，不发出任何请求。
 
 ### 6.6 托管中心
 

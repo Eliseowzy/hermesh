@@ -189,7 +189,7 @@ private func seenText(_ person: SharePerson, _ p: SessionPresence?) -> String {
 }
 
 /// A row for one person: picture, name, a line under it, and their role.
-private struct PersonRow<Trailing: View>: View {
+struct PersonRow<Trailing: View>: View {
     let person: SharePerson?
     var me = false
     var role = ""
@@ -298,6 +298,15 @@ struct SharePanel: View {
             }
         }
         .accessibilityIdentifier("share-panel")
+        // The page's own is under this sheet.
+        .overlay(alignment: .bottom) {
+            if let t = model.toast {
+                ToastView(toast: t) { model.toast = nil }
+                    .padding(.bottom, 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.smooth(duration: 0.35), value: model.toast)
     }
 
     private var inviteSection: some View {
@@ -498,12 +507,14 @@ struct SharePanel: View {
         }
     }
 
+    /// The last one waiting confirmed, the panel closes: what says so is shown on the page, under it.
     private func approve(_ r: ShareRequest) {
         let name = personName(r.requester)
         run {
             try await model.approveShare(r)
             Haptic.success.play()
             model.show(String(localized: "Shared with \(name)"))
+            if !model.shareRequests(of: sessionID).contains(where: { $0.offerID != r.offerID }) { dismiss() }
         }
     }
 
@@ -606,7 +617,7 @@ struct SharePanel: View {
 }
 
 /// An error already in the app's words.
-private struct ShareProblem: Error {
+struct ShareProblem: Error {
     let text: String
 }
 

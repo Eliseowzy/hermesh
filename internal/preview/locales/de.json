@@ -74,8 +74,6 @@
   "Install %s on %s": "%s auf %s installieren",
   "Update %s on %s": "%s auf %s aktualisieren",
   "Verify %s on %s": "%s auf %s überprüfen",
-  "Enable automatic updates for %s on %s": "Automatische Updates für %s auf %s aktivieren",
-  "Disable automatic updates for %s on %s": "Automatische Updates für %s auf %s deaktivieren",
   "Cancel maintenance of %s on %s": "Wartung von %s auf %s abbrechen",
   "Version: %s": "Version: %s",
   "unknown provider operation": "unbekannte Anbieter-Aktion",

@@ -33,7 +33,6 @@ with tempfile.TemporaryDirectory(prefix="hm-provider-ui-", dir="/private/tmp") a
     ], cwd=home, env=dict(PATH="/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin", HOME=str(home),
                          TMPDIR=str(work), SHELL="/bin/sh", USER="test", HERMESH_PROVIDER_ACCEPTANCE="1",
                          HERMESH_PROVIDER_FIXTURE_BIN=str(binaries),
-                         HERMESH_PROVIDER_PREVIOUS=str(binaries / "previous"),
                          HERMESH_PROVIDER_UI_LIFECYCLE=str(prefix)))
     try:
         for stage in ("install", "update"):

@@ -74,8 +74,6 @@
   "Install %s on %s": "%[2]s に %[1]s をインストール",
   "Update %s on %s": "%[2]s の %[1]s をアップデート",
   "Verify %s on %s": "%[2]s の %[1]s を検証",
-  "Enable automatic updates for %s on %s": "%[2]s で %[1]s の自動アップデートを有効化",
-  "Disable automatic updates for %s on %s": "%[2]s で %[1]s の自動アップデートを無効化",
   "Cancel maintenance of %s on %s": "%[2]s での %[1]s のメンテナンスをキャンセル",
   "Version: %s": "バージョン：%s",
   "unknown provider operation": "不明なプロバイダ操作",

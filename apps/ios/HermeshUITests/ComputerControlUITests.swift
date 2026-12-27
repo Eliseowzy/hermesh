@@ -27,6 +27,14 @@ extension HermeshUITests {
         try XCTContext.runActivity(named: "kept off the local network at first, it starts relayed, says what to allow, and turns direct by itself") { _ in try controlRelayedThenDirect() }
     }
 
+    /// All of it again with the picture sent the way for slow networks (Settings, Optimize for Slow Networks).
+    /// TestIPhone checks that the Mac did send it so.
+    @objc func testComputerControlSlowNetworks() throws {
+        app.launchArguments += ["-screen-slow-networks", "YES"]
+        app.launch() // again, with it on
+        try testComputerControl()
+    }
+
     /// The input the Mac's helper was sent so far, each a JSON object with one member (`button`, `text`, …).
     private func screenInput() throws -> [[String: Any]] {
         let log = try control("screen")["input"] as? String ?? ""

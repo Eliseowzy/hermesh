@@ -35,8 +35,10 @@
     "hidePanel": "サイドパネルを隠す"
   },
   "chat": {
-    "archived": "アーカイブ済み（読み取り専用）：worktree は解放され、変更はブランチに保持されています。",
-    "archivedKept": "アーカイブ済み（読み取り専用）：ローカルファイルのため worktree を保持しています。",
+    "archived": "アーカイブ済み：読み取り専用。",
+    "archivedKept": "ローカルファイルは残しています。",
+    "archivedUncommitted_other": "{{count}} 個のファイルが未コミットです。アーカイブを解除すると元に戻ります。",
+    "archivedOnBranch": "コードはすべてブランチにあります。",
     "unarchive": "アーカイブを解除",
     "log": "会話",
     "failed": "失敗",
@@ -48,6 +50,7 @@
     "importedFrom": "{{agent}} からインポート",
     "earlierOmitted": "これより前の会話は {{agent}} に残っており、ここでは直近 100 ターンを表示しています",
     "forkedCopy": "このセッションは別のプログラムで開かれているため、このメッセージはコピー側で続行されました。ここから先はコピーであり、元のセッションには届きません。",
+    "contextCompacted": "コンテキストを圧縮しました：エージェントはこれまでの会話を要約し、今後はその要約をもとに作業します。以前の細部は参照できなくなる場合があります。",
     "interruptedBy": "{{name}} がこのターンを中断しました",
     "quoteOwn": "自分の発言",
     "quoteAgent": "返信からの引用",
@@ -224,11 +227,14 @@
   },
   "files": {
     "open": "開く",
+    "openPanel": "サイドパネルで開く",
     "copyPath": "パスをコピー",
     "copyRelPath": "相対パスをコピー",
     "save": "「ダウンロード」に保存",
     "saved": "「ダウンロード」に保存しました",
     "revealFinder": "Finder に表示",
+    "revealFinder_win": "エクスプローラーで表示",
+    "revealFinder_linux": "ファイルマネージャーで表示",
     "openBrowser": "ブラウザで開く",
     "refresh": "再読み込み",
     "source": "ソース",
@@ -336,6 +342,37 @@
     "title": "サイドパネル",
     "newTab": "新規タブ"
   },
+  "side": {
+    "title": "サイドチャット",
+    "titleAsked_other": "サイドチャット（質問 {{count}} 件）",
+    "unread": "サイドチャットに新しい回答があります",
+    "readOnly": "閲覧のみ",
+    "readOnlyHint": "サイドチャットはプロジェクトのファイルを読めますが、何も変更しません",
+    "more": "サイドチャットのメニュー",
+    "promote": "独立したセッションにする",
+    "promoted": "独立したセッションにしました",
+    "clear": "サイドチャットを消去",
+    "clearTitle": "このサイドチャットを消去しますか？",
+    "clearBody": "質問と回答は削除され、元に戻せません。メインの会話には影響しません。",
+    "cleared": "サイドチャットを消去しました",
+    "bring": "メインの会話へ",
+    "blankTitle": "会話を止めずに質問できます",
+    "blankBody": "サイドチャットはメインの会話の進み具合を把握し、プロジェクトのファイルも読めますが、何も変更しません。",
+    "askProgress": "今どこまで進んでいますか？",
+    "askChanges": "どこを変更しましたか？",
+    "askRisks": "見落としやリスクはありますか？",
+    "ask": "質問を入力…",
+    "askMore": "続けて質問…",
+    "askQuote": "この部分について質問…",
+    "explain": "この部分を説明してください。",
+    "quoting": "メインの会話のこの部分",
+    "fromSide": "サイドチャットから",
+    "goesThere": "サイドチャットに送信",
+    "mainWaits": "メインの会話があなたを待っています",
+    "switched": "{{agent}} に切り替えました。メインの会話は要約で渡されます",
+    "offline": "{{name}} がオフラインのため、今は質問できません",
+    "needsUpdate": "サイドチャットを使うには {{name}} の Hermesh の更新が必要です"
+  },
   "migration": {
     "waitingTitle": "現在の応答が完了してから「{{name}}」に移動します…",
     "movingTitle": "「{{name}}」に移動中",
@@ -359,5 +396,10 @@
     "dividerSyncAction": "同期する",
     "dividerSyncing": "同期中…",
     "dividerSynced": "ローカル設定を同期済み"
+  },
+  "split": {
+    "close": "ペインを閉じる",
+    "resize": "ペインのサイズを変更",
+    "putAway_other": "幅が足りないため、ほかの {{count}} 個のペインを一時的に隠しました。パネルを閉じると元に戻ります"
   }
 }

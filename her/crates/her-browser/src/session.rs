@@ -3619,6 +3619,12 @@ impl BrowserSession {
             .conn()
             .send_with_timeout(Some(&tab.session), "Page.stopScreencast", json!({}), Duration::from_secs(2))
             .await;
+        // Stopping capture is acknowledged by the browser process. Round-trip through the
+        // renderer too, so console events from the last input arrive before Handoff drops.
+        let _ = self
+            .conn()
+            .send_with_timeout(Some(&tab.session), "Runtime.evaluate", json!({ "expression": "void 0" }), Duration::from_secs(2))
+            .await;
     }
 
     /// Dispatches one remote user mouse, wheel, or keyboard event into an active Live View tab.

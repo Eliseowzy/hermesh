@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 	"unicode/utf16"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -39,7 +40,7 @@ func setup(args []string) error {
 	}
 	free(prov)
 	dir := programDir()
-	schtasks("/End", "/TN", signerTask()) // an older one, still running
+	stopSigner(dir, *user) // an older one, still running
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -74,9 +75,10 @@ func remove(args []string) error {
 	if err := refusals(*user); err != nil && !errors.Is(err, errUAC) {
 		return err
 	}
-	schtasks("/End", "/TN", signerTask())
+	dir := programDir()
+	stopSigner(dir, *user)
 	schtasks("/Delete", "/TN", signerTask(), "/F")
-	return os.RemoveAll(programDir())
+	return os.RemoveAll(dir)
 }
 
 // refusals: this must run elevated, as the user whose signer it sets up
@@ -116,6 +118,89 @@ func signerTask() string {
 		return r
 	}, os.Getenv("USERNAME"))
 	return "Hermesh Signer (" + u + ")"
+}
+
+// stopSigner ends this user's signer task and waits for any signer process
+// of theirs still running from dir to exit: schtasks /End returns before
+// Task Scheduler terminates a windowless GUI process.
+func stopSigner(dir, user string) {
+	schtasks("/End", "/TN", signerTask())
+	terminateSigners(dir, user)
+}
+
+func terminateSigners(dir, user string) {
+	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return
+	}
+	defer windows.CloseHandle(snap)
+	cleanDir := filepath.Clean(dir)
+	self := uint32(os.Getpid())
+	var handles []windows.Handle
+	defer func() {
+		for _, h := range handles {
+			windows.CloseHandle(h)
+		}
+	}()
+	var pe windows.ProcessEntry32
+	pe.Size = uint32(unsafe.Sizeof(pe))
+	for err := windows.Process32First(snap, &pe); err == nil; err = windows.Process32Next(snap, &pe) {
+		if pe.ProcessID == 0 || pe.ProcessID == self {
+			continue
+		}
+		exe := strings.ToLower(windows.UTF16ToString(pe.ExeFile[:]))
+		if !strings.HasPrefix(exe, "hermesh-signer.exe") {
+			continue
+		}
+		h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.PROCESS_TERMINATE|windows.SYNCHRONIZE, false, pe.ProcessID)
+		if err != nil {
+			continue
+		}
+		if !sameSignerProcess(h, cleanDir, user) {
+			windows.CloseHandle(h)
+			continue
+		}
+		_ = windows.TerminateProcess(h, 0)
+		handles = append(handles, h)
+	}
+	for _, h := range handles {
+		_, _ = windows.WaitForSingleObject(h, 5_000)
+	}
+}
+
+func sameSignerProcess(h windows.Handle, cleanDir, user string) bool {
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n := uint32(len(buf))
+	if windows.QueryFullProcessImageName(h, 0, &buf[0], &n) != nil {
+		return false
+	}
+	img := windows.UTF16ToString(buf[:n])
+	base := strings.ToLower(filepath.Base(img))
+	if base != "hermesh-signer.exe" && !strings.HasPrefix(base, "hermesh-signer.exe.old-") {
+		return false
+	}
+	if !samePath(filepath.Dir(img), cleanDir) {
+		return false
+	}
+	if user == "" {
+		return true
+	}
+	var tok windows.Token
+	if windows.OpenProcessToken(h, windows.TOKEN_QUERY, &tok) != nil {
+		return false
+	}
+	defer tok.Close()
+	tu, err := tok.GetTokenUser()
+	return err == nil && tu.User.Sid.String() == user
+}
+
+func samePath(a, b string) bool {
+	if strings.EqualFold(filepath.Clean(a), filepath.Clean(b)) {
+		return true
+	}
+	ia, errA := os.Stat(a)
+	ib, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(ia, ib)
 }
 
 func copySelf(to string) error {

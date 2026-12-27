@@ -2,7 +2,6 @@
   "title": "개요",
   "views": {
     "label": "보기",
-    "live": "실시간",
     "usage": "사용량",
     "limits": "한도"
   },
@@ -73,7 +72,7 @@
     "crashed": "비정상 종료됨",
     "failed": "실패",
     "nothingRuns": "실행 중인 작업 없음",
-    "nothingRunsHint": "에이전트가 작업을 시작하면 여기에 표시되고 연결 맵이 활성화됩니다."
+    "nothingRunsHint": "에이전트가 작업을 시작하면 여기에 표시됩니다."
   },
   "usage": {
     "title": "사용량",

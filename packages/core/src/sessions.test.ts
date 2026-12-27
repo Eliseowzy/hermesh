@@ -39,7 +39,7 @@ import {
   treeMark,
   updatedDate,
 } from "./sessions";
-import { ask, now, progressOf, session } from "./testing";
+import { ask, at, now, progressOf, session } from "./testing";
 
 const ids = (list: Session[]) => list.map((s) => s.sessionId);
 
@@ -212,6 +212,27 @@ describe("session list", () => {
     expect(ids(projects[1].sessions)).toEqual(["a", "c"]);
     expect(sessionSections(all, sessionView({ group: "agent" }), { archived: false, now }).map((s) => s.key)).toEqual(["claude", "codex", "gemini"]);
     expect(sessionSections(all, sessionView({ group: "machine" }), { archived: false, now, machines: ["m2", "m1"] }).map((s) => s.key)).toEqual(["m2", "m1", "m3"]);
+  });
+
+  test("by project, a session at work moves up as its turn starts; sorted by last activity, so does its project", () => {
+    const day = 86400;
+    const going = session("going", SessionStatus.RUNNING, { project: "web", created: -3 * day, updated: -1 });
+    progressOf(going).turnStartedAt = timestampFromDate(at(-300));
+    const all = [
+      session("api1", SessionStatus.IDLE, { project: "api", updated: -5 * day }),
+      session("web1", SessionStatus.IDLE, { project: "web", updated: -day }),
+      session("web2", SessionStatus.IDLE, { project: "web", updated: -10 }), // done after that turn started
+      going,
+    ];
+    const shown = (view: Parameters<typeof sessionView>[0]) => sessionSections(all, sessionView(view), { archived: false, now }).map((s) => [s.key, ...ids(s.sessions)]);
+    expect(shown({ group: "project" })).toEqual([["api", "api1"], ["web", "web2", "going", "web1"]]);
+    expect(shown({ group: "project", sort: "updated" })).toEqual([["web", "web2", "going", "web1"], ["api", "api1"]]);
+    expect(shown({ group: "project", sort: "updated", newestFirst: false })).toEqual([["api", "api1"], ["web", "web1", "going", "web2"]]);
+    expect(shown({ group: "project", sort: "created" })).toEqual([["api", "api1"], ["web", "web2", "web1", "going"]]);
+    // By status, those at work stay by creation.
+    const later = session("later", SessionStatus.RUNNING, { created: -2 * day });
+    progressOf(later).turnStartedAt = timestampFromDate(at(-600));
+    expect(ids(sessionSections([going, later], sessionView(), { archived: false, now })[0].sessions)).toEqual(["later", "going"]);
   });
 
   test("section ＋ target resolves project, machine, agent and Her regardless of sort direction", () => {

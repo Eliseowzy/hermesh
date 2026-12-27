@@ -141,7 +141,6 @@ test("canShowStarPromptNow: enforces trusted-device, UI overlay, attention, and 
     pairingsCount: 0,
     hasSheet: false,
     searching: false,
-    hasScreenPanel: false,
     herWaits: 0,
   };
   assert.equal(canShowStarPromptNow(okBase), true);
@@ -150,7 +149,6 @@ test("canShowStarPromptNow: enforces trusted-device, UI overlay, attention, and 
   assert.equal(canShowStarPromptNow({ ...okBase, pairingsCount: 1 }), false);
   assert.equal(canShowStarPromptNow({ ...okBase, hasSheet: true }), false);
   assert.equal(canShowStarPromptNow({ ...okBase, searching: true }), false);
-  assert.equal(canShowStarPromptNow({ ...okBase, hasScreenPanel: true }), false);
   assert.equal(canShowStarPromptNow({ ...okBase, herWaits: 1 }), false);
 
   // A session waiting on the owner blocks prompting.

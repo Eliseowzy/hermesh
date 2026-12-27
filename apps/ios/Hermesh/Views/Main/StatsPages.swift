@@ -2,6 +2,82 @@ import HermeshProto
 import HermeshSessions
 import SwiftUI
 
+/// "Usage and Limits", from the account menu: what is left of each coding agent's account, which it opens on, and what
+/// was used over a range, under its filters. The two are a control in the bar, beside its cross; on iPhone Duo with its
+/// bars on the side, where the cross is there too, they are the page's title.
+struct UsageLimitsSheet: View {
+    private enum Page { case limits, usage }
+
+    @Environment(AppModel.self) private var model
+    @State private var page = Page.limits
+
+    var body: some View {
+        let stats = model.stats
+        let sideBars = model.verticalBars
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if sideBars { titles }
+                    switch page {
+                    case .limits: LimitsPage()
+                    case .usage: UsagePage()
+                    }
+                }
+                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 40)
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle(sideBars ? Text(verbatim: "") : Text("Usage and Limits"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                CloseButton()
+                if !sideBars {
+                    ToolbarItem(placement: .principal) {
+                        Picker("Usage and Limits", selection: $page.animation(.smooth)) {
+                            Text("Limits").tag(Page.limits)
+                            Text("Usage").tag(Page.usage)
+                        }
+                        .pickerStyle(.segmented)
+                        .fixedSize()
+                        .accessibilityIdentifier("usage-limits-views")
+                    }
+                }
+            }
+            .refreshable {
+                switch page {
+                case .limits: await model.refreshLimits()
+                case .usage: await stats.load(model.api, now: Date())
+                }
+            }
+        }
+        // Usage asks only while it shows, again for each state, and when the counts move (AppModel.workChanged).
+        .task(id: "\(dayKey(model.now)) \(page) \(stats.period) \(stats.filter) \(stats.group)") {
+            stats.shown = page == .usage
+            if stats.shown { await stats.load(model.api, now: Date()) }
+        }
+        .onDisappear { stats.shown = false }
+    }
+
+    /// The two pages' names as the title, the one that shows in full: at the cards' edge, as Sessions' title on Duo.
+    private var titles: some View {
+        HStack(spacing: 20) {
+            title("Limits", .limits)
+            title("Usage", .usage)
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private func title(_ name: LocalizedStringKey, _ to: Page) -> some View {
+        Button { withAnimation(.smooth) { page = to } } label: {
+            Text(name).font(.title.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                .foregroundStyle(page == to ? .primary : .tertiary)
+                .frame(minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(page == to ? .isSelected : [])
+        .accessibilityIdentifier(to == .limits ? "limits-title" : "usage-title")
+    }
+}
+
 // MARK: Usage
 
 /// How the page is looked at, in one row (the range, what the bars are in parts of, and the button the filters are

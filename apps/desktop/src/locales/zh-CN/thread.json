@@ -128,6 +128,7 @@
     "find": "搜索模型或 Agent",
     "noMatch": "没有匹配的模型",
     "none": "{{machine}} 上还没有能用的模型",
+    "noneForAgent": "{{agent}} 还没有能用的模型",
     "thinking": "推理强度",
     "noThinking": "{{model}} 没有可调的强度",
     "thinkingChanged": "{{model}} 没有「{{from}}」档，推理强度改为「{{to}}」",
@@ -151,10 +152,13 @@
     "continueSummary": "文件改动已保留。{{to}} 会根据本次对话的摘要继续任务。",
     "continueBackground": "{{from}} 中运行的后台任务会停止。",
     "continueTask": "继续刚才中断的任务。",
+    "switchedProvider": "已切换到 {{to}}，下一条消息会摘要交接 {{from}} 的对话",
     "switchProviderTitle": "切换到 {{to}}？",
-    "switchProviderMessage": "当前工作区的文件改动会完整保留；下一条消息会将与 {{from}} 的历史对话按摘要交接给 {{to}}（不包含完整的工具原始输出）。",
     "switchProviderBgMessage": "当前工作区的文件改动会完整保留；下一条消息将停止 {{from}} 运行中的后台任务，并将历史对话按摘要交接给 {{to}}。",
-    "switchProviderConfirm": "切换到 {{to}}"
+    "switchProviderConfirm": "切换到 {{to}}",
+    "switchAgent": "切换 Agent（{{n}}）",
+    "currentAgent": "当前",
+    "modelCount_other": "{{count}} 个模型"
   },
   "composer": {
     "placeholder": "继续追问、中途引导（Steer）或加入排队队列…",
@@ -186,6 +190,7 @@
     "held": "队列已暂停",
     "resume": "恢复队列",
     "steerNow": "立即插入引导",
+    "retrySteer": "已请求插入，重试",
     "moveUp": "上移",
     "edit": "编辑",
     "save": "保存",

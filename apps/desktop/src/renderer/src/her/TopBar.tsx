@@ -13,6 +13,7 @@ import { useHer } from "./context";
 import { menuKeys } from "./menus";
 import { openRemoteDesktop } from "../screen/ScreenPanel";
 import { canShowRemoteDesktopInMenu } from "../screenModel";
+import { ClosePane, PaneTitle, useOtherWindows } from "../split/pane";
 import { useStore } from "../store";
 
 /**
@@ -33,6 +34,7 @@ export function TopBar({ view, task, greet = false, onGreetEnd }: { view?: Sessi
   const busy = task ? !!(view?.live || (view && runningAgents(view).length > 0)) : bot ? botWorking(bot) : false;
   return (
     <div className="ctool drag her-head">
+      {task && <PaneTitle s={task} running={busy} />}
       <div className="her-id">
         {bot ? (
           <button className="her-id-av" title={label} aria-label={label} aria-pressed={!!panel} data-testid="her-avatar" onClick={() => her.setPanel(panel ? null : { kind: "settings" })}>
@@ -51,6 +53,7 @@ export function TopBar({ view, task, greet = false, onGreetEnd }: { view?: Sessi
       )}
       {bot && <ProgressButton view={view} task={task} />}
       <MoreMenu task={task} />
+      <ClosePane />
     </div>
   );
 }
@@ -138,6 +141,7 @@ function MoreMenu({ task }: { task?: Session }) {
   const her = useHer();
   const menu = useMenu("right");
   const m = her.machine;
+  const { ownWindow, mainWindow } = useOtherWindows(task?.sessionId ?? "");
   const canRemote = canShowRemoteDesktopInMenu(m, Boolean(st.status?.initialized) && !st.status?.machineOnly);
   const archived = task?.status === SessionStatus.ARCHIVED;
   const archivable = task ? archived || canArchive(st, task) : false;
@@ -149,6 +153,13 @@ function MoreMenu({ task }: { task?: Session }) {
       </button>
       {menu.open && (
         <div {...menu.props(t("her:page.more"))}>
+          {task && (ownWindow || mainWindow) && (
+            <>
+              {ownWindow && <Item icon="ext" onClick={() => (menu.close(), ownWindow())}>{t("common:sessionMenu.openInWindow")}</Item>}
+              {mainWindow && <Item icon="ext" onClick={() => (menu.close(), mainWindow())}>{t("common:sessionMenu.openInMain")}</Item>}
+              <div className="msep" role="separator" />
+            </>
+          )}
           {canRemote && (
             <>
               <Item icon="display" onClick={() => (menu.close(), openRemoteDesktop(st, m.machineId))}>

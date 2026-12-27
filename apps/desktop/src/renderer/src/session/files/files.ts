@@ -12,6 +12,10 @@ export type FilesHome = {
   session: string;
   machine: string;
   local: boolean;
+  /** Its machine runs Windows, whose paths begin with a drive. */
+  windows: boolean;
+  /** On this computer, whose hermeshd says a path outside the folder is outside only when something is there. */
+  outsideChecked: boolean;
   online?: boolean;
   machineName?: string;
   /** Another owner's, shared with this one: only the files its conversation shows open (docs/collaboration.md §4.4.6). */

@@ -38,6 +38,12 @@ func runGitCmd(t *testing.T, dir string, args ...string) string {
 
 func setupTwoMachineE2E(t *testing.T) (o *Owner, machA, machB *machine.Machine, repoA, repoB string) {
 	t.Helper()
+	d, machA, machB, repoA, repoB := setupTwoMachines(t, relay.Config{})
+	return d.owner(), machA, machB, repoA, repoB
+}
+
+func setupTwoMachines(t *testing.T, cfg relay.Config) (d *Device, machA, machB *machine.Machine, repoA, repoB string) {
+	t.Helper()
 	dir := t.TempDir()
 
 	// Shared bare origin + two local clones (simulating Mac + Cloud VPS).
@@ -99,7 +105,8 @@ func setupTwoMachineE2E(t *testing.T) (o *Owner, machA, machB *machine.Machine, 
 		t.Fatal(err)
 	}
 
-	rs, err := relay.New(relay.Config{Backend: st})
+	cfg.Backend = st
+	rs, err := relay.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,12 +158,12 @@ func setupTwoMachineE2E(t *testing.T) (o *Owner, machA, machB *machine.Machine, 
 	machA = startMachine("mac-local", repoA)
 	machB = startMachine("cloud-vps", repoB)
 
-	d, err := Open(Config{DataDir: filepath.Join(dir, "owner"), NoLocalMachine: true})
+	d, err = Open(Config{DataDir: filepath.Join(dir, "owner"), NoLocalMachine: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	o = d.owner()
+	o := d.owner()
 	if err := o.saveIdentity(ownerID, srv.URL, rootPub, chain, devKey, devCert, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +182,7 @@ func setupTwoMachineE2E(t *testing.T) (o *Owner, machA, machB *machine.Machine, 
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return o, machA, machB, repoA, repoB
+	return d, machA, machB, repoA, repoB
 }
 
 func waitOwnerSessionIdle(t *testing.T, m *machine.Machine, sid string) *sessionv1.SessionProjection {

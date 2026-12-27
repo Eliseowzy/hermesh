@@ -15,6 +15,8 @@ public enum Need: Hashable, Identifiable, Sendable {
     case pairing(String)
     /// Someone asks to observe a session this device shared (docs/collaboration.md §3.1), by the offer's id.
     case shareRequest(String)
+    /// Someone asks to see a session shared as a web page (docs/session-web-share.md), by their id on its list.
+    case pageAsk(String)
     /// A session has collaborator messages waiting for the owner (docs/collaboration-collaborator.md §3.5).
     case proposals(String)
     /// An invite to observe someone's session, sent to this account's email address (§4.10), by the offer's id.
@@ -38,6 +40,7 @@ public enum Need: Hashable, Identifiable, Sendable {
         case .question(let id): "q:" + id
         case .pairing(let code): "p:" + code
         case .shareRequest(let id): "sr:" + id
+        case .pageAsk(let id): "pa:" + id
         case .proposals(let id): "pr:" + id
         case .shareInvite(let id): "si:" + id
         case .failed(let id): "f:" + id
@@ -54,7 +57,7 @@ public enum Need: Hashable, Identifiable, Sendable {
 /// What needs the owner, the most pressing first: someone or something that
 /// waits (questions, the latest first; then requests to connect, then people
 /// asking to observe or inviting this owner to), what went wrong, then reminders.
-public func needs(team: TeamState, pairings: [String], shareRequests: [String] = [], shareInvites: [String] = [], expiring: [String],
+public func needs(team: TeamState, pairings: [String], shareRequests: [String] = [], pageAsks: [String] = [], shareInvites: [String] = [], expiring: [String],
                   guide: Bool, herOff: Bool, notificationsOff: Bool, onlyInUse: Bool = false, secondDevice: Bool) -> [Need] {
     var seenProposals: Set<String> = []
     let proposed = (team.waiting + team.running + team.failed + team.finished)
@@ -62,6 +65,7 @@ public func needs(team: TeamState, pairings: [String], shareRequests: [String] =
         .sorted { $0.updatedDate > $1.updatedDate }
         .map { Need.proposals($0.sessionID) }
     return team.waiting.map { .question($0.sessionID) } + pairings.map(Need.pairing) + shareRequests.map(Need.shareRequest)
+        + pageAsks.map(Need.pageAsk)
         + proposed + shareInvites.map(Need.shareInvite) + team.failed.map { .failed($0.sessionID) }
         + expiring.map(Need.expiring) + (guide ? [.guide] : []) + (herOff ? [.herOff] : [])
         + (notificationsOff ? [.notificationsOff] : []) + (onlyInUse ? [.onlyInUse] : []) + (secondDevice ? [.secondDevice] : [])

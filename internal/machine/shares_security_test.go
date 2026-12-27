@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	identityv1 "github.com/hermeshai/hermesh/gen/go/hermesh/identity/v1"
@@ -983,5 +985,136 @@ func TestSecurityK8_InPlaceGetDiffDoesNotLeakSwitchedBranchWorkingTree(t *testin
 	}
 	if strings.Contains(diffDetached.GetDiff(), "secret.txt") || strings.Contains(diffDetached.GetDiff(), "PRIVATE_BRANCH_SECRET_PAYLOAD_K8") {
 		t.Fatalf("GetDiff(Turn: 0) leaked detached-HEAD uncommitted file: %q", diffDetached.GetDiff())
+	}
+}
+
+// A visitor is never told where the owner keeps things on their machine: no
+// answer or stream names the project's folder or the session's worktree,
+// whichever way the session works. The owner's own devices still get both.
+func TestSecurityVisitorIsNotToldTheOwnersFolders(t *testing.T) {
+	for _, mode := range []identityv1.Workspace{identityv1.Workspace_WORKSPACE_WORKTREE, identityv1.Workspace_WORKSPACE_IN_PLACE} {
+		t.Run(mode.String(), func(t *testing.T) {
+			w := newShareWorld(t, nil)
+			repo := testRepo(t)
+			if err := w.n.st.PutProject(Project{ID: "private-home", Path: repo, Workspace: mode}); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.e.SyncWorkspace("private-home", repo, "", mode, "", nil); err != nil {
+				t.Fatal(err)
+			}
+			started, err := w.owner().session.StartSession(bg, &sessionv1.StartSessionRequest{
+				ProjectId:      "private-home",
+				ModelSelection: &sessionv1.ModelSelection{InstanceId: "fake"},
+				InitialPrompt:  "write public.txt hello\nsay done",
+				Workspace:      &sessionv1.WorkspaceStrategy{Mode: mode},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := started.GetSession().GetSessionId()
+			w.wait(id, idle)
+
+			// folders are the places on the owner's machine the session is about.
+			folders := func(p *sessionv1.SessionProjection) (out []string) {
+				if f := p.GetSession().GetWorkspaceStrategy().GetWorktreePath(); f != "" {
+					out = append(out, f)
+				}
+				for _, it := range p.GetItems() {
+					if f := it.GetWorkspace().GetPath(); f != "" {
+						out = append(out, f)
+					}
+				}
+				return out
+			}
+			owned, err := w.owner().session.GetSession(bg, &sessionv1.GetSessionRequest{SessionId: id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			private := folders(owned.GetProjection())
+			if len(private) == 0 {
+				t.Fatal("the owner's device is not told the session's folder")
+			}
+			private = append(private, repo)
+			check := func(what string, m proto.Message, err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatalf("%s: %v", what, err)
+				}
+				b, err := protojson.Marshal(m)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, f := range private {
+					if strings.Contains(string(b), f) {
+						t.Errorf("%s tells a visitor of %s: %s", what, f, b)
+					}
+				}
+			}
+
+			sh := w.shareAs("sh_folders", id, directCollab, 1)
+			w.hold(sh)
+			v := w.mustVisit(sh)
+
+			got, err := v.session.GetSession(bg, &sessionv1.GetSessionRequest{SessionId: id})
+			check("GetSession", got, err)
+			// The rest of the step stays: the visitor sees where the work happens in the project.
+			if !slices.ContainsFunc(got.GetProjection().GetItems(), func(it *sessionv1.TurnItem) bool {
+				return it.GetWorkspace().GetMode() == mode && it.GetWorkspace().GetBranch() != ""
+			}) {
+				t.Error("the visitor no longer sees the workspace step")
+			}
+			list, err := v.session.ListSessions(bg, &sessionv1.ListSessionsRequest{})
+			check("ListSessions", list, err)
+			files, err := v.session.ResolveFiles(bg, &sessionv1.ResolveFilesRequest{SessionId: id, Paths: []string{"public.txt"}})
+			check("ResolveFiles", files, err)
+
+			ctx, cancel := context.WithTimeout(bg, 10*time.Second)
+			defer cancel()
+			watch, err := v.machine.Watch(ctx, &machinev1.WatchRequest{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !watch.Receive() {
+				t.Fatal(watch.Err())
+			}
+			check("Watch", watch.Msg(), nil)
+
+			// The history again from its start, then a new turn as it happens.
+			events, err := v.session.SubscribeSession(ctx, &sessionv1.SubscribeSessionRequest{SessionId: id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			sent, err := v.send(id, "say from zhou")
+			check("DispatchMessage", sent, err)
+			steps, sessions := 0, 0
+			for events.Receive() {
+				ev := events.Msg()
+				check("SubscribeSession "+ev.Type, ev, nil)
+				if ev.GetItem().GetWorkspace() != nil {
+					steps++
+				}
+				if ev.GetSession() != nil {
+					sessions++
+				}
+				if ev.Type == "run.completed" && ev.GetRun().GetRunId() == sent.GetRun().GetRunId() {
+					break
+				}
+			}
+			if err := events.Err(); err != nil {
+				t.Fatal(err)
+			}
+			if steps == 0 || sessions == 0 {
+				t.Errorf("the stream carried %d workspace steps and %d sessions, want some of each", steps, sessions)
+			}
+
+			// What a visitor is not told is hidden from their copy alone.
+			after, err := w.owner().session.GetSession(bg, &sessionv1.GetSessionRequest{SessionId: id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if now := folders(after.GetProjection()); !slices.Equal(now, private[:len(private)-1]) {
+				t.Errorf("the owner's device is now told %v, before %v", now, private[:len(private)-1])
+			}
+		})
 	}
 }

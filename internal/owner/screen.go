@@ -37,10 +37,11 @@ import (
 // what the machine reports and the connection's state to the app; the
 // owner's input from it. The session lasts as long as that connection.
 //
-//	GET /screen/<machine_id>?name=<this device>&pointer=<0|1>
+//	GET /screen/<machine_id>?name=<this device>&pointer=<0|1>&flow=<0|1>
 //	Upgrade: hermesh-screen
 //
-// To the app: KindVideo (a frame), KindState (a ScreenEvent), KindStatus
+// To the app: KindVideo (a frame) or, with flow and a machine that sends it,
+// KindFlow (a message for ScreenCanvas.swift), KindState (a ScreenEvent), KindStatus
 // (screenStatus as JSON). From the app: KindInput and KindMove (an Input),
 // KindKeyframe (it can't show the frames it has).
 //
@@ -446,7 +447,12 @@ func (d *Device) serveScreen(w http.ResponseWriter, r *http.Request) {
 			candidates = screenCall(o, machineID, screenv1connect.ScreenServiceClient.Candidates)
 		}
 	})
+	var message func([]byte)
+	if q.Get("flow") == "1" {
+		message = func(b []byte) { send(screen.KindFlow, b) }
+	}
 	v, err := screen.Dial(ctx, screen.ViewerConfig{
+		Message: message,
 		Log:     o.log,
 		Connect: screenCall(o, machineID, screenv1connect.ScreenServiceClient.Connect), Candidates: candidates,
 		Name: q.Get("name"), Pointer: q.Get("pointer") != "0", Servers: o.screenServers(ctx), Fresh: o.screenServers, NoRelay: o.iceServers.Doubt,

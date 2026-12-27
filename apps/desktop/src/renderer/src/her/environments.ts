@@ -15,9 +15,40 @@ export function environments<M extends Env>(machines: M[]): M[] {
 /** Reached now: this Mac in process, another machine while it is online. */
 export const reachable = (m: Pick<Machine, "local" | "online">) => m.local || m.online;
 
-/** The environment to show: the one remembered while it is one, else the first. */
-export function pickEnvironment<M extends Env>(envs: M[], remembered: string | undefined): M | undefined {
-  return envs.find((m) => m.machineId === remembered) ?? envs[0];
+/**
+ * The environment to show: the one remembered while it is one and reached, else the first reached one, else the
+ * remembered one (offline, to say so) or the first. A remembered environment that went offline must not hold the
+ * page: Her runs elsewhere and the owner cannot get to her there. One the owner picked just now (`explicit`) is
+ * shown as picked, offline too: the page says so.
+ */
+export function pickEnvironment<M extends Env>(envs: M[], remembered: string | undefined, explicit = false): M | undefined {
+  const pick = remembered ? envs.find((m) => m.machineId === remembered) : undefined;
+  if (pick && (explicit || reachable(pick))) return pick;
+  return envs.find(reachable) ?? pick ?? envs[0];
+}
+
+/**
+ * Whether Her's environment menu (`EnvPlace`) is shown on her page: never on a task conversation;
+ * shown when Her runs on two or more machines, or when the current environment is unreachable
+ * (offline) so a single offline environment still offers a way out ("Add environment…"). A single
+ * reachable machine stays uncluttered.
+ */
+export function showEnvPlace(
+  envs: readonly Pick<Machine, "local" | "online">[],
+  current: Pick<Machine, "local" | "online"> | undefined,
+  conversation?: string,
+): boolean {
+  if (conversation || !current || envs.length === 0) return false;
+  return envs.length >= 2 || !reachable(current);
+}
+
+/** Whether the uncached status view (`EnvStatus`) offers the environment menu as a way out. */
+export function showEnvStatusPlace(
+  envs: readonly Pick<Machine, "local" | "online">[],
+  current: Pick<Machine, "local" | "online" | "lastSeen" | "her">,
+  isTask = false,
+): boolean {
+  return !isTask && envState(current).kind === "offline" && showEnvPlace(envs, current);
 }
 
 /** Unread messages and approvals, over an environment's assistants (her counts them). */

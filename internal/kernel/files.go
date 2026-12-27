@@ -8,6 +8,8 @@ import (
 	"errors"
 	"html"
 	"io"
+	"io/fs"
+	"maps"
 	"mime"
 	"net/http"
 	"net/url"
@@ -17,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"unicode"
 	"unicode/utf8"
 
@@ -413,9 +416,8 @@ func (e *Engine) resolveFilesIn(ctx context.Context, s *filesScope, paths []stri
 	found := map[string]vcs.TreeEntry{}
 	foundDirs := map[string]bool{}
 	if s.tree != "" && len(lookups) > 0 {
-		got, _ := vcs.TreeEntries(ctx, s.gitDir, s.tree, lookups)
-		for _, x := range got {
-			found[x.Path] = x
+		found, _ = vcs.TreeLookup(ctx, s.gitDir, s.tree, lookups)
+		for _, x := range found {
 			if x.Type == "tree" {
 				foundDirs[x.Path] = true
 			}
@@ -427,6 +429,7 @@ func (e *Engine) resolveFilesIn(ctx context.Context, s *filesScope, paths []stri
 			}
 		}
 	}
+	nameFiles(ctx, s, out.Files, rels, inside, found, foundDirs)
 	for i, f := range out.Files {
 		if !inside[i] {
 			if s.readsKept() {
@@ -444,11 +447,18 @@ func (e *Engine) resolveFilesIn(ctx context.Context, s *filesScope, paths []stri
 			if !s.owner {
 				continue
 			}
+			// A share a reply names is not asked for: Windows would sign in to its server.
+			if strings.HasPrefix(filepath.ToSlash(f.Path), "//") {
+				continue
+			}
 			if real, size, ok := outsideReadable(f.Path); ok {
 				f.Kind, f.Size = sessionv1.FileRefKind_FILE_REF_KIND_FILE, uint64(size)
 				if isHTMLExt(f.Path) {
 					f.Title = extractHTMLTitle(readHeadBytes(real, maxHTMLTitleRead))
 				}
+			} else if _, err := os.Stat(f.Path); errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+				// Told to the owner alone: to others, whatever is outside is outside.
+				f.Kind = sessionv1.FileRefKind_FILE_REF_KIND_MISSING
 			}
 			continue
 		}
@@ -504,6 +514,70 @@ func (e *Engine) resolveFilesIn(ctx context.Context, s *filesScope, paths []stri
 		}
 	}
 	return out, nil
+}
+
+// namedLikeFile: a file's name as a reply shortens a path to, alone or with its last folders. Not a
+// path from somewhere (`./`, `~/`), a hidden file, or a name (`config.toml`) as often a program's
+// own, in the person's home.
+func namedLikeFile(asked string) bool {
+	if strings.HasPrefix(asked, "./") || strings.HasPrefix(asked, "../") || strings.HasPrefix(asked, "~") || strings.ContainsAny(asked, `\:`) || path.IsAbs(asked) {
+		return false
+	}
+	switch asked {
+	case "config.toml", "config.json", "config.yaml", "config.yml", "settings.json":
+		return false
+	}
+	base := path.Base(asked)
+	ext := strings.TrimPrefix(path.Ext(base), ".")
+	return base[0] != '.' && len(ext) > 0 && len(ext) <= 16 && !strings.HasSuffix(asked, "/") &&
+		strings.Trim(ext, "abcdefghijklmnopqrstuvwxyz0123456789") == "" && strings.Trim(ext, "0123456789") != ""
+}
+
+// nameFiles puts the owner's paths that are not there, but are how a reply shortens the name of the
+// one file that ends so, at that file: rels, and what is found of the turn's tree, then say where it is.
+func nameFiles(ctx context.Context, s *filesScope, files []*sessionv1.ResolvedFile, rels []string, inside []bool, found map[string]vcs.TreeEntry, foundDirs map[string]bool) {
+	if !s.owner || s.gitDir == "" || s.runID == "" || s.tree == "" && s.gone {
+		return
+	}
+	var ask []string
+	at := map[string][]int{}
+	for i, f := range files {
+		asked := strings.TrimSpace(f.Asked)
+		if !inside[i] || !namedLikeFile(asked) || foundDirs[s.prefix+rels[i]] {
+			continue
+		}
+		if _, ok := found[s.prefix+rels[i]]; ok {
+			continue
+		}
+		if _, _, err := s.now(ctx, rels[i]); !errors.Is(err, errFileMissing) {
+			continue
+		}
+		if at[rels[i]] == nil {
+			ask = append(ask, rels[i])
+		}
+		at[rels[i]] = append(at[rels[i]], i)
+	}
+	if len(ask) == 0 {
+		return
+	}
+	dir, prefix := s.gitDir, s.prefix
+	if s.tree == "" {
+		dir, prefix = s.folder, ""
+	}
+	named, err := vcs.FindNamed(ctx, dir, s.tree, prefix, ask)
+	if err != nil || len(named) == 0 {
+		return
+	}
+	if s.tree != "" {
+		got, _ := vcs.TreeLookup(ctx, s.gitDir, s.tree, slices.Collect(maps.Values(named)))
+		maps.Copy(found, got)
+	}
+	for asked, name := range named {
+		for _, i := range at[asked] {
+			rels[i] = strings.TrimPrefix(name, prefix)
+			files[i].Path = filepath.Join(s.folder, filepath.FromSlash(rels[i]))
+		}
+	}
 }
 
 func (e *Engine) ListFiles(ctx context.Context, p *Principal, req *sessionv1.ListFilesRequest) (*sessionv1.ListFilesResponse, error) {

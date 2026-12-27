@@ -3,7 +3,8 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { createClient } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-node";
 import { ShareRole } from "@hermesh/proto/identity";
-import { LocalService, SharingSchema, WatchResponseSchema, type Sharing } from "@hermesh/proto/local";
+import { LocalService, PublishedSessionsSchema, SharingSchema, WatchResponseSchema, type Sharing } from "@hermesh/proto/local";
+import { PublishMode, PublishedViewerState, PublishedSessionSchema, type PublishedSession } from "@hermesh/proto/publish";
 import { SessionService } from "@hermesh/proto/session";
 import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
@@ -12,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { answerMenu, fixture, launch, openWork, snap } from "./app";
 
-// The share panel (docs/collaboration.md §3.1). Sharing needs a center of many owners, which the fixture's relay is
+// The share panel (docs/collaboration.md §3.1), and the one of a session shared as a web page (docs/session-web-share.md §5.4). Sharing needs a center of many owners, which the fixture's relay is
 // not: the app talks to its hermeshd through a stand-in that adds sharing to what hermeshd says, and answers
 // the calls that change it.
 
@@ -20,7 +21,11 @@ type Call = { method: string; req: Record<string, unknown> };
 type Methods = typeof LocalService.method;
 type Answers = { [M in keyof Methods]?: (req: MessageShape<Methods[M]["input"]>) => MessageInitShape<Methods[M]["output"]> | Promise<MessageInitShape<Methods[M]["output"]>> };
 
-async function sharingWorld(init: MessageInitShape<typeof SharingSchema>) {
+async function sharingWorld(init: MessageInitShape<typeof SharingSchema>, page?: MessageInitShape<typeof PublishedSessionSchema>) {
+  const pages: PublishedSession[] = page ? [create(PublishedSessionSchema, page)] : [];
+  const published = () => create(PublishedSessionsSchema, { available: true, sessions: pages });
+  const viewer = (id: string) => pages[0].viewers.find((v) => v.viewerId === id)!;
+  const refuse: { code?: string } = {};
   const state: Sharing = create(SharingSchema, { available: true, accountName: "yipengfei", byEmail: true, ...init });
   const calls: Call[] = [];
   const watches = new Set<http.ServerResponse>();
@@ -30,7 +35,7 @@ async function sharingWorld(init: MessageInitShape<typeof SharingSchema>) {
     head.writeUInt32BE(b.length, 1);
     return Buffer.concat([head, b]);
   };
-  const changed = () => watches.forEach((w) => w.write(frame({ sharing: state })));
+  const changed = () => watches.forEach((w) => w.write(frame({ sharing: state, publishedSessions: published() })));
   /** Held, a confirmation waits as the signer's window does. */
   let hold: Promise<void> | undefined;
 
@@ -61,6 +66,32 @@ async function sharingWorld(init: MessageInitShape<typeof SharingSchema>) {
       state.shares = state.shares.filter((x) => x.shareId !== r.shareId);
       return {};
     },
+    publishSession: (r) => {
+      const was = pages[0];
+      pages[0] = create(PublishedSessionSchema, { ...(was ?? { publishId: "p-1", url: "https://hermesh.io/share/kQ3vN8xT2mLw", sessionId: r.sessionId, mode: r.mode }), turnCount: 99, capturedAt: timestampFromMs(Date.now()) });
+      return { session: pages[0] };
+    },
+    unpublishSession: () => {
+      pages.length = 0;
+      return {};
+    },
+    setPublishedSessionMode: (r) => {
+      pages[0].mode = r.mode;
+      if (r.mode === PublishMode.PUBLIC) pages[0].viewers = pages[0].viewers.filter((v) => v.state !== PublishedViewerState.ASKED);
+      return {};
+    },
+    addPublishedSessionViewer: (r) => {
+      pages[0].viewers.push(create(PublishedSessionSchema, { viewers: [{ viewerId: `v-${r.email}`, state: PublishedViewerState.ADDED, email: r.email }] }).viewers[0]);
+      return { notMailed: r.email.startsWith("nomail") };
+    },
+    removePublishedSessionViewer: (r) => {
+      pages[0].viewers = pages[0].viewers.filter((v) => v.viewerId !== r.viewerId);
+      return {};
+    },
+    answerPublishedSessionRequest: (r) => {
+      viewer(r.viewerId).state = r.allow ? PublishedViewerState.ADDED : PublishedViewerState.DECLINED;
+      return {};
+    },
     setAccountName: (r) => {
       state.accountName = r.name;
       return {};
@@ -74,6 +105,10 @@ async function sharingWorld(init: MessageInitShape<typeof SharingSchema>) {
     const name = req.url!.slice(req.url!.lastIndexOf("/") + 1);
     const method = (name[0].toLowerCase() + name.slice(1)) as keyof Methods;
     const answer = answers[method] as ((req: unknown) => Record<string, unknown> | Promise<Record<string, unknown>>) | undefined;
+    if (answer && refuse.code) {
+      res.writeHead(429, { "content-type": "application/json" }).end(JSON.stringify({ code: refuse.code, message: "refused" }));
+      return;
+    }
     if (answer) {
       const { input, output } = LocalService.method[method] as { input: DescMessage; output: DescMessage };
       const r = fromBinary(input, body) as unknown as Record<string, unknown>;
@@ -101,6 +136,7 @@ async function sharingWorld(init: MessageInitShape<typeof SharingSchema>) {
           }
           const m = fromBinary(WatchResponseSchema, one.subarray(5));
           if (m.reset || m.sharing) m.sharing = state;
+          if (m.reset || m.publishedSessions) m.publishedSessions = published();
           res.write(frame(m));
           watches.add(res);
         }
@@ -121,6 +157,8 @@ async function sharingWorld(init: MessageInitShape<typeof SharingSchema>) {
   return {
     socket,
     state,
+    pages,
+    refuse,
     calls,
     /** Says the state again, after a test changed it. */
     changed,
@@ -407,6 +445,175 @@ test("a shared session deleted or archived: its owner is told who loses it, thos
     await expect(note).toHaveCount(0);
   } finally {
     await api.updateSession({ sessionId, hasArchived: true, archived: false });
+    await app.close();
+    w.close();
+  }
+});
+
+test("on the owner's own server both entries say what they need", async () => {
+  // The fixture's own hermeshd, whose relay is self-hosted: nothing stands in for it.
+  const { app, page } = await launch();
+  try {
+    await openWork(app, page);
+    const note = page.getByTestId("official-only");
+    for (const [entry, heading, words] of [["publish", "分享需要官方服务", "服务器能读取"], ["share", "邀请协作需要官方服务", "端到端加密"]]) {
+      await answerMenu(app, entry);
+      await page.locator(".srow").filter({ hasText: title }).first().click({ button: "right" });
+      await expect(note.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+      await expect(note).toContainText(words);
+      await expect(note.getByTestId("official-learn")).toBeVisible();
+      await snap(page, `own-server-${entry}`);
+      await note.getByRole("button", { name: "好", exact: true }).click();
+      await expect(note).toHaveCount(0);
+    }
+    // The header's menu has them too.
+    await page.locator(".srow").filter({ hasText: title }).first().click();
+    await page.getByRole("button", { name: "更多操作" }).last().click();
+    await expect(page.getByRole("menuitem", { name: "邀请协作…" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "分享…" })).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});
+
+/** The panel of a session's web page, from the session's menu in the sidebar. */
+async function openPagePanel(page: Page) {
+  await page.locator(".srow").filter({ hasText: title }).first().click({ button: "right" });
+  return page.getByTestId("publish-panel");
+}
+
+test("a session shared as a web page: made, its people, everyone, and stopped", async () => {
+  const w = await sharingWorld({});
+  const { app, page } = await launch(w.socket);
+  try {
+    await openWork(app, page);
+    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async (s: string) => void Object.assign(window, { copied: s }) } }));
+    await page.locator(".srow").filter({ hasText: title }).first().click();
+    await expect(page.getByTestId("publish-chip")).toHaveCount(0);
+    await answerMenu(app, "publish");
+    const panel = await openPagePanel(page);
+
+    // What it means is said before anything leaves this computer.
+    await expect(panel.getByRole("heading", { name: "分享", exact: true })).toBeVisible();
+    const notice = panel.getByTestId("publish-notice");
+    await expect(notice).toContainText("会话内容会保存到 Hermesh 服务器");
+    await expect(notice).toContainText("名单里的人能查看，Hermesh 服务器也能读取。");
+    await panel.getByTestId("publish-public").click();
+    await expect(notice).toContainText("有链接的任何人都能查看");
+    await panel.getByTestId("publish-people").click();
+    await snap(page, "publish-new");
+    expect(w.calls).toEqual([]);
+
+    // Refused by the center: said in the app's words, and still there to try again.
+    w.refuse.code = "resource_exhausted";
+    await panel.getByTestId("publish-create").click();
+    await expect(panel).toContainText("分享的内容超出上限。");
+    w.refuse.code = undefined;
+    await panel.getByTestId("publish-create").click();
+    await expect(panel.getByTestId("publish-url")).toHaveText("hermesh.io/share/kQ3vN8xT2mLw");
+    await expect(page.getByText("链接已创建并拷贝")).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe("https://hermesh.io/share/kQ3vN8xT2mLw");
+    expect(w.calls[0]).toMatchObject({ method: "publishSession", req: { sessionId, mode: PublishMode.PEOPLE } });
+    await expect(panel.getByTestId("publish-newer")).toHaveCount(1); // the stand-in's count is not the session's
+
+    await panel.getByTestId("publish-email").fill("linxia@example.com");
+    await panel.getByTestId("publish-email").press("Enter");
+    await expect(page.getByText("已添加，并发送邮件到 linxia@example.com")).toBeVisible();
+    await expect(panel.getByTestId("publish-viewer")).toContainText("还没有打开过");
+    expect(w.calls.at(-1)?.req).toMatchObject({ publishId: "p-1", email: "linxia@example.com", locale: "zh" });
+    await panel.getByTestId("publish-email").fill("nomail@example.com");
+    await panel.getByTestId("publish-add").click();
+    await expect(page.getByText("请把链接发给对方")).toBeVisible();
+    await panel.getByTestId("publish-remove").last().click();
+    await expect(panel.getByTestId("publish-viewer")).toHaveCount(1);
+
+    // Everyone only once confirmed; back again at once, with the list kept.
+    await panel.getByTestId("publish-public").click();
+    const confirm = page.getByTestId("publish-confirm");
+    await expect(confirm).toContainText("让所有人都能查看？");
+    await confirm.getByRole("button", { name: "取消" }).click();
+    expect(w.pages[0].mode).toBe(PublishMode.PEOPLE);
+    await panel.getByTestId("publish-public").click();
+    await page.getByTestId("publish-confirm-go").click();
+    await expect(panel).toContainText("名单里的 1 人已保留");
+    await snap(page, "publish-public");
+    await panel.getByTestId("publish-people").click();
+    await expect(panel.getByTestId("publish-viewer")).toHaveCount(1);
+
+    await panel.getByTestId("publish-close").click();
+    await page.getByTestId("publish-chip").click();
+    await panel.getByTestId("publish-stop").click();
+    await expect(confirm).toContainText("服务器上的副本会删除");
+    await page.getByTestId("publish-confirm-go").click();
+    await expect(page.getByText("已停止分享")).toBeVisible();
+    await expect(page.getByTestId("publish-chip")).toHaveCount(0);
+  } finally {
+    await app.close();
+    w.close();
+  }
+});
+
+test("who asks to see a web page is told of where the owner looks, and what is new since is there to add", async () => {
+  const turns = 0;
+  const w = await sharingWorld({}, {
+    publishId: "p-1", url: "https://hermesh.io/share/kQ3vN8xT2mLw", sessionId, mode: PublishMode.PEOPLE, turnCount: turns, capturedAt: timestampFromMs(Date.now() - 3_600_000),
+    viewers: [
+      { viewerId: "v-wang", state: PublishedViewerState.ASKED, name: "王磊", provider: "Apple", accountHint: "w***@example.com" },
+      { viewerId: "v-chen", state: PublishedViewerState.ASKED, name: "陈默", provider: "Google", accountHint: "c***@example.com" },
+      { viewerId: "v-lin", state: PublishedViewerState.ADDED, email: "linxia@example.com", name: "林夏", lastViewedAt: timestampFromMs(Date.now() - 600_000) },
+    ],
+  });
+  const { app, page } = await launch(w.socket, { dark: true });
+  try {
+    await openWork(app, page);
+    await expect(page.getByText(`王磊 申请查看「${title}」`)).toBeVisible();
+    await snap(page, "publish-attention");
+    await page.getByTestId("attention-publish").first().click();
+    const panel = page.getByTestId("publish-panel");
+    await expect(page.getByTestId("publish-chip")).toHaveText("已分享2");
+    await expect(panel.getByTestId("publish-ask")).toHaveCount(2);
+    await expect(panel.getByTestId("publish-viewer")).toContainText(/林夏.*上次查看：/);
+    await snap(page, "publish-panel");
+    await panel.getByTestId("publish-allow").first().click();
+    await expect(page.getByText("王磊 可以查看了")).toBeVisible();
+    await panel.getByTestId("publish-refuse").click();
+    await expect(panel.getByTestId("publish-ask")).toHaveCount(0);
+    await expect(page.getByTestId("publish-chip")).toHaveText("已分享");
+
+    await expect(panel.getByTestId("publish-newer")).toHaveText(/之后有 \d+ 轮新对话/);
+    await panel.getByTestId("publish-update").click();
+    await expect(page.getByText("已更新到最新内容")).toBeVisible();
+    await panel.getByTestId("publish-close").click();
+
+    // Deleting the session says that its link goes too.
+    await answerMenu(app, "delete");
+    await page.locator(".srow").filter({ hasText: title }).first().click({ button: "right" });
+    await expect(page.getByText("这个会话的分享也会停止，链接会失效。")).toBeVisible();
+    await page.keyboard.press("Escape");
+  } finally {
+    await app.close();
+    w.close();
+  }
+});
+
+test("the panel of a web page in the language with the longest words", async () => {
+  const w = await sharingWorld({}, {
+    publishId: "p-1", url: "https://hermesh.io/share/kQ3vN8xT2mLw", sessionId, mode: PublishMode.PEOPLE, capturedAt: timestampFromMs(Date.now() - 3 * 86_400_000),
+    viewers: [{ viewerId: "v-wang", state: PublishedViewerState.ASKED, name: "Wang Lei", provider: "Google", accountHint: "w***@example.com" }, { viewerId: "v-lin", state: PublishedViewerState.ADDED, email: "linxia@example.com" }],
+  });
+  const { app, page } = await launch(w.socket, { systemLanguages: ["de"] });
+  try {
+    await openWork(app, page);
+    await answerMenu(app, "publish");
+    const panel = await openPagePanel(page);
+    await expect(panel).toBeVisible();
+    await snap(page, "publish-panel-de");
+    const past = await panel.evaluate((e) => {
+      const right = e.getBoundingClientRect().right;
+      return [...[...e.querySelectorAll("*")].filter((x) => x.getBoundingClientRect().right > right + 6), ...[...e.querySelectorAll(".pub-seg button, .pub-snap *, .sp-quiet, .sp-d")].filter((x) => x.scrollWidth > x.clientWidth + 1)].map((x) => x.textContent);
+    });
+    expect(past).toEqual([]);
+  } finally {
     await app.close();
     w.close();
   }

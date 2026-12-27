@@ -565,8 +565,6 @@ public enum SigningPreview {
             case "install": title = String(localized: "Install \(agent) on \(target)", bundle: .hermeshKit)
             case "update": title = String(localized: "Update \(agent) on \(target)", bundle: .hermeshKit)
             case "verify": title = String(localized: "Verify \(agent) on \(target)", bundle: .hermeshKit)
-            case "enable_auto": title = String(localized: "Enable automatic updates for \(agent) on \(target)", bundle: .hermeshKit)
-            case "disable_auto": title = String(localized: "Disable automatic updates for \(agent) on \(target)", bundle: .hermeshKit)
             case "cancel": title = String(localized: "Cancel maintenance of \(agent) on \(target)", bundle: .hermeshKit)
             default: throw Refusal.unsupported(type)
             }

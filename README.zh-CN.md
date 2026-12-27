@@ -275,7 +275,7 @@ hermesh message hook claude --install                      # 或 codex：在对�
 
 ## 支持的生态
 
-**Her 用的模型：** DeepSeek、OpenAI、Anthropic、Google Gemini、OpenRouter、通义千问、Kimi、智谱 GLM，各家 Token Plan，ChatGPT 订阅，本地 Ollama，或任何兼容服务。详见 [模型](her/docs/cli/models.md)。
+**Her 用的模型：** DeepSeek、OpenAI、Anthropic、Google Gemini、OpenRouter、TrustedRouter、通义千问、Kimi、智谱 GLM，各家 Token Plan，ChatGPT 订阅，本地 Ollama，或任何兼容服务。详见 [模型](her/docs/cli/models.md)。
 
 **负责派活的统筹 Agent：** Her，以及所有支持 MCP 的云端助手或编辑器（如 ChatGPT、Claude.ai、Grok Bot、Muse、Cursor），以及任何能调用 `hermesh` CLI 的 Agent。
 

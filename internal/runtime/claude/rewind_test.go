@@ -6,9 +6,11 @@ import (
 	"path/filepath"
 	goruntime "runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	sessionv1 "github.com/hermeshai/hermesh/gen/go/hermesh/session/v1"
 	"github.com/hermeshai/hermesh/internal/runtime"
 )
 
@@ -27,6 +29,40 @@ func TestBuildArgsTruncatingResumeAndFork(t *testing.T) {
 	}
 	if !slices.Contains(args, "--fork-session") {
 		t.Fatalf("missing --fork-session in %v", args)
+	}
+}
+
+// A read-only session (a side chat's) has only the tools that read, none of the owner's MCP servers, and asks about
+// every command, also one the owner always allows; one --settings holds that beside the rest.
+func TestBuildArgsReadOnly(t *testing.T) {
+	args := BuildArgs(runtime.StartSpec{
+		ReadOnly:  true,
+		Instance:  &sessionv1.ProviderInstanceConfig{LaunchArgs: []string{"--allow-dangerously-skip-permissions", "--dangerously-skip-permissions"}},
+		Selection: &sessionv1.ModelSelection{Options: map[string]*sessionv1.OptionValue{"fastMode": {Kind: &sessionv1.OptionValue_BoolValue{BoolValue: true}}}},
+	})
+	after := func(flag string) string {
+		i := slices.Index(args, flag)
+		if i < 0 || i+1 >= len(args) {
+			t.Fatalf("no %s in %v", flag, args)
+		}
+		return args[i+1]
+	}
+	if got := after("--tools"); got != "Read,Grep,Glob,Bash" {
+		t.Fatalf("--tools %s", got)
+	}
+	if !slices.Contains(args, "--strict-mcp-config") || slices.Contains(args, "--mcp-config") {
+		t.Fatalf("MCP servers left on: %v", args)
+	}
+	if n := len(slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a != "--settings" })); n != 1 {
+		t.Fatalf("%d --settings in %v", n, args)
+	}
+	if got := after("--settings"); !strings.Contains(got, `"ask":["Bash"]`) || !strings.Contains(got, `"crossSessionInbound":"refuse"`) {
+		t.Fatalf("--settings %s", got)
+	}
+	for _, a := range args {
+		if strings.HasSuffix(a, "dangerously-skip-permissions") {
+			t.Fatalf("%s left in %v", a, args)
+		}
 	}
 }
 

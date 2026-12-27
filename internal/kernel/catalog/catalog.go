@@ -84,7 +84,8 @@ type cachedSnapshot struct {
 
 // AgentModels gives the models a coding agent offers on this machine as the
 // agent itself lists them and what its sessions run with when none is named.
-type AgentModels func(agent string) (models []runtime.Model, def runtime.Settings, ok bool)
+// When refresh is true, implementations may re-probe the agent first.
+type AgentModels func(ctx context.Context, agent string, refresh bool) (models []runtime.Model, def runtime.Settings, ok bool)
 
 // AgentAuth reports whether an installed coding agent is signed in on this
 // machine (known is false when discovery has not checked it). When refresh is
@@ -321,14 +322,16 @@ func (s *Service) ResolveInstance(ctx context.Context, cfg *sessionv1.ProviderIn
 	auth := s.auth
 	s.mu.Unlock()
 	knownSignedOut := false
+	refreshed := false
 	if auth != nil && inst.Installed && inst.AuthLabel == "" && len(cfg.Env) == 0 && cfg.BinaryPath == "" {
 		if loggedIn, known := auth(ctx, mKey, refresh); known {
 			inst.Authenticated = loggedIn
 			knownSignedOut = !loggedIn
 		}
+		refreshed = refresh
 	}
 	if s.models != nil && (drv == nil || inst.Installed) && !knownSignedOut {
-		if ms, def, ok := s.models(mKey); ok && len(ms) > 0 {
+		if ms, def, ok := s.models(ctx, mKey, refresh && !refreshed); ok && len(ms) > 0 {
 			inst.Models = mergeModels(liveModels(cfg.Driver, ms, def), nil, cfg.CustomModels)
 		}
 	}
@@ -339,9 +342,11 @@ func (s *Service) ResolveInstance(ctx context.Context, cfg *sessionv1.ProviderIn
 		inst.Skills = append(inst.Skills, wsSkills...)
 	}
 
-	s.mu.Lock()
-	s.cache[cacheKey] = cachedSnapshot{at: time.Now(), inst: proto.Clone(inst).(*sessionv1.ProviderInstance)}
-	s.mu.Unlock()
+	if ctx.Err() == nil {
+		s.mu.Lock()
+		s.cache[cacheKey] = cachedSnapshot{at: time.Now(), inst: proto.Clone(inst).(*sessionv1.ProviderInstance)}
+		s.mu.Unlock()
+	}
 	return inst
 }
 

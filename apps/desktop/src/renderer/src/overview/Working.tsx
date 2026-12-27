@@ -1,44 +1,76 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { SessionStatus, type Session } from "@hermesh/proto/session";
-import { displayTitle, isActive, needsAttention } from "@hermesh/core";
-import { agentName, grantColor, Mark, type GrantLook } from "@hermesh/ui";
+import { clockText, createdDate, dateOf, displayTitle, elapsedSeconds, isActive, needsAttention } from "@hermesh/core";
+import { AgentLogo, agentName, grantColor, Mark, type GrantLook } from "@hermesh/ui";
 import { i18n } from "../../../shared/i18n";
 import { grantFace } from "../components";
 import { DeviceIcon, Icon } from "../icons";
+import { remoteDesktopItem } from "../machineMenu";
+import { openRemoteDesktop } from "../screen/ScreenPanel";
 import { machineName, placeLine } from "../Sidebar";
-import { useStore, type Store } from "../store";
+import { useNow, useStore, type Store } from "../store";
 import { FinishedRow, RunningRow, useTeam } from "../team";
 import { OWNER_ID, sessionKeys } from "./Map";
 
+/** "In Progress": a tile per session at work (those that wait for the owner or failed are under Needs You). */
+export function Working() {
+  const team = useTeam();
+  return (
+    <section aria-label={i18n.t("common:team.inProgress")}>
+      <div className="sec-h">
+        {i18n.t("common:team.inProgress")}
+        {team.running.length > 0 && <span className="n">{team.running.length}</span>}
+      </div>
+      {team.running.length > 0 ? (
+        <div className="wtiles" role="list">
+          {team.running.map((s) => <div key={s.sessionId} role="listitem"><Tile s={s} /></div>)}
+        </div>
+      ) : (
+        <Idle />
+      )}
+    </section>
+  );
+}
+
+/** A session at work, as on the iPhone: its agent and how long, its title, where it is, the tool in use, and a bar that moves. */
+function Tile({ s }: { s: Session }) {
+  const st = useStore();
+  const now = useNow(1000);
+  const since = dateOf(s.progress?.turnStartedAt) ?? createdDate(s);
+  return (
+    <button className="card wtile" onClick={() => st.select(s.sessionId)}>
+      <span className="wtile-h">
+        <AgentLogo agent={s.agent} size={22} />
+        <span className="tm-when">{clockText(elapsedSeconds(since, now))}</span>
+      </span>
+      <b>{displayTitle(s)}</b>
+      <small>{placeLine(st, s)}</small>
+      <code>{s.progress?.currentTool}</code>
+      <span className="wtile-bar" aria-hidden="true"><i /></span>
+    </button>
+  );
+}
+
 /**
- * "In Progress": a row per session at work (those that wait for the owner or
- * failed are under Needs You). pick, a node clicked on the map, turns it
- * into the sessions through that node, whatever their state: those that need
- * the owner, those at work, then the last three that finished; the heading
- * names the node.
+ * The sessions through a node picked on the map, whatever their state: those that need the owner, those at work, then
+ * the last three that finished; the heading names the node.
  */
-export function Working({ pick, onClear }: { pick: string; onClear: () => void }) {
+export function Through({ pick, onClear }: { pick: string; onClear: () => void }) {
   const { t } = useTranslation("overview");
   const st = useStore();
   const team = useTeam();
   const through = (list: Session[]) => list.filter((s) => sessionKeys(s).includes(pick));
-  const rows = pick ? [...through(team.waiting), ...through(team.failed), ...through(team.running), ...through(team.finished).slice(0, 3)] : team.running;
+  const rows = [...through(team.waiting), ...through(team.failed), ...through(team.running), ...through(team.finished).slice(0, 3)];
   return (
-    <section aria-label={i18n.t("common:team.inProgress")}>
-      <div className="sec-h">
-        {pick ? <Condition pick={pick} count={rows.length} onClear={onClear} /> : <>{i18n.t("common:team.inProgress")}{rows.length > 0 && <span className="n">{rows.length}</span>}</>}
-        {/* A machine only has no grants to manage. */}
-        {!st.status?.machineOnly && <button className="link" onClick={() => window.hermesh?.openSettings("grants")}>{t("working.manageAccess")}</button>}
-      </div>
+    <section aria-label={describe(st, pick).text}>
+      <div className="sec-h"><Condition pick={pick} count={rows.length} onClear={onClear} /></div>
       {rows.length > 0 ? (
         <div className="card wk-list" role="list">
           {rows.map((s) => <div key={s.sessionId} role="listitem">{isActive(s) ? <RunningRow s={s} /> : needsAttention(s) ? <NeedRow s={s} /> : <FinishedRow s={s} />}</div>)}
         </div>
-      ) : pick ? (
-        <div className="card wnone">{t("working.noneThrough")}</div>
       ) : (
-        <div className="card"><Idle /></div>
+        <div className="card wnone">{t("working.noneThrough")}</div>
       )}
     </section>
   );
@@ -66,11 +98,19 @@ function Condition({ pick, count, onClear }: { pick: string; count: number; onCl
   const { t } = useTranslation("overview");
   const st = useStore();
   const { icon, text } = describe(st, pick);
+  // A machine picked can also be opened, which a click on it (these rows) does not say.
+  const m = pick.startsWith("m:") ? st.machines.find((x) => x.machineId === pick.slice(2)) : undefined;
+  const remote = m ? remoteDesktopItem(st, m) : null;
   return (
     <span className="wcond" role="status">
       {icon}
       <span>{text}</span>
       <span className="n">{t("working.matches", { count })}</span>
+      {m && remote && (
+        <button disabled={remote.enabled === false} title={remote.detail} onClick={() => openRemoteDesktop(st, m.machineId)}>
+          {remote.label}
+        </button>
+      )}
       <button onClick={onClear}>{t("working.showAll")}</button>
     </span>
   );
@@ -111,14 +151,14 @@ function GrantIcon({ c, size }: { c: GrantLook; size: number }) {
   );
 }
 
-/** Nothing live: the mark at rest, and what will show here. */
+/** Nothing at work: a line that says so, and what will show here. */
 function Idle() {
   const { t } = useTranslation("overview");
   return (
-    <div className="wrest" role="status">
-      <Mark size={34} className="wrest-mark" />
+    <div className="card wrest" role="status">
+      <Mark size={24} />
       <b>{t("working.nothingRuns")}</b>
-      <p>{t("working.nothingRunsHint")}</p>
+      <span>{t("working.nothingRunsHint")}</span>
     </div>
   );
 }

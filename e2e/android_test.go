@@ -523,6 +523,13 @@ type androidEmulator struct{ adbBin, serial string }
 // Mac with a fake agent and the control server the tests drive it by, and starts the app on its first page.
 func androidSetup(t *testing.T, variant string) (androidEmulator, string) {
 	t.Helper()
+	d, _, control := androidWorld(t, variant)
+	return d, control
+}
+
+// androidWorld is androidSetup, with the owner's Mac.
+func androidWorld(t *testing.T, variant string) (androidEmulator, *ownerMac, string) {
+	t.Helper()
 	d, apk := androidBuild(t, variant)
 
 	fake := filepath.Join(binaries(t), "fakeacp")
@@ -545,7 +552,7 @@ func androidSetup(t *testing.T, variant string) (androidEmulator, string) {
 	})
 	control := newIPhoneControl(t, w, sessions)
 	d.start(t, apk)
-	return d, control
+	return d, w, control
 }
 
 // androidBuild builds the app, for the emulator it runs on.
@@ -590,6 +597,17 @@ func (d androidEmulator) joined(t *testing.T, control string) {
 	controlCall(t, control, "POST", "invite", &invite)
 	// Quoted: the device's shell would end the command at the link's first &.
 	d.adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "'"+invite.Link+"'", androidPackage)
+	d.sendJoin(t)
+	var joined struct{ Invited bool }
+	controlCall(t, control, "GET", "digits", &joined)
+	if !joined.Invited {
+		t.Fatal("the Mac approved the join, not as the scanner's")
+	}
+}
+
+// sendJoin joins from the page the invite opened, until notifications are on.
+func (d androidEmulator) sendJoin(t *testing.T) {
+	t.Helper()
 	d.tap(t, byID("send-join"))
 	lock := byID("com.android.systemui:id/lockPassword")
 	if n := d.wait(t, 30*time.Second, "the screen lock", func(n uiNode) bool { return lock(n) || n.ID == "notifications-on" }); lock(n) {
@@ -601,11 +619,6 @@ func (d androidEmulator) joined(t *testing.T, control string) {
 		d.adb("shell", "input", "keyevent", "KEYCODE_ENTER")
 	}
 	d.tap(t, byID("notifications-on"))
-	var joined struct{ Invited bool }
-	controlCall(t, control, "GET", "digits", &joined)
-	if !joined.Invited {
-		t.Fatal("the Mac approved the join, not as the scanner's")
-	}
 }
 
 func androidDevice(t *testing.T) androidEmulator {

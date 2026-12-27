@@ -1571,3 +1571,16 @@ func TestHerSendReplies(t *testing.T) {
 		t.Fatalf("handed %+v", got)
 	}
 }
+
+func TestDisplayHerNames(t *testing.T) {
+	her := &localv1.Client{HerMachineId: "dev", Label: "Her on old"}
+	missing := &localv1.Client{HerMachineId: "gone", Label: "Her on gone"}
+	custom := &localv1.Client{HerMachineId: "dev", Label: "Assistant"}
+	other := &localv1.Client{Label: "Her on old"}
+	clients := []*localv1.Client{custom, missing, her, other}
+	displayHerNames(clients, map[string]string{"dev": "build"})
+	if her.Label != "Her on build" || clients[1] != her || missing.Label != "Her on gone" ||
+		custom.Label != "Assistant" || other.Label != "Her on old" {
+		t.Fatalf("display names: %v", clients)
+	}
+}

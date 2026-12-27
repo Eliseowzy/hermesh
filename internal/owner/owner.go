@@ -3714,6 +3714,10 @@ func (o *Owner) ListClients(ctx context.Context) ([]*localv1.Client, error) {
 	}
 	o.rep.mu.Lock()
 	list, err := listed(&s.clients)
+	names := make(map[string]string, len(s.machines.list))
+	for _, m := range s.machines.list {
+		names[m.MachineId] = m.MachineName
+	}
 	o.rep.mu.Unlock()
 	if err != nil && held(ctx) { // a screen shows them as last listed while the relay is away
 		if len(list) == 0 {
@@ -3721,7 +3725,27 @@ func (o *Owner) ListClients(ctx context.Context) ([]*localv1.Client, error) {
 		}
 		err = nil
 	}
+	o.mu.Lock()
+	if m := o.localMachine; m != nil {
+		names[m.MachineID()] = m.Name()
+	}
+	o.mu.Unlock()
+	displayHerNames(list, names)
 	return list, err
+}
+
+// Only change the display copy. Keep the signed label in Spec and the
+// offline cache, and leave agents with a custom name alone.
+func displayHerNames(clients []*localv1.Client, names map[string]string) {
+	for _, c := range clients {
+		if c.HerMachineId == "" || (c.Label != "Her" && !strings.HasPrefix(c.Label, "Her on ")) {
+			continue
+		}
+		if name := names[c.HerMachineId]; name != "" && name != c.HerMachineId {
+			c.Label = "Her on " + name
+		}
+	}
+	slices.SortFunc(clients, func(a, b *localv1.Client) int { return strings.Compare(a.Label, b.Label) })
 }
 
 func (o *Owner) standaloneClients(l *machine.Local) []*localv1.Client {
@@ -3747,6 +3771,7 @@ func (o *Owner) standaloneClients(l *machine.Local) []*localv1.Client {
 			},
 		})
 	}
+	displayHerNames(out, map[string]string{info.MachineId: info.MachineName})
 	return out
 }
 

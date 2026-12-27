@@ -166,6 +166,32 @@ func herClient(t *testing.T, env *herEnvironment) *localv1.Client {
 	return nil
 }
 
+func TestHerMachineRename(t *testing.T) {
+	env := newHerEnvironment(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	scr := watchScreen(ctx, t, env.w)
+	var her *localv1.Client
+	eventually(t, 15*time.Second, "Her on the screen", scr.has(func(s *screen) bool {
+		for _, c := range s.clients {
+			if c.HerMachineId == env.machine {
+				her = c
+				return true
+			}
+		}
+		return false
+	}))
+	const name = "开发机"
+	if _, err := env.c.RenameMachine(ctx, &localv1.RenameMachineRequest{MachineId: env.machine, MachineName: name}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, 15*time.Second, "Her follows the machine name without a new grant", scr.has(func(s *screen) bool {
+		c := s.clients[her.GrantId]
+		return s.machines[env.machine].GetMachineName() == name && c.GetLabel() == "Her on "+name &&
+			c.GrantVersion == her.GrantVersion && c.Spec.Label == her.Spec.Label
+	}))
+}
+
 func TestHerMesh(t *testing.T) {
 	env := newHerEnvironment(t)
 	w, c, ctx := env.w, env.c, context.Background()

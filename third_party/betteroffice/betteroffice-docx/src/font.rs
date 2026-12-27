@@ -28,6 +28,8 @@ pub(crate) struct FontRegistry {
     #[cfg(any(feature = "raster", feature = "pdf"))]
     substituted: HashMap<String, Substituted>,
     #[cfg(feature = "fonts")]
+    hints: HashMap<String, String>,
+    #[cfg(feature = "fonts")]
     resolved: HashSet<(String, Vec<String>)>,
     #[cfg(feature = "fonts")]
     views: HashMap<(ooxml_text::FontId, String), ooxml_text::FontId>,
@@ -40,7 +42,7 @@ pub(crate) struct FontRegistry {
 
 /// The stand-in a chain key draws instead of the family it names.
 #[cfg(any(feature = "raster", feature = "pdf"))]
-#[cfg_attr(feature = "pdf", derive(Clone))]
+#[derive(Clone)]
 pub(crate) struct Substituted {
     requested: String,
     used: String,
@@ -48,7 +50,7 @@ pub(crate) struct Substituted {
 }
 
 #[cfg(any(feature = "raster", feature = "pdf"))]
-pub(crate) type BackstopFonts = HashMap<String, (ooxml_text::FontId, Substituted)>;
+pub(crate) type BackstopFonts = HashMap<String, (Vec<ooxml_text::FontId>, Option<Substituted>)>;
 
 impl FontRegistry {
     fn register(
@@ -148,23 +150,30 @@ impl FontRegistry {
             } else {
                 request.family.as_str()
             };
+            let primary = manager.resolves_family_face(family, request.bold, request.italic);
+            let name = family.trim().to_lowercase();
+            let lookup = if primary {
+                family
+            } else {
+                self.hints.get(&name).map(String::as_str).unwrap_or(family)
+            };
             let (faces, glyph) = manager.resolve_with_glyph_fallback(
-                family,
+                lookup,
                 request.bold,
                 request.italic,
                 &request.scripts,
                 LastResortOffice::Word,
             );
-            let primary = manager.resolves_family_face(family, request.bold, request.italic);
             let own = (!request.scripts.is_empty()).then(|| {
                 manager.resolve(
-                    family,
+                    lookup,
                     request.bold,
                     request.italic,
                     &[],
                     LastResortOffice::Word,
                 )
             });
+            let lookup = lookup.to_owned();
             let mut deferred = None;
             let mut scripts = Vec::new();
             let mut head = None;
@@ -178,10 +187,18 @@ impl FontRegistry {
                     })
                 });
                 if script {
-                    scripts.push(base);
+                    let id = if !primary
+                        && ooxml_text::word_fonts::requested_line_metrics(&lookup)
+                            .is_some_and(|metrics| metrics.east_asian)
+                    {
+                        self.measured_as(base, &lookup)
+                    } else {
+                        base
+                    };
+                    scripts.push(id);
                 } else {
                     head.get_or_insert_with(|| face.family.clone());
-                    let id = self.measured_as(base, face.measure_as.as_deref().unwrap_or(family));
+                    let id = self.measured_as(base, face.measure_as.as_deref().unwrap_or(&lookup));
                     if primary && index == 0 {
                         self.own.insert((key.clone(), id));
                     }
@@ -226,9 +243,84 @@ impl FontRegistry {
             });
     }
 
-    #[cfg(feature = "raster")]
-    pub(crate) fn backstop(
+    #[cfg(any(feature = "raster", feature = "pdf"))]
+    fn registered_script_face(
         &self,
+        need: &FontRequirement,
+    ) -> Option<(ooxml_text::FontId, &'static str)> {
+        if ooxml_text::font_store::symbol_family(&need.family) {
+            return None;
+        }
+        for script in &need.scripts {
+            let (sample, families): (char, &[&str]) = match script.as_str() {
+                "cjk-sc" => (
+                    '汉',
+                    &[
+                        "Microsoft YaHei",
+                        "微软雅黑",
+                        "SimSun",
+                        "宋体",
+                        "Noto Serif SC",
+                        "Noto Sans SC",
+                    ],
+                ),
+                "cjk-tc" => (
+                    '漢',
+                    &[
+                        "PMingLiU",
+                        "新細明體",
+                        "Microsoft JhengHei",
+                        "微軟正黑體",
+                        "Noto Serif TC",
+                        "Noto Sans TC",
+                    ],
+                ),
+                "cjk-jp" => (
+                    'あ',
+                    &[
+                        "MS Mincho",
+                        "ＭＳ 明朝",
+                        "Yu Mincho",
+                        "游明朝",
+                        "Noto Serif JP",
+                        "Noto Sans JP",
+                    ],
+                ),
+                "cjk-kr" => (
+                    '한',
+                    &[
+                        "Batang",
+                        "바탕",
+                        "Malgun Gothic",
+                        "맑은 고딕",
+                        "Noto Serif KR",
+                        "Noto Sans KR",
+                    ],
+                ),
+                _ => continue,
+            };
+            for family in families {
+                for (bold, italic) in [(need.bold, need.italic), (false, false)] {
+                    let key = chain_key(family, bold, italic);
+                    // An embedded subset belongs to the family it names.
+                    let Some(&count) = self.application.get(&key) else {
+                        continue;
+                    };
+                    let offset = self.embedded.get(&key).copied().unwrap_or(0);
+                    for &id in &self.chains[&key][offset..offset + count] {
+                        if self.store.covers(id, sample).unwrap_or(false) {
+                            return Some((id, family));
+                        }
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    #[cfg(any(feature = "raster", feature = "pdf"))]
+    pub(crate) fn backstop(
+        &mut self,
         needs: &[FontRequirement],
         policy: FontPolicy,
         aliases: &mut BackstopFonts,
@@ -246,29 +338,58 @@ impl FontRegistry {
                 continue;
             }
             let key = chain_key(family, need.bold, need.italic);
-            if self.chains.get(&key).is_some_and(|chain| !chain.is_empty()) {
+            // Keep script coverage local to the render. An exact face or a
+            // regular face used for synthetic bold can still lack Han glyphs.
+            let exact = self.chains.get(&key).filter(|ids| !ids.is_empty());
+            let primary = exact.or_else(|| {
+                if !need.bold && !need.italic {
+                    return None;
+                }
+                let regular = chain_key(family, false, false);
+                (self.embedded.contains_key(&regular) || self.application.contains_key(&regular))
+                    .then(|| self.chains.get(&regular))
+                    .flatten()
+            });
+            if let Some(chain) = primary {
+                let extra = self
+                    .registered_script_face(need)
+                    .map(|(id, _)| id)
+                    .filter(|id| !chain.contains(id));
+                if exact.is_none() || extra.is_some() {
+                    let mut ids = chain.clone();
+                    ids.extend(extra);
+                    aliases.insert(key, (ids, None));
+                }
                 continue;
             }
+            if let Some((id, used)) = self.registered_script_face(need) {
+                #[cfg(feature = "fonts")]
+                let id = self.measured_as(id, family);
+                aliases.insert(
+                    key,
+                    (
+                        vec![id],
+                        Some(Substituted {
+                            requested: family.trim().to_owned(),
+                            used: used.to_owned(),
+                            reason: SubstitutionReason::Fallback,
+                        }),
+                    ),
+                );
+                continue;
+            }
+            #[cfg(feature = "raster")]
             aliases.entry(key).or_insert_with(|| {
                 (
-                    ooxml_text::FontId::base_latin(need.bold, need.italic),
-                    Substituted {
+                    vec![ooxml_text::FontId::base_latin(need.bold, need.italic)],
+                    Some(Substituted {
                         requested: family.trim().to_owned(),
                         used: ooxml_text::BASE_LATIN_FAMILY.to_owned(),
                         reason: SubstitutionReason::Fallback,
-                    },
+                    }),
                 )
             });
         }
-    }
-
-    #[cfg(all(feature = "pdf", not(feature = "raster")))]
-    pub(crate) fn backstop(
-        &self,
-        _needs: &[FontRequirement],
-        _policy: FontPolicy,
-        _aliases: &mut BackstopFonts,
-    ) {
     }
 
     /// The stand-ins behind `runs`, the text runs per chain key, unless a caller supplied the family.
@@ -284,7 +405,7 @@ impl FontRegistry {
                 + self.application.get(key).copied().unwrap_or(0);
             let stand_in = aliases
                 .get(key)
-                .map(|(_, stand_in)| stand_in)
+                .and_then(|(_, stand_in)| stand_in.as_ref())
                 .or_else(|| self.substituted.get(key));
             let Some(stand_in) = stand_in.filter(|_| supplied == 0) else {
                 continue;
@@ -333,7 +454,7 @@ impl FontRegistry {
 }
 
 /// The family layout measures a run with when it names none.
-#[cfg(any(feature = "fonts", feature = "raster"))]
+#[cfg(any(feature = "fonts", feature = "raster", feature = "pdf"))]
 const DEFAULT_LAYOUT_FAMILY: &str = "Calibri";
 
 fn chain_key(family: &str, bold: bool, italic: bool) -> String {
@@ -407,13 +528,28 @@ impl Document {
         bytes: &[u8],
     ) -> Result<u32> {
         self.fonts
-            .get_mut()
+            .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .register(family, bold, italic, bytes, 1)
     }
 
     #[cfg(feature = "fonts")]
     pub(crate) fn load_embedded_fonts(&mut self) -> Result<()> {
+        let hints = self
+            .model()
+            .font_table
+            .fonts
+            .iter()
+            .filter_map(|entry| {
+                let name = entry.name.trim().to_lowercase();
+                let hint = docx_edit::layout_request::missing_face(&name, Some(entry))?.to_owned();
+                Some((name, hint))
+            })
+            .collect();
+        self.fonts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .hints = hints;
         let part = |path: &str| {
             self.original_parts
                 .iter()
@@ -429,7 +565,7 @@ impl Document {
         for font in fonts {
             match self
                 .fonts
-                .get_mut()
+                .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .register(&font.family, font.bold, font.italic, &font.data, 0)
             {
@@ -553,6 +689,106 @@ fn text_scripts(run: &docx_layout::display_list::TextRunPrimitive) -> Vec<String
 mod tests {
     use super::text_requirement;
     use docx_layout::display_list::TextRunPrimitive;
+
+    #[cfg(all(feature = "fonts-latin", feature = "fonts-cjk"))]
+    #[test]
+    fn script_backstop_uses_only_compatible_application_fonts_and_reports_the_substitution() {
+        use super::{
+            BackstopFonts, FontManager, FontPolicy, FontRegistry, LastResortOffice, chain_key,
+        };
+        use docx_layout::measure_blocks::FontRequirement;
+        let source = crate::OpenOptions::default().font_source;
+        let manager = FontManager::new(&source, Default::default()).unwrap();
+        let mut fonts = FontRegistry::default();
+        let request = FontRequirement {
+            key: chain_key("Absent", true, false),
+            family: "Absent".into(),
+            bold: true,
+            italic: false,
+            scripts: vec!["cjk-sc".into()],
+            characters: Default::default(),
+            runs: 1,
+        };
+        let faces = manager.resolve(
+            "SimSun",
+            false,
+            false,
+            &request.scripts,
+            LastResortOffice::Word,
+        );
+        let id = faces
+            .iter()
+            .find_map(|face| {
+                let id = fonts.register_bytes(&face.load().unwrap()).unwrap();
+                fonts.store.covers(id, '汉').unwrap().then_some(id)
+            })
+            .unwrap();
+        fonts.insert(chain_key("宋体", false, false), id, 0);
+        fonts.insert(
+            chain_key("SimSun", false, false),
+            ooxml_text::FontId::base_latin(false, false),
+            1,
+        );
+        assert!(fonts.registered_script_face(&request).is_none());
+        fonts.insert(chain_key("宋体", false, false), id, 1);
+        let mut aliases = BackstopFonts::new();
+        let needs = [request];
+        fonts.backstop(&needs, FontPolicy::Strict, &mut aliases);
+        assert!(aliases.is_empty());
+        fonts.backstop(&needs, FontPolicy::Fallback, &mut aliases);
+        assert_eq!(aliases[&needs[0].key].0, [id]);
+        let substitutions = fonts.substitutions(&super::run_counts(&needs), &aliases);
+        assert_eq!(substitutions.len(), 1);
+        assert_eq!(substitutions[0].used, "宋体");
+        assert!(!fonts.chains.contains_key(&needs[0].key));
+        let head = ooxml_text::FontId::base_latin(true, false);
+        fonts.insert(needs[0].key.clone(), head, 1);
+        let mut coverage = BackstopFonts::new();
+        fonts.backstop(&needs, FontPolicy::Fallback, &mut coverage);
+        assert_eq!(coverage[&needs[0].key].0, [head, id]);
+        assert_eq!(fonts.chains[&needs[0].key], [head]);
+    }
+
+    #[test]
+    fn regular_face_precedes_unrelated_fallback_only_when_style_is_missing() {
+        use super::{BackstopFonts, FontPolicy, FontRegistry, chain_key};
+        use docx_layout::measure_blocks::FontRequirement;
+        use ooxml_text::FontId;
+
+        for priority in [0, 1] {
+            let mut fonts = FontRegistry::default();
+            let regular = FontId::base_latin(false, false);
+            fonts.insert(chain_key("Test", false, false), regular, priority);
+            for (bold, italic) in [(true, false), (false, true), (true, true)] {
+                let key = chain_key("test", bold, italic);
+                let needs = [FontRequirement {
+                    key: key.clone(),
+                    family: "test".into(),
+                    bold,
+                    italic,
+                    scripts: Vec::new(),
+                    characters: Default::default(),
+                    runs: 1,
+                }];
+                let mut aliases = BackstopFonts::new();
+                fonts.backstop(&needs, FontPolicy::Strict, &mut aliases);
+                assert!(aliases.is_empty());
+                fonts.backstop(&needs, FontPolicy::Fallback, &mut aliases);
+                assert_eq!(aliases[&key].0, [regular]);
+                assert!(
+                    fonts
+                        .substitutions(&super::run_counts(&needs), &aliases)
+                        .is_empty()
+                );
+                let exact = FontId::base_latin(bold, italic);
+                fonts.insert(key.clone(), exact, 1);
+                let mut fresh = BackstopFonts::new();
+                fonts.backstop(&needs, FontPolicy::Fallback, &mut fresh);
+                assert!(fresh.is_empty());
+                assert_eq!(fonts.chains[&key], [exact]);
+            }
+        }
+    }
 
     #[test]
     fn a_requirement_without_a_family_resolves_through_the_default_family() {
@@ -696,6 +932,19 @@ mod tests {
             bundled_chain("Segoe UI Black", false, &["hebrew"]),
             [
                 "Selawik bold view",
+                "Liberation Sans regular view",
+                "Noto Sans Hebrew regular raw"
+            ]
+        );
+    }
+
+    #[cfg(all(feature = "fonts-latin", feature = "fonts-cjk"))]
+    #[test]
+    fn aptos_narrow_chains_its_stand_in_then_the_word_base_face_then_hebrew() {
+        assert_eq!(
+            bundled_chain("Aptos Narrow", false, &["hebrew"]),
+            [
+                "Carlito regular view",
                 "Liberation Sans regular view",
                 "Noto Sans Hebrew regular raw"
             ]

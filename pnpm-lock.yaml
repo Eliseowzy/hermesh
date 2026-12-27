@@ -450,12 +450,12 @@ packages:
     engines: {node: '>=6.9.0'}
 
   '@betteroffice/docx-i18n@file:third_party/betteroffice/docx-i18n.tgz':
-    resolution: {integrity: sha512-tzBho23hOkEt4cR/yHuWcP6XugmkbtRMZhR8Hd/AZc0f91VkpdNvkhE2BIW9BdrlYHn6Zpld5kiO7N4nR1l93w==, tarball: file:third_party/betteroffice/docx-i18n.tgz}
-    version: 0.6.1
+    resolution: {integrity: sha512-lh6QuXoYm/lzlO1YzLyx/LxPgFj3PQ6UAreqI0dL4KTz/HrLVbsk7OnOK5mPVEJQR9bssroCUpXEa5KBITO/Mg==, tarball: file:third_party/betteroffice/docx-i18n.tgz}
+    version: 0.7.1
 
   '@betteroffice/docx-react@file:third_party/betteroffice/docx-react.tgz':
-    resolution: {integrity: sha512-t8HyITiwDjXo1OPtjWa/I04J3+MEpn/PDK0M4xWq2qOOpyuVqY7qTEsIj4v9rSSBrpY8WwSv4w3Ef/v6UcBjww==, tarball: file:third_party/betteroffice/docx-react.tgz}
-    version: 0.6.1
+    resolution: {integrity: sha512-pqGIrlMGnKk6bdUNv7pkE77sn9n9tmrxMuK7V2D8gvht4gWe0rlhHt301kqucvhbhK+2TX5Sm/Qijx//yqjH4Q==, tarball: file:third_party/betteroffice/docx-react.tgz}
+    version: 0.7.1
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
@@ -466,16 +466,16 @@ packages:
         optional: true
 
   '@betteroffice/docx@file:third_party/betteroffice/docx.tgz':
-    resolution: {integrity: sha512-rZpJXc1zqhIyj4BADUJ/t77fVfDJ37AiWtTbGwAWuuAetjP6W4QBDjt2S8feMe5LihfkTLJ0bTgTLKkjSMEZJQ==, tarball: file:third_party/betteroffice/docx.tgz}
-    version: 0.6.1
+    resolution: {integrity: sha512-SuqHE6pm4ujFcPumbkLAtM26bJfTvy9WbuSIFX0j698qdN25vNmBDMAiTI95MCEU+YiFXeVpRvFKUXp0gvpLZw==, tarball: file:third_party/betteroffice/docx.tgz}
+    version: 0.7.1
 
   '@betteroffice/fonts-latin@file:third_party/betteroffice/fonts-latin.tgz':
-    resolution: {integrity: sha512-H+zW6AYDjJVyyasl99r4PYSiklswRQlwL+7W5ajBjftnHiCSrwE1rYdBVhLlLYIMJ82MKvbmv/cfCCJApPXjnQ==, tarball: file:third_party/betteroffice/fonts-latin.tgz}
-    version: 0.5.0
+    resolution: {integrity: sha512-LJKliaqg86mKiTLGHyZt2dqnyWcLhHJe+PE9NrolugqT8ltVwTb8a1B4UELpgzUpsTgxTENQH4CU7e9boonKCQ==, tarball: file:third_party/betteroffice/fonts-latin.tgz}
+    version: 0.6.0
 
   '@betteroffice/fonts@file:third_party/betteroffice/fonts.tgz':
-    resolution: {integrity: sha512-t+uH4FZuwdk+/tAgYZo0tgSswaqvm427ardsZ06lM2V4M2wc3XxSURU2cTo2xrWzbeAIm5u24sQprU8j7YwHDg==, tarball: file:third_party/betteroffice/fonts.tgz}
-    version: 0.5.0
+    resolution: {integrity: sha512-VTGNkAVGnCT/2FQXQsIdPFGUUQBXPJkziNkkBNw5/0EbFzWUWbZ09KU9y8+MYnJHAHELR/67d3Qc5K+Isb3tyA==, tarball: file:third_party/betteroffice/fonts.tgz}
+    version: 0.6.0
     peerDependencies:
       '@betteroffice/fonts-cjk': ^0
       '@betteroffice/fonts-intl': ^0
@@ -486,34 +486,34 @@ packages:
         optional: true
 
   '@betteroffice/pptx-i18n@file:third_party/betteroffice/pptx-i18n.tgz':
-    resolution: {integrity: sha512-1eFudMt+Lss8f7xo/dmxtmsvsXqUfkQ3E0znYwwTd71R4e/H6VAf5kg3sJwng/N1cemFDrpoUE5Z9zwsu3/kHg==, tarball: file:third_party/betteroffice/pptx-i18n.tgz}
-    version: 0.6.1
+    resolution: {integrity: sha512-+O+bpTjHMs/YuWlhgzMJlG3wDO/q/NatvRrfqBMJ6aw7Sk0kxef7u9ErWXLwx5jtrN7UtdBPtZTZLB0qbP8JfA==, tarball: file:third_party/betteroffice/pptx-i18n.tgz}
+    version: 0.7.1
 
   '@betteroffice/pptx-react@file:third_party/betteroffice/pptx-react.tgz':
-    resolution: {integrity: sha512-1kIrUcEH76HJGqvCiCIY2j8EIvsSOYH1xhvFpkUfRWOK2A3dCHni5ruiL7Rt2/xUwR0uxsloUjBZC4jiPrcE6Q==, tarball: file:third_party/betteroffice/pptx-react.tgz}
-    version: 0.6.1
+    resolution: {integrity: sha512-MnN12XxpPd9EqUf3TwOgduDo2i3HsqUOlaGzy086m0LDickuh/m+Y12MV7JXdfpfa1y/5KYWL7+aHQXTMvTbYg==, tarball: file:third_party/betteroffice/pptx-react.tgz}
+    version: 0.7.1
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
 
   '@betteroffice/pptx@file:third_party/betteroffice/pptx.tgz':
-    resolution: {integrity: sha512-OvZ6LDfETnWrT/tGEgz70Da74NPELFmt/QV2mB8VL2zfxTfmyXfO58w4k/NwI5+qALdSfr1ZZFI5m0ExrE0dHg==, tarball: file:third_party/betteroffice/pptx.tgz}
-    version: 0.6.1
+    resolution: {integrity: sha512-SSzHnSwuiutdmdQKBJ40fJRuHeAaOXGeXYq3i0El4V7Lyv4KpW+e3qHnpscSSJLOervVb0UD1cFdnwQB2UTJEA==, tarball: file:third_party/betteroffice/pptx.tgz}
+    version: 0.7.1
 
   '@betteroffice/xlsx-i18n@file:third_party/betteroffice/xlsx-i18n.tgz':
-    resolution: {integrity: sha512-l/XuvurS/mZRxWLXoIas6QxVjdCZIeRfY2iBLaf5sHW/2qV1N4HJWIjhArAoK9FCnuLiSYeO+ZDSR5+pLTsseQ==, tarball: file:third_party/betteroffice/xlsx-i18n.tgz}
-    version: 0.6.1
+    resolution: {integrity: sha512-uo/Xkr5oYok9PQJXVFmngqk65J9O64XAYtYYh1f36IqcypzcxJ80qLXCG4JtKl8XjMDVYbGl1mn2pmcAaGIKSw==, tarball: file:third_party/betteroffice/xlsx-i18n.tgz}
+    version: 0.7.1
 
   '@betteroffice/xlsx-react@file:third_party/betteroffice/xlsx-react.tgz':
-    resolution: {integrity: sha512-9vZcek+HUUOIvWuIHjotex26rZUOEmKgtxKDO11dsgp+XiqxRASRiv0XQPvmLD3I8IDt0aM/Po2kKrRgDD4Ipw==, tarball: file:third_party/betteroffice/xlsx-react.tgz}
-    version: 0.6.1
+    resolution: {integrity: sha512-1uKhfIaOSP/HFan5RDtfypHYiAzVF/4mK9WUsHZKUfYM04HRPho/mFiet6VKu+NpJL60J512oYVh79A/uXP77Q==, tarball: file:third_party/betteroffice/xlsx-react.tgz}
+    version: 0.7.1
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
 
   '@betteroffice/xlsx@file:third_party/betteroffice/xlsx.tgz':
-    resolution: {integrity: sha512-qpyGeL65jTDb8258tDHhwk1tktTZK8lsBHFGLSGuM8Hr2cizmfyT79mJXxMEkm4SgOtY3Z8hE2xq4lZMGxY/sw==, tarball: file:third_party/betteroffice/xlsx.tgz}
-    version: 0.6.1
+    resolution: {integrity: sha512-sxB8itNWb/9ebq7Fx+mkIwydC6EJBHOVlLVdxta8jiSHcoQzIIsL2ndxZcoCPQQwNYVrl5P9UM9qi9UjaRQsGg==, tarball: file:third_party/betteroffice/xlsx.tgz}
+    version: 0.7.1
 
   '@braintree/sanitize-url@7.1.2':
     resolution: {integrity: sha512-jigsZK+sMF/cuiB7sERuo9V7N9jx+dhmHHnQyDSVdpZwVutaBu7WvNYqMDLSgFgfB30n452TP3vjDAvFC973mA==}

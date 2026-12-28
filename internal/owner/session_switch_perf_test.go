@@ -449,8 +449,12 @@ func main() {
 	_ = os.RemoveAll(gitLogDir)
 	_ = os.MkdirAll(gitLogDir, 0o755)
 	rxBytes.Store(0)
+	outside := filepath.Join(dir, "outside.txt")
+	if err := os.WriteFile(outside, []byte("outside"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	var candidatePaths []string
-	candidatePaths = append(candidatePaths, "internal/kernel/files.go", "internal/owner", "docs/Architecture.md", "/etc/hosts")
+	candidatePaths = append(candidatePaths, "internal/kernel/files.go", "internal/owner", "docs/Architecture.md", outside)
 	for i := 0; i < 60; i++ {
 		candidatePaths = append(candidatePaths, fmt.Sprintf("session.prop_%d", i), fmt.Sprintf("pkg%d/missing_%d", i%8, i))
 	}

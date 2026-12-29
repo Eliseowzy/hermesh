@@ -3,14 +3,14 @@ packages:
   - apps/desktop
   - her/apps/console
 overrides:
-  "@betteroffice/fonts-latin": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-ee8adc4a741eef3a482d4b3157efbd61adb94ca1/fonts-latin.tgz
-  "@betteroffice/fonts": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-ee8adc4a741eef3a482d4b3157efbd61adb94ca1/fonts.tgz
-  "@betteroffice/docx": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-ee8adc4a741eef3a482d4b3157efbd61adb94ca1/docx.tgz
-  "@betteroffice/docx-i18n": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-ee8adc4a741eef3a482d4b3157efbd61adb94ca1/docx-i18n.tgz
-  "@betteroffice/docx-react": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-ee8adc4a741eef3a482d4b3157efbd61adb94ca1/docx-react.tgz
-  "@betteroffice/pptx": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-ee8adc4a741eef3a482d4b3157efbd61adb94ca1/pptx.tgz
-  "@betteroffice/pptx-i18n": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-ee8adc4a741eef3a482d4b3157efbd61adb94ca1/pptx-i18n.tgz
-  "@betteroffice/pptx-react": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-ee8adc4a741eef3a482d4b3157efbd61adb94ca1/pptx-react.tgz
-  "@betteroffice/xlsx": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-ee8adc4a741eef3a482d4b3157efbd61adb94ca1/xlsx.tgz
-  "@betteroffice/xlsx-i18n": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-ee8adc4a741eef3a482d4b3157efbd61adb94ca1/xlsx-i18n.tgz
-  "@betteroffice/xlsx-react": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-ee8adc4a741eef3a482d4b3157efbd61adb94ca1/xlsx-react.tgz
+  "@betteroffice/fonts-latin": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-8cafb8400b9d49d77926382a310311b54d0d2fbd/fonts-latin.tgz
+  "@betteroffice/fonts": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-8cafb8400b9d49d77926382a310311b54d0d2fbd/fonts.tgz
+  "@betteroffice/docx": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-8cafb8400b9d49d77926382a310311b54d0d2fbd/docx.tgz
+  "@betteroffice/docx-i18n": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-8cafb8400b9d49d77926382a310311b54d0d2fbd/docx-i18n.tgz
+  "@betteroffice/docx-react": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-8cafb8400b9d49d77926382a310311b54d0d2fbd/docx-react.tgz
+  "@betteroffice/pptx": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-8cafb8400b9d49d77926382a310311b54d0d2fbd/pptx.tgz
+  "@betteroffice/pptx-i18n": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-8cafb8400b9d49d77926382a310311b54d0d2fbd/pptx-i18n.tgz
+  "@betteroffice/pptx-react": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-8cafb8400b9d49d77926382a310311b54d0d2fbd/pptx-react.tgz
+  "@betteroffice/xlsx": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-8cafb8400b9d49d77926382a310311b54d0d2fbd/xlsx.tgz
+  "@betteroffice/xlsx-i18n": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-8cafb8400b9d49d77926382a310311b54d0d2fbd/xlsx-i18n.tgz
+  "@betteroffice/xlsx-react": https://github.com/Eliseowzy/betteroffice/releases/download/hermesh-sdk-8cafb8400b9d49d77926382a310311b54d0d2fbd/xlsx-react.tgz

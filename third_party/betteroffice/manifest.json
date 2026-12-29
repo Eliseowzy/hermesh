@@ -1,5 +1,5 @@
 {
-  "commit": "ee8adc4a741eef3a482d4b3157efbd61adb94ca1",
+  "commit": "8cafb8400b9d49d77926382a310311b54d0d2fbd",
   "packages": {
     "fonts-latin": {
       "version": "0.6.1",
@@ -13,18 +13,18 @@
     },
     "docx": {
       "version": "0.8.0",
-      "sha256": "70f567aeb49dc8cbf14e08ceb8390399750c80ecc1e9141ef00f9f3686c0c86e",
-      "sha512": "Jyi1icZctfNqfVKOUTD/2j5sRq310kkjlJAWaXYVa5jbdeitiG6HY+GS15dvOeCxtPO42b1XE9Eft7a7LLOT1Q=="
+      "sha256": "c4af6f7432f662fc6a8e4468d4c48f53101fa1c7752a08742ee8b7f1de3c8ea7",
+      "sha512": "4+5i2MceCsAFgQo1Bcow43nOvOPV6SaJrAs+oKS9sjrj5/zNqArO/kYCiBGXKVuUdkwc6vGHFYVjM/2XBFE5rA=="
     },
     "docx-i18n": {
       "version": "0.8.0",
-      "sha256": "36057dfc80a5a2096f9ec94a73323fa4017e2cacc688d6cc2e4925ce068dfb53",
-      "sha512": "yFEdHr2fAQQncGY6eL+LRSKoMinjrYpty172jEOczKrS658gEI7Ll+5MJb8wW0Ev5JKxORhbh7vifUj2yWqjCA=="
+      "sha256": "9f1ce825bf82f77d3a94442740e2c5bfae43a10c150418032fbfeb7dca5a4b57",
+      "sha512": "Gt/rknxjwSyfQ8a8gLM+eMvB9GEoofaHoMKxIQnoxv2niyLlI/yiWcOzA5sQKtJVSSKJdUAT6pcChd81WN6Q+g=="
     },
     "docx-react": {
       "version": "0.8.0",
-      "sha256": "1daa9ba4d903b3d1914024921ed67748d95d8eff41759c2f379a74aaf0e8f9ad",
-      "sha512": "FT+zxQzRQBDaa/bZmkjdID0t/AvNTSNF6XOnDjuuUtOowxhwSXQVWKDpl0iujEMtIDynvVqDqCU6aYhdAmXVBA=="
+      "sha256": "d3424e8845aa385ff7f340da439ea48f64809ab77b2eb6add224591314a28de0",
+      "sha512": "ju1Tm/tH1EaC1Gx6wXAoGHRj3N8zoDf4NcnQQ3JYF/TpJxnJFIR58emin81b1eqMvx/CmUiQzM1tGuYV/gUneg=="
     },
     "pptx": {
       "version": "0.8.0",
@@ -33,13 +33,13 @@
     },
     "pptx-i18n": {
       "version": "0.8.0",
-      "sha256": "9b3341e830ece6f0455715baabcbf4c7afc5fe5653f89d2916b21df5834815f5",
-      "sha512": "zs0IV/TevPrx6G1sP08S4kc/2pSGcZ0TSpS3/LtQ+l09Okrjj5quIROv/UB75eRNmGqInhF3aFKupi8mlKuFTw=="
+      "sha256": "47602acaf6cb07c0c61b1bc0c00b65422de0e8d3b77ece776eab074fbb775820",
+      "sha512": "s/tiC3fx5oV36zxOA7S3NNtNejsINVN3B+ZF8fHpamnir1vZPM5JtjJSz8mtX2aSoJ/SIIzUKvwgOPXk8Z4xeA=="
     },
     "pptx-react": {
       "version": "0.8.0",
-      "sha256": "2ef9227b7f448d232d9bc57023a382d1643bf5c4d5ddf128b15257de3dd21e5a",
-      "sha512": "yR+57IstvWJxngboQiSNF1cih+ZG/eAwkkV5viV/WW2vj3Z2ERQ3xH+sqSLxwV8HCHQP3mBNjHlslYSLqCsWZQ=="
+      "sha256": "c8ea9fbae6b291664ee7e9a04dfb3a430ecd917a340ca5177bd7403eae03c231",
+      "sha512": "UxKkW+KAE69vSy5Ritif7+d2nqKkF9xquZEa0PDcyEMkHoaFWo8lmXYiMQ/417ZSketKgMtQ3ysPrRNz+qt+KQ=="
     },
     "xlsx": {
       "version": "0.8.0",
@@ -53,8 +53,8 @@
     },
     "xlsx-react": {
       "version": "0.8.0",
-      "sha256": "8846778ecf315acab96c5eb3caec3cae772f3402d5363514d272ca586946b1a7",
-      "sha512": "8lhG0ab7pwMAB3E2epgLFQiW6FDYHloIxtYQD6v2dDgCAslVyx0sJPrhuf9MOHf0bN2CISFIhrQlRbg9pbfezw=="
+      "sha256": "87b2b04e3d068bdf44a24133f6b515d60fddc1b40fee149565037f6db6d21aa8",
+      "sha512": "crVZxwW+VmxcgRm65FldRucdY12nTaf1/QX7Z7I6s/SeiCM+jRcb2DR6UrAjj0YxrRUgitrWP08yL5R8tZh9xA=="
     }
   }
 }

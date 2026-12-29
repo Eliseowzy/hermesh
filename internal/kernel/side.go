@@ -288,7 +288,7 @@ func (t *sideTurn) entries(sessionID string, include func(*sessionv1.TurnItem) b
 		byID[r.RequestId] = r
 	}
 	items = slices.DeleteFunc(items, func(it *sessionv1.TurnItem) bool { return !include(it) })
-	entries, plan, _ = handoffEntries(items, byID, t.e.st.BlobPath)
+	entries, plan, _ = handoffEntries(items, byID, t.e.attachmentPath(sessionID))
 	return entries, plan
 }
 

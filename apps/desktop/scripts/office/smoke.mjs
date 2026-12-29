@@ -43,13 +43,25 @@ try {
   browser = await chromium.launch();
   for (const name of Object.keys(files)) {
     const page = await browser.newPage({ locale: "zh-CN" });
+    let working = await readFile(join(outDir, name));
+    let version = 1;
+    let offline = false;
+    await page.exposeFunction("syncOffice", (revision, data) => {
+      if (offline) throw new Error("offline");
+      if (data) {
+        if (revision !== String(version)) return { conflict: true };
+        working = Buffer.from(data);
+        version++;
+      }
+      return { revision: String(version), data: data || revision === String(version) ? [] : Array.from(working) };
+    });
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(server.resolvedUrls.local[0] + "?" + name);
     const canvas = page.locator(name.endsWith("docx") ? 'canvas[data-page-index="0"]' : "canvas").first();
     const surface = name.endsWith("docx") ? page.locator(".paged-editor__page").first() : canvas;
     await expect(canvas).toBeVisible({ timeout: 20000 });
-    await expect(page.getByText("files.officeCopyHint")).toBeVisible();
+    await expect(page.getByText("files.hostSaved")).toBeVisible();
     const fileMenu = page.getByText("文件", { exact: true }).first();
     const fileAction = async label => {
       await fileMenu.click();
@@ -57,7 +69,6 @@ try {
       await expect(item).toBeEnabled({ timeout: 20000 });
       await item.click();
     };
-    const saved = page.getByText("已保存", { exact: true });
     const mod = await page.evaluate(() => navigator.platform.includes("Mac")) ? "Meta" : "Control";
     await expect(page.getByRole("button", { name: "撤销", exact: true }).first()).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.fontRequests.length)).toBeGreaterThan(0);
@@ -74,19 +85,21 @@ try {
       await page.mouse.wheel(0, 40);
       await page.keyboard.up("Control");
       await expect.poll(percent).toBe(initial);
-      await expect(page.getByText("files.officeCopyHint")).toBeVisible();
+      await expect(page.getByText("files.hostSaved")).toBeVisible();
     }
     if (name.endsWith("xlsx")) {
       await canvas.click({ position: { x: 153, y: 130 } });
       await page.keyboard.type("Draft-239");
       await page.keyboard.press("Enter");
-      await expect(page.getByText("files.draftSaved")).toBeVisible();
+      await expect.poll(() => version).toBeGreaterThan(1);
+      await expect(page.getByText("files.hostSaved")).toBeVisible();
       await page.reload();
       await expect(page.locator("body")).toContainText("Draft-239");
     }
     if (name.endsWith("pptx")) {
       await page.getByRole("button", { name: "新建幻灯片", exact: true }).first().click({ timeout: 10000 });
-      await expect(page.getByText("files.draftSaved")).toBeVisible();
+      await expect.poll(() => version).toBeGreaterThan(1);
+      await expect(page.getByText("files.hostSaved")).toBeVisible();
     }
     if (name.endsWith("docx")) {
       await page.evaluate(() => {
@@ -127,13 +140,15 @@ try {
       })).toBe(true);
       await surface.click({ position: { x: 120, y: 160 }, timeout: 10000 });
       await page.keyboard.type("HerDraft");
-      await expect(page.getByText("files.draftSaved")).toBeVisible();
+      await expect.poll(() => version).toBeGreaterThan(1);
+      await expect(page.getByText("files.hostSaved")).toBeVisible();
     }
     expect(await page.evaluate(() => window.saved)).toBeUndefined();
+    const previous = version;
     await fileAction("保存");
-    await expect(saved).toBeVisible();
-    if (name.endsWith("docx")) await expect(page.getByRole("textbox", { name: "文档名称" })).toHaveValue("copy-demo");
-    else await expect(page.getByText("copy-" + name, { exact: true })).toBeVisible();
+    await expect.poll(() => version).toBeGreaterThan(previous);
+    await fileAction("另存为…");
+    await expect.poll(() => page.evaluate(() => window.saves.length)).toBe(1);
     expect(await page.evaluate(() => Array.from(window.saved.slice(0, 4)))).toEqual([80, 75, 3, 4]);
     const exported = Buffer.from(await page.evaluate(() => Array.from(window.saved)));
     if (name.endsWith("pptx")) expect(await slides(exported)).toBe(1 + await slides(await readFile(join(outDir, name))));
@@ -141,44 +156,48 @@ try {
       const zip = await JSZip.loadAsync(exported);
       expect(await zip.file("word/document.xml").async("string")).toContain("HerDraft");
     }
-    const id = await page.evaluate(() => window.saves[0].id);
-    expect(id).toBeTruthy();
-    if (name.endsWith("docx")) {
-      await surface.click({ position: { x: 120, y: 160 } });
-    } else await fileMenu.focus();
+    const beforeShortcut = version;
+    await fileMenu.focus();
     await page.keyboard.press(`${mod}+s`);
-    await expect.poll(() => page.evaluate(() => window.saves.length)).toBe(2);
-    await expect(saved).toBeVisible();
-    await page.evaluate(() => { window.cancelSave = true; });
-    await page.keyboard.press(`${mod}+Shift+s`);
-    await expect.poll(() => page.evaluate(() => window.saves.length)).toBe(3);
-    await expect(saved).toHaveCount(0);
-    await expect(page.getByText("files.draftSaved")).toBeVisible();
-    await page.evaluate(() => { window.cancelSave = false; });
-    await fileAction("另存为…");
-    await expect(saved).toBeVisible();
-    expect(await page.evaluate(() => window.saves)).toEqual([false, false, true, true].map(saveAs => ({ id, saveAs })));
+    await expect.poll(() => version).toBeGreaterThan(beforeShortcut);
     await page.reload();
-    await expect(fileMenu).toBeVisible({ timeout: 20000 });
     await expect(canvas).toBeVisible({ timeout: 20000 });
+    await page.getByText("files.exportCurrent").click();
+    await expect.poll(() => page.evaluate(() => window.saves.length)).toBe(1);
+    const reopened = await JSZip.loadAsync(Buffer.from(await page.evaluate(() => Array.from(window.saved))));
+    if (name.endsWith("docx")) expect(await reopened.file("word/document.xml").async("string")).toContain("HerDraft");
     if (name.endsWith("docx")) {
-      await expect(surface).toBeVisible();
-      await fileAction("保存");
-      await expect(saved).toBeVisible();
-      const restored = await JSZip.loadAsync(Buffer.from(await page.evaluate(() => Array.from(window.saved))));
-      expect(await restored.file("word/document.xml").async("string")).toContain("HerDraft");
-      const original = await page.evaluate(() => window.saves[0].id);
-      const chooser = page.waitForEvent("filechooser");
-      await fileAction("打开");
-      await (await chooser).setFiles(join(outDir, name));
-      await expect.poll(() => page.evaluate(() => window.closedCopy)).toBe(original);
-      await expect(fileMenu).toBeVisible({ timeout: 20000 });
-      await expect(canvas).toBeVisible({ timeout: 20000 });
-      await fileAction("保存");
-      await expect(saved).toBeVisible();
-      expect(await page.evaluate(() => window.saves.at(-1).id)).not.toBe(original);
-      const reopened = await JSZip.loadAsync(Buffer.from(await page.evaluate(() => Array.from(window.saved))));
-      expect(await reopened.file("word/document.xml").async("string")).not.toContain("HerDraft");
+      const xml = await reopened.file("word/document.xml").async("string");
+      reopened.file("word/document.xml", xml.replace("HerDraft", "AgentRevision"));
+      working = await reopened.generateAsync({ type: "nodebuffer" });
+      const remote = ++version;
+      await expect(page.locator("body")).toContainText("AgentRevision", { timeout: 10000 });
+      offline = true;
+      await surface.click({ position: { x: 120, y: 160 } });
+      await page.keyboard.type("PendingEdit");
+      await expect(page.getByText("files.draftSaved")).toBeVisible();
+      await page.reload();
+      await expect(page.locator("body")).toContainText("PendingEdit", { timeout: 10000 });
+      expect(version).toBe(remote);
+      offline = false;
+      await expect(page.getByText("files.hostSaved")).toBeVisible();
+      expect(version).toBeGreaterThan(remote);
+      offline = true;
+      await surface.click({ position: { x: 120, y: 160 } });
+      await page.keyboard.type("Conflict");
+      await expect(page.getByText("files.draftSaved")).toBeVisible();
+      working = await readFile(join(outDir, name));
+      const concurrent = ++version;
+      offline = false;
+      await expect(page.getByText("files.officeConflict")).toBeVisible();
+      expect(version).toBe(concurrent);
+      await page.getByText("files.exportCurrent").click();
+      await page.waitForFunction(() => !!window.saved);
+      const retained = await JSZip.loadAsync(Buffer.from(await page.evaluate(() => Array.from(window.saved))));
+      expect(await retained.file("word/document.xml").async("string")).toContain("Conflict");
+      await page.getByText("files.officeDiscard").click();
+      await expect(page.getByText("files.hostSaved")).toBeVisible();
+      await expect(page.locator("body")).not.toContainText("Conflict");
     }
     expect(errors).toEqual([]);
     await page.close();

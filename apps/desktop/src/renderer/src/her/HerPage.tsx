@@ -1,3 +1,4 @@
+import { officeFormat } from "../../../shared/office";
 import { PdfContext, usePdfWorkspace } from "../PdfChat";
 import { ReadingPanel, readingRoom } from "./preview/ReadingPanel";
 import { ReadingContext, useReadingPlaces } from "./reading";
@@ -199,7 +200,7 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
   // Files read beside the conversation (docs/her-reading.md §2): enlarged, or where the window has no room for both,
   // the file has the window; else the sidebar gives way where the three don't fit.
   const [max, setMax] = useState(false);
-  const readingOpen = shown?.kind === "reading";
+  const readingOpen = shown?.kind === "reading" || (shown?.kind === "files" && !!shown.preview && !!officeFormat(shown.preview.file.name));
   // In one of several panes, by the pane's own width; the window's sidebar is then no matter of this page.
   const pane = usePane();
   const narrow = pane.split ? !pane.roomy : st.width < readingRoom.conversation + readingRoom.least;
@@ -246,8 +247,8 @@ function Environment({ machine, envs, choose: go, task }: { machine: Machine; en
             onClose={() => setPanel(null)}
           />
         )}
-        {bot && readingOpen && <ReadingPanel bot={bot.id} max={max} takesPage={narrow} onMax={setMax} close={() => setPanel(null)} />}
-        {bot && shown?.kind === "files" && <DeliveriesPanel bot={bot} kept={kept?.deliveries ?? null} onBack={home} onClose={() => setPanel(null)} />}
+        {bot && shown?.kind === "reading" && <ReadingPanel bot={bot.id} max={max} takesPage={narrow} onMax={setMax} close={() => setPanel(null)} />}
+        {bot && shown?.kind === "files" && <DeliveriesPanel max={max} takesPage={narrow} onMax={setMax} bot={bot} kept={kept?.deliveries ?? null} onBack={home} onClose={() => setPanel(null)} />}
         {bot && shown?.kind === "skills" && <SkillsPage onBack={home} onClose={() => setPanel(null)} />}
         {bot && shown?.kind === "skill" && <SkillPage key={shown.dir} dir={shown.dir} onBack={() => setPanel({ kind: "skills" })} onClose={() => setPanel(null)} />}
         {bot && shown?.kind === "search" && <SearchPage onBack={home} onClose={() => setPanel(null)} />}

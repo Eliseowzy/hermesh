@@ -238,6 +238,8 @@ func buildHerInput(text string, attachments []runtime.TurnAttachment) []map[stri
 	for _, a := range attachments {
 		if strings.HasPrefix(a.MimeType, "image/") && len(a.Data) > 0 {
 			input = append(input, map[string]string{"type": "image", "mime_type": a.MimeType, "data": base64.StdEncoding.EncodeToString(a.Data)})
+		} else if runtime.IsOfficeFile(a.Name) && a.Path != "" {
+			input = append(input, map[string]string{"type": "text", "text": "[Attached file: " + a.Path + "]"})
 		}
 	}
 	return input

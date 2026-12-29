@@ -138,7 +138,7 @@ export async function openReplica({ session, path, rpc }: WorkbookSource, scope:
         error = "";
         report();
       } while (updates.length && navigator.onLine);
-      if (saveRequested && !closed && !reconnecting && !updates.length && navigator.onLine) {
+      if ((saveRequested || status.dirty) && !status.conflict && !closed && !reconnecting && !updates.length && navigator.onLine) {
         saveRequested = false;
         status = await rpc.request("office/save", target);
         report();
@@ -149,7 +149,7 @@ export async function openReplica({ session, path, rpc }: WorkbookSource, scope:
       report();
     } finally {
       busy = false;
-      if (error || storageError || !navigator.onLine) saveRequested = false;
+      if (error || storageError || status.conflict || !navigator.onLine) saveRequested = false;
       schedule(error ? 3000 : saveRequested || (updates.length && !storageError) ? 0 : 800);
     }
   }
@@ -191,7 +191,12 @@ export async function openReplica({ session, path, rpc }: WorkbookSource, scope:
   };
   return {
     file: decode(opened.source), collaboration, flushInput, target,
-    refresh() { known = undefined; schedule(0); },
+    refresh(next: OfficeStatus) {
+      if (next.revision > status.revision) status = next;
+      known = undefined;
+      report();
+      schedule(0);
+    },
     setTransport(next: WorkbookSource["rpc"]) {
       if (next === rpc) return;
       rpc = next;

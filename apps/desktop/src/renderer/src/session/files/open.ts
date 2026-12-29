@@ -33,7 +33,8 @@ export function openSessionFile(
     void window.hermesh?.quickLookSessionFile(file, baseName(file.path)).catch((e: unknown) => st.show(failure(e)));
     return;
   }
-  openInPanel(file, at);
+  // Office links open the live document. Keep the turn available via the version bar.
+  openInPanel(file, at, !home.shared && !!officeFormat(file.path));
 }
 
 /** A folder a reply points at: 项目文件, its tree opened to it. */

@@ -52,13 +52,8 @@ export function openCellDraft(scope: string, session: string, path: string) {
   return openRecord<CellDraft>(["cell", scope, session, path]);
 }
 
-export async function openDraft(scope: string, source: Uint8Array) {
-  const { saved, write } = await openRecord<Snapshot>([scope, await fingerprint(source)]);
+export async function legacyDraft(scope: string, source: Uint8Array) {
+  const { saved } = await openRecord<Snapshot>([scope, await fingerprint(source)]);
   if (saved && saved.hash !== await fingerprint(saved.bytes)) throw new Error("Damaged Office draft");
-  return {
-    bytes: saved?.bytes,
-    async write(bytes: Uint8Array) {
-      await write({ bytes, hash: await fingerprint(bytes) });
-    },
-  };
+  return saved?.bytes;
 }

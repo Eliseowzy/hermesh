@@ -71,7 +71,6 @@ max_output_tokens = 32000
           return request(method, params).catch(e => { console.error(file, method, e.message); throw e; });
         });
         await page.goto(origin + "?" + file);
-        await page.getByText("files.officeOpen").click();
         await expect(page.locator(".sfv-bar")).toContainText("v0 · files.hostSaved", { timeout: 20000 });
         return page;
       }
@@ -96,7 +95,6 @@ max_output_tokens = 32000
         await expect(a.locator(".sfv-bar")).toContainText("files.draftSaved");
         await expect(b.locator(".sfv-bar")).toContainText("v0 · files.hostSaved");
         await a.reload();
-        await a.getByText("files.officeOpen").click();
       } else {
         const canvas = b.getByTestId("pptx-slide-canvas");
         await expect(canvas).toHaveAttribute("data-pptx-input-ready", "true");
@@ -108,12 +106,11 @@ max_output_tokens = 32000
         expect(await b.evaluate(() => window.promptSent.input[1].text)).toContain('"shapeId":');
         await a.getByRole("button", { name: "New slide", exact: true }).first().click({ timeout: 10000 });
       }
-      await expect(a.locator(".sfv-bar")).toContainText("files.hostDraft", { timeout: 15000 });
-      await expect(b.locator(".sfv-bar")).toContainText("files.hostDraft", { timeout: 15000 });
-      await expect(a.getByText("files.saveOriginal")).toBeEnabled({ timeout: 15000 });
+      await expect(a.locator(".sfv-bar")).toHaveText(/v[1-9]\d* · files.hostSaved/, { timeout: 15000 });
+      await expect(b.locator(".sfv-bar")).toHaveText(/v[1-9]\d* · files.hostSaved/, { timeout: 15000 });
       await expect.poll(async () => (await b.getByRole("status").first().textContent()) ===
         (await a.getByRole("status").first().textContent()), { timeout: 15000 }).toBe(true);
-      expect((await readFile(target)).equals(bytes)).toBe(true);
+      expect((await readFile(target)).equals(bytes)).toBe(false);
       const preview = await request("office/page", { session_id, path: file, page: 1 });
       expect(preview.revision).toBeGreaterThan(0);
       expect(preview.total).toBeGreaterThan(0);
@@ -129,7 +126,6 @@ max_output_tokens = 32000
         const slides = /^ppt\/slides\/slide[0-9]+\.xml$/;
         expect(peerCopy.file(slides)).toHaveLength((await JSZip.loadAsync(bytes)).file(slides).length + 1);
       }
-      await b.getByText("files.saveOriginal").click();
       await expect(a.locator(".sfv-bar")).toContainText("files.hostSaved", { timeout: 15000 });
       const after = await JSZip.loadAsync(await readFile(target));
       if (word) expect(await after.file("word/document.xml").async("string")).toContain("HostWord");
@@ -183,18 +179,16 @@ max_output_tokens = 32000
         return request(method, params);
       });
       await page.goto(origin + "?" + file);
-      await expect(page.getByText("files.officeOpen")).toBeVisible();
+      await expect(page.locator(".office-canvas")).toBeVisible();
       await page.evaluate(epoch => window.renderChat([71, 72, 73].map(id => ({
         request: id === 73 ? "second" : "first", revision: 0, epoch, ids: [id], paragraphs: [], slides: [],
       }))), epoch);
-      await page.getByText("files.officeOpen").click();
       await expect(page.getByText("officeAi.accept")).toHaveCount(2, { timeout: 15000 });
       await page.getByText("officeAi.accept").last().click();
       await expect(page.getByText("officeAi.reject")).toHaveCount(1);
       await page.getByText("officeAi.reject").click();
       await expect(page.getByText("officeAi.reject")).toHaveCount(0);
-      await page.getByText("files.saveOriginal").click();
-      await expect(page.locator(".sfv-bar")).toContainText("files.hostSaved");
+      await expect(page.locator(".sfv-bar")).toContainText("v2 · files.hostSaved");
       const saved = await JSZip.loadAsync(await readFile(join(work, file)));
       const body = await saved.file("word/document.xml").async("string");
       expect(body).toContain("Suggestion71");
@@ -221,7 +215,6 @@ max_output_tokens = 32000
         return request(method, params);
       });
       await page.goto(origin + "?" + name);
-      await page.getByText("files.hostOpen").click();
       await expect(page.getByLabel("files.cellInput")).toBeEnabled({ timeout: 15000 });
       return page;
     }
@@ -239,47 +232,43 @@ max_output_tokens = 32000
     await page.getByText("Model!B2", { exact: true }).click();
     await expect(page.locator(".sfv-bar b")).toHaveText("Model!B2");
     await page.reload();
-    await page.getByText("files.hostOpen").click();
     await input.fill("Draft-123");
     await page.getByText("files.applyCell").click();
-    await expect(page.locator("body")).toContainText("v1 · files.hostDraft");
+    await expect(page.locator("body")).toContainText("v1 · files.hostSaved");
     await expect(page.locator("body")).toContainText("Draft-123");
-    await expect(second.locator("body")).toContainText("v1 · files.hostDraft");
+    await expect(second.locator("body")).toContainText("v1 · files.hostSaved");
     await expect(second.locator("body")).toContainText("Draft-123");
     await input.fill("Pending");
     await expect(page.getByText("files.draftSaved")).toBeVisible();
     await second.getByRole("button", { name: "files.structureOp" }).click();
-    await expect(page.locator("body")).toContainText("v2 · files.hostDraft");
+    await expect(page.locator("body")).toContainText("v2 · files.hostSaved");
     await expect(second.locator(".sfv-bar b")).toHaveText("Model!A2");
     await expect(input).toHaveValue("Pending");
     await expect(page.getByText("files.applyCell")).toBeDisabled();
     await page.reload();
-    await page.getByText("files.hostOpen").click();
     await expect(input).toHaveValue("Pending");
     await expect(page.getByText("files.applyCell")).toBeDisabled();
     await page.getByText("files.retargetInput").click();
     await expect(page.getByText("files.applyCell")).toBeEnabled();
     await expect(input).toHaveValue("Pending");
     await input.clear();
-    await expect(page.getByText("files.backToPreview")).toBeEnabled();
+    await expect(page.getByText("files.exportCurrent")).toBeEnabled();
     await page.reload();
-    await page.getByText("files.hostOpen").click();
     await expect(input).toBeEnabled();
     await expect(input).toHaveValue("");
     await expect(page.getByText("files.hostUndo")).toBeDisabled();
     await input.fill("Discard me");
     await second.getByText("files.hostUndo").click();
-    await expect(page.locator("body")).toContainText("v3 · files.hostDraft");
+    await expect(page.locator("body")).toContainText("v3 · files.hostSaved");
     await page.getByText("files.cancelInput").click();
     await expect(input).toHaveValue("");
-    expect((await readFile(path)).equals(original)).toBe(true);
+    expect((await readFile(path)).equals(original)).toBe(false);
     await expect(page.getByText("files.hostUndo")).toBeEnabled();
     await expect(page.getByText("files.hostRedo")).toBeDisabled();
     await expect(page.locator("body")).toContainText("Draft-123");
     await second.getByText("files.hostRedo").click();
-    await expect(page.locator("body")).toContainText("v4 · files.hostDraft");
-    expect((await readFile(path)).equals(original)).toBe(true);
-    await page.getByText("files.saveOriginal").click();
+    await expect(page.locator("body")).toContainText("v4 · files.hostSaved");
+    expect((await readFile(path)).equals(original)).toBe(false);
     await expect(page.locator("body")).toContainText("v4 · files.hostSaved");
     expect((await readFile(path)).equals(original)).toBe(false);
     await expect(second.locator("body")).toContainText("v4 · files.hostSaved");
@@ -293,18 +282,17 @@ max_output_tokens = 32000
     await second.getByRole("button", { name: "files.structureOp" }).click();
     await expect(second.getByText("files.exportBranch")).toBeVisible({ timeout: 15000 });
     await page.reload();
-    await page.getByText("files.hostOpen").click();
     await expect(page.getByText("files.exportBranch")).toBeVisible();
     await expect(page.locator("body")).toContainText("Offline-341");
     await second.evaluate(() => window.setConnected(true));
-    await expect(second.locator("body")).toContainText("v5 · files.hostDraft", { timeout: 15000 });
+    await expect(second.locator("body")).toContainText("v5 · files.hostSaved", { timeout: 15000 });
     await page.evaluate(() => { window.loseReply = true; window.setConnected(true); });
-    await expect(second.locator("body")).toContainText("v6 · files.hostDraft", { timeout: 15000 });
+    await expect(second.locator("body")).toContainText("v6 · files.hostSaved", { timeout: 15000 });
     await expect(page.getByText("files.hostRefresh")).toBeEnabled();
     await expect(page.getByText("files.exportBranch")).toBeVisible();
     await page.getByText("files.hostRefresh").click();
-    await expect(page.locator("body")).toContainText("v6 · files.hostDraft", { timeout: 15000 });
-    await expect(second.locator("body")).toContainText("v6 · files.hostDraft");
+    await expect(page.locator("body")).toContainText("v6 · files.hostSaved", { timeout: 15000 });
+    await expect(second.locator("body")).toContainText("v6 · files.hostSaved");
     await expect(second.locator("body")).toContainText("Offline-341");
     const mergedCell = await page.evaluate(async () => {
       const open = await window.requestWorkbook("xlsx/open", { path: "host.xlsx" });
@@ -312,8 +300,7 @@ max_output_tokens = 32000
       return window.requestWorkbook("xlsx/cells", { version, sheet: "Model", range: "A2:A2" });
     });
     expect(mergedCell.cells[0].text).toBe("Offline-341");
-    expect((await readFile(path)).equals(saved)).toBe(true);
-    await page.getByText("files.saveOriginal").click();
+    expect((await readFile(path)).equals(saved)).toBe(false);
     await expect(second.locator("body")).toContainText("v6 · files.hostSaved");
     const mergedFile = await readFile(path);
     console.log("Offline edit, restart, concurrent row insert and automatic merge verified");
@@ -322,11 +309,11 @@ max_output_tokens = 32000
     await second.getByText("files.applyCell").click();
     await expect(second.getByText("files.exportBranch")).toBeVisible({ timeout: 15000 });
     await page.getByText("files.hostUndo").click();
-    await expect(page.locator("body")).toContainText("v7 · files.hostDraft");
+    await expect(page.locator("body")).toContainText("v7 · files.hostSaved");
     await second.evaluate(() => window.setConnected(true));
     await expect(second.getByText("files.exportRejoin")).toBeVisible();
     await second.getByText("files.exportRejoin").click();
-    await expect(second.locator("body")).toContainText("v7 · files.hostDraft");
+    await expect(second.locator("body")).toContainText("v7 · files.hostSaved");
     const exported = Buffer.from(await second.evaluate(() => Array.from(window.saved)));
     const archive = await JSZip.loadAsync(exported);
     const xml = await Promise.all(archive.file(/^xl\/.*\.xml$/).map(file => file.async("string")));
@@ -340,12 +327,12 @@ max_output_tokens = 32000
     await expect(page.getByText("files.exportBranch")).toBeVisible({ timeout: 15000 });
     await second.getByLabel("files.cellInput").fill("Prior sheet name");
     await second.getByText("files.applyCell").click();
-    await expect(second.locator("body")).toContainText("v8 · files.hostDraft");
+    await expect(second.locator("body")).toContainText("v8 · files.hostSaved");
     await page.evaluate(() => window.setConnected(true));
-    await expect(page.locator("body")).toContainText("v9 · files.hostDraft", { timeout: 15000 });
+    await expect(page.locator("body")).toContainText("v9 · files.hostSaved", { timeout: 15000 });
     await expect(second.locator("body")).toContainText("Forecast");
     await expect(second.locator("body")).toContainText("Prior sheet name");
-    expect((await readFile(path)).equals(mergedFile)).toBe(true);
+    expect((await readFile(path)).equals(mergedFile)).toBe(false);
     const output = process.env.OFFICE_EXPORT_DIR;
     if (output) {
       for (const file of ["demo.docx", "demo.pptx", name]) {

@@ -1,6 +1,6 @@
 import { usePdf } from "../PdfChat";
-import { OfficeClose } from "../OfficeChat";
-import { OfficeView, offlineTransport, WorkbookRecovery } from "../OfficeView";
+import { FilePanel, PanelSizeButton, type PanelSize } from "./preview/ReadingPanel";
+import { OfficeView, offlineTransport } from "../OfficeView";
 import { officeFormat } from "../../../shared/office.ts";
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
@@ -24,7 +24,7 @@ import "./preview/preview.css";
 // The files Her sent, in a place of their own (docs/her-deliverables.md §3): beside the conversation, where her
 // settings and routines open. Newest first, searched by her, by the day each was last sent; three tabs: all, the
 // documents (what is read: reports, sheets, slides, PDF, Markdown, code and the rest) and the media (pictures, video
-// and audio, as a grid). A file sent again from the same path is one row; its versions are switched where it opens. A file opens over the window,
+// and audio, as a grid). A file sent again from the same path is one row; its versions are switched where it opens. A file opens
 // from the copy her kept of it as it was sent, and is kept on this Mac by its hash once read, so it opens while the
 // machine is offline too. From a file: Show in Conversation, and Reply, which quotes it so Her goes on with it.
 // Where the files came from is not on their rows: the filter button by Close shows one source's, from a menu of the
@@ -59,7 +59,7 @@ function readVersion(machineId: string, botId: string, f: DeliveredFile, v: Deli
 }
 
 /** The panel: `kept` is the first page as this Mac keeps it, shown until her answers and while the machine is offline. */
-export function DeliveriesPanel({ bot, kept, onBack, onClose }: { bot: BotSummary; kept: DeliveriesListResult | null; onBack: () => void; onClose: () => void }) {
+export function DeliveriesPanel({ bot, kept, onBack, onClose, max, takesPage, onMax }: PanelSize & { bot: BotSummary; kept: DeliveriesListResult | null; onBack: () => void; onClose: () => void }) {
   const { t } = useTranslation("her");
   const { t: tc } = useTranslation("common");
   const her = useHer();
@@ -77,7 +77,8 @@ export function DeliveriesPanel({ bot, kept, onBack, onClose }: { bot: BotSummar
   const [error, setError] = useState<string | null>(null);
   const [lacks, setLacks] = useState(false);
   const [more, setMore] = useState(false);
-  const [shown, setShown] = useState<{ file: DeliveredFile; version: number } | null>(null);
+  const shown = her.panel?.kind === "files" ? her.panel.preview : undefined;
+  const setShown = (preview: typeof shown | null) => her.setPanel({ kind: "files", preview: preview ?? undefined });
   const [menu, setMenu] = useState<{ file: DeliveredFile; x: number; y: number } | null>(null);
   const [onMac, setOnMac] = useState<Set<string>>(new Set());
 
@@ -194,6 +195,22 @@ export function DeliveriesPanel({ bot, kept, onBack, onClose }: { bot: BotSummar
     },
   };
 
+  const preview = shown && (
+    <DeliveryPreview
+      bot={bot}
+      size={{ max, takesPage, onMax }}
+      file={shown.file}
+      version={shown.version}
+      now={now}
+      canOpen={canOpen}
+      onVersion={(version) => setShown({ file: shown.file, version })}
+      act={act}
+      onClose={() => setShown(null)}
+    />
+  );
+  if (shown && shows(shown.file) === "office") {
+    return <FilePanel name={shown.file.name} max={max} takesPage={takesPage} onMax={onMax} close={() => setShown(null)}>{preview}</FilePanel>;
+  }
   const groups = shownList ? groupDeliveries(shownList.files, now.getTime(), -now.getTimezoneOffset()) : [];
   const searching = query !== "" || tab !== "all" || !!source;
   const chosen = source && sources?.sources.find((s) => sameSource(s.filter, source));
@@ -309,18 +326,7 @@ export function DeliveriesPanel({ bot, kept, onBack, onClose }: { bot: BotSummar
         </>
       )}
       {menu && <RowMenu at={menu} onClose={() => setMenu(null)} act={act} />}
-      {shown && (
-        <DeliveryPreview
-          bot={bot}
-          file={shown.file}
-          version={shown.version}
-          now={now}
-          canOpen={canOpen}
-          onVersion={(version) => setShown({ file: shown.file, version })}
-          act={act}
-          onClose={() => setShown(null)}
-        />
-      )}
+      {preview}
     </aside>
   );
 }
@@ -550,8 +556,9 @@ function Thumb({ file, fresh, enabled, onOpen }: { file: DeliveredFile; fresh: b
   );
 }
 
-/** A version of a file over the window: its toolbar actions, the switch between versions, and what Her said with it. */
-function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onClose }: {
+/** A version of a file: its toolbar actions, the switch between versions, and what Her said with it. */
+function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onClose, size }: {
+  size: PanelSize;
   bot: BotSummary;
   file: DeliveredFile;
   version: number;
@@ -603,10 +610,10 @@ function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onC
     if (kind === "none") return <div className="fpv-msg">{t("files.noPreview")}</div>;
     if (!read || read.seq !== v.seq) return <div className="fpv-msg"><span className="mini-spin" /></div>;
     const scope = JSON.stringify(["her", her.machine.machineId, bot.id, file.path, v.seq]);
-    const host = bot.session_id && herAnswers(her.machine, officeFormat(file.name) === "xlsx" ? "xlsx/open" : "office/open") !== false ? { rpc: her.env.rpc ?? offlineTransport, session: bot.session_id, path: file.path } : undefined;
+    const host = version === 0 && !earlier && bot.session_id && herAnswers(her.machine, officeFormat(file.name) === "xlsx" ? "xlsx/open" : "office/open") !== false ? { rpc: her.env.rpc ?? offlineTransport, session: bot.session_id, path: file.path } : undefined;
     if ("error" in read) {
       const error = t("files.failed", { error: read.error });
-      if (host && officeFormat(file.name) === "xlsx") return <WorkbookRecovery key={scope} scope={scope} host={host} error={error} />;
+      if (host && officeFormat(file.name) === "xlsx") return <OfficeView scope={scope} host={host} bytes={new Uint8Array()} name={file.name} />;
       return <div className="fpv-msg">{error}</div>;
     }
     if (kind === "office") return <OfficeView host={host} key={scope} scope={scope} bytes={read.bytes} name={file.name} />;
@@ -622,9 +629,8 @@ function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onC
       </div>
     );
   })();
-  return createPortal(
-    <Dialog label={file.name} width={kind === "office" ? "94vw" : "min(var(--md-rich-width), calc(100vw - 96px))"} className="fpv dlv-pv" onClose={onClose}>
-      <div className="fpv-in" data-testid="her-file-preview" onKeyDown={(e) => e.key !== "Escape" && e.stopPropagation()}>
+  const content = (
+      <div className="fpv-in dlv-pv" data-testid="her-file-preview" onKeyDown={(e) => e.key !== "Escape" && e.stopPropagation()}>
         <div className="fpv-head">
           <span className="fpv-name" title={file.name}>
             {file.name}
@@ -656,6 +662,7 @@ function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onC
           <button className="tb" aria-label={t("files.download")} title={t("files.download")} onClick={() => act.download(file, version)}>
             <Icon name="arrowD" />
           </button>
+          {kind === "office" && <PanelSizeButton {...size} />}
           <button className="tb" aria-label={t("preview.close")} title={t("preview.close")} onClick={onClose}>
             <Icon name="x" />
           </button>
@@ -671,10 +678,13 @@ function DeliveryPreview({ bot, file, version, now, canOpen, onVersion, act, onC
         )}
         {!inFlow && note}
         <div className="fpv-body" tabIndex={-1} ref={(el) => el?.setAttribute("autofocus", "")}>
-          <OfficeClose.Provider value={onClose}>{body}</OfficeClose.Provider>
+          {body}
         </div>
       </div>
-    </Dialog>,
+  );
+  if (kind === "office") return content;
+  return createPortal(
+    <Dialog label={file.name} width="min(var(--md-rich-width), calc(100vw - 96px))" className="fpv dlv-pv" onClose={onClose}>{content}</Dialog>,
     document.body,
   );
 }

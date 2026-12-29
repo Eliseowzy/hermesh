@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -247,6 +248,14 @@ type TurnAttachment struct {
 	MimeType string
 	Path     string
 	Data     []byte
+}
+
+func IsOfficeFile(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".docx", ".xlsx", ".pptx":
+		return true
+	}
+	return false
 }
 
 type TurnInput struct {

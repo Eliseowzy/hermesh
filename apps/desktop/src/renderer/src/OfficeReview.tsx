@@ -1,7 +1,7 @@
 import type { OfficeEdit } from "./officeAgent";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { OfficeHistory, OfficeTarget } from "@hermesh/her-protocol";
+import type { OfficeHistory, OfficeStatus, OfficeTarget } from "@hermesh/her-protocol";
 import type { WorkbookSource } from "./workbookRpc";
 import type { SyncState } from "./officeReplica";
 
@@ -11,7 +11,7 @@ type Props = {
   rpc: WorkbookSource["rpc"];
   target: OfficeTarget;
   state: SyncState;
-  refresh: () => void;
+  refresh: (status: OfficeStatus) => void;
 };
 
 export function OfficeReview({ edits, locate, rpc, target, state, refresh }: Props) {
@@ -38,10 +38,10 @@ export function OfficeReview({ edits, locate, rpc, target, state, refresh }: Pro
     setBusy(true);
     setError("");
     try {
-      if (action === "undo") await rpc.request("office/undo", { target, edit: ids[0] });
-      else await rpc.request("office/review", { target, action, ids });
+      const status = action === "undo" ? await rpc.request("office/undo", { target, edit: ids[0] })
+        : await rpc.request("office/review", { target, action, ids });
       setHistory(undefined);
-      refresh();
+      refresh(status);
     } catch (e) {
       setError(String(e));
     } finally {

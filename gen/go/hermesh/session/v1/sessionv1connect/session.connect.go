@@ -187,6 +187,9 @@ const (
 	// SessionServiceSyncMigrationIgnoredFilesProcedure is the fully-qualified name of the
 	// SessionService's SyncMigrationIgnoredFiles RPC.
 	SessionServiceSyncMigrationIgnoredFilesProcedure = "/hermesh.session.v1.SessionService/SyncMigrationIgnoredFiles"
+	// SessionServiceSyncOfficeFileProcedure is the fully-qualified name of the SessionService's
+	// SyncOfficeFile RPC.
+	SessionServiceSyncOfficeFileProcedure = "/hermesh.session.v1.SessionService/SyncOfficeFile"
 )
 
 // SessionServiceClient is a client for the hermesh.session.v1.SessionService service.
@@ -274,6 +277,8 @@ type SessionServiceClient interface {
 	FinalizeSessionMigration(context.Context, *v1.FinalizeSessionMigrationRequest) (*v1.FinalizeSessionMigrationResponse, error)
 	AbortSessionMigration(context.Context, *v1.AbortSessionMigrationRequest) (*v1.AbortSessionMigrationResponse, error)
 	SyncMigrationIgnoredFiles(context.Context, *v1.SyncMigrationIgnoredFilesRequest) (*v1.SyncMigrationIgnoredFilesResponse, error)
+	// Owner-only. Exchange the live Office file, never a checkpoint or blob.
+	SyncOfficeFile(context.Context, *v1.SyncOfficeFileRequest) (*v1.SyncOfficeFileResponse, error)
 }
 
 // NewSessionServiceClient constructs a client for the hermesh.session.v1.SessionService service. By
@@ -599,6 +604,12 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("SyncMigrationIgnoredFiles")),
 			connect.WithClientOptions(opts...),
 		),
+		syncOfficeFile: connect.NewClient[v1.SyncOfficeFileRequest, v1.SyncOfficeFileResponse](
+			httpClient,
+			baseURL+SessionServiceSyncOfficeFileProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("SyncOfficeFile")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -656,6 +667,7 @@ type sessionServiceClient struct {
 	finalizeSessionMigration  *connect.Client[v1.FinalizeSessionMigrationRequest, v1.FinalizeSessionMigrationResponse]
 	abortSessionMigration     *connect.Client[v1.AbortSessionMigrationRequest, v1.AbortSessionMigrationResponse]
 	syncMigrationIgnoredFiles *connect.Client[v1.SyncMigrationIgnoredFilesRequest, v1.SyncMigrationIgnoredFilesResponse]
+	syncOfficeFile            *connect.Client[v1.SyncOfficeFileRequest, v1.SyncOfficeFileResponse]
 }
 
 // ListProviders calls hermesh.session.v1.SessionService.ListProviders.
@@ -1094,6 +1106,15 @@ func (c *sessionServiceClient) SyncMigrationIgnoredFiles(ctx context.Context, re
 	return nil, err
 }
 
+// SyncOfficeFile calls hermesh.session.v1.SessionService.SyncOfficeFile.
+func (c *sessionServiceClient) SyncOfficeFile(ctx context.Context, req *v1.SyncOfficeFileRequest) (*v1.SyncOfficeFileResponse, error) {
+	response, err := c.syncOfficeFile.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // SessionServiceHandler is an implementation of the hermesh.session.v1.SessionService service.
 type SessionServiceHandler interface {
 	ListProviders(context.Context, *v1.ListProvidersRequest) (*v1.ListProvidersResponse, error)
@@ -1179,6 +1200,8 @@ type SessionServiceHandler interface {
 	FinalizeSessionMigration(context.Context, *v1.FinalizeSessionMigrationRequest) (*v1.FinalizeSessionMigrationResponse, error)
 	AbortSessionMigration(context.Context, *v1.AbortSessionMigrationRequest) (*v1.AbortSessionMigrationResponse, error)
 	SyncMigrationIgnoredFiles(context.Context, *v1.SyncMigrationIgnoredFilesRequest) (*v1.SyncMigrationIgnoredFilesResponse, error)
+	// Owner-only. Exchange the live Office file, never a checkpoint or blob.
+	SyncOfficeFile(context.Context, *v1.SyncOfficeFileRequest) (*v1.SyncOfficeFileResponse, error)
 }
 
 // NewSessionServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1500,6 +1523,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("SyncMigrationIgnoredFiles")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceSyncOfficeFileHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceSyncOfficeFileProcedure,
+		svc.SyncOfficeFile,
+		connect.WithSchema(sessionServiceMethods.ByName("SyncOfficeFile")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/hermesh.session.v1.SessionService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SessionServiceListProvidersProcedure:
@@ -1606,6 +1635,8 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceAbortSessionMigrationHandler.ServeHTTP(w, r)
 		case SessionServiceSyncMigrationIgnoredFilesProcedure:
 			sessionServiceSyncMigrationIgnoredFilesHandler.ServeHTTP(w, r)
+		case SessionServiceSyncOfficeFileProcedure:
+			sessionServiceSyncOfficeFileHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1821,4 +1852,8 @@ func (UnimplementedSessionServiceHandler) AbortSessionMigration(context.Context,
 
 func (UnimplementedSessionServiceHandler) SyncMigrationIgnoredFiles(context.Context, *v1.SyncMigrationIgnoredFilesRequest) (*v1.SyncMigrationIgnoredFilesResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.SyncMigrationIgnoredFiles is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) SyncOfficeFile(context.Context, *v1.SyncOfficeFileRequest) (*v1.SyncOfficeFileResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("hermesh.session.v1.SessionService.SyncOfficeFile is not implemented"))
 }

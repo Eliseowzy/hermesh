@@ -54,7 +54,7 @@ func TestSecurityK1_BlobPathValidationAndApprovedAnswerAttachments(t *testing.T)
 		}},
 		nil,
 		nil,
-		eng.Store().BlobPath,
+		eng.attachmentPath("session"),
 		16000,
 	)
 	if strings.Contains(handoff, "etc/passwd") {

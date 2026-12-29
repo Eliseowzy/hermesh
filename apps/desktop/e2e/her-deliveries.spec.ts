@@ -191,4 +191,36 @@ test("Her: the files she sent, listed apart, each version as sent, and the way b
   await snap(page, "her-picture-lightbox");
   await page.keyboard.press("Escape");
   await expect(lb).toHaveCount(0);
+
+  // Office files open beside the conversation, including from the delivery list.
+  const original = path.resolve("../../her/crates/her-word/tests/fixtures/report.docx");
+  const beforeEdit = fs.readFileSync(original);
+  const picker = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "添加文件" }).click();
+  await (await picker).setFiles(original);
+  await send("[[mock:attach:uploads/report.docx]] 发回来");
+  await page.locator(".batt").getByRole("button", { name: "查看 report.docx" }).click({ timeout: 60_000 });
+  const officePanel = page.getByRole("complementary", { name: "report.docx" });
+  const sheet = officePanel.locator(".paged-editor__page").first();
+  await expect(sheet).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await sheet.click({ position: { x: 120, y: 160 } });
+  await page.keyboard.type("HerDraft");
+  await expect(officePanel.getByText(/v[1-9]\d* · 已保存到文件/)).toBeVisible();
+  expect(fs.readFileSync(path.join(folder, "uploads", "report.docx")).equals(beforeEdit)).toBe(false);
+  expect(fs.readFileSync(original).equals(beforeEdit)).toBe(true);
+  await composer.fill("继续");
+  await officePanel.getByRole("button", { name: "收起侧边面板" }).click();
+  await page.getByRole("button", { name: "展开侧边面板" }).click();
+  await expect(sheet).toBeVisible();
+  await officePanel.getByRole("button", { name: "收起侧边面板" }).click();
+  await openHerPage();
+  await button.click();
+  await page.locator(".dlv-open").filter({ hasText: "report.docx" }).click();
+  await expect(sheet).toBeVisible();
+  await expect(officePanel.getByText("与 AI 共同编辑")).toHaveCount(0);
+  await expect(officePanel).toContainText("HerDraft");
+  await expect(officePanel.locator(".office-canvas .paged-editor__page").first()).toBeVisible({ timeout: 30_000 });
+  await expect(composer).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { RpcClient } from "@hermesh/her-client";
+import type { OfficeEdit } from "./officeAgent";
 import type { Anchor } from "@hermesh/her-protocol";
 import { Icon } from "./icons";
 import { errorText, useStore } from "./store";
@@ -25,6 +26,7 @@ export function usePdfWorkspace(scope: string, machine: string, host?: Host) {
   }), [scope]);
   const [tabs, setTabs] = useState<PdfSource[]>([]);
   const [front, setFront] = useState("");
+  const [officeJump, setOfficeJump] = useState<OfficeEdit>();
   const [jump, setJump] = useState<PdfJump>();
   const parts = useSyncExternalStore(subscribe, () => drafts.get(scope) ?? empty);
   const update = (next: PdfPart[]) => {
@@ -45,7 +47,8 @@ export function usePdfWorkspace(scope: string, machine: string, host?: Host) {
     });
   }, [host?.session, host?.rpc]);
 
-  const open = (s: PdfSource, anchors: Anchor[] = []) => {
+  const open = (s: PdfSource, anchors: Anchor[] = [], edit?: OfficeEdit) => {
+    setOfficeJump(edit);
     const source: PdfSource = { path: s.path, run: s.run, snapshot: s.snapshot, blob: s.blob, sha256: s.sha256 };
     setJump(anchors.length ? { source, anchors } : undefined);
     if (host) {
@@ -73,7 +76,7 @@ export function usePdfWorkspace(scope: string, machine: string, host?: Host) {
     if (!current || !(host ? host.visible : panelOf(scope).open)) return;
     return current;
   };
-  return { machine, host, state, parts, update, add, open, locate, viewing, jump, setJump, tabs, setTabs, front, setFront };
+  return { machine, host, state, parts, update, add, open, locate, viewing, officeJump, jump, setJump, tabs, setTabs, front, setFront };
 }
 
 export const PdfContext = createContext<ReturnType<typeof usePdfWorkspace> | null>(null);

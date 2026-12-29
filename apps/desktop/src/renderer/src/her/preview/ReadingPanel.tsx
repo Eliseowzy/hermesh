@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { usePanelWidth } from "../../session/files/panelWidth";
 import { useHer } from "../context";
@@ -7,19 +7,55 @@ import { usePdf } from "../../PdfChat";
 import { pdfKey, pdfName, type PdfSource } from "../../pdfContext";
 import { errorText, useStore } from "../../store";
 import { useReading, scrolledAt, END } from "../reading";
-import { isMarkdown, isPdf, isText, TextBody } from "./FilePreview";
+import { OfficeClose, OfficeJump } from "../../OfficeChat";
+import { officeFormat } from "../../../../shared/office";
+import { BinaryBody, isMarkdown, isPdf, isText, TextBody } from "./FilePreview";
 import { PdfView } from "./PdfView";
 
 /** The widths of reading beside Her's conversation: what the conversation keeps, the panel's own (a line of prose and its margins), and the least it narrows to before it takes the window. */
 export const readingRoom = { conversation: 400, panel: 720, least: 480 };
 
-// The files Her's conversation opens beside it (docs/her-reading.md §2): PDFs, Markdown and text, a tab each. It is
+export type PanelSize = { max: boolean; takesPage: boolean; onMax: (max: boolean) => void; };
+
+export function PanelSizeButton({ max, takesPage, onMax }: PanelSize) {
+  const { t } = useTranslation("her");
+  if (takesPage && !max) return null;
+  const label = max ? t("preview.restore") : t("preview.enlarge");
+  return (
+    <button className="tb no-drag" aria-label={label} title={label} onClick={() => onMax(!max)}>
+      <Icon name={max ? "shrink" : "expand"} />
+    </button>
+  );
+}
+
+// The files Her's conversation opens beside it (docs/her-reading.md §2): Office, PDFs, Markdown and text, a tab each. It is
 // put away and brought back as it was (the top bar's panel button); Enlarge leaves the window to the file alone.
 // Share is macOS's share menu, with Save to Downloads beside it; elsewhere Save alone.
 
-export function ReadingPanel({ bot, max, takesPage, onMax, close }: { bot: string; max: boolean; takesPage: boolean; onMax: (max: boolean) => void; close: () => void }) {
+export function FilePanel({ name, max, takesPage, onMax, close, children }: PanelSize & { name: string; close: () => void; children: ReactNode }) {
+  const { t } = useTranslation("her");
   const whole = max || takesPage;
   const { panel, style, grip, resizing } = usePanelWidth("hermesh.herReadingWidth", () => readingRoom.conversation, readingRoom.least);
+  return (
+    <aside
+      ref={panel}
+      style={style(whole)}
+      className={`her-panel pdf-panel${resizing ? " resizing" : ""}`}
+      aria-label={name}
+      data-testid="her-reading"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        if (max) onMax(false);
+        else close();
+      }}
+    >
+      {!whole && <div className="sfp-grip no-drag" role="separator" aria-orientation="vertical" aria-label={t("files.resize", { ns: "session" })} tabIndex={0} {...grip} />}
+      <OfficeClose.Provider value={takesPage ? close : max ? () => onMax(false) : undefined}>{children}</OfficeClose.Provider>
+    </aside>
+  );
+}
+
+export function ReadingPanel({ bot, max, takesPage, onMax, close }: PanelSize & { bot: string; close: () => void }) {
   const chat = usePdf()!;
   const { machine, tabs, front, setFront, setTabs } = chat;
   const source = tabs.find((t) => pdfKey(t) === front) ?? tabs[0];
@@ -30,6 +66,7 @@ export function ReadingPanel({ bot, max, takesPage, onMax, close }: { bot: strin
   useEffect(() => setCode(false), [front]);
   if (!source) return null;
   const name = pdfName(source.path);
+  const jump = chat.officeJump?.path === source.path && !source.snapshot ? chat.officeJump : undefined;
   const from = source.snapshot ?? source.path;
   const save = async () => {
     try {
@@ -54,19 +91,7 @@ export function ReadingPanel({ bot, max, takesPage, onMax, close }: { bot: strin
   };
   const mac = document.documentElement.dataset.platform === "mac";
   return (
-    <aside
-      ref={panel}
-      style={style(whole)}
-      className={`her-panel pdf-panel${resizing ? " resizing" : ""}`}
-      aria-label={name}
-      data-testid="her-reading"
-      onKeyDown={(e) => {
-        if (e.key !== "Escape" || e.defaultPrevented) return;
-        if (max) onMax(false);
-        else close();
-      }}
-    >
-      {!whole && <div className="sfp-grip no-drag" role="separator" aria-orientation="vertical" aria-label={t("files.resize", { ns: "session" })} tabIndex={0} {...grip} />}
+    <FilePanel name={name} max={max} takesPage={takesPage} onMax={onMax} close={close}>
       <div className="fpv-head drag">
         <div role="tablist" className="pdf-tabs no-drag">
           {tabs.map((tab, i) => {
@@ -106,17 +131,21 @@ export function ReadingPanel({ bot, max, takesPage, onMax, close }: { bot: strin
             <Icon name="arrowD" />
           </button>
         )}
-        {(max || !takesPage) && (
-          <button className="tb no-drag" aria-label={max ? t("preview.restore") : t("preview.enlarge")} title={max ? t("preview.restore") : t("preview.enlarge")} onClick={() => onMax(!max)}>
-            <Icon name={max ? "shrink" : "expand"} />
-          </button>
-        )}
+        <PanelSizeButton max={max} takesPage={takesPage} onMax={onMax} />
         <button className="tb on no-drag" aria-label={t("preview.hidePanel")} title={t("preview.hidePanel")} aria-pressed onClick={close}>
           <Icon name="panelRight" />
         </button>
       </div>
-      {isPdf(name) ? <PdfFile key={pdfKey(source)} source={source} bot={bot} /> : <TextFile key={pdfKey(source)} source={source} bot={bot} code={code || isText(name)} />}
-    </aside>
+      {officeFormat(name) ? (
+        <div className="fpv-body">
+          <OfficeJump.Provider value={jump}>
+            <BinaryBody key={JSON.stringify([pdfKey(source), jump?.request, jump?.revision])}
+              scope={{ bot, rpc: chat.host?.rpc ?? null, session: chat.host?.session ?? "" }}
+              path={source.path} snapshot={source.snapshot} name={name} />
+          </OfficeJump.Provider>
+        </div>
+      ) : isPdf(name) ? <PdfFile key={pdfKey(source)} source={source} bot={bot} /> : <TextFile key={pdfKey(source)} source={source} bot={bot} code={code || isText(name)} />}
+    </FilePanel>
   );
 }
 

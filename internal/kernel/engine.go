@@ -559,6 +559,7 @@ type liveItem struct {
 }
 
 type Engine struct {
+	officeMu   sync.Mutex
 	cfg        Config
 	machineID  atomic.Value // string: Config.MachineID, updated on live Retire / DemoteToLocal
 	maxMode    atomic.Int32 // the machine's ceiling (Config.MachineMaxMode, then SetMachineMaxMode)
@@ -4092,7 +4093,7 @@ func (e *Engine) DispatchMessage(ctx context.Context, p *Principal, req *session
 			sess.PendingRequestId == "" &&
 			lease != nil && SelectionsEqual(lease.Selection, sel)
 		if canLiveSteer {
-			atts := e.loadTurnAttachments(req.Attachments)
+			atts := e.loadTurnAttachments(sess.SessionId, req.Attachments)
 			if sErr := lease.Session.Steer(ctx, agentPrompt(req.Text, quotes), atts); sErr == nil {
 				e.notePumpActivity(lease.ProviderSessionID)
 				var res *sessionv1.DispatchMessageResponse
@@ -4617,7 +4618,7 @@ func (e *Engine) DeliverInboundMail(ctx context.Context, p *Principal, sessionID
 			activeRun.GetAuthor().GetKind() == sessionv1.ActorKind_ACTOR_KIND_OWNER
 		if sameAsker || creatorOnOwner {
 			if lease := e.sup.Get(sess.ActiveProviderSessionId); lease != nil {
-				if sErr := lease.Session.Steer(ctx, promptText, e.loadTurnAttachments(attachments)); sErr == nil {
+				if sErr := lease.Session.Steer(ctx, promptText, e.loadTurnAttachments(sessionID, attachments)); sErr == nil {
 					e.notePumpActivity(lease.ProviderSessionID)
 					var updated *sessionv1.Session
 					events, mErr := e.st.Mutate(func(tx *store.Tx) error {
@@ -5189,7 +5190,7 @@ func (e *Engine) prepareWorkspace(ctx context.Context, sess *sessionv1.Session, 
 	return wtPath, created, nil
 }
 
-func (e *Engine) loadTurnAttachments(refs []*sessionv1.AttachmentRef) []runtime.TurnAttachment {
+func (e *Engine) loadTurnAttachments(sessionID string, refs []*sessionv1.AttachmentRef) []runtime.TurnAttachment {
 	var out []runtime.TurnAttachment
 	for _, r := range refs {
 		data, name, mime, err := e.st.GetBlob(r.BlobSha256)
@@ -5202,10 +5203,20 @@ func (e *Engine) loadTurnAttachments(refs []*sessionv1.AttachmentRef) []runtime.
 		if r.MimeType != "" {
 			mime = r.MimeType
 		}
+		path := e.attachmentPath(sessionID)(&sessionv1.AttachmentRef{BlobSha256: r.BlobSha256, Name: name})
+		if path == "" {
+			continue
+		}
+		if sessionID != "" && runtime.IsOfficeFile(name) {
+			data, err = os.ReadFile(path)
+			if err != nil {
+				continue
+			}
+		}
 		out = append(out, runtime.TurnAttachment{
 			Name:     name,
 			MimeType: mime,
-			Path:     e.st.BlobPath(r.BlobSha256),
+			Path:     path,
 			Data:     data,
 		})
 	}
@@ -5528,7 +5539,7 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 					}
 				}
 				priorReqs, _ := e.st.RuntimeRequests(sessionID)
-				return BuildContextHandoffWithDetails(historyItems, existingCkpts, priorReqs, e.st.BlobPath, defaultHandoffBudgetChars)
+				return BuildContextHandoffWithDetails(historyItems, existingCkpts, priorReqs, e.attachmentPath(sessionID), defaultHandoffBudgetChars)
 			}
 
 			resumeAtItemID := ""
@@ -5815,7 +5826,7 @@ func (e *Engine) driveRun(runCtx context.Context, sessionID, runID string, fresh
 			RunID:           runID,
 			Prompt:          promptToSend,
 			HandoffPrefix:   handoffPrefix,
-			Attachments:     e.loadTurnAttachments(turnAttachments),
+			Attachments:     e.loadTurnAttachments(sessionID, turnAttachments),
 			Selection:       curRun.ModelSelection,
 			EffectiveMode:   curRun.RuntimeMode,
 			InteractionMode: curRun.InteractionMode,
@@ -5978,7 +5989,7 @@ func (e *Engine) drainPendingSteerRuns(ctx context.Context, sessionID, activeRun
 			unlock()
 			return
 		}
-		if sErr := lease.Session.Steer(ctx, agentPrompt(qRun.Prompt, qRun.Quotes), e.loadTurnAttachments(qRun.Attachments)); sErr != nil {
+		if sErr := lease.Session.Steer(ctx, agentPrompt(qRun.Prompt, qRun.Quotes), e.loadTurnAttachments(sessionID, qRun.Attachments)); sErr != nil {
 			unlock()
 			return
 		}
@@ -10529,7 +10540,7 @@ func (e *Engine) ManageQueue(ctx context.Context, p *Principal, req *sessionv1.M
 			(qRun.ModelSelection == nil || SelectionsEqual(lease.Selection, qRun.ModelSelection))
 		if canLiveSteer {
 			liveSteerAttempted = true
-			if err := lease.Session.Steer(ctx, agentPrompt(qRun.Prompt, qRun.Quotes), e.loadTurnAttachments(qRun.Attachments)); err == nil {
+			if err := lease.Session.Steer(ctx, agentPrompt(qRun.Prompt, qRun.Quotes), e.loadTurnAttachments(req.SessionId, qRun.Attachments)); err == nil {
 				var res *sessionv1.ManageQueueResponse
 				events, mErr := e.st.Mutate(func(tx *store.Tx) error {
 					sNow, _ := tx.GetSession(req.SessionId)

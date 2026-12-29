@@ -1,7 +1,7 @@
 import { PdfCards, PdfDraft, usePdf } from "../PdfChat";
 import { splitPdf, withPdf, type PdfPart } from "../pdfContext";
-import { OfficeJump, useOfficeChat } from "../OfficeChat";
-import { selectionContext, type OfficeEdit } from "../officeAgent";
+import { useOfficeChat } from "../OfficeChat";
+import { selectionContext } from "../officeAgent";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { botChat, busyBubble, pendingApproval, replyOf, runningAgents, type BotItem, type ReplyQuote, type SessionView } from "@hermesh/her-client";
@@ -34,7 +34,7 @@ import { FailureCard, PastFailure } from "./Failure";
 import { HerTurnRail } from "./HerTurnRail";
 import { messageTime, momentText, timeLine } from "./format";
 import { Question, SentFiles, useSaveFile, type FileScope } from "./Messages";
-import { FilePreview, previews, readsBeside } from "./preview/FilePreview";
+import { FilePreview, previews } from "./preview/FilePreview";
 import { QuoteCard, quoteOf, ReplyButton, Replying } from "./reply";
 import { addQuote, flashWords, QuotesTray, quotesAreMarks, SelectionPill, sendsAlone, useMarkedWords } from "../quoting";
 import { Onboarding, useOnboarding } from "./ModelOnboarding";
@@ -645,10 +645,8 @@ function UserBubble({ item, fresh, line, scope }: { item: Extract<BotItem, { kin
   const { t } = useTranslation("her");
   const save = useSaveFile(scope.bot);
   const office = useOfficeChat(scope.session);
-  const [jump, setJump] = useState<OfficeEdit>();
   const { t: label } = useTranslation("session");
   const pdf = usePdf();
-  // PDFs, Markdown and text open beside the conversation. Office files open over the window.
   const [shown, setShown] = useState<string | null>(null);
   // A message hermeshd delivered names its files after its words.
   const raw = item.files.length === 0 ? splitAttached(item.text) : { text: item.text, files: item.files };
@@ -665,7 +663,7 @@ function UserBubble({ item, fresh, line, scope }: { item: Extract<BotItem, { kin
         <Tile key={i} name={t("chat.image")} src={`data:${im.mime_type};base64,${im.data}`} />
       ))}
       {said.files.map((f) => (
-        <Tile key={f} name={baseName(f)} views={previews(f)} onOpen={pdf && readsBeside(f) ? () => pdf.open({ path: f }) : previews(f) ? () => setShown(f) : undefined} />
+        <Tile key={f} name={baseName(f)} views={previews(f)} onOpen={pdf && previews(f) ? () => pdf.open({ path: f }) : previews(f) ? () => setShown(f) : undefined} />
       ))}
     </div>
   );
@@ -683,14 +681,11 @@ function UserBubble({ item, fresh, line, scope }: { item: Extract<BotItem, { kin
         {bubble && attached}
         {shown && <FilePreview scope={scope} path={shown} name={baseName(shown)} onSave={() => void save(shown, baseName(shown))} onClose={() => setShown(null)} />}
         {office?.edits.filter(edit => edit.request === item.key).map((edit, i) =>
-          <button type="button" className="office-card" key={i} onClick={() => setJump(edit)}>
+          <button type="button" className="office-card" key={i} onClick={() => pdf?.open({ path: edit.path }, [], edit)}>
             ✦ {baseName(edit.path)} · v{edit.revision} · {label("officeAi.show")}
             {edit.cells[0] && " · " + edit.cells[0].sheet + "!" + edit.cells[0].cell}
             {edit.slides.length > 0 && " · " + edit.slides.join(", ")}
           </button>)}
-        {jump && <OfficeJump.Provider value={jump}>
-          <FilePreview scope={scope} path={jump.path} name={baseName(jump.path)} onSave={() => void save(jump.path, baseName(jump.path))} onClose={() => setJump(undefined)} />
-        </OfficeJump.Provider>}
         <div className="uline">
           {bubble ? <OwnBubble text={said.text} replies={item.replies} stateId={item.key} /> : attached}
           <div className="msg-act">

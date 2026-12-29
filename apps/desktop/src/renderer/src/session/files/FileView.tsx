@@ -1,6 +1,6 @@
 import { OfficeView } from "../../OfficeView";
 import { officeFormat } from "../../../../shared/office.ts";
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
+import { useContext, useMemo, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { i18n } from "../../../../shared/i18n";
@@ -12,7 +12,7 @@ import { useStore } from "../../store";
 import { sessions } from "../../api";
 import { Markdown } from "../Markdown";
 import { refersToOwnFiles } from "../attachments";
-import { outsideText, readAll, sizeText, type FilesHome, type SessionFile } from "./files";
+import { FilesHomeContext, outsideText, readAll, sizeText, type FilesHome, type SessionFile } from "./files";
 import "../../her/preview/preview.css";
 import "./files.css";
 
@@ -140,6 +140,16 @@ export function TextBody({ res, file, name, line, endLine, source }: { res: Read
   return <CodeBlock text={res.text} name={shown.name} line={shown.line} endLine={shown.endLine} wrap={view === "markdown" || view === "text"} />;
 }
 
+function SessionOffice({ file, bytes, name }: { file: SessionFile; bytes: Uint8Array; name: string }) {
+  const { session, path, run, blob } = file;
+  const shared = useContext(FilesHomeContext)?.shared;
+  const sync = useMemo(() => session && !run && !shared ? (revision: string, data?: Uint8Array) =>
+    sessions.syncOfficeFile({ sessionId: session, path, blobSha256: blob?.sha, revision, data }) : undefined,
+  [session, path, run, blob?.sha, shared]);
+  const scope = JSON.stringify(blob ? ["blob", session, blob.machine, blob.sha, path] : ["session", session, run, path]);
+  return <OfficeView scope={scope} bytes={bytes} name={name} sync={sync} />;
+}
+
 /** Fetch the complete PDF or Office package for the local viewer. */
 export function BinaryBody({ file, name }: { file: SessionFile; name: string }) {
   const [bytes, setBytes] = useState<Uint8Array | { error: string } | null>(null);
@@ -155,7 +165,7 @@ export function BinaryBody({ file, name }: { file: SessionFile; name: string }) 
   }, [file.run]);
   if (!bytes) return <Loading />;
   if ("error" in bytes) return <Card name={name} text={bytes.error} />;
-  if (officeFormat(name)) return <OfficeView scope={JSON.stringify(["session", file.session, file.run, file.path])} bytes={bytes} name={name} />;
+  if (officeFormat(name)) return <SessionOffice file={file} bytes={bytes} name={name} />;
   return <PdfView bytes={bytes} name={name} source={{ path: file.path, run: file.run }} />;
 }
 
@@ -187,7 +197,7 @@ export function AttachmentBody({ file, open = true, onTitle }: { file: SessionFi
     };
   }, [file.blob?.sha]);
   if (got instanceof Uint8Array && view === "pdf") return <PdfView bytes={got} name={file.path} source={{ path: file.path, run: file.run, blob: file.blob }} />;
-  if (got instanceof Uint8Array) return <OfficeView scope={JSON.stringify(["blob", file.session, file.blob?.machine, file.blob?.sha, file.path])} bytes={got} name={file.path} />;
+  if (got instanceof Uint8Array) return <SessionOffice file={file} bytes={got} name={file.path} />;
   if (!got) return <Loading />;
   if ("error" in got) return <Card name={file.path} text={fileError(got.error, "")} />;
   if (view === "page") {

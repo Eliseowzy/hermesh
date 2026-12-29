@@ -15,7 +15,7 @@ How the files Her sends are read on the Mac (and Windows, Linux) and on the iPho
 | Where it was left | PDFs on the Mac, while the app ran | Every file Her sent, on every device |
 | A file's card | Its size | Its size, and how far it was read when part way |
 
-Office files still open over the window (phase 1).
+Office files open for editing beside the conversation. See [Office editing and recovery](office.md).
 
 ## 2. The Mac
 

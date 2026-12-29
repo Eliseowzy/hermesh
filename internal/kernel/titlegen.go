@@ -561,7 +561,7 @@ func (e *Engine) buildTitleGenRequest(sessionID string, expectedSeq uint64, mode
 	needImage := mode == titleGenModeInitial && len(firstAtts) > 0 && (len(userMsgs) == 0 || runtime.NeedsAttachmentForTitle(userMsgs[0]))
 	var images []runtime.TurnAttachment
 	if needImage {
-		for _, a := range e.loadTurnAttachments(firstAtts) {
+		for _, a := range e.loadTurnAttachments("", firstAtts) {
 			if strings.HasPrefix(strings.ToLower(a.MimeType), "image/") {
 				images = append(images, a)
 				break

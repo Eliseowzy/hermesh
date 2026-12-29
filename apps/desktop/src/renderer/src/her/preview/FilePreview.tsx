@@ -1,6 +1,6 @@
 import { OfficeClose } from "../../OfficeChat";
 import { herAnswers } from "../../skew";
-import { OfficeView, offlineTransport, WorkbookRecovery } from "../../OfficeView";
+import { OfficeView, offlineTransport } from "../../OfficeView";
 import { officeFormat } from "../../../../shared/office.ts";
 import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
@@ -26,8 +26,6 @@ export const previews = (name: string) => !!officeFormat(name) || isPdf(name) ||
 export const isPdf = (name: string) => /\.pdf$/i.test(name);
 export const isMarkdown = (name: string) => /\.(md|markdown)$/i.test(name);
 export const isText = (name: string) => /\.txt$/i.test(name);
-/** The files that read beside the conversation (her/preview/ReadingPanel.tsx), not over the window. */
-export const readsBeside = (name: string) => isPdf(name) || isMarkdown(name) || isText(name);
 
 export function FilePreview({ scope, path, snapshot, name, onSave, onClose }: { scope: FileScope; path: string; snapshot?: string; name: string; onSave: () => void; onClose: () => void }) {
   const { t } = useTranslation("her");
@@ -65,7 +63,7 @@ export function FilePreview({ scope, path, snapshot, name, onSave, onClose }: { 
 }
 
 /** Fetch a PDF or Office package from the assistant or its immutable snapshot. */
-function BinaryBody({ scope, path, snapshot, name }: { scope: FileScope; path: string; snapshot?: string; name: string }) {
+export function BinaryBody({ scope, path, snapshot, name }: { scope: FileScope; path: string; snapshot?: string; name: string }) {
   const { t } = useTranslation("her");
   const her = useHer();
   const { bot, rpc, session } = scope;
@@ -86,7 +84,7 @@ function BinaryBody({ scope, path, snapshot, name }: { scope: FileScope; path: s
   const host = session && herAnswers(her.machine, officeFormat(name) === "xlsx" ? "xlsx/open" : "office/open") !== false ? { rpc: rpc ?? offlineTransport, session, path } : undefined;
   if ("error" in read) {
     const error = t("preview.failed", { name, error: read.error });
-    if (host && officeFormat(name) === "xlsx") return <WorkbookRecovery scope={identity} host={host} error={error} />;
+    if (host && officeFormat(name) === "xlsx") return <OfficeView scope={identity} host={host} bytes={new Uint8Array()} name={name} />;
     return <div className="fpv-msg">{error}</div>;
   }
   if (officeFormat(name)) return <OfficeView host={host} scope={identity} bytes={read} name={name} />;

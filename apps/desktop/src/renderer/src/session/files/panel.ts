@@ -220,10 +220,13 @@ function add(p: Panel, kind: TabKind, file: SessionFile, tree: boolean): Tab {
 }
 
 /** Opens a file a reply names in a tab of its own, at its lines; the tab it already has comes forward. */
-export function openInPanel(file: SessionFile, at?: { line?: number; endLine?: number; pageTitle?: string }) {
+export function openInPanel(file: SessionFile, at?: { line?: number; endLine?: number; pageTitle?: string }, current = false) {
+  const turn = file.run;
+  if (current && turn) file = { ...file, run: "" };
   const p = panelOf(file.session);
   const kind = kindOf(file.path);
   const tab = p.tabs.find((t) => t.kind === kind && same(t.file, file)) ?? add(p, kind, file, false);
+  if (current && turn) tab.replyRun = turn;
   if (at?.line !== undefined) tab.target = { line: at.line, endLine: at.endLine, seq: ++seq };
   if (at?.pageTitle && !tab.pageTitle) tab.pageTitle = at.pageTitle;
   p.active = tab.key;

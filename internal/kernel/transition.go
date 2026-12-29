@@ -166,7 +166,7 @@ func BuildContextHandoff(items []*sessionv1.TurnItem, checkpoints []*sessionv1.C
 
 // BuildContextHandoffWithDetails extends BuildContextHandoff with resolved
 // RuntimeRequest answers and local attachment blob paths when available.
-func BuildContextHandoffWithDetails(items []*sessionv1.TurnItem, checkpoints []*sessionv1.Checkpoint, requests []*sessionv1.RuntimeRequest, blobPath func(sha string) string, maxChars int) string {
+func BuildContextHandoffWithDetails(items []*sessionv1.TurnItem, checkpoints []*sessionv1.Checkpoint, requests []*sessionv1.RuntimeRequest, blobPath func(*sessionv1.AttachmentRef) string, maxChars int) string {
 	if len(items) == 0 {
 		return ""
 	}
@@ -187,7 +187,7 @@ func BuildContextHandoffWithDetails(items []*sessionv1.TurnItem, checkpoints []*
 
 // handoffEntries tells each item of a conversation in a line or a few, and gives its latest
 // plan and the last move to another machine.
-func handoffEntries(items []*sessionv1.TurnItem, reqByID map[string]*sessionv1.RuntimeRequest, blobPath func(sha string) string) (entries []string, latestPlan string, latestMigration *sessionv1.EnvironmentMigrationInfo) {
+func handoffEntries(items []*sessionv1.TurnItem, reqByID map[string]*sessionv1.RuntimeRequest, blobPath func(*sessionv1.AttachmentRef) string) (entries []string, latestPlan string, latestMigration *sessionv1.EnvironmentMigrationInfo) {
 	for _, it := range items {
 		switch it.Kind {
 		case sessionv1.TurnItemKind_TURN_ITEM_KIND_USER_MESSAGE:
@@ -201,7 +201,7 @@ func handoffEntries(items []*sessionv1.TurnItem, reqByID map[string]*sessionv1.R
 				}
 				p := ""
 				if blobPath != nil && a.BlobSha256 != "" {
-					p = blobPath(a.BlobSha256)
+					p = blobPath(a)
 				}
 				if p != "" {
 					parts = append(parts, fmt.Sprintf("[Attached file: %s (%s)]", a.Name, p))

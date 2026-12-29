@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { BotSummary, Methods } from "@hermesh/her-protocol";
+import type { BotSummary, DeliveredFile, Methods } from "@hermesh/her-protocol";
 import type { Machine } from "@hermesh/proto/local";
 import type { HerSource } from "@hermesh/proto/session";
 import type { ProgressTaskRef } from "../store";
@@ -21,7 +21,7 @@ export type Panel =
   | null
   | { kind: "settings"; page?: "memory" }
   | { kind: "routines"; route: RoutinesRoute }
-  | { kind: "files" }
+  | { kind: "files"; preview?: { file: DeliveredFile; version: number } }
   | { kind: "reading" }
   | { kind: "skills" }
   | { kind: "skill"; dir: string }

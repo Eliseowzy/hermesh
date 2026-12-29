@@ -221,6 +221,11 @@ service SessionService {
   rpc SyncMigrationIgnoredFiles(SyncMigrationIgnoredFilesRequest) returns (SyncMigrationIgnoredFilesResponse) {
     option (hermesh.options.v1.access) = ACCESS_WRITE;
   }
+  // Owner-only. Exchange the live Office file, never a checkpoint or blob.
+  rpc SyncOfficeFile(SyncOfficeFileRequest) returns (SyncOfficeFileResponse) {
+    option (hermesh.options.v1.access) = ACCESS_WRITE;
+  }
+
 }
 
 enum SessionStatus {
@@ -2346,4 +2351,19 @@ message SyncedIgnoredFile {
 message SyncMigrationIgnoredFilesResponse {
   repeated SyncedIgnoredFile files = 1;
   uint32 synced_count = 2;
+}
+
+// With no data, return the file only if its revision differs. With data,
+// replace only the expected revision. Attachment identity is session-scoped.
+message SyncOfficeFileRequest {
+  string session_id = 1;
+  string path = 2;
+  string blob_sha256 = 3;
+  string revision = 4;
+  bytes data = 5;
+}
+
+message SyncOfficeFileResponse {
+  string revision = 1;
+  bytes data = 2;
 }

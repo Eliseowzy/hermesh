@@ -1,6 +1,7 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { OfficeChatContext } from "../../src/renderer/src/OfficeChat";
 import { createRoot } from "react-dom/client";
-import { OfficeView, WorkbookRecovery } from "../../src/renderer/src/OfficeView";
+import { OfficeView } from "../../src/renderer/src/OfficeView";
 
 const name = location.search.slice(1);
 document.documentElement.lang = navigator.language;
@@ -30,9 +31,12 @@ const rpc = {
 };
 const host = window.requestWorkbook ? { session: "test", path: name, rpc } : undefined;
 const root = createRoot(document.getElementById("root"));
-if (host && !navigator.onLine) {
-  root.render(<WorkbookRecovery scope={name} host={host} error="Disconnected" />);
-} else {
+const sync = window.syncOffice ? async (revision, data) => {
+  const result = await window.syncOffice(revision, data && Array.from(data));
+  if (result.conflict) throw new ConnectError("Stale file", Code.Aborted);
+  return { revision: result.revision, data: Uint8Array.from(result.data) };
+} : undefined;
+{
   const bytes = new Uint8Array(await (await fetch("/" + name)).arrayBuffer());
   const chat = {
     session: "test", selection: { current: null }, reveal: { current: null }, available: true, edits: [],
@@ -40,7 +44,7 @@ if (host && !navigator.onLine) {
     quote: text => { window.quoted = text; },
   };
   window.renderChat = edits => root.render(<OfficeChatContext.Provider value={{ ...chat, edits }}>
-    <OfficeView scope={name} name={name} bytes={bytes} host={host} />
+    <OfficeView scope={name} name={name} bytes={bytes} host={host} sync={sync} />
   </OfficeChatContext.Provider>);
   window.renderChat([]);
 }

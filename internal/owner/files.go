@@ -335,3 +335,20 @@ func (s *ownerSessionService) ReadFileBytes(ctx context.Context, req *sessionv1.
 		},
 		func() *sessionv1.ReadFileBytesResponse { return &sessionv1.ReadFileBytesResponse{} })
 }
+
+// Working files are live. Do not use the checkpoint cache or replay stale writes.
+func (s *ownerSessionService) SyncOfficeFile(ctx context.Context, req *sessionv1.SyncOfficeFileRequest) (*sessionv1.SyncOfficeFileResponse, error) {
+	o := s.o()
+	eng, mid, err := o.resolveMachineForSession(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	if eng != nil {
+		return eng.SyncOfficeFile(ctx, o.ownerPrincipal(), req)
+	}
+	pm, err := o.dialRemoteSessionMachine(ctx, mid)
+	if err != nil {
+		return nil, err
+	}
+	return pm.Session.SyncOfficeFile(ctx, req)
+}

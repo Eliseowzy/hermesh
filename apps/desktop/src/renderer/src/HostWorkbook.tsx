@@ -33,7 +33,7 @@ function Highlights({ geometry, context }: { geometry: XlsxPluginGeometry; conte
 
 const kinds: StructureKind[] = ["insert_rows", "insert_columns", "delete_rows", "delete_columns"];
 
-export default function HostWorkbook({ source, scope, back }: { source: WorkbookSource; scope: string; back: () => void }) {
+export default function HostWorkbook({ source, scope, name }: { source: WorkbookSource; scope: string; name: string }) {
   const { t } = useTranslation("session");
   const [view, setView] = useState<WorkbookView>();
   const [busy, setBusy] = useState(true);
@@ -171,6 +171,11 @@ export default function HostWorkbook({ source, scope, back }: { source: Workbook
       controller.signal.throwIfAborted();
       const next = await readWorkbook({ rpc, session, path }, controller.signal, saved?.branch ? undefined : previous.current);
       controller.signal.throwIfAborted();
+      if (next.state.can_edit && next.state.info.dirty) {
+        await rpc.request("xlsx/save", next.version);
+        controller.signal.throwIfAborted();
+        next.state.info.dirty = false;
+      }
       if (next.state.offline_base && next.state.can_edit) {
         await record.write({ view: next });
       } else if (record.saved && !saved?.branch) {
@@ -321,6 +326,18 @@ export default function HostWorkbook({ source, scope, back }: { source: Workbook
   const location = JSON.stringify([version?.epoch, version?.base_revision, count, target]);
   const moved = !!pending && pending.location !== location;
   const destination = { location, target: `v${version?.base_revision} · ${target}` };
+  async function exportWorkbook() {
+    if (!view || busy || writing) return false as const;
+    try {
+      await window.hermesh?.saveOfficeCopy(name, view.bytes);
+    } catch (e) { setError(String(e)); }
+    return false as const;
+  }
+  const canSave = !offline && !busy && !error && !input && view?.state.can_edit && view.state.info.dirty;
+  async function saveWorkbook() {
+    if (canSave && version) await refresh(() => rpc.request("xlsx/save", version));
+    return false as const;
+  }
   function structure() {
     if (!editable || !sheet || !at || !version) return;
     const change = { kind, sheet: sheet.name, at: (kind.endsWith("rows") ? at.row : at.col) + 1, count: 1 };
@@ -335,13 +352,13 @@ export default function HostWorkbook({ source, scope, back }: { source: Workbook
   return (
     <div className="office-view" aria-busy={busy} onKeyDown={e => e.stopPropagation()}>
       <div className="sfv-bar">
-        <button disabled={busy || writing} onClick={back}>{t("files.backToPreview")}</button>
+        <button disabled={!view || busy || writing} onClick={() => void exportWorkbook()}>{t("files.exportCurrent")}</button>
         <button disabled={busy} onClick={() => void refresh()}>{t("files.hostRefresh")}</button>
         {view && <span>v{view.version.base_revision} · {offline ? t("files.offlineBranch", { count }) : view.state.info.dirty ? t("files.hostDraft") : t("files.hostSaved")}</span>}
         {busy && <span className="mini-spin" />}
         <button disabled={offline || busy || !!error || !!input || !view?.state.can_undo} onClick={() => version && void refresh(() => rpc.request("xlsx/undo", version))}>{t("files.hostUndo")}</button>
         <button disabled={offline || busy || !!error || !!input || !view?.state.can_redo} onClick={() => version && void refresh(() => rpc.request("xlsx/redo", version))}>{t("files.hostRedo")}</button>
-        <button disabled={offline || busy || !!error || !!input || !view?.state.can_edit || !view.state.info.dirty} onClick={() => version && void refresh(() => source.rpc.request("xlsx/save", version))}>{t("files.saveOriginal")}</button>
+        <button disabled={!canSave} onClick={() => void saveWorkbook()}>{t("files.saveOriginal")}</button>
       </div>
       {view && (
         <form className="sfv-bar" onSubmit={e => {
@@ -414,7 +431,7 @@ export default function HostWorkbook({ source, scope, back }: { source: Workbook
         {t("officeAi.changed")} ({edit.cells.length})
         {edit.cells.slice(0, 8).map(mark => <button key={mark.sheet + "!" + mark.cell} onClick={() => void locate(mark)}>{mark.sheet}!{mark.cell}</button>)}
       </div>}
-      {view && <div style={{ flex: 1, minHeight: 0 }}><Marks.Provider value={{ cells: edit?.cells ?? [], sheets: tabs.map(tab => tab.name) }}><Sheet key={view.version.epoch + ":" + view.version.base_revision + ":" + count} file={view.bytes} readOnly plugins={plugins} /></Marks.Provider></div>}
+      {view && <div style={{ flex: 1, minHeight: 0 }}><Marks.Provider value={{ cells: edit?.cells ?? [], sheets: tabs.map(tab => tab.name) }}><Sheet key={view.version.epoch + ":" + view.version.base_revision + ":" + count} file={view.bytes} fileName={name} readOnly downloadOnSave={false} onSaveRequest={saveWorkbook} onSaveAsRequest={exportWorkbook} plugins={plugins} /></Marks.Provider></div>}
     </div>
   );
 }
